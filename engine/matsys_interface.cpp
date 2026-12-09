@@ -87,6 +87,9 @@ static CTextureReference g_CameraTexture;
 static CTextureReference g_BuildCubemaps16BitTexture;
 static CTextureReference g_QuarterSizedFBTexture0;
 static CTextureReference g_QuarterSizedFBTexture1;
+#ifdef TERROR
+static CTextureReference g_TerrorVomitMask;
+#endif
 static CTextureReference g_QuarterSizedFBTexture2;
 static CTextureReference g_QuarterSizedFBTexture3;
 static CTextureReference g_TeenyFBTexture0;
@@ -911,6 +914,16 @@ void InitWellKnownRenderTargets( void )
 	g_QuarterSizedFBTexture1.Init( CreateQuarterSizedFBTexture( 1, 0 ) );			
 	*/
 	g_QuarterSizedFBTexture1.Init( CreateQuarterSizedFBTexture( 1, 0 ) );
+#ifdef TERROR
+	// Keep the retail bile mask separate from CS:GO's RGB bloom / luminance.
+	// The engine owns the texture through mode changes and shutdown.
+	if ( IsPC() )
+	{
+		g_TerrorVomitMask.Init( materials->CreateNamedRenderTargetTextureEx2(
+			"_rt_TerrorVomitMask", 0, 0, RT_SIZE_HDR, IMAGE_FORMAT_BGRA8888,
+			MATERIAL_RT_DEPTH_NONE, TEXTUREFLAGS_CLAMPS | TEXTUREFLAGS_CLAMPT, 0 ) );
+	}
+#endif
 #if ! ( defined( LEFT4DEAD ) || defined( CSTRIKE15 ) )
 	g_QuarterSizedFBTexture2.Init( CreateQuarterSizedFBTexture( 2, 0 ) );
 	g_QuarterSizedFBTexture3.Init( CreateQuarterSizedFBTexture( 3, 0 ) );			
@@ -1020,6 +1033,9 @@ void ShutdownWellKnownRenderTargets( void )
 	g_BuildCubemaps16BitTexture.Shutdown();
 		
 	g_QuarterSizedFBTexture0.Shutdown();
+#ifdef TERROR
+	g_TerrorVomitMask.Shutdown();
+#endif
 	
 	if( IsX360() )
 		materials->RemoveTextureAlias( "_rt_SmallFB1" );

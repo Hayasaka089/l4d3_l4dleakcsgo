@@ -14,6 +14,7 @@
 #include "tier1/callqueue.h"
 #include "colorcorrectionmgr.h"
 #include "view_scene.h"
+#include "viewpostprocess.h"
 #include "c_world.h"
 #include "renderparm.h"
 #include "shaderapi/ishaderapi.h"
@@ -70,6 +71,9 @@ extern bool IsWallhackVisionActive( int teamNumber );
 
 // hdr parameters
 ConVar mat_bloomscale( "mat_bloomscale", "1" );
+#ifdef TERROR
+static ConVar mat_terror_bloom( "mat_terror_bloom", "1", FCVAR_ARCHIVE, "Use CS:GO RGB bloom on compatible PC views with a separate retail bile mask." );
+#endif
 
 ConVar mat_hdr_level( "mat_hdr_level", "2" );
 ConVar mat_bloomamount_rate( "mat_bloomamount_rate", "0.05f", FCVAR_CHEAT );
@@ -1017,6 +1021,7 @@ static float s_flVignetteEnd[ MAX_SPLITSCREEN_PLAYERS ];
 static float s_flVignetteBlurStrength[ MAX_SPLITSCREEN_PLAYERS ];
 static float s_flFadeToBlackStrength[ MAX_SPLITSCREEN_PLAYERS ];
 static float s_flGrainStrength[ MAX_SPLITSCREEN_PLAYERS ];
+static float s_flScreenBlurStrength[ MAX_SPLITSCREEN_PLAYERS ];
 static float s_flTopVignetteStrength[ MAX_SPLITSCREEN_PLAYERS ];
 
 // view fade param settings
@@ -1179,7 +1184,7 @@ void SetOverridePostProcessingDisable( bool bForceOff )
 
 void SetPostProcessParams(	float flLocalContrastStrength, float flLocalContrastEdgeStrength, float flVignetteStart, 
 							float flVignetteEnd, float flVignetteBlurStrength, float flFadeToBlackStrength, float flGrainStrength,
-							float flTopVignetteStrength )
+							float flTopVignetteStrength, float flScreenBlurStrength )
 {
 	int nSplitScreenSlot = GET_ACTIVE_SPLITSCREEN_SLOT();
 
@@ -1191,6 +1196,7 @@ void SetPostProcessParams(	float flLocalContrastStrength, float flLocalContrastE
 	s_flFadeToBlackStrength[nSplitScreenSlot] = flFadeToBlackStrength;
 	s_flGrainStrength[nSplitScreenSlot] = flGrainStrength;
 	s_flTopVignetteStrength[nSplitScreenSlot] = flTopVignetteStrength;
+	s_flScreenBlurStrength[nSplitScreenSlot] = IsFinite(flScreenBlurStrength) ? clamp(flScreenBlurStrength, 0.0f, 1.0f) : 0.0f;
 }
 
 void SetViewFadeParams( byte r, byte g, byte b, byte a, bool bModulate )
@@ -1268,6 +1274,14 @@ static ConVar mat_software_aa_tap_offset( "mat_software_aa_tap_offset", "1.0", 0
 static ConVar mat_software_aa_debug( "mat_software_aa_debug", "0", 0, "Software AA debug mode: (0 - off), (1 - show number of 'unlike' samples: 0->black, 1->red, 2->green, 3->blue), (2 - show anti-alias blend strength), (3 - show averaged 'unlike' colour)" );
 static ConVar mat_software_aa_strength_vgui( "mat_software_aa_strength_vgui", "-1.0", 0, "Same as mat_software_aa_strength, but forced to this value when called by the post vgui AA pass." );
 
+static ConVar mat_fxaa_subpixel_C( "mat_fxaa_subpixel_C", "0.5", 0, "Effects sub-pixel AA quality and inversely sharpness (only used on FXAA Console): (0.33 - sharper), (0.5 - default)" );
+static ConVar mat_fxaa_edge_sharpness_C( "mat_fxaa_edge_sharpness_C", "8.0", 0, "Does not affect PS3 which uses FXAA_CONSOLE_PS3_EDGE_SHARPNESS define due to being ALU bound (and only safe values are 2, 4, 8). On X360, (2.0 - really soft, good for vector graphics inputs), (4.0 - is softer), (8.0 - is sharper, default)" );
+static ConVar mat_fxaa_edge_threshold_C( "mat_fxaa_edge_threshold_C", "0.125", 0, "Does not affect PS3 which uses FXAA_CONSOLE_PS3_EDGE_THRESHOLD define due to being ALU bound (and only safe values are 1/4, 1/8). On X360, (0.125 - default, leaves less aliasing, but is softer, 0.25 - leaves more aliasing and is sharper)" );
+static ConVar mat_fxaa_edge_threshold_min_C( "mat_fxaa_edge_threshold_min_C", "0.0", 0, "Trims the algorithm from processing darks. Does not affect PS3 due to being ALU bound. (0.04 - slower and less aliasing in darks, 0.05 - default, 0.06 - faster but more aliasing in darks). Special note: when using FXAA_GREEN_AS_LUMA likely want to set this to zero" );
+static ConVar mat_fxaa_subpixel_Q( "mat_fxaa_subpixel_Q", "0.75", 0, "Effects sub-pixel AA quality and inversely sharpness (only used on FXAA Quality): (0.0 - off), (1.0 - upper limit, softer), default = 0.75" );
+static ConVar mat_fxaa_edge_threshold_Q( "mat_fxaa_edge_threshold_Q", IsGameConsole() ? "0.166" : ".35", 0, "The minimum amount of local contrast required to apply algorithm: (0.063 - overkill, slower), (0.125 - high quality), (0.166 - default), (0.250 - low quality), (0.333 - too little, faster)" );
+static ConVar mat_fxaa_edge_threshold_min_Q( "mat_fxaa_edge_threshold_min_Q", "0.0", 0, "Trims the algorithm from processing darks: (0.0312 - visible limit, slower), (0.0625 - high quality, faster), (0.0833 - upper limit, the start of fisible unfiltered edges). Special note: when using FXAA_GREEN_AS_LUMA, likely want to set this to zero" );
+
 class CEnginePostMaterialProxy : public CEntityMaterialProxy
 {
 public:
@@ -1278,6 +1292,8 @@ public:
 	virtual IMaterial *GetMaterial();
 
 private:
+	IMaterialVar *m_pMaterialParam_FXAAValuesC;
+	IMaterialVar *m_pMaterialParam_FXAAValuesQ;
 	IMaterialVar *m_pMaterialParam_AAValues;
 	IMaterialVar *m_pMaterialParam_AAValues2;
 	IMaterialVar *m_pMaterialParam_BloomEnable;
@@ -1301,12 +1317,14 @@ private:
 	IMaterialVar *m_pMaterialParam_FadeType;
 
 public:
-	static void SetupEnginePostMaterial( const Vector4D & fullViewportBloomUVs, const Vector4D & fullViewportFBUVs, const Vector2D & destTexSize,
+	static void SetupEnginePostMaterial( const Vector4D & fullViewportBloomUVs, const Vector4D & fullViewportFBUVs, const Vector2D & destTexSize, const Vector2D & bloomTexSize,
 										 bool bPerformSoftwareAA, bool bPerformBloom, bool bPerformColCorrect, float flAAStrength, float flBloomAmount );
 	static void SetupEnginePostMaterialAA( bool bPerformSoftwareAA, float flAAStrength );
-	static void SetupEnginePostMaterialTextureTransform( const Vector4D & fullViewportBloomUVs, const Vector4D & fullViewportFBUVs, Vector2D destTexSize );
+	static void SetupEnginePostMaterialTextureTransform( const Vector4D & fullViewportBloomUVs, const Vector4D & fullViewportFBUVs, Vector2D destTexSize, Vector2D bloomTexSize );
 
 private:
+	static float s_vFXAAValuesC[4];
+	static float s_vFXAAValuesQ[4];
 	static float s_vBloomAAValues[4];
 	static float s_vBloomAAValues2[4];
 	static float s_vBloomUVTransform[4];
@@ -1314,6 +1332,8 @@ private:
 	static float s_PostBloomAmount;
 };
 
+float CEnginePostMaterialProxy::s_vFXAAValuesC[4] = { 0 };
+float CEnginePostMaterialProxy::s_vFXAAValuesQ[4] = { 0 };
 float CEnginePostMaterialProxy::s_vBloomAAValues[4]					= { 0.0f, 0.0f, 0.0f, 0.0f };
 float CEnginePostMaterialProxy::s_vBloomAAValues2[4]				= { 0.0f, 0.0f, 0.0f, 0.0f };
 float CEnginePostMaterialProxy::s_vBloomUVTransform[4]				= { 0.0f, 0.0f, 0.0f, 0.0f };
@@ -1322,6 +1342,8 @@ float CEnginePostMaterialProxy::s_PostBloomAmount					= 1.0f;
 
 CEnginePostMaterialProxy::CEnginePostMaterialProxy()
 {
+	m_pMaterialParam_FXAAValuesC = NULL;
+	m_pMaterialParam_FXAAValuesQ = NULL;
 	m_pMaterialParam_AAValues					= NULL;
 	m_pMaterialParam_AAValues2					= NULL;
 	m_pMaterialParam_BloomUVTransform			= NULL;
@@ -1354,6 +1376,8 @@ bool CEnginePostMaterialProxy::Init( IMaterial *pMaterial, KeyValues *pKeyValues
 {
 	bool bFoundVar = false;
 
+	m_pMaterialParam_FXAAValuesC = pMaterial->FindVar( "$FXAAInternalC", &bFoundVar, false );
+	m_pMaterialParam_FXAAValuesQ = pMaterial->FindVar( "$FXAAInternalQ", &bFoundVar, false );
 	m_pMaterialParam_AAValues = pMaterial->FindVar( "$AAInternal1", &bFoundVar, false );
 	m_pMaterialParam_AAValues2 = pMaterial->FindVar( "$AAInternal3", &bFoundVar, false );
 	m_pMaterialParam_BloomUVTransform = pMaterial->FindVar( "$AAInternal2", &bFoundVar, false );
@@ -1382,6 +1406,10 @@ void CEnginePostMaterialProxy::OnBind( C_BaseEntity *pEnt )
 {
 	int nSplitScreenSlot = GET_ACTIVE_SPLITSCREEN_SLOT();
 
+	if ( m_pMaterialParam_FXAAValuesC )
+		m_pMaterialParam_FXAAValuesC->SetVecValue( s_vFXAAValuesC, 4 );
+	if ( m_pMaterialParam_FXAAValuesQ )
+		m_pMaterialParam_FXAAValuesQ->SetVecValue( s_vFXAAValuesQ, 4 );
 	if ( m_pMaterialParam_AAValues )
 		m_pMaterialParam_AAValues->SetVecValue( s_vBloomAAValues, 4 );
 
@@ -1451,6 +1479,16 @@ IMaterial *CEnginePostMaterialProxy::GetMaterial()
 
 void CEnginePostMaterialProxy::SetupEnginePostMaterialAA( bool bPerformSoftwareAA, float flAAStrength )
 {
+    // CS:GO Engine_Post consumes separate console and quality FXAA constants.
+    // Keep the old AA proxy fields for compatibility with retail materials.
+    s_vFXAAValuesC[0] = clamp(mat_fxaa_subpixel_C.GetFloat(), 0.0f, 1.0f);
+    s_vFXAAValuesC[1] = clamp(mat_fxaa_edge_sharpness_C.GetFloat(), 2.0f, 8.0f);
+    s_vFXAAValuesC[2] = clamp(mat_fxaa_edge_threshold_C.GetFloat(), 0.03125f, 1.0f);
+    s_vFXAAValuesC[3] = clamp(mat_fxaa_edge_threshold_min_C.GetFloat(), 0.0f, 1.0f);
+    s_vFXAAValuesQ[0] = clamp(mat_fxaa_subpixel_Q.GetFloat(), 0.0f, 1.0f);
+    s_vFXAAValuesQ[1] = 0.0f;
+    s_vFXAAValuesQ[2] = clamp(mat_fxaa_edge_threshold_Q.GetFloat(), 0.03125f, 1.0f);
+    s_vFXAAValuesQ[3] = clamp(mat_fxaa_edge_threshold_min_Q.GetFloat(), 0.0f, 1.0f);
 	if ( bPerformSoftwareAA )
 	{
 		// Pass ConVars to the material by proxy
@@ -1475,7 +1513,7 @@ void CEnginePostMaterialProxy::SetupEnginePostMaterialAA( bool bPerformSoftwareA
 	}
 }
 
-void CEnginePostMaterialProxy::SetupEnginePostMaterialTextureTransform( const Vector4D & fullViewportBloomUVs, const Vector4D & fullViewportFBUVs, Vector2D fbSize )
+void CEnginePostMaterialProxy::SetupEnginePostMaterialTextureTransform( const Vector4D & fullViewportBloomUVs, const Vector4D & fullViewportFBUVs, Vector2D fbSize, Vector2D bloomTexSize )
 {
 	// Engine_Post uses a UV transform (from (quarter-res) bloom texture coords ('1')
 	// to (full-res) framebuffer texture coords ('2')).
@@ -1490,7 +1528,7 @@ void CEnginePostMaterialProxy::SetupEnginePostMaterialTextureTransform( const Ve
 	Vector2D texelEnd1		= Vector2D( fullViewportBloomUVs.z,   fullViewportBloomUVs.w );
 	Vector2D texelEnd2		= Vector2D( fullViewportFBUVs.z,      fullViewportFBUVs.w );
 	// ...and transform to UV coordinates:
-	Vector2D texRes1		= fbSize / 4;
+	Vector2D texRes1		= bloomTexSize;
 	Vector2D texRes2		= fbSize;
 	Vector2D uvStart1		= ( texelStart1 + Vector2D(0.5,0.5) ) / texRes1;
 	Vector2D uvStart2		= ( texelStart2 + Vector2D(0.5,0.5) ) / texRes2;
@@ -1501,7 +1539,8 @@ void CEnginePostMaterialProxy::SetupEnginePostMaterialTextureTransform( const Ve
 	//    uv' = ((uv - uvStart1)*uvScale + uvStart1) + uvOffset
 	//        = uvScale*uv + uvOffset + uvStart1*(1 - uvScale)
 	Vector2D uvOffset		= uvStart2 - uvStart1;
-	Vector2D uvScale		= dUV2 / dUV1;
+	Vector2D uvScale( fabsf(dUV1.x) > 1e-6f ? dUV2.x / dUV1.x : 1.0f,
+						  fabsf(dUV1.y) > 1e-6f ? dUV2.y / dUV1.y : 1.0f );
 	uvOffset				= uvOffset + uvStart1*(Vector2D(1,1) - uvScale);
 
 	s_vBloomUVTransform[0]	= uvOffset.x;
@@ -1510,22 +1549,17 @@ void CEnginePostMaterialProxy::SetupEnginePostMaterialTextureTransform( const Ve
 	s_vBloomUVTransform[3]	= uvScale.y;
 }
 
-void CEnginePostMaterialProxy::SetupEnginePostMaterial(	const Vector4D & fullViewportBloomUVs, const Vector4D & fullViewportFBUVs, const Vector2D & destTexSize,
+void CEnginePostMaterialProxy::SetupEnginePostMaterial(	const Vector4D & fullViewportBloomUVs, const Vector4D & fullViewportFBUVs, const Vector2D & destTexSize, const Vector2D & bloomTexSize,
 														bool bPerformSoftwareAA, bool bPerformBloom, bool bPerformColCorrect, float flAAStrength, float flBloomAmount )
 {
-#ifdef TERROR
-	// Bloom is not supported in L4D: We're using the smallFB RGB channels for boomer puke data. 
-	// Local contrast still works, it uses the A channel.
-	s_PostBloomEnable = 0;
-	s_PostBloomAmount = 0.0f;
-#else
+// Terror now uses the separate screen-effect sampler on compatible PC views.
+	// The caller leaves bloom disabled on legacy views.
 	s_PostBloomEnable = bPerformBloom ? 1 : 0;
-	s_PostBloomAmount = flBloomAmount;
-#endif
+	s_PostBloomAmount = bPerformBloom ? flBloomAmount : 0.0f;
 
 	SetupEnginePostMaterialAA( bPerformSoftwareAA, flAAStrength );
 
-	SetupEnginePostMaterialTextureTransform( fullViewportBloomUVs, fullViewportFBUVs, destTexSize );
+	SetupEnginePostMaterialTextureTransform( fullViewportBloomUVs, fullViewportFBUVs, destTexSize, bloomTexSize );
 }
 
 EXPOSE_MATERIAL_PROXY( CEnginePostMaterialProxy, engine_post );
@@ -1680,18 +1714,19 @@ void DumpTGAofRenderTarget( const int width, const int height, const char *pFile
 static bool s_bScreenEffectTextureIsUpdated = false;
 
 // WARNING: This function sets rendertarget and viewport. Save and restore is left to the caller.
-static void DownsampleFBQuarterSize( IMatRenderContext *pRenderContext, int nSrcWidth, int nSrcHeight, ITexture* pDest,
+static bool DownsampleFBQuarterSize( IMatRenderContext *pRenderContext, int nSrcWidth, int nSrcHeight, ITexture* pDest,
 									 bool bFloatHDR = false )
 {
 	Assert( pRenderContext );
 	Assert( pDest );
+	if ( IsErrorTexture(pDest) || nSrcWidth < 2 || nSrcHeight < 2 ) return false;
     tmZone( TELEMETRY_LEVEL0, TMZF_NONE, "%s", __FUNCTION__ );
 
 	IMaterial *downsample_mat = materials->FindMaterial( bFloatHDR ? "dev/downsample" : "dev/downsample_non_hdr", TEXTURE_GROUP_OTHER, true );
 
-	// *Everything* in here relies on the small RTs being exactly 1/4 the full FB res
-	Assert( pDest->GetActualWidth()  == nSrcWidth  / 4 );
-	Assert( pDest->GetActualHeight() == nSrcHeight / 4 );
+	// Use the actual allocated dimensions, including after a mode change.
+	const int dstWidth = pDest->GetActualWidth(), dstHeight = pDest->GetActualHeight();
+	if ( dstWidth <= 0 || dstHeight <= 0 || downsample_mat->IsErrorMaterial() ) return false;
 
 	// TERROR:
 	bool bFound;
@@ -1711,7 +1746,7 @@ static void DownsampleFBQuarterSize( IMatRenderContext *pRenderContext, int nSrc
 	SetRenderTargetAndViewPort( pDest );
 	// note the -2's below. Thats because we are downsampling on each axis and the shader
 	// accesses pixels on both sides of the source coord
-	pRenderContext->DrawScreenSpaceRectangle(	downsample_mat, 0, 0, nSrcWidth/4, nSrcHeight/4,
+	pRenderContext->DrawScreenSpaceRectangle(	downsample_mat, 0, 0, dstWidth, dstHeight,
 												0, 0, nSrcWidth-2, nSrcHeight-2,
 												nSrcWidth, nSrcHeight );
 
@@ -1721,17 +1756,19 @@ static void DownsampleFBQuarterSize( IMatRenderContext *pRenderContext, int nSrc
 	}
 	else if ( g_bDumpRenderTargets )
 	{
-		DumpTGAofRenderTarget( nSrcWidth/4, nSrcHeight/4, "QuarterSizeFB" );
+		DumpTGAofRenderTarget( dstWidth, dstHeight, "QuarterSizeFB" );
 	}
+	return true;
 }
 
-static void Generate8BitBloomTexture( IMatRenderContext *pRenderContext, 
+static bool Generate8BitBloomTexture( IMatRenderContext *pRenderContext,
 										int x, int y, int w, int h, bool bExtractBloomRange, bool bClearRGB = true )
 {
     tmZone( TELEMETRY_LEVEL0, TMZF_NONE, "%s", __FUNCTION__ );
 
 	pRenderContext->PushRenderTargetAndViewport();
 	ITexture *pSrc = materials->FindTexture( "_rt_FullFrameFB", TEXTURE_GROUP_RENDER_TARGET );
+	if ( IsErrorTexture(pSrc) ) { pRenderContext->PopRenderTargetAndViewport(); return false; }
 	int nSrcWidth = pSrc->GetActualWidth();
 	int nSrcHeight = pSrc->GetActualHeight(); //,nViewportHeight;
 
@@ -1748,35 +1785,38 @@ static void Generate8BitBloomTexture( IMatRenderContext *pRenderContext,
 	ITexture *dest_rt0 = materials->FindTexture( "_rt_SmallFB0", TEXTURE_GROUP_RENDER_TARGET );
 	ITexture *dest_rt1 = materials->FindTexture( "_rt_SmallFB1", TEXTURE_GROUP_RENDER_TARGET );
 
-	// *Everything* in here relies on the small RTs being exactly 1/4 the full FB res
-	Assert( dest_rt0->GetActualWidth()  == pSrc->GetActualWidth()  / 4 );
-	Assert( dest_rt0->GetActualHeight() == pSrc->GetActualHeight() / 4 );
-	Assert( dest_rt1->GetActualWidth()  == pSrc->GetActualWidth()  / 4 );
-	Assert( dest_rt1->GetActualHeight() == pSrc->GetActualHeight() / 4 );
+    if ( IsErrorTexture(pSrc) || IsErrorTexture(dest_rt0) || IsErrorTexture(dest_rt1) ||
+         xblur_mat->IsErrorMaterial() || yblur_mat->IsErrorMaterial() )
+    {
+        pRenderContext->PopRenderTargetAndViewport();
+        return false;
+    }
+    const int width0 = dest_rt0->GetActualWidth(), height0 = dest_rt0->GetActualHeight();
+    const int width1 = dest_rt1->GetActualWidth(), height1 = dest_rt1->GetActualHeight();
+    if ( width0 <= 0 || height0 <= 0 || width1 <= 0 || height1 <= 0 )
+    {
+        pRenderContext->PopRenderTargetAndViewport();
+        return false;
+    }
 
-	// Downsample fb to rt0
-	if ( bExtractBloomRange )
-	{
-		DownsampleFBQuarterSize( pRenderContext, nSrcWidth, nSrcHeight, dest_rt0 );
-	}
-	else
-	{
-		// just downsample, don't apply bloom extraction math
-		DownsampleFBQuarterSize( pRenderContext, nSrcWidth, nSrcHeight, dest_rt0, true );
-	}
+    if ( !DownsampleFBQuarterSize(pRenderContext, nSrcWidth, nSrcHeight, dest_rt0, !bExtractBloomRange) )
+    {
+        pRenderContext->PopRenderTargetAndViewport();
+        return false;
+    }
 
 	// Gaussian blur x rt0 to rt1
 	SetRenderTargetAndViewPort( dest_rt1 );
-	pRenderContext->DrawScreenSpaceRectangle(	xblur_mat, 0, 0, nSrcWidth/4, nSrcHeight/4,
-												0, 0, nSrcWidth/4-1, nSrcHeight/4-1,
-												nSrcWidth/4, nSrcHeight/4 );
+	pRenderContext->DrawScreenSpaceRectangle(	xblur_mat, 0, 0, width1, height1,
+												0, 0, width0-1, height0-1,
+												width0, height0 );
 	if ( IsX360() )
 	{
 		pRenderContext->CopyRenderTargetToTextureEx( dest_rt1, 0, NULL, NULL );
 	}
 	else if ( g_bDumpRenderTargets )
 	{
-		DumpTGAofRenderTarget( nSrcWidth/4, nSrcHeight/4, "BlurX" );
+		DumpTGAofRenderTarget( width1, height1, "BlurX" );
 	}
 
 	// Gaussian blur y rt1 to rt0
@@ -1787,9 +1827,9 @@ static void Generate8BitBloomTexture( IMatRenderContext *pRenderContext,
 	// This is required for RenderVomitScreenSpaceParticles to work as expected.
 	IMaterialVar *pBloomAmountVar = yblur_mat->FindVar( "$bloomamount", NULL );
 	pBloomAmountVar->SetFloatValue( 1.0f );	// the bloom amount is now applied in engine_post or bloomadd materials
-	pRenderContext->DrawScreenSpaceRectangle(	yblur_mat, 0, 0, nSrcWidth / 4, nSrcHeight / 4,
-												0, 0, nSrcWidth / 4 - 1, nSrcHeight / 4 - 1,
-												nSrcWidth / 4, nSrcHeight / 4 );
+	pRenderContext->DrawScreenSpaceRectangle(	yblur_mat, 0, 0, width0, height0,
+												0, 0, width1 - 1, height1 - 1,
+												width1, height1 );
 
 	if ( IsX360() )
 	{
@@ -1797,13 +1837,14 @@ static void Generate8BitBloomTexture( IMatRenderContext *pRenderContext,
 	}
 	else if ( g_bDumpRenderTargets )
 	{
-		DumpTGAofRenderTarget( nSrcWidth/4, nSrcHeight/4, "BlurYAndBloom" );
+		DumpTGAofRenderTarget( width0, height0, "BlurYAndBloom" );
 	}
 
 	pRenderContext->PopRenderTargetAndViewport();
+	return true;
 }
 
-static void RenderVomitScreenSpaceParticles( IMatRenderContext *pRenderContext, int x, int y, int w, int h )
+static void RenderVomitScreenSpaceParticles( IMatRenderContext *pRenderContext, int x, int y, int w, int h, ITexture *pSeparateMask = NULL )
 {
 	C_TerrorPlayer* pLocalPlayer = C_TerrorPlayer::GetLocalOrInEyeTerrorPlayer();
 
@@ -1815,9 +1856,21 @@ static void RenderVomitScreenSpaceParticles( IMatRenderContext *pRenderContext, 
     tmZone( TELEMETRY_LEVEL0, TMZF_NONE, "%s", __FUNCTION__ );
 
 	pRenderContext->PushRenderTargetAndViewport();
-	ITexture *dest_rt0 = materials->FindTexture( "_rt_SmallFB0", TEXTURE_GROUP_RENDER_TARGET );
+	ITexture *dest_rt0 = pSeparateMask ? pSeparateMask : materials->FindTexture( "_rt_SmallFB0", TEXTURE_GROUP_RENDER_TARGET );
+	if ( IsErrorTexture(dest_rt0) )
+	{
+		pRenderContext->PopRenderTargetAndViewport();
+		return;
+	}
 
 	SetRenderTargetAndViewPort( dest_rt0 );
+	if ( pSeparateMask )
+	{
+		// Same neutral RGB as retail blurfiltery_nohdr_clear (0.5, 0.5, 0).
+		// The separate mask has no depth dependency; luminance stays in SmallFB0 alpha.
+		pRenderContext->ClearColor4ub( 128, 128, 0, 0 );
+		pRenderContext->ClearBuffers( true, false, false );
+	}
 	pLocalPlayer->DrawScreenSpaceVomitParticles();
 
 	if ( IsX360() )
@@ -1989,8 +2042,12 @@ void DoEnginePostProcessing( int x, int y, int w, int h, bool bFlashlightIsOn, b
 		return;
 	}
 
-	// Set software-AA on by default for 360
-	if ( mat_software_aa_strength.GetFloat() == -1.0f )
+	// Preserve the console policy; Terror PC resolves automatic FXAA per video mode below.
+	if ( mat_software_aa_strength.GetFloat() == -1.0f
+#ifdef TERROR
+		 && !IsPC()
+#endif
+		 )
 	{
 		if ( IsX360() )
 		{
@@ -2038,11 +2095,29 @@ void DoEnginePostProcessing( int x, int y, int w, int h, bool bFlashlightIsOn, b
 	{
 		flAAStrength = mat_software_aa_strength.GetFloat();
 	}
+#ifdef TERROR
+	if ( IsPC() )
+	{
+		// CS:GO video settings expose software AA separately from MSAA.
+		// -1 is automatic: prefer FXAA when there is no multisampling.
+		// Never overwrite an explicit user choice, nor filter VGUI text.
+		if ( flAAStrength < 0.0f )
+			flAAStrength = (g_pMaterialSystem->GetCurrentConfigForVideoCard().m_nAASamples <= 1) ? 1.0f : 0.0f;
+		flAAStrength = (!bPostVGui && g_pMaterialSystemHardwareConfig->GetDXSupportLevel() >= 95)
+			? clamp( flAAStrength, 0.0f, 1.0f ) : 0.0f;
+	}
+#endif
 
 	// Bloom, software-AA and color-correction (applied in 1 pass, after generation of the bloom texture)
 	float flBloomScale = GetBloomAmount();
 	bool  bPerformSoftwareAA	= ( flAAStrength != 0.0f );
 	bool  bPerformBloom			= !bPostVGui && ( flBloomScale > 0.0f );
+#ifdef TERROR
+	// New bloom is deliberately restricted to a normal PC view. Split-screen
+	// and float-HDR retain the retail mask path until their UV/color contracts are tested.
+	bPerformBloom = bPerformBloom && mat_terror_bloom.GetBool() && IsPC() &&
+		!engine->IsSplitScreenActive() && g_pMaterialSystemHardwareConfig->GetHDRType() != HDR_TYPE_FLOAT;
+#endif
 	bool  bPerformColCorrect	= !bPostVGui && 
 								  g_pColorCorrectionMgr->HasNonZeroColorCorrectionWeights() &&
 								  mat_colorcorrection.GetInt();
@@ -2061,16 +2136,37 @@ void DoEnginePostProcessing( int x, int y, int w, int h, bool bFlashlightIsOn, b
 		if ( pMatVar )
 		{
 			bPerformLocalContrastEnhancement = pMatVar->GetIntValue() && mat_local_contrast_enable.GetBool();
+#ifdef TERROR
+			bool bFoundAllow = false;
+			IMaterialVar *pAllow = pPostMat->FindVar( "$allowlocalcontrast", &bFoundAllow, false );
+			if ( bFoundAllow && pAllow && !pAllow->GetIntValue() )
+				bPerformLocalContrastEnhancement = false;
+#endif
 		}
 	}
 
 	if ( true )
 	{
 		ITexture *pSrc = materials->FindTexture( "_rt_FullFrameFB", TEXTURE_GROUP_RENDER_TARGET );
+        if ( IsErrorTexture(pSrc) || !pPostMat || pPostMat->IsErrorMaterial() ||
+             pSrc->GetActualWidth() < 8 || pSrc->GetActualHeight() < 8 || w < 2 || h < 2 )
+        {
+#if defined(_X360)
+            pRenderContext->PopVertexShaderGPRAllocation();
+#endif
+            return;
+        }
 		int nSrcWidth = pSrc->GetActualWidth();
 		int nSrcHeight = pSrc->GetActualHeight();
 
-		ITexture *dest_rt1 = materials->FindTexture( "_rt_SmallFB1", TEXTURE_GROUP_RENDER_TARGET );
+        ITexture *dest_rt1 = materials->FindTexture( "_rt_SmallFB1", TEXTURE_GROUP_RENDER_TARGET );
+        if ( IsErrorTexture(dest_rt1) || dest_rt1->GetActualWidth() < 2 || dest_rt1->GetActualHeight() < 2 )
+        {
+#if defined(_X360)
+            pRenderContext->PopVertexShaderGPRAllocation();
+#endif
+            return;
+        }
 
 		if ( !s_bScreenEffectTextureIsUpdated )
 		{
@@ -2087,11 +2183,35 @@ void DoEnginePostProcessing( int x, int y, int w, int h, bool bFlashlightIsOn, b
 #ifdef TERROR
 		C_TerrorPlayer* pLocalPlayer = C_TerrorPlayer::GetLocalOrInEyeTerrorPlayer();
 		bScreenSpaceVomitEnable = ( pLocalPlayer && pLocalPlayer->AreScreenSpaceVomitParticlesActive() );
+		ITexture *pSeparateMask = NULL;
+		ITexture *pSmallFB0 = materials->FindTexture( "_rt_SmallFB0", TEXTURE_GROUP_RENDER_TARGET );
+		// Match the original quarter-size framebuffer. Only enable RGB bloom
+		// when the complete sampler/texture contract is available.
+		bool bFoundScreenEffect = false;
+		IMaterialVar *pScreenEffect = pPostMat->FindVar( "$screeneffecttexture", &bFoundScreenEffect, false );
+		if ( bPerformBloom && bFoundScreenEffect && pScreenEffect && !IsErrorTexture(pSmallFB0) &&
+			x == 0 && y == 0 && w == nSrcWidth && h == nSrcHeight )
+		{
+			ITexture *pCandidate = materials->FindTexture( "_rt_TerrorVomitMask", TEXTURE_GROUP_RENDER_TARGET, false );
+			if ( !IsErrorTexture(pCandidate) && pCandidate->IsRenderTarget() &&
+				pCandidate->GetActualWidth() == pSmallFB0->GetActualWidth() &&
+				pCandidate->GetActualHeight() == pSmallFB0->GetActualHeight() )
+				pSeparateMask = pCandidate;
+		}
+		bPerformBloom = bPerformBloom && pSeparateMask != NULL;
+		if ( bScreenSpaceVomitEnable && bFoundScreenEffect && pScreenEffect && !IsErrorTexture(pSmallFB0) )
+			pScreenEffect->SetTextureValue( bPerformBloom ? pSeparateMask : pSmallFB0 );
 #endif
 
 		if ( bPerformBloom || bPerformLocalContrastEnhancement || bScreenSpaceVomitEnable )
 		{
-			Generate8BitBloomTexture( pRenderContext, x, y, w, h, true );
+            if ( !Generate8BitBloomTexture( pRenderContext, x, y, w, h, true, !bPerformBloom ) )
+            {
+#if defined(_X360)
+                pRenderContext->PopVertexShaderGPRAllocation();
+#endif
+                return;
+            }
 		}
 
 #ifdef TERROR
@@ -2101,7 +2221,7 @@ void DoEnginePostProcessing( int x, int y, int w, int h, bool bFlashlightIsOn, b
 		// render target)
 		if ( bScreenSpaceVomitEnable )
 		{
-			RenderVomitScreenSpaceParticles( pRenderContext, x, y, w, h );
+			RenderVomitScreenSpaceParticles( pRenderContext, x, y, w, h, bPerformBloom ? pSeparateMask : NULL );
 		}
 #endif
 
@@ -2112,9 +2232,10 @@ void DoEnginePostProcessing( int x, int y, int w, int h, bool bFlashlightIsOn, b
 		float flFbWidth = ( float )pSrc->GetActualWidth();
 		float flFbHeight = ( float )pSrc->GetActualHeight();
 
-		Vector4D fullViewportPostSrcCorners(	0.0f,	-0.5f,	nSrcWidth/4-1,	nSrcHeight/4-1 );
-		Vector4D fullViewportPostSrcRect( nSrcWidth * ( ( x + 0 ) / flFbWidth ) / 4.0f + 0.0f, nSrcHeight * ( ( y + 0 ) / flFbHeight ) / 4.0f - 0.5f,
-										  nSrcWidth * ( ( x + w ) / flFbWidth ) / 4.0f - 1.0f, nSrcHeight * ( ( y + h ) / flFbHeight ) / 4.0f - 1.0f );
+		const Vector2D bloomTexSize( dest_rt1->GetActualWidth(), dest_rt1->GetActualHeight() );
+		Vector4D fullViewportPostSrcCorners( 0.0f, -0.5f, bloomTexSize.x - 1.0f, bloomTexSize.y - 1.0f );
+		Vector4D fullViewportPostSrcRect( bloomTexSize.x * ( x / flFbWidth ), bloomTexSize.y * ( y / flFbHeight ) - 0.5f,
+										  bloomTexSize.x * ( ( x + w ) / flFbWidth ) - 1.0f, bloomTexSize.y * ( ( y + h ) / flFbHeight ) - 1.0f );
 		Vector4D fullViewportPostDestCorners(	0.0f,	 0.0f,	nSrcWidth - 1,	nSrcHeight - 1 );
 		Rect_t   fullViewportPostDestRect = {	x,		 y,		w,				h };
 		Vector2D destTexSize(									nSrcWidth,		nSrcHeight );
@@ -2128,7 +2249,7 @@ void DoEnginePostProcessing( int x, int y, int w, int h, bool bFlashlightIsOn, b
 		CenterScaleQuadUVs( fullViewportPostDestCorners, uvScale );
 
 		Rect_t   partialViewportPostDestRect   = fullViewportPostDestRect;
-		Vector4D partialViewportPostSrcCorners = fullViewportPostSrcCorners;
+		Vector4D partialViewportPostSrcCorners = fullViewportPostSrcRect;
 		if ( debug_postproc.GetInt() == 2 )
 		{
 			// Restrict the post effects to the centre quarter of the screen
@@ -2141,6 +2262,7 @@ void DoEnginePostProcessing( int x, int y, int w, int h, bool bFlashlightIsOn, b
 			// This math interprets texel coords as being at corner pixel centers (*not* at corner vertices):
 			Vector2D uvScale(	1.0f - ( (w / 2) / (float)(w - 1) ),
 								1.0f - ( (h / 2) / (float)(h - 1) ) );
+			partialViewportPostSrcCorners = fullViewportPostSrcRect;
 			CenterScaleQuadUVs( partialViewportPostSrcCorners, uvScale );
 		}
 
@@ -2165,17 +2287,23 @@ void DoEnginePostProcessing( int x, int y, int w, int h, bool bFlashlightIsOn, b
 												  fullViewportPostDestRect.x + fullViewportPostDestRect.width - 1,
 												  fullViewportPostDestRect.y + fullViewportPostDestRect.height - 1 );
 
-			CEnginePostMaterialProxy::SetupEnginePostMaterial( fullViewportPostSrcRect, v4dFullViewportPostDestRect, destTexSize, bPerformSoftwareAA, bPerformBloom, bPerformColCorrect, flAAStrength, flBloomScale );
+			CEnginePostMaterialProxy::SetupEnginePostMaterial( fullViewportPostSrcRect, v4dFullViewportPostDestRect, destTexSize, bloomTexSize, bPerformSoftwareAA, bPerformBloom, bPerformColCorrect, flAAStrength, flBloomScale );
 
 			pRenderContext->DrawScreenSpaceRectangle( pPostMat,
 													  partialViewportPostDestRect.x - fullViewportPostDestRect.x, partialViewportPostDestRect.y - fullViewportPostDestRect.y,
 													  partialViewportPostDestRect.width, partialViewportPostDestRect.height,
-													  fullViewportPostSrcRect.x, fullViewportPostSrcRect.y,
-													  fullViewportPostSrcRect.z, fullViewportPostSrcRect.w,
+													  partialViewportPostSrcCorners.x, partialViewportPostSrcCorners.y,
+													  partialViewportPostSrcCorners.z, partialViewportPostSrcCorners.w,
 
 													  dest_rt1->GetActualWidth(), dest_rt1->GetActualHeight(),
 													  GetClientWorldEntity()->GetClientRenderable(),
 													  mat_postprocess_x.GetInt(), mat_postprocess_y.GetInt() );
+
+            // CS:GO's RGB blur cannot share L4D2's bile mask. Blur only after
+            // the mask has been composited; use the native fade_blur material.
+            if ( !bPostVGui && debug_postproc.GetInt() == 0 &&
+                 s_flScreenBlurStrength[GET_ACTIVE_SPLITSCREEN_SLOT()] > 0.0001f )
+                DoBlurFade(s_flScreenBlurStrength[GET_ACTIVE_SPLITSCREEN_SLOT()], 0.0f, x, y, w, h);
 
 			if ( g_bDumpRenderTargets )
 			{
@@ -2202,7 +2330,7 @@ void DoBlurFade( float flStrength, float flDesaturate, int x, int y, int w, int 
 	UpdateScreenEffectTexture();
 
 	CMatRenderContextPtr pRenderContext( materials );
-	Generate8BitBloomTexture( pRenderContext, x, y, w, h, false, false );
+	if ( !Generate8BitBloomTexture( pRenderContext, x, y, w, h, false, false ) ) return;
 
 	int nViewportX, nViewportY, nViewportWidth, nViewportHeight;
 	pRenderContext->GetViewport( nViewportX, nViewportY, nViewportWidth, nViewportHeight );
@@ -2875,6 +3003,7 @@ void DoDepthOfField( const CViewSetup &view )
 	CMatRenderContextPtr pRenderContext( materials );
 
 	ITexture *pSrc = materials->FindTexture( "_rt_FullFrameFB", TEXTURE_GROUP_RENDER_TARGET );
+	if ( IsErrorTexture(pSrc) || view.width <= 0 || view.height <= 0 ) return;
 	int nSrcWidth = pSrc->GetActualWidth();
 	int nSrcHeight = pSrc->GetActualHeight();
 
@@ -2888,21 +3017,23 @@ void DoDepthOfField( const CViewSetup &view )
 		pRenderContext->PushRenderTargetAndViewport();
 		ITexture *dest_rt0 = materials->FindTexture( "_rt_SmallFB0", TEXTURE_GROUP_RENDER_TARGET );
 
-		// *Everything* in here relies on the small RTs being exactly 1/4 the full FB res
-		Assert( dest_rt0->GetActualWidth()  == pSrc->GetActualWidth()  / 4 );
-		Assert( dest_rt0->GetActualHeight() == pSrc->GetActualHeight() / 4 );
+        if ( !DownsampleFBQuarterSize(pRenderContext, nSrcWidth, nSrcHeight, dest_rt0, true) )
+        {
+            pRenderContext->PopRenderTargetAndViewport();
+            return;
+        }
 
-		// Downsample fb to rt0
-		DownsampleFBQuarterSize( pRenderContext, nSrcWidth, nSrcHeight, dest_rt0, true );
-		
 		//////////////////////////////////////
 		// Additional blur using 3x3 gaussian
 		//////////////////////////////////////
 
 		IMaterial *pMat = materials->FindMaterial( "dev/blurgaussian_3x3", TEXTURE_GROUP_OTHER, true );
 
-		if ( pMat == NULL )
+		if ( !pMat || pMat->IsErrorMaterial() )
+		{
+			pRenderContext->PopRenderTargetAndViewport();
 			return;
+		}
 
 		SetMaterialVarFloat( pMat, "$c0_x", 0.5f / (float)dest_rt0->GetActualWidth() );
 		SetMaterialVarFloat( pMat, "$c0_y", 0.5f / (float)dest_rt0->GetActualHeight() );
@@ -2910,10 +3041,15 @@ void DoDepthOfField( const CViewSetup &view )
 		SetMaterialVarFloat( pMat, "$c1_y", 0.5f / (float)dest_rt0->GetActualHeight() );
 
 		ITexture *dest_rt1 = materials->FindTexture( "_rt_SmallFB1", TEXTURE_GROUP_RENDER_TARGET );
+		if ( IsErrorTexture(dest_rt1) || dest_rt1->GetActualWidth() <= 0 || dest_rt1->GetActualHeight() <= 0 )
+		{
+			pRenderContext->PopRenderTargetAndViewport();
+			return;
+		}
 		SetRenderTargetAndViewPort( dest_rt1 );
 
 		pRenderContext->DrawScreenSpaceRectangle(
-			pMat, 0, 0, nSrcWidth/4, nSrcHeight/4,
+			pMat, 0, 0, dest_rt1->GetActualWidth(), dest_rt1->GetActualHeight(),
 			0, 0, dest_rt0->GetActualWidth()-1, dest_rt0->GetActualHeight()-1,
 			dest_rt0->GetActualWidth(), dest_rt0->GetActualHeight() );
 
@@ -2934,7 +3070,7 @@ void DoDepthOfField( const CViewSetup &view )
 
 	IMaterial *pMatDOF = materials->FindMaterial( "dev/depth_of_field", TEXTURE_GROUP_OTHER, true );
 
-	if ( pMatDOF == NULL )
+	if ( !pMatDOF || pMatDOF->IsErrorMaterial() )
 		return;
 
 	SetMaterialVarFloat( pMatDOF, "$nearPlane", view.zNear );
@@ -2974,7 +3110,7 @@ void DoDepthOfField( const CViewSetup &view )
 
 void DrawModulationQuad( IMaterial *pMaterial, IMatRenderContext *pRenderContext, uint8 r, uint8 g, uint8 b, uint8 a, float fDepth )
 {
-	pRenderContext->EnableClipping( false );
+	const bool wasClipping = pRenderContext->EnableClipping( false );
 	pRenderContext->Bind( pMaterial );
 
 	IMesh* pMesh = pRenderContext->GetDynamicMesh( true );
@@ -3057,7 +3193,7 @@ void DrawModulationQuad( IMaterial *pMaterial, IMatRenderContext *pRenderContext
 
 	pRenderContext->MatrixMode( MATERIAL_PROJECTION );
 	pRenderContext->PopMatrix();
-	pRenderContext->EnableClipping( true );
+	pRenderContext->EnableClipping( wasClipping );
 }
 
 ConVar cl_blurClearAlpha( "cl_blurClearAlpha", "0", 0, "0-255, but 0 has errors at the moment" );
@@ -3134,7 +3270,13 @@ void BlurEntity( IClientRenderable *pRenderable, bool bPreDraw, int drawFlags, c
 		Assert( dest_rt[0]->GetActualHeight() == pFullFrameFB->GetActualHeight() / 4 );
 
 		// Downsample fb to rt0
-		DownsampleFBQuarterSize( pRenderContext, nSrcWidth, nSrcHeight, dest_rt[0], true );
+        if ( !DownsampleFBQuarterSize( pRenderContext, nSrcWidth, nSrcHeight, dest_rt[0], true ) )
+        {
+            pRenderContext->OverrideAlphaWriteEnable(false, true);
+            pRenderContext->PopRenderTargetAndViewport();
+            if ( bPreDraw ) pRenderable->DrawModel(drawFlags, instance);
+            return;
+        }
 
 		//////////////////////////////////////
 		// Additional blur
@@ -3146,7 +3288,7 @@ void BlurEntity( IClientRenderable *pRenderable, bool bPreDraw, int drawFlags, c
 			SetMaterialVarFloat( pBlurPass[i], "$c0_y", flBlurTapSize / (float)dest_rt[i]->GetActualHeight() );
 		}
 
-		int iBlurPasses = cl_blurPasses.GetInt();
+		int iBlurPasses = clamp(cl_blurPasses.GetInt(), 0, 16);
 	
 		for( int i = 0; i < iBlurPasses; ++i )
 		{
@@ -3195,6 +3337,7 @@ void BlurEntity( IClientRenderable *pRenderable, bool bPreDraw, int drawFlags, c
 			vTest.z = (i & (1 << 2)) ? vMaxs.z : vMins.z;
 			Vector4D vOut;
 			matWorldViewProj.V4Mul( vTest, vOut );
+			if ( vOut.w <= 0.00001f || !IsFinite(vOut.w) || !IsFinite(vOut.z) ) continue;
 			float fDepth = vOut.z/vOut.w;
 			if( fDepth < fClosestBBoxDepth )
 				fClosestBBoxDepth = fDepth;

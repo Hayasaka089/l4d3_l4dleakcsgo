@@ -693,6 +693,12 @@ BEGIN_VS_SHADER_FLAGS( Engine_Post_dx9, "Engine post-processing effects (softwar
 
 			// Local Contrast
 			bool bLocalContrastEnable = ( params[ LOCALCONTRASTENABLE ]->GetIntValue() != 0 ) && ( params[ ALLOWLOCALCONTRAST ]->GetIntValue() != 0 );
+#ifdef TERROR
+			// Match the client-side blur generation gate; do not sample a stale luminance mask.
+			ConVarRef localContrastEnable( "mat_local_contrast_enable", true );
+			if ( localContrastEnable.IsValid() && !localContrastEnable.GetBool() )
+				bLocalContrastEnable = false;
+#endif
 			bool bBlurredVignetteEnable = ( bLocalContrastEnable ) && ( params[ BLURREDVIGNETTEENABLE ]->GetIntValue() != 0 );
 
 			if ( bLocalContrastEnable )

@@ -79,6 +79,47 @@ $Configuration
 $Project "Client (Terror)"
 
 {
+	$Folder "Unused L4D2 Content"
+	{
+		$Folder "Weapons"
+		{
+			$File "$SRCDIR\game\shared\terror\weapons\flare.cpp"
+			{
+				$Configuration "Debug" { $ExcludedFromBuild "Yes" }
+				$Configuration "Release" { $ExcludedFromBuild "Yes" }
+			}
+			$File "$SRCDIR\game\shared\terror\weapons\flare.h"
+			$File "$SRCDIR\game\shared\terror\weapons\flash.cpp"
+			{
+				$Configuration "Debug" { $ExcludedFromBuild "Yes" }
+				$Configuration "Release" { $ExcludedFromBuild "Yes" }
+			}
+			$File "$SRCDIR\game\shared\terror\weapons\flash.h"
+			$File "$SRCDIR\game\shared\terror\weapons\lawrocket.cpp"
+			{
+				$Configuration "Debug" { $ExcludedFromBuild "Yes" }
+				$Configuration "Release" { $ExcludedFromBuild "Yes" }
+			}
+			$File "$SRCDIR\game\shared\terror\weapons\lawrocket.h"
+			$File "$SRCDIR\game\shared\terror\weapons\lawrocketlauncher.cpp"
+			{
+				$Configuration "Debug" { $ExcludedFromBuild "Yes" }
+				$Configuration "Release" { $ExcludedFromBuild "Yes" }
+			}
+			$File "$SRCDIR\game\shared\terror\weapons\lawrocketlauncher.h"
+			$File "$SRCDIR\game\shared\terror\weapons\machinegun.cpp"
+			{
+				$Configuration "Debug" { $ExcludedFromBuild "Yes" }
+				$Configuration "Release" { $ExcludedFromBuild "Yes" }
+			}
+			$File "$SRCDIR\game\shared\terror\weapons\machinegun.h"
+			$File "$SRCDIR\game\shared\terror\weapons\survivorfist.cpp"
+			{
+				$Configuration "Debug" { $ExcludedFromBuild "Yes" }
+				$Configuration "Release" { $ExcludedFromBuild "Yes" }
+			}
+			$File "$SRCDIR\game\shared\terror\weapons\survivorfist.h"
+		}
 
   $Folder "CSGO Original Entities"
   {

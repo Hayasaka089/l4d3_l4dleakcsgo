@@ -138,7 +138,7 @@ void CGameInstructorUserNotificationsListener::OnEvent( KeyValues *pEvent )
 {
 	char const *szEvent = pEvent->GetName();
 
-	if ( !Q_stricmp( szEvent, "OnProfileStorageAvailable" ) )
+	if ( !Q_stricmp( szEvent, "OnProfileStorageAvailable" ) || !Q_stricmp( szEvent, "OnProfileDataLoaded" ) )
 	{
 		OnStorageDeviceAvailable( pEvent->GetInt( "iController" ) );
 	}
@@ -170,6 +170,7 @@ void CGameInstructorUserNotificationsListener::OnStorageDeviceAvailable( int iCt
 #else
 	int iSlot = iCtrlr;
 #endif
+	if ( iSlot < 0 || iSlot >= MAX_SPLITSCREEN_PLAYERS ) return;
 
 	ACTIVE_SPLITSCREEN_PLAYER_GUARD( iSlot );
 	GetGameInstructor().RefreshDisplaysAndSuccesses();
@@ -220,6 +221,9 @@ bool C_GameInstructor::Init( void )
 		ConColorMsg( Color( 64, 128, 255, 255 ), "Initializing...\n" );
 	}
 
+	// CS:GO reentry guard: never register a second set of lessons/listeners.
+	if ( m_bInitialized ) return true;
+	m_bInitialized = true;
 	m_bNoDraw = false;
 	m_bHiddenDueToOtherElements = false;
 
@@ -231,6 +235,9 @@ bool C_GameInstructor::Init( void )
 	m_fNextStartSoundTime = 0;
 
 	ReadLessonsFromFile( GAMEINSTRUCTOR_SCRIPT_FILE );
+	// Additive mod lessons; retail definitions retain priority.
+	if ( filesystem->FileExists("scripts/mod_lessons.txt", "GAME") )
+		ReadLessonsFromFile("scripts/mod_lessons.txt");
 
 	InitLessonPrerequisites();
 
@@ -286,10 +293,18 @@ void C_GameInstructor::Shutdown( void )
 
 	// Stop listening for events
 	StopListeningForAllEvents();
+	m_bInitialized = false;
+	m_bHasLoadedSaveData = false;
 }
 
 void C_GameInstructor::UpdateHiddenByOtherElements( void )
 {
+	if ( !GetClientMode() || !GetClientMode()->GetViewport() || !GetFullscreenClientMode() || !GetFullscreenClientMode()->GetViewport() )
+	{
+		if ( !m_bHiddenDueToOtherElements ) StopAllLessons();
+		m_bHiddenDueToOtherElements = true;
+		return;
+	}
 	if ( CTerrorGameRules::HasPlayerControlledZombies() )
 	{
 		if ( !m_hVSScoreboard.Get() )
@@ -398,6 +413,7 @@ void C_GameInstructor::Update( float frametime )
 
 	VPROF_BUDGET( "C_GameInstructor::Update", "GameInstructor" );
 
+	if ( !m_bInitialized || sv_gameinstructor_disable.GetBool() ) return;
 	UpdateHiddenByOtherElements();
 
 	if ( !gameinstructor_enable.GetBool() || m_bNoDraw || m_bHiddenDueToOtherElements )
@@ -971,6 +987,7 @@ bool C_GameInstructor::WriteSaveData( void )
 	}
 #endif
 
+	if ( !bWriteSuccess ) m_bDirtySaveData = true;
 	return bWriteSuccess;
 }
 
@@ -1039,6 +1056,31 @@ void C_GameInstructor::MarkSucceeded( const char *pchLessonName )
 	}
 }
 
+bool C_GameInstructor::IsLessonOfSameTypeOpen( const CBaseLesson *pLesson ) const
+{
+    if ( !pLesson ) return false;
+    FOR_EACH_VEC(m_OpenOpportunities, i)
+        if ( !Q_strcmp(m_OpenOpportunities[i]->GetName(), pLesson->GetName()) ) return true;
+    return false;
+}
+
+void C_GameInstructor::PlaySound( const char *pchSoundName )
+{
+    if ( !pchSoundName || !*pchSoundName ) return;
+    C_BasePlayer *pLocalPlayer = C_BasePlayer::GetLocalPlayer();
+    if ( !pLocalPlayer ) return;
+    if ( Q_strcmp(m_szPreviousStartSound, pchSoundName) )
+    {
+        V_strncpy(m_szPreviousStartSound, pchSoundName, sizeof(m_szPreviousStartSound));
+        m_fNextStartSoundTime = 0.0f;
+    }
+    if ( gpGlobals->curtime >= m_fNextStartSoundTime )
+    {
+        pLocalPlayer->EmitSound(pchSoundName);
+        m_fNextStartSoundTime = gpGlobals->curtime + MAX(0.0f, gameinstructor_start_sound_cooldown.GetFloat());
+    }
+}
+
 bool C_GameInstructor::OpenOpportunity( CBaseLesson *pLesson )
 {
 	ACTIVE_SPLITSCREEN_PLAYER_GUARD( m_nSplitScreenSlot );
@@ -1089,29 +1131,11 @@ bool C_GameInstructor::OpenOpportunity( CBaseLesson *pLesson )
 		return false;
 	}
 
-	if ( pLesson->InstanceType() == LESSON_INSTANCE_SINGLE_OPEN )
-	{
-		// We don't want more than one of this type, so check if one is already open
-		for ( int i = 0; i < m_OpenOpportunities.Count(); ++i )
-		{
-			CBaseLesson *pOpenOpportunity = m_OpenOpportunities[ i ];
-
-			if ( Q_strcmp( pOpenOpportunity->GetName(), pLesson->GetName() ) == 0 )
-			{	
-				if ( gameinstructor_verbose.GetInt() > 0 )
-				{
-					ConColorMsg( Color( 255, 128, 64, 255 ), "GAME INSTRUCTOR: " );
-					ConColorMsg( Color( 64, 128, 255, 255 ), "Opportunity " );
-					ConColorMsg( Color( 255, 0, 0, 255 ), "\"%s\" ", pLesson->GetName() );
-					ConColorMsg( Color( 64, 128, 255, 255 ), "NOT opened (there is already an open lesson of this type).\n" );
-				}
-
-				// Don't add another lesson of this type
-				delete pLesson;
-				return false;
-			}
-		}
-	}
+    if ( pLesson->InstanceType() == LESSON_INSTANCE_SINGLE_OPEN && IsLessonOfSameTypeOpen(pLesson) )
+    {
+        delete pLesson;
+        return false;
+    }
 
 	if ( pLesson->InstanceType() == LESSON_INSTANCE_FIXED_REPLACE )
 	{
@@ -1329,24 +1353,7 @@ bool C_GameInstructor::UpdateActiveLesson( CBaseLesson *pLesson, const CBaseLess
 				ConColorMsg( Color( 64, 128, 255, 255 ), ".\n" );
 			}
 
-			// emit alert sound
-			C_BasePlayer *pLocalPlayer = C_BasePlayer::GetLocalPlayer();
-			if ( pLocalPlayer )
-			{
-				// Local player exists
-				if ( pLesson->GetStartSound()[ 0 ] != '\0' && Q_strcmp( m_szPreviousStartSound, pLesson->GetStartSound() ) != 0 )
-				{
-					Q_strcpy( m_szPreviousStartSound, pLesson->GetStartSound() );
-					m_fNextStartSoundTime = 0;
-				}
-
-				if ( gpGlobals->curtime >= m_fNextStartSoundTime && pLesson->GetStartSound()[ 0 ] != '\0' )
-				{
-					// A sound was specified, so play it!
-					pLocalPlayer->EmitSound( pLesson->GetStartSound() );
-					m_fNextStartSoundTime = gpGlobals->curtime + gameinstructor_start_sound_cooldown.GetFloat();
-				}
-			}
+			PlaySound(pLesson->GetStartSound());
 		}
 		else
 		{
@@ -1469,6 +1476,7 @@ void C_GameInstructor::ReadLessonsFromFile( const char *pchFileName )
 
 	for ( m_pScriptKeys = pLessonKeys->GetFirstTrueSubKey(); m_pScriptKeys; m_pScriptKeys = m_pScriptKeys->GetNextTrueSubKey() )
 	{
+		if ( GetLesson_Internal(m_pScriptKeys->GetName()) ) continue;
 		const char *pchType = m_pScriptKeys->GetString( "type", "icon" );
 		if ( Q_stricmp( pchType, "icon" ) == 0 )
 		{

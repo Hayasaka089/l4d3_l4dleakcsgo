@@ -23,7 +23,8 @@ IMPLEMENT_CLIENTCLASS_DT( C_PostProcessController, DT_PostProcessController, CPo
 	RecvPropFloat( RECVINFO(m_fGrainStrength) ),
 	RecvPropFloat( RECVINFO(m_fTopVignetteStrength) ),
 	RecvPropFloat( RECVINFO(m_fFadeTime) ),
-	RecvPropBool( RECVINFO(m_bMaster) )
+	RecvPropBool( RECVINFO(m_bMaster) ),
+	RecvPropFloat( RECVINFO(m_fScreenBlurStrength) )
 END_RECV_TABLE()
 
 C_PostProcessController* C_PostProcessController::ms_pMasterController = NULL;
@@ -39,6 +40,7 @@ C_PostProcessController::C_PostProcessController( void )
 	m_fGrainStrength( 1.0f ),
 	m_fTopVignetteStrength( 1.0f ),
 	m_fFadeTime( 2.0f ),
+	m_fScreenBlurStrength( 0.0f ),
 	m_bMaster( false )
 {
 	if ( ms_pMasterController == NULL )

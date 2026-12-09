@@ -31,7 +31,7 @@ void DoBlurFade( float flStrength, float flDesaturate, int x, int y, int w, int 
 
 void SetPostProcessParams(	float flLocalContrastStrength, float flLocalContrastEdgeStrength, float flVignetteStart,
 							float flVignetteEnd, float flVignetteBlurStrength, float flFadeToBlackStrength, 
-							float flGrainStrength, float flTopVignetteStrength );
+							float flGrainStrength, float flTopVignetteStrength, float flScreenBlurStrength = 0.0f );
 
 void SetViewFadeParams( byte r, byte g, byte b, byte a, bool bModulate );
 

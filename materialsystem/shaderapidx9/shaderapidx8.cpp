@@ -12591,13 +12591,10 @@ void CShaderAPIDx8::CopyRenderTargetToTextureEx( ShaderAPITextureHandle_t textur
 			static D3DCAPS s_StretchRectDeviceCaps;
 			static HRESULT s_hrStretchRectDeviceCaps = E_FAIL;
 
-			if ( bDebugStretchRect )
-			{
-				memset( &srcDesc, 0, sizeof( srcDesc ) );
-				memset( &dstDesc, 0, sizeof( dstDesc ) );
-				hrGetSrcDesc = pRenderTargetSurface->GetDesc( &srcDesc );
-				hrGetDstDesc = pDstSurf->GetDesc( &dstDesc );
-
+            hrGetSrcDesc = pRenderTargetSurface->GetDesc( &srcDesc );
+            hrGetDstDesc = pDstSurf->GetDesc( &dstDesc );
+            if ( bDebugStretchRect )
+            {
 				D3DDeviceWrapper *pDevice = Dx9Device();
 				if ( pDevice != s_pStretchRectCapsDevice || FAILED( s_hrStretchRectDeviceCaps ) )
 				{
@@ -12627,9 +12624,48 @@ void CShaderAPIDx8::CopyRenderTargetToTextureEx( ShaderAPITextureHandle_t textur
 				}
 			}
 
-			hr = Dx9Device()->StretchRect( pRenderTargetSurface, pSrcRectD3D,
-										   pDstSurf, pDstRectD3D, D3DTEXF_LINEAR );
-			if ( bDebugStretchRect && FAILED( hr ) )
+            D3DTEXTUREFILTERTYPE copyFilter = D3DTEXF_LINEAR;
+            if ( SUCCEEDED(hrGetSrcDesc) && SUCCEEDED(hrGetDstDesc) )
+            {
+                const RECT fullSrc = { 0, 0, (LONG)srcDesc.Width, (LONG)srcDesc.Height };
+                const RECT fullDst = { 0, 0, (LONG)dstDesc.Width, (LONG)dstDesc.Height };
+                const RECT &src = pSrcRectD3D ? *pSrcRectD3D : fullSrc;
+                const RECT &dst = pDstRectD3D ? *pDstRectD3D : fullDst;
+                const bool sameSize = (src.right-src.left == dst.right-dst.left &&
+                                       src.bottom-src.top == dst.bottom-dst.top);
+                copyFilter = sameSize ? D3DTEXF_NONE : D3DTEXF_LINEAR;
+                if ( srcDesc.MultiSampleType != D3DMULTISAMPLE_NONE &&
+                     dstDesc.MultiSampleType == D3DMULTISAMPLE_NONE )
+                {
+                    // D3D9 MSAA resolve is a full-surface, unfiltered copy.
+                    // Do not ask the driver to resolve and scale/crop in one StretchRect.
+                    if ( EqualRect(&src, &fullSrc) && EqualRect(&dst, &fullDst) &&
+                         srcDesc.Width == dstDesc.Width && srcDesc.Height == dstDesc.Height &&
+                         srcDesc.Format == dstDesc.Format )
+                    {
+                        copyFilter = D3DTEXF_NONE;
+                        hr = Dx9Device()->StretchRect(pRenderTargetSurface, NULL, pDstSurf, NULL, copyFilter);
+                    }
+                    else
+                    {
+                        IDirect3DSurface9 *resolved = NULL;
+                        hr = Dx9Device()->CreateRenderTarget(srcDesc.Width, srcDesc.Height,
+                            srcDesc.Format, D3DMULTISAMPLE_NONE, 0, FALSE, &resolved, NULL);
+                        if ( SUCCEEDED(hr) && resolved )
+                        {
+                            hr = Dx9Device()->StretchRect(pRenderTargetSurface, NULL, resolved, NULL, D3DTEXF_NONE);
+                            if ( SUCCEEDED(hr) )
+                                hr = Dx9Device()->StretchRect(resolved, pSrcRectD3D, pDstSurf, pDstRectD3D, copyFilter);
+                        }
+                        if ( resolved ) resolved->Release();
+                    }
+                }
+                else
+                    hr = Dx9Device()->StretchRect(pRenderTargetSurface, pSrcRectD3D, pDstSurf, pDstRectD3D, copyFilter);
+            }
+            else
+                hr = Dx9Device()->StretchRect(pRenderTargetSurface, pSrcRectD3D, pDstSurf, pDstRectD3D, copyFilter);
+            if ( bDebugStretchRect && FAILED( hr ) )
 			{
 				const char *pTextureName = pTexture->m_DebugName.String();
 				if ( !pTextureName )
@@ -12669,7 +12705,7 @@ void CShaderAPIDx8::CopyRenderTargetToTextureEx( ShaderAPITextureHandle_t textur
 				signature = StretchRectDebugHashValue( signature, (unsigned int)dstEffectiveRect.top );
 				signature = StretchRectDebugHashValue( signature, (unsigned int)dstEffectiveRect.right );
 				signature = StretchRectDebugHashValue( signature, (unsigned int)dstEffectiveRect.bottom );
-				signature = StretchRectDebugHashValue( signature, (unsigned int)D3DTEXF_LINEAR );
+				signature = StretchRectDebugHashValue( signature, (unsigned int)copyFilter );
 				signature = StretchRectDebugHashValue( signature, (unsigned int)hrGetDeviceCaps );
 				signature = StretchRectDebugHashValue( signature, s_StretchRectDeviceCaps.DevCaps2 );
 				signature = StretchRectDebugHashValue( signature, s_StretchRectDeviceCaps.StretchRectFilterCaps );
@@ -12684,7 +12720,7 @@ void CShaderAPIDx8::CopyRenderTargetToTextureEx( ShaderAPITextureHandle_t textur
 						"src=%ux%u fmt=0x%08x type=%u usage=0x%08x pool=%u ms=%u quality=%u "
 						"dst=%ux%u fmt=0x%08x type=%u usage=0x%08x pool=%u ms=%u quality=%u "
 						"srcRectNull=%d srcRect=(%ld,%ld)-(%ld,%ld) dstRectNull=%d dstRect=(%ld,%ld)-(%ld,%ld) "
-						"filter=LINEAR(%u) GetDeviceCaps=0x%08x DevCaps2=0x%08x StretchRectFilterCaps=0x%08x "
+						"filter=%u GetDeviceCaps=0x%08x DevCaps2=0x%08x StretchRectFilterCaps=0x%08x "
 						"textureStretch=%d minLinear=%d magLinear=%d StretchRect=0x%08x\n",
 						m_CurrentFrame, occurrence, suppressed, signature, nRenderTargetID, (unsigned int)textureHandle, pTextureName,
 						(unsigned int)hrGetRenderTarget, (unsigned int)hrGetSurfaceLevel,
@@ -12695,7 +12731,7 @@ void CShaderAPIDx8::CopyRenderTargetToTextureEx( ShaderAPITextureHandle_t textur
 						(unsigned int)dstDesc.Pool, (unsigned int)dstDesc.MultiSampleType, dstDesc.MultiSampleQuality,
 						pSrcRect ? 0 : 1, srcEffectiveRect.left, srcEffectiveRect.top, srcEffectiveRect.right, srcEffectiveRect.bottom,
 						pDstRect ? 0 : 1, dstEffectiveRect.left, dstEffectiveRect.top, dstEffectiveRect.right, dstEffectiveRect.bottom,
-						(unsigned int)D3DTEXF_LINEAR, (unsigned int)hrGetDeviceCaps,
+						(unsigned int)copyFilter, (unsigned int)hrGetDeviceCaps,
 						s_StretchRectDeviceCaps.DevCaps2, s_StretchRectDeviceCaps.StretchRectFilterCaps,
 						(s_StretchRectDeviceCaps.DevCaps2 & D3DDEVCAPS2_CAN_STRETCHRECT_FROM_TEXTURES) ? 1 : 0,
 						(s_StretchRectDeviceCaps.StretchRectFilterCaps & D3DPTFILTERCAPS_MINFLINEAR) ? 1 : 0,

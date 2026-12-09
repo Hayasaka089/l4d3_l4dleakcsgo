@@ -74,6 +74,9 @@ public:
 	float		m_pulseStart;			// time stamp when pulsing started
 	int			m_declutterIndex;		// sort order from the declutterer
 	int			m_lastDeclutterIndex;	// last sort order from the declutterer
+	float		m_fDrawArrowAngle;	// CS:GO continuous directional arrow
+	int			m_targetX, m_targetY;	// Projected target before decluttering
+	bool		m_bTargetProjected;
 	int			m_drawArrowDirection;	// Whether to draw an arrow indicating this target is off-screen, also tells us which arrow to draw (left, up, etc.)
 	int			m_captionWide;			// How wide (pixels) my caption is.
 	bool		m_bDrawControllerButton;

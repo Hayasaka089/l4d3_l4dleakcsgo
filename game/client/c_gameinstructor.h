@@ -23,6 +23,7 @@ public:
 
 		m_bHasLoadedSaveData = false;
 		m_bDirtySaveData = false;
+		m_bInitialized = false;
 	}
 
 	void SetSlot( int nSlot ) { m_nSplitScreenSlot = nSlot; }
@@ -48,6 +49,8 @@ public:
 	void MarkSucceeded( const char *pchLessonName );
 
 	bool OpenOpportunity( CBaseLesson *pLesson );
+	bool IsLessonOfSameTypeOpen( const CBaseLesson *pLesson ) const;
+	void PlaySound( const char *pchSoundName );
 
 	void DumpOpenOpportunities( void );
 
@@ -92,6 +95,7 @@ private:
 
 	bool	m_bHasLoadedSaveData;
 	bool	m_bDirtySaveData;
+	bool	m_bInitialized;
 
 	vgui::PHandle	 m_hVSScoreboard;
 	vgui::PHandle	 m_hVSResults;

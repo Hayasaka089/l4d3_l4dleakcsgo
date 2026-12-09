@@ -5415,4 +5415,50 @@
     <ClInclude Include="env_ambient_light.h" />
     <ClInclude Include="spatialentity.h" />
   </ItemGroup>
+  <ItemGroup>
+    <Filter Include="Unused L4D2 Content">
+      <UniqueIdentifier>{80893BF6-569C-5F26-AC43-42B3E192CB39}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Unused L4D2 Content\Weapons">
+      <UniqueIdentifier>{67E1FB3D-850E-5453-8152-8D102AB4FCA7}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="..\..\game\shared\terror\weapons\flare.cpp">
+      <Filter>Unused L4D2 Content\Weapons</Filter>
+    </ClCompile>
+    <ClInclude Include="..\..\game\shared\terror\weapons\flare.h">
+      <Filter>Unused L4D2 Content\Weapons</Filter>
+    </ClInclude>
+    <ClCompile Include="..\..\game\shared\terror\weapons\flash.cpp">
+      <Filter>Unused L4D2 Content\Weapons</Filter>
+    </ClCompile>
+    <ClInclude Include="..\..\game\shared\terror\weapons\flash.h">
+      <Filter>Unused L4D2 Content\Weapons</Filter>
+    </ClInclude>
+    <ClCompile Include="..\..\game\shared\terror\weapons\lawrocket.cpp">
+      <Filter>Unused L4D2 Content\Weapons</Filter>
+    </ClCompile>
+    <ClInclude Include="..\..\game\shared\terror\weapons\lawrocket.h">
+      <Filter>Unused L4D2 Content\Weapons</Filter>
+    </ClInclude>
+    <ClCompile Include="..\..\game\shared\terror\weapons\lawrocketlauncher.cpp">
+      <Filter>Unused L4D2 Content\Weapons</Filter>
+    </ClCompile>
+    <ClInclude Include="..\..\game\shared\terror\weapons\lawrocketlauncher.h">
+      <Filter>Unused L4D2 Content\Weapons</Filter>
+    </ClInclude>
+    <ClCompile Include="..\..\game\shared\terror\weapons\machinegun.cpp">
+      <Filter>Unused L4D2 Content\Weapons</Filter>
+    </ClCompile>
+    <ClInclude Include="..\..\game\shared\terror\weapons\machinegun.h">
+      <Filter>Unused L4D2 Content\Weapons</Filter>
+    </ClInclude>
+    <ClCompile Include="..\..\game\shared\terror\weapons\survivorfist.cpp">
+      <Filter>Unused L4D2 Content\Weapons</Filter>
+    </ClCompile>
+    <ClInclude Include="..\..\game\shared\terror\weapons\survivorfist.h">
+      <Filter>Unused L4D2 Content\Weapons</Filter>
+    </ClInclude>
+  </ItemGroup>
 </Project>

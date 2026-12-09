@@ -38,6 +38,7 @@ BEGIN_DATADESC( CEnvInstructorHint )
 	DEFINE_KEYFIELD( m_bSuppressRest, FIELD_BOOLEAN, "hint_suppress_rest" ),
 	DEFINE_KEYFIELD( m_iszBinding, FIELD_STRING, "hint_binding" ),
 	DEFINE_KEYFIELD( m_bAllowNoDrawTarget, FIELD_BOOLEAN, "hint_allow_nodraw_target" ),	
+	DEFINE_KEYFIELD( m_bLocalPlayerOnly, FIELD_BOOLEAN, "hint_local_player_only" ),
 	DEFINE_KEYFIELD( m_bAutoStart, FIELD_BOOLEAN, "hint_auto_start" ), 
 	DEFINE_KEYFIELD( m_iszName, FIELD_STRING, "hint_name" ),
 	
@@ -57,6 +58,7 @@ CEnvInstructorHint::CEnvInstructorHint()
 	// New fields, set them to the default value of previously shipped instances
 	m_iInstanceType = 2; //LESSON_INSTANCE_FIXED_REPLACE;
 	m_iDisplayLimit = 0;
+	m_bLocalPlayerOnly = false;
 }
 
 CEnvInstructorHint::~CEnvInstructorHint()
@@ -92,20 +94,34 @@ bool CEnvInstructorHint::EnvInstructorHintVisibilityMonitorCallback( CBaseEntity
 //-----------------------------------------------------------------------------
 void CEnvInstructorHint::InputShowHint( inputdata_t &inputdata )
 {
+    CBasePlayer *pPlayer = ToBasePlayer(inputdata.pActivator);
+    // CS:GO supports a named player (including !activator) in ShowHint.
+    // Keep L4D2's existing userid filter and event schema.
+    if ( inputdata.value.FieldType() == FIELD_STRING )
+    {
+        const char *name = inputdata.value.String();
+        if ( name && *name )
+        {
+            pPlayer = ToBasePlayer(gEntList.FindEntityByName(NULL, name, this,
+                                                            inputdata.pActivator, inputdata.pCaller));
+            if ( !pPlayer ) return;
+        }
+    }
+    if ( m_bLocalPlayerOnly && !pPlayer ) return;
 	static int s_InstructorServerHintEventCreate = 0;
 	IGameEvent * event = gameeventmanager->CreateEvent( "instructor_server_hint_create", false, &s_InstructorServerHintEventCreate );
 	if ( event )
 	{
-		CBaseEntity *pTargetEntity = gEntList.FindEntityByName( NULL, m_iszHintTargetEntity );
+		CBaseEntity *pTargetEntity = gEntList.FindEntityByName( NULL, m_iszHintTargetEntity.ToCStr(), this, inputdata.pActivator, inputdata.pCaller );
 
 		char szColorString[128];
 		Q_snprintf( szColorString, sizeof( szColorString ), "%.3d,%.3d,%.3d", m_Color.r, m_Color.g, m_Color.b );
 
 		int iFlags = 0;
 		
-		iFlags |= (m_iPulseOption == 0) ? 0 : (LOCATOR_ICON_FX_PULSE_SLOW << (m_iPulseOption - 1));
-		iFlags |= (m_iAlphaOption == 0) ? 0 : (LOCATOR_ICON_FX_ALPHA_SLOW << (m_iAlphaOption - 1));
-		iFlags |= (m_iShakeOption == 0) ? 0 : (LOCATOR_ICON_FX_SHAKE_NARROW << (m_iShakeOption - 1));
+		iFlags |= (m_iPulseOption < 1 || m_iPulseOption > 3) ? 0 : (LOCATOR_ICON_FX_PULSE_SLOW << (m_iPulseOption - 1));
+		iFlags |= (m_iAlphaOption < 1 || m_iAlphaOption > 3) ? 0 : (LOCATOR_ICON_FX_ALPHA_SLOW << (m_iAlphaOption - 1));
+		iFlags |= (m_iShakeOption < 1 || m_iShakeOption > 2) ? 0 : (LOCATOR_ICON_FX_SHAKE_NARROW << (m_iShakeOption - 1));
 		iFlags |= m_bStatic ? LOCATOR_ICON_FX_STATIC : 0;
 
 		if ( !m_iszName )
@@ -113,7 +129,6 @@ void CEnvInstructorHint::InputShowHint( inputdata_t &inputdata )
 			m_iszName = GetEntityName();
 		}
 
-		CBasePlayer *pPlayer = dynamic_cast< CBasePlayer* >( inputdata.pActivator );
 		event->SetInt( "userid", pPlayer ? pPlayer->GetUserID() : 0 );
 		event->SetInt( "hint_entindex", entindex() );
 		event->SetString( "hint_name", m_iszName.ToCStr() );

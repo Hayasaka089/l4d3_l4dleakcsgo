@@ -31,6 +31,7 @@ public:
 
 	// Parse data from a map file
 	virtual void Activate();
+	virtual bool KeyValue( const char *szKeyName, const char *szValue );
 	virtual int UpdateTransmitState();
 
 	// Input handlers
@@ -41,6 +42,7 @@ public:
 	void InputSetVignetteBlurStrength(inputdata_t &data);
 	void InputSetFadeToBlackStrength(inputdata_t &data);
 	void InputSetGrainStrength(inputdata_t &data);
+	void InputSetScreenBlurStrength(inputdata_t &data);
 	void InputSetTopVignetteStrength(inputdata_t &data);
 	void InputSetFadeTime(inputdata_t &data);
 
@@ -49,7 +51,7 @@ public:
 
 	void Spawn( void );
 
-	bool IsMaster( void ) const { return HasSpawnFlags( SF_FOG_MASTER ); }
+	bool IsMaster( void ) const { return HasSpawnFlags( SF_POSTPROCESS_MASTER ); }
 
 public:
 
@@ -62,6 +64,7 @@ public:
 	CNetworkVar( float, m_fGrainStrength );
 	CNetworkVar( float, m_fTopVignetteStrength );
 	CNetworkVar( float, m_fFadeTime );
+	CNetworkVar( float, m_fScreenBlurStrength );
 	CNetworkVar( bool, m_bMaster );
 };
 

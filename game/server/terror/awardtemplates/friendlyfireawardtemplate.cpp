@@ -26,6 +26,7 @@ const float FRIENDLY_FIRE_RATE=2;
 //-----------------------------------------------------------------------------------------------------------
 CFriendlyFireAwardTemplate::CFriendlyFireAwardTemplate( int userid ) : CAwardTemplate( userid )
 {
+	Reset();
 }
 
 //-----------------------------------------------------------------------------------------------------------

@@ -51,6 +51,7 @@ struct PostProcessEffectParams_t
 	float fFadeToBlackStrength;
 	float fGrainStrength;
 	float fTopVignetteStrength;
+	float fScreenBlurStrength;
 };
 
 //--------------------------------------------------------------------------------------------------------

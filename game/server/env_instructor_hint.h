@@ -43,6 +43,7 @@ private:
 	bool		m_bSuppressRest;
 	string_t	m_iszBinding;
 	bool		m_bAllowNoDrawTarget;
+	bool		m_bLocalPlayerOnly;
 	bool		m_bAutoStart;
 };
 

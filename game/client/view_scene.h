@@ -92,10 +92,22 @@ inline void UpdateScreenEffectTexture( int textureIndex, int x, int y, int w, in
 	ITexture *pTexture = GetFullFrameFrameBufferTexture( textureIndex );
 	int nSrcWidth, nSrcHeight;
 	pRenderContext->GetRenderTargetDimensions( nSrcWidth, nSrcHeight );
+	if ( pActualRect ) { pActualRect->x = pActualRect->y = pActualRect->width = pActualRect->height = 0; }
+	if ( IsErrorTexture(pTexture) || nSrcWidth <= 0 || nSrcHeight <= 0 || w <= 0 || h <= 0 ) return;
 	int nDestWidth = pTexture->GetActualWidth();
 	int nDestHeight = pTexture->GetActualHeight();
 
-	Rect_t destRect = srcRect;
+    if ( nDestWidth <= 0 || nDestHeight <= 0 ) return;
+    // Clamp the source by endpoints; signed 64-bit arithmetic avoids overflow.
+    const int right = (int)clamp((int64)x + w, (int64)0, (int64)nSrcWidth);
+    const int bottom = (int)clamp((int64)y + h, (int64)0, (int64)nSrcHeight);
+    srcRect.x = clamp(x, 0, nSrcWidth);
+    srcRect.y = clamp(y, 0, nSrcHeight);
+    srcRect.width = right - srcRect.x;
+    srcRect.height = bottom - srcRect.y;
+    if ( srcRect.width <= 0 || srcRect.height <= 0 ) return;
+
+    Rect_t destRect = srcRect;
 	if( !bDestFullScreen && ( nSrcWidth > nDestWidth || nSrcHeight > nDestHeight ) )
 	{
 		// the source and target sizes aren't necessarily the same (specifically in dx7 where 
@@ -112,7 +124,14 @@ inline void UpdateScreenEffectTexture( int textureIndex, int x, int y, int w, in
 		destRect.height = clamp( destRect.height, 0, nDestHeight - destRect.y );
 	}
 
-	pRenderContext->CopyRenderTargetToTextureEx( pTexture, 0, &srcRect, bDestFullScreen ? NULL : &destRect );
+    if ( bDestFullScreen )
+    {
+        destRect.x = destRect.y = 0;
+        destRect.width = nDestWidth;
+        destRect.height = nDestHeight;
+    }
+    if ( destRect.width <= 0 || destRect.height <= 0 ) return;
+    pRenderContext->CopyRenderTargetToTextureEx( pTexture, 0, &srcRect, &destRect );
 	pRenderContext->SetFrameBufferCopyTexture( pTexture, textureIndex );
 
 	if ( pActualRect )
@@ -131,6 +150,7 @@ inline void DrawScreenEffectMaterial( IMaterial *pMaterial, int x, int y, int w,
 {
 	Rect_t actualRect;
 	UpdateScreenEffectTexture( 0, x, y, w, h, false, &actualRect );
+	if ( actualRect.width <= 0 || actualRect.height <= 0 || !pMaterial || pMaterial->IsErrorMaterial() ) return;
 	ITexture *pTexture = GetFullFrameFrameBufferTexture( 0 );
 
 	CMatRenderContextPtr pRenderContext( materials );

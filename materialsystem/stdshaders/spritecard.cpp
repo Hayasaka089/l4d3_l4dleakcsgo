@@ -282,7 +282,8 @@ BEGIN_VS_SHADER_FLAGS( Spritecard, "Help for Spritecard", SHADER_NOT_EDITABLE )
 				bDepthBlend = ( params[DEPTHBLEND]->GetIntValue() != 0 ) && mat_depthfeather_enable.GetBool();
 			}
 		}
-		bool bInverseDepthBlend = ( params[INVERSEDEPTHBLEND]->GetIntValue() != 0 );
+		// PC shader combos only support normal depth blending (INVERSEDEPTHBLEND=0).
+		bool bInverseDepthBlend = IsGameConsole() && bDepthBlend && ( params[INVERSEDEPTHBLEND]->GetIntValue() != 0 );
 		bool bAdditive2ndTexture = params[ADDBASETEXTURE2]->GetFloatValue() != 0.0;
 		bool bExtractGreenAlpha = ( params[EXTRACTGREENALPHA]->GetIntValue() != 0 );
 		int nSplineType = params[SPLINETYPE]->GetIntValue();
@@ -298,13 +299,14 @@ BEGIN_VS_SHADER_FLAGS( Spritecard, "Help for Spritecard", SHADER_NOT_EDITABLE )
 
 		bool bDistanceAlpha = ( params[DISTANCEALPHA]->GetIntValue() != 0 );
 		bool bOutLine = bDistanceAlpha && ( params[OUTLINE]->GetIntValue() != 0 );
-		bool bSoftEdges = bDistanceAlpha && ( params[OUTLINE]->GetIntValue() != 0 );
+		bool bSoftEdges = bDistanceAlpha && ( params[SOFTEDGES]->GetIntValue() != 0 );
 		bool bPerParticleOutline = bDistanceAlpha && ( !bSecondSequence ) && ( params[PERPARTICLEOUTLINE]->GetIntValue() );
 		float flIntensity = params[INTENSITY]->GetFloatValue();
 							
 		if ( nSplineType )
 		{
 			bDepthBlend = false; //splinecard_vsxx.fxc doesn't output all the data necessary for depth blending
+			bInverseDepthBlend = false;
 			bUseInstancing = false;
 			bBlendFrames = false;
 		}

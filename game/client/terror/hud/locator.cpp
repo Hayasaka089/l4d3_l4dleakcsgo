@@ -50,11 +50,19 @@ enum
 
 ConVar locator_fade_time( "locator_fade_time", "0.3", FCVAR_NONE, "Number of seconds it takes for a lesson to fully fade in/out." );
 ConVar locator_lerp_speed( "locator_lerp_speed", "5.0f", FCVAR_NONE, "Speed that static lessons move along the Y axis." );
-ConVar locator_lerp_rest( "locator_lerp_rest", "2.25f", FCVAR_NONE, "Number of seconds before moving from the center." );
+ConVar locator_lerp_rest( "locator_lerp_rest", "0.25f", FCVAR_NONE, "Number of seconds before moving from the center." );
 ConVar locator_lerp_time( "locator_lerp_time", "1.75f", FCVAR_NONE, "Number of seconds to lerp before reaching final destination" );
 ConVar locator_pulse_time( "locator_pulse_time", "1.0f", FCVAR_NONE, "Number of seconds to pulse after changing icon or position" );
 ConVar locator_split_maxwide_percent( "locator_split_maxwide_percent", "0.80f", FCVAR_CHEAT );
 ConVar locator_split_len( "locator_split_len", "0.5f", FCVAR_CHEAT );
+ConVar locator_background_style( "locator_background_style", "2", FCVAR_NONE, "0: arrows only; 1: all word bubbles; 2: onscreen bubbles and offscreen arrows." );
+ConVar locator_background_color( "locator_background_color", "16 16 16 100", FCVAR_NONE );
+ConVar locator_background_border_color( "locator_background_border_color", "16 16 16 0", FCVAR_NONE );
+ConVar locator_background_thickness_x( "locator_background_thickness_x", "8", FCVAR_NONE );
+ConVar locator_background_thickness_y( "locator_background_thickness_y", "0", FCVAR_NONE );
+ConVar locator_background_shift_x( "locator_background_shift_x", "3", FCVAR_NONE );
+ConVar locator_background_shift_y( "locator_background_shift_y", "1", FCVAR_NONE );
+ConVar locator_background_border_thickness( "locator_background_border_thickness", "2", FCVAR_NONE );
 extern ConVar in_joystick;
 extern ConVar gameui_ingame_menu_active;
 
@@ -89,6 +97,10 @@ void CLocatorTarget::Activate( int serialNumber )
 	m_lastXPos = ScreenWidth() / 2;
 	m_lastYPos = ScreenHeight() / 4;
 	m_drawArrowDirection = DRAW_ARROW_NO;
+	m_fDrawArrowAngle = 0.0f;
+	m_targetX = m_lastXPos;
+	m_targetY = m_lastYPos;
+	m_bTargetProjected = false;
 	m_lerpStart = gpGlobals->curtime;
 	m_pulseStart = gpGlobals->curtime;
 	m_declutterIndex = 0;
@@ -545,8 +557,9 @@ public:
 	virtual void PaintTarget( CLocatorTarget *pTarget );
 
 	void DrawStaticIcon( CLocatorTarget *pTarget );
+	void DrawPointerBackground( CLocatorTarget *pTarget, int nWide, int nTall, bool bPointer, bool bOffscreen );
 	void DrawDynamicIcon( CLocatorTarget *pTarget, bool bDrawCaption, bool bDrawSimpleArrow );
-	void DrawIndicatorArrow( int x, int y, int iconWide, int iconTall, int textWidth, int direction );
+	void DrawIndicatorArrow( int x, int y, int iconWide, int iconTall, int textWidth, int direction, float angle );
 	void DrawTargetCaption( CLocatorTarget *pTarget, int x, int y, bool bDrawMultiline );
 	int  GetScreenWidthForCaption( const wchar_t *pString, vgui::HFont hFont );
 	void DrawBindingName( CLocatorTarget *pTarget, const char *pchBindingName, int x, int y, bool bController );
@@ -1210,13 +1223,19 @@ void CLocatorPanel::ComputeTargetIconPosition( CLocatorTarget *pTarget, bool bSe
 	Vector vecDelta = vecTarget - MainViewOrigin(nSlot);
 	pTarget->m_distFromPlayer = VectorNormalize( vecDelta );
 
-	GetVectorInScreenSpace( vecTarget, iconX, iconY );
+	const bool bProjected = GetVectorInScreenSpace( vecTarget, iconX, iconY );
+	pTarget->m_bTargetProjected = bProjected;
+	if ( bProjected )
+	{
+		pTarget->m_targetX = iconX;
+		pTarget->m_targetY = iconY;
+	}
 
 	pTarget->m_drawArrowDirection = DRAW_ARROW_NO;
 
 	float fTitleSafeInset = ScreenWidth() * 0.075f;
 
-	if( iconX < fTitleSafeInset || iconX > ScreenWidth() - fTitleSafeInset )
+	if( !bProjected || iconX < fTitleSafeInset || iconX > ScreenWidth() - fTitleSafeInset )
 	{
 		// It's off the screen left or right.
 		if ( pTarget->m_bOnscreen && !( pTarget->GetIconEffectsFlags() & LOCATOR_ICON_FX_NO_OFFSCREEN ) )
@@ -1274,6 +1293,15 @@ void CLocatorPanel::ComputeTargetIconPosition( CLocatorTarget *pTarget, bool bSe
 		pTarget->m_bOnscreen = true;
 	}
 
+    // CS:GO rotates the original downward arrow texture toward the world target.
+    if ( pTarget->m_drawArrowDirection != DRAW_ARROW_NO )
+    {
+        const float right = MainViewRight(nSlot).Dot(vecDelta);
+        const float up = MainViewUp(nSlot).Dot(vecDelta);
+        pTarget->m_fDrawArrowAngle = (fabsf(right) + fabsf(up) > 0.0001f)
+            ? atan2f(right, -up) * 180.0f / M_PI : 0.0f;
+    }
+
 	if ( bSetPosition )
 	{
 		int tall = ScreenWidth() * ICON_SIZE;
@@ -1290,6 +1318,11 @@ void CLocatorPanel::ComputeTargetIconPosition( CLocatorTarget *pTarget, bool bSe
 			tall = tall >> 1;
 		}
 
+        // Keep the native arrow tip near the projected world target.
+        if ( pTarget->m_bOnscreen &&
+             ((pTarget->GetIconEffectsFlags() & LOCATOR_ICON_FX_FORCE_CAPTION) ||
+              (!pTarget->m_bOccluded && pTarget->m_distFromPlayer <= ICON_DIST_TOO_FAR)) )
+            iconY -= (3 * tall) / 2;
 		pTarget->m_centerX = iconX;
 		pTarget->m_centerY = iconY;
 
@@ -1407,6 +1440,28 @@ void CLocatorPanel::PaintTarget( CLocatorTarget *pTarget )
 //-----------------------------------------------------------------------------
 // Purpose: Draw an icon with the group of static icons. 
 //-----------------------------------------------------------------------------
+void CLocatorPanel::DrawPointerBackground( CLocatorTarget *pTarget, int nWide, int nTall, bool bPointer, bool bOffscreen )
+{
+	const int style = locator_background_style.GetInt();
+	if ( style <= 0 || (style == 2 && bOffscreen) || pTarget->m_alpha <= 0 || nWide <= 0 || nTall <= 0 )
+		return;
+	const int padX = clamp( locator_background_thickness_x.GetInt(), 0, 128 );
+	const int padY = clamp( locator_background_thickness_y.GetInt(), 0, 128 );
+	const int x = pTarget->m_iconX + clamp(locator_background_shift_x.GetInt(), -128, 128) - padX / 2;
+	const int y = pTarget->m_iconY + clamp(locator_background_shift_y.GetInt(), -128, 128) - padY / 2;
+	const int tx = clamp( pTarget->m_targetX, -ScreenWidth()/2, ScreenWidth()*3/2 );
+	const int ty = clamp( pTarget->m_targetY, -ScreenHeight()/2, ScreenHeight()*3/2 );
+	const float alpha = clamp( pTarget->m_alpha, 0, 255 ) / 255.0f;
+	Color background = locator_background_color.GetColor();
+	Color border = locator_background_border_color.GetColor();
+	background[3] = static_cast<int>( background[3] * alpha );
+	border[3] = static_cast<int>( border[3] * alpha );
+	vgui::surface()->DrawWordBubble( x, y, x+nWide+padX, y+nTall+padY,
+		clamp( locator_background_border_thickness.GetInt(), 0, 16 ), background, border,
+		bPointer && pTarget->m_bTargetProjected, tx, ty, MIN(nWide, MAX(1, static_cast<int>(ScreenWidth()*ICON_SIZE))) );
+	vgui::surface()->DrawSetColor( 255, 255, 255, pTarget->m_alpha );
+}
+
 void CLocatorPanel::DrawStaticIcon( CLocatorTarget *pTarget )
 {
 	int centerX = ScreenWidth() / 2;
@@ -1455,6 +1510,8 @@ void CLocatorPanel::DrawStaticIcon( CLocatorTarget *pTarget )
 	pTarget->m_lastXPos = pTarget->m_iconX;
 	pTarget->m_lastYPos = pTarget->m_iconY;
 
+	DrawPointerBackground( pTarget, totalWide, iconTall, pTarget->IsPresenting() && pTarget->m_drawArrowDirection == DRAW_ARROW_NO && !(pTarget->GetIconEffectsFlags() & LOCATOR_ICON_FX_STATIC), false );
+
 	if ( pTarget->m_pIcon_onscreen )
 	{
 		if ( !pTarget->m_bDrawControllerButton )
@@ -1471,8 +1528,9 @@ void CLocatorPanel::DrawStaticIcon( CLocatorTarget *pTarget )
 	}
 
 	// Draw the arrow.
+	vgui::surface()->DrawSetColor(255,255,255,pTarget->m_alpha);
 	int iArrowSize = ScreenWidth() * ICON_SIZE;	// Always square width
-	DrawIndicatorArrow( pTarget->m_iconX, pTarget->m_iconY, iArrowSize, iArrowSize, captionWide + ICON_GAP, pTarget->m_drawArrowDirection );
+	DrawIndicatorArrow( pTarget->m_iconX, pTarget->m_iconY, iArrowSize, iArrowSize, captionWide + ICON_GAP, pTarget->m_drawArrowDirection, pTarget->m_fDrawArrowAngle );
 
 	pTarget->m_bOnscreen = true;
 
@@ -1500,7 +1558,7 @@ void CLocatorPanel::DrawDynamicIcon( CLocatorTarget *pTarget, bool bDrawCaption,
 
 	if( pTarget->m_bOccluded && !(pTarget->GetIconEffectsFlags() & LOCATOR_ICON_FX_FORCE_CAPTION) )
 	{
-		alpha = 0;
+		return;
 	}
 
 	// Draw the icon!
@@ -1511,8 +1569,12 @@ void CLocatorPanel::DrawDynamicIcon( CLocatorTarget *pTarget, bool bDrawCaption,
 	if ( !pTarget->m_bOnscreen )
 	{
 		// Width is always square for offscreen icons
-		iWide /= pTarget->m_widthScale_onscreen;
+		iWide /= MAX(0.01f, pTarget->m_widthScale_onscreen);
 	}
+	const bool bCaption = pTarget->m_bOnscreen && bDrawCaption &&
+		((pTarget->GetIconEffectsFlags() & LOCATOR_ICON_FX_FORCE_CAPTION) || (!pTarget->m_bOccluded && pTarget->m_distFromPlayer <= ICON_DIST_TOO_FAR));
+	const int captionWide = bCaption ? GetScreenWidthForCaption( pTarget->GetCaptionText(), CAPTION_FONT_HANDLE ) : 0;
+	DrawPointerBackground( pTarget, iWide + (bCaption ? ICON_GAP + captionWide : 0), pTarget->m_tall, pTarget->m_bOnscreen || locator_background_style.GetInt() == 1, !pTarget->m_bOnscreen );
 
 	if( pTarget->m_bOnscreen && pTarget->m_pIcon_onscreen )
 	{
@@ -1535,14 +1597,21 @@ void CLocatorPanel::DrawDynamicIcon( CLocatorTarget *pTarget, bool bDrawCaption,
 		{
 			DrawBindingName( pTarget, pTarget->DrawBindingNameOffscreen(), pTarget->m_iconX + (iWide>>1), pTarget->m_iconY + (pTarget->m_tall>>1), pTarget->m_bDrawControllerButtonOffscreen );
 		}
-		// Draw the arrow.
-		DrawIndicatorArrow( pTarget->m_iconX, pTarget->m_iconY, iWide, pTarget->m_tall, 0, pTarget->m_drawArrowDirection );
+		// Draw the arrow with the lesson alpha, not the previous caption color.
+		vgui::surface()->DrawSetColor(255,255,255,alpha);
+		if ( locator_background_style.GetInt() != 1 || !pTarget->m_bTargetProjected )
+			DrawIndicatorArrow( pTarget->m_iconX, pTarget->m_iconY, iWide, pTarget->m_tall, 0, pTarget->m_drawArrowDirection, pTarget->m_fDrawArrowAngle );
 	}
 	else if( (pTarget->GetIconEffectsFlags() & LOCATOR_ICON_FX_FORCE_CAPTION) || (!pTarget->m_bOccluded && pTarget->m_distFromPlayer <= ICON_DIST_TOO_FAR) )
 	{
+		if ( bDrawSimpleArrow && pTarget->m_pIcon_onscreen && locator_background_style.GetInt() == 0 )
+		{
+			vgui::surface()->DrawSetColor(255,255,255,alpha);
+			DrawSimpleArrow(pTarget->m_iconX, pTarget->m_iconY, iWide, pTarget->m_tall);
+		}
 		if( bDrawCaption )
 		{
-			DrawTargetCaption( pTarget, pTarget->m_centerX + ICON_GAP + ScreenWidth() * ICON_SIZE * pTarget->m_widthScale_onscreen * 0.5, pTarget->m_centerY, false );
+			DrawTargetCaption( pTarget, pTarget->m_iconX + iWide + ICON_GAP, pTarget->m_iconY + (pTarget->m_tall >> 1), false );
 		}
 		if ( pTarget->DrawBindingName() )
 		{
@@ -1699,47 +1768,43 @@ void CLocatorPanel::DrawBindingName( CLocatorTarget *pTarget, const char *pchBin
 // iconWide is sent to this function so that the arrow knows how to straddle
 // the icon that it is being drawn near.
 //-----------------------------------------------------------------------------
-void CLocatorPanel::DrawIndicatorArrow( int x, int y, int iconWide, int iconTall, int textWidth, int direction )
+void CLocatorPanel::DrawIndicatorArrow( int x, int y, int iconWide, int iconTall, int textWidth, int direction, float fAngle )
 {
-	int wide = iconWide;
-	int tall = iconTall;
+	if ( direction == DRAW_ARROW_NO || iconWide <= 0 || iconTall <= 0 ) return;
+	float fWide = iconWide;
+	float fTall = iconTall;
 
-	//tall = wide = ScreenWidth() * ICON_SIZE;
+	// Rotated version of the bitmap!
+	// Rotate about the center of the bitmap
+	vgui::Vertex_t verts[4];
+	Vector2D center( x + (fWide * 0.5f), y + (fTall * 0.5f) );
 
-	switch( direction )
-	{
-	case DRAW_ARROW_LEFT:
-		vgui::surface()->DrawSetTexture( m_textureID_ArrowLeft );
-		x -= wide;
-		y += iconTall / 2 - tall / 2;
-		vgui::surface()->DrawTexturedRect( x, y, x + wide, y + tall );
-		break;
+	// Choose a basis...
+	float yawRadians = -fAngle * M_PI / 180.0f;
+	Vector2D axis[2];
+	axis[0].x = cos(yawRadians);
+	axis[0].y = sin(yawRadians);
+	axis[1].x = -axis[0].y;
+	axis[1].y = axis[0].x;
 
-	case DRAW_ARROW_RIGHT:
-		vgui::surface()->DrawSetTexture( m_textureID_ArrowRight );
-		x += iconWide + textWidth;
-		y += iconTall / 2 - tall / 2;
-		vgui::surface()->DrawTexturedRect( x, y, x + wide, y + tall );
-		break;
+	center += Vector2D( axis[ 1 ].x * fTall, axis[ 1 ].y * fTall );
 
-	case DRAW_ARROW_UP:
-		vgui::surface()->DrawSetTexture( m_textureID_ArrowUp );
-		x += iconWide / 2 - wide / 2;
-		y -= tall;
-		vgui::surface()->DrawTexturedRect( x, y, x + wide, y + tall );
-		break;
+	verts[0].m_TexCoord.Init( 0, 0 );
+	Vector2DMA( center, -0.5f * fWide, axis[0], verts[0].m_Position );
+	Vector2DMA( verts[0].m_Position, -0.5f * fTall, axis[1], verts[0].m_Position );
 
-	case DRAW_ARROW_DOWN:
-		vgui::surface()->DrawSetTexture( m_textureID_ArrowDown );
-		x += iconWide / 2 - wide / 2;
-		y += iconTall;
-		vgui::surface()->DrawTexturedRect( x, y, x + wide, y + tall );
-		break;
+	verts[1].m_TexCoord.Init( 1, 0 );
+	Vector2DMA( verts[0].m_Position, fWide, axis[0], verts[1].m_Position );
 
-	default:
-		// Do not draw.
-		break;
-	}
+	verts[2].m_TexCoord.Init( 1, 1 );
+	Vector2DMA( verts[1].m_Position, fTall, axis[1], verts[2].m_Position );
+
+	verts[3].m_TexCoord.Init( 0, 1 );
+	Vector2DMA( verts[0].m_Position, fTall, axis[1], verts[3].m_Position );
+
+	vgui::surface()->DrawSetTexture( m_textureID_ArrowDown );
+	vgui::surface()->DrawTexturedPolygon( 4, verts );
+
 }
 
 //-----------------------------------------------------------------------------

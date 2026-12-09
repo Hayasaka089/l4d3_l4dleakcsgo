@@ -70,6 +70,13 @@ void CColorCorrectionMgr::RemoveColorCorrection( ClientCCHandle_t h )
 	}
 }
 
+ClientCCHandle_t CColorCorrectionMgr::FindColorCorrection( const char *pName )
+{
+	if ( !pName || !*pName || !g_pMaterialSystem ) return INVALID_CLIENT_CCHANDLE;
+	CMatRenderContextPtr pRenderContext( g_pMaterialSystem );
+	return (ClientCCHandle_t)pRenderContext->FindLookup(pName);
+}
+
 ClientCCHandle_t CColorCorrectionMgr::AddColorCorrectionEntity( C_ColorCorrection *pEntity, const char *pName, const char *pFileName )
 {
 	ClientCCHandle_t h = AddColorCorrection(pName, pFileName);
@@ -118,6 +125,7 @@ void CColorCorrectionMgr::RemoveColorCorrectionVolume( C_ColorCorrectionVolume *
 //------------------------------------------------------------------------------
 void CColorCorrectionMgr::SetColorCorrectionWeight( ClientCCHandle_t h, float flWeight, bool bExclusive )
 {
+	flWeight = IsFinite(flWeight) ? clamp(flWeight, 0.0f, 1.0f) : 0.0f;
 	if ( h != INVALID_CLIENT_CCHANDLE )
 	{
 		SetWeightParams_t params = { h, flWeight, bExclusive };
@@ -178,7 +186,7 @@ void CColorCorrectionMgr::SetResetable( ClientCCHandle_t h, bool bResetable )
 	// NOTE: Setting stuff to be not resettable doesn't work when in queued mode
 	// because the logic that sets m_nActiveWeightCount to 0 in ResetColorCorrectionWeights
 	// is no longer valid when stuff is not resettable.
-	Assert( bResetable || !g_pMaterialSystem->GetThreadMode() == MATERIAL_SINGLE_THREADED );
+	Assert( bResetable || g_pMaterialSystem->GetThreadMode() == MATERIAL_SINGLE_THREADED );
 	if ( h != INVALID_CLIENT_CCHANDLE )
 	{
 		CMatRenderContextPtr pRenderContext( g_pMaterialSystem );

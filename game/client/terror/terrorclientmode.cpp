@@ -1514,7 +1514,8 @@ void TerrorClientMode::UpdatePostProcessingEffects()
 						  m_postProcessCurrentParams.fVignetteBlurStrength,
 						  m_postProcessCurrentParams.fFadeToBlackStrength,
 						  m_postProcessCurrentParams.fGrainStrength,
-						  m_postProcessCurrentParams.fTopVignetteStrength );
+						  m_postProcessCurrentParams.fTopVignetteStrength,
+						  m_postProcessCurrentParams.fScreenBlurStrength );
 
 	if (	m_activePostProcessEffect == POST_EFFECT_POUNCED ||
 			m_activePostProcessEffect == POST_EFFECT_POUNCED_INCAP )
@@ -1579,13 +1580,15 @@ void TerrorClientMode::PostProcessLerpTo( PostProcessEffect_t effectID, float fF
 			m_postProcessLerpEndParams.fVignetteEnd = pTargetParams->fVignetteEnd;
 			m_postProcessLerpEndParams.fVignetteBlurStrength = pTargetParams->fVignetteBlurStrength;
 			m_postProcessLerpEndParams.fFadeToBlackStrength = pTargetParams->fFadeToBlackStrength;
+			m_postProcessLerpEndParams.fScreenBlurStrength = pTargetParams->fScreenBlurStrength;
 		}
 		return;
 	}
 
 	m_activePostProcessEffect = effectID;
 	m_pActivePostProcessController = NULL;
-	m_postProcessEffectCountdown.Start( fFadeDuration );
+	m_postProcessEffectCountdown.Start( MAX(0.001f, fFadeDuration) );
+	if ( effectID == POST_EFFECT_DEFAULT ) m_postProcessLerpEndParams.fScreenBlurStrength = 0.0f;
 	m_postProcessLerpStartParams = m_postProcessCurrentParams;
 	if ( pTargetParams )
 	{
@@ -1596,6 +1599,7 @@ void TerrorClientMode::PostProcessLerpTo( PostProcessEffect_t effectID, float fF
 		m_postProcessLerpEndParams.fVignetteEnd = pTargetParams->fVignetteEnd;
 		m_postProcessLerpEndParams.fVignetteBlurStrength = pTargetParams->fVignetteBlurStrength;
 		m_postProcessLerpEndParams.fFadeToBlackStrength = pTargetParams->fFadeToBlackStrength;
+		m_postProcessLerpEndParams.fScreenBlurStrength = pTargetParams->fScreenBlurStrength;
 	}
 	else
 	{
@@ -1606,6 +1610,7 @@ void TerrorClientMode::PostProcessLerpTo( PostProcessEffect_t effectID, float fF
 		m_postProcessLerpEndParams.fVignetteEnd = ms_postProcessParams[ effectID ].fVignetteEnd;
 		m_postProcessLerpEndParams.fVignetteBlurStrength = ms_postProcessParams[ effectID ].fVignetteBlurStrength;
 		m_postProcessLerpEndParams.fFadeToBlackStrength = ms_postProcessParams[ effectID ].fFadeToBlackStrength;
+		m_postProcessLerpEndParams.fScreenBlurStrength = ms_postProcessParams[ effectID ].fScreenBlurStrength;
 	}
 }
 
@@ -1633,6 +1638,7 @@ void TerrorClientMode::PostProcessLerpTo( PostProcessEffect_t effectID, const C_
 	m_postProcessLerpEndParams.fFadeToBlackStrength = pPostProcessController->m_fFadeToBlackStrength;
 	m_postProcessLerpEndParams.fGrainStrength = pPostProcessController->m_fGrainStrength;
 	m_postProcessLerpEndParams.fTopVignetteStrength = pPostProcessController->m_fTopVignetteStrength;
+	m_postProcessLerpEndParams.fScreenBlurStrength = pPostProcessController->m_fScreenBlurStrength;
 }
 
 
@@ -1640,6 +1646,7 @@ void TerrorClientMode::PostProcessLerpTo( PostProcessEffect_t effectID, const C_
 void TerrorClientMode::DoPostProcessParamLerp()
 {
 	float fAmount = 1.0f - m_postProcessEffectCountdown.GetRemainingRatio();
+	fAmount = IsFinite(fAmount) ? clamp(fAmount, 0.0f, 1.0f) : 1.0f;
 
 #define PP_LERP(x) m_postProcessCurrentParams.x = Lerp( fAmount, m_postProcessLerpStartParams.x, m_postProcessLerpEndParams.x )
 	PP_LERP( fLocalContrastStrength );
@@ -1650,6 +1657,7 @@ void TerrorClientMode::DoPostProcessParamLerp()
 	PP_LERP( fFadeToBlackStrength );
 	PP_LERP( fGrainStrength );
 	PP_LERP( fTopVignetteStrength );
+	PP_LERP( fScreenBlurStrength );
 #undef PP_LERP
 }
 
@@ -1667,6 +1675,7 @@ void TerrorClientMode::LerpPostProcessParam( float fAmount, PostProcessEffectPar
 	PP_LERP( fFadeToBlackStrength );
 	PP_LERP( fGrainStrength );
 	PP_LERP( fTopVignetteStrength );
+	PP_LERP( fScreenBlurStrength );
 #undef PP_LERP
 }
 
@@ -1692,6 +1701,7 @@ void TerrorClientMode::GetDefaultPostProcessingParams( C_TerrorPlayer* pPlayer, 
 		pParams->fFadeToBlackStrength= pPPCtrl->m_fFadeToBlackStrength;
 		pParams->fGrainStrength = pPPCtrl->m_fGrainStrength;
 		pParams->fTopVignetteStrength = pPPCtrl->m_fTopVignetteStrength;
+		pParams->fScreenBlurStrength = pPPCtrl->m_fScreenBlurStrength;
 	}
 	else
 	{
@@ -2855,6 +2865,29 @@ void TerrorClientMode::ApplyEntityGlowEffects( const CViewSetup *pSetup, CMatRen
 	{
 		// glow would be invisible, don't bother rendering anything
 		return;
+	}
+
+	// Validate the render-target/material contracts before touching
+	// stencil or render state. The retail halo pass keeps its own semantics.
+	if ( !pSetup || pSetup->width < 4 || pSetup->height < 4 || w < 4 || h < 4 )
+		return;
+	if ( !IsX360() )
+	{
+		ITexture *pFull = materials->FindTexture( "_rt_FullFrameFB", TEXTURE_GROUP_RENDER_TARGET );
+		ITexture *pSmall0 = materials->FindTexture( "_rt_SmallFB0", TEXTURE_GROUP_RENDER_TARGET );
+		ITexture *pSmall1 = materials->FindTexture( "_rt_SmallFB1", TEXTURE_GROUP_RENDER_TARGET );
+		if ( IsErrorTexture(pFull) || IsErrorTexture(pSmall0) || IsErrorTexture(pSmall1) ||
+			pFull->GetActualWidth() < pSetup->width || pFull->GetActualHeight() < pSetup->height ||
+			pSmall0->GetActualWidth() < pSetup->width/4 || pSmall0->GetActualHeight() < pSetup->height/4 ||
+			pSmall1->GetActualWidth() < pSetup->width/4 || pSmall1->GetActualHeight() < pSetup->height/4 )
+			return;
+	}
+	const char *const glowMaterials[] = { "dev/glow_color", "dev/glow_downsample", "dev/glow_blur_x", "dev/glow_blur_y", "dev/halo_add_to_screen" };
+	for ( int i = 0; i < ARRAYSIZE(glowMaterials); ++i )
+	{
+		IMaterial *pMat = materials->FindMaterial( glowMaterials[i], TEXTURE_GROUP_OTHER, true );
+		if ( !pMat || pMat->IsErrorMaterial() )
+			return;
 	}
 
 	//======================================================//

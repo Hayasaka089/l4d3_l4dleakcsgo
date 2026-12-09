@@ -36,6 +36,10 @@ public:
 	bool IsExclusive() const { return m_bExclusive; }
 
 	void EnableOnClient( bool bEnable, bool bSkipFade = false );
+	Vector GetOrigin() const { return m_vecOrigin; }
+	float GetMinFalloff() const { return m_minFalloff; }
+	float GetMaxFalloff() const { return m_maxFalloff; }
+	void SetWeight( float fWeight );
 
 private:
 	void StartFade( int nSplitScreenSlot, float flDuration );

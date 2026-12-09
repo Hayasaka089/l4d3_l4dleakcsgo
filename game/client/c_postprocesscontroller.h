@@ -36,6 +36,7 @@ public:
 	float m_fGrainStrength;
 	float m_fTopVignetteStrength;	// the static vignette at the top of the screen
 	float m_fFadeTime;
+	float m_fScreenBlurStrength;
 
 private:
 	bool m_bMaster;

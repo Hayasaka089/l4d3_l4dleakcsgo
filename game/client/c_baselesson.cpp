@@ -1361,13 +1361,14 @@ void CScriptedIconLesson::Update( void )
 
 void CScriptedIconLesson::SwapOutPlayers( int iOldUserID, int iNewUserID )
 {
+	if ( iOldUserID <= 0 || iNewUserID <= 0 || iOldUserID == iNewUserID ) return;
 	BaseClass::SwapOutPlayers( iOldUserID, iNewUserID );
 
 	// Get the player pointers from the user IDs
 	C_BasePlayer *pOldPlayer = UTIL_PlayerByUserId( iOldUserID );
 	C_BasePlayer *pNewPlayer = UTIL_PlayerByUserId( iNewUserID );
 
-	if ( pOldPlayer == m_hEntity1.Get() )
+	if ( pOldPlayer && pOldPlayer == m_hEntity1.Get() )
 	{
 		if ( pNewPlayer )
 		{
@@ -1384,7 +1385,7 @@ void CScriptedIconLesson::SwapOutPlayers( int iOldUserID, int iNewUserID )
 		}
 	}
 
-	if ( pOldPlayer == m_hEntity2.Get() )
+	if ( pOldPlayer && pOldPlayer == m_hEntity2.Get() )
 	{
 		if ( pNewPlayer )
 		{
@@ -1479,6 +1480,7 @@ void CScriptedIconLesson::FireGameEvent( IGameEvent *event )
 
 		// If we don't already have a root lesson by this name, create a new one and forward the game event
 		const char *pLessonName = event->GetString( "hint_name" );
+		if ( !pLessonName || !*pLessonName ) return;
 		if ( !GetGameInstructor().GetLesson( pLessonName ) )
 		{
 			CreateServerHintRoot( event );
@@ -1498,6 +1500,7 @@ void CScriptedIconLesson::FireGameEvent( IGameEvent *event )
 	{
 		CScriptedIconLesson *pScriptedChild = dynamic_cast<CScriptedIconLesson*>( (*pChildren)[ iChild ] );
 		
+		if ( !pScriptedChild ) continue;
 		pScriptedChild->ProcessCloseGameEvents( this, name, event );
 		pScriptedChild->ProcessSuccessGameEvents( this, name, event );
 	}

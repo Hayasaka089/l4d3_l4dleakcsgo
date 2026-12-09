@@ -51,6 +51,7 @@ public:
 
 	// Is color correction active?
 	bool HasNonZeroColorCorrectionWeights() const;
+	ClientCCHandle_t FindColorCorrection( const char *pName );
 
 private:
 	int m_nActiveWeightCount;

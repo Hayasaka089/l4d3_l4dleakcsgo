@@ -33,13 +33,14 @@ LINK_ENTITY_TO_CLASS( postprocess_controller, CPostProcessController );
 BEGIN_DATADESC( CPostProcessController )
 	DEFINE_KEYFIELD( m_fLocalContrastStrength, FIELD_FLOAT,	"localcontraststrength" ),
 	DEFINE_KEYFIELD( m_fLocalContrastEdgeStrength, FIELD_FLOAT,	"localcontrastedgestrength" ),
-	DEFINE_KEYFIELD( m_fVignetteStart, FIELD_TIME,	"vignettestart" ),
-	DEFINE_KEYFIELD( m_fVignetteEnd, FIELD_TIME,	"vignetteend" ),
+	DEFINE_KEYFIELD( m_fVignetteStart, FIELD_FLOAT,	"vignettestart" ),
+	DEFINE_KEYFIELD( m_fVignetteEnd, FIELD_FLOAT,	"vignetteend" ),
 	DEFINE_KEYFIELD( m_fVignetteBlurStrength, FIELD_FLOAT,	"vignetteblurstrength" ),
 	DEFINE_KEYFIELD( m_fFadeToBlackStrength, FIELD_FLOAT,	"fadetoblackstrength" ),
 	DEFINE_KEYFIELD( m_fGrainStrength, FIELD_FLOAT,	"grainstrength" ),
 	DEFINE_KEYFIELD( m_fTopVignetteStrength, FIELD_FLOAT,	"topvignettestrength" ),
 	DEFINE_KEYFIELD( m_fFadeTime, FIELD_FLOAT,	"fadetime" ),
+	DEFINE_KEYFIELD( m_fScreenBlurStrength, FIELD_FLOAT, "screenblurstrength" ),
 
 	// Inputs
 	DEFINE_INPUTFUNC( FIELD_FLOAT, "SetLocalContrastStrength", InputSetLocalContrastStrength ),
@@ -49,6 +50,8 @@ BEGIN_DATADESC( CPostProcessController )
 	DEFINE_INPUTFUNC( FIELD_FLOAT, "SetVignetteBlurStrength", InputSetVignetteBlurStrength ),
 	DEFINE_INPUTFUNC( FIELD_FLOAT, "SetFadeToBlackStrength", InputSetFadeToBlackStrength ),
 	DEFINE_INPUTFUNC( FIELD_FLOAT, "SetGrainStrength", InputSetGrainStrength ),
+	DEFINE_INPUTFUNC( FIELD_FLOAT, "SetFilmGrainStrength", InputSetGrainStrength ),
+	DEFINE_INPUTFUNC( FIELD_FLOAT, "SetScreenBlurStrength", InputSetScreenBlurStrength ),
 	DEFINE_INPUTFUNC( FIELD_FLOAT, "SetTopVignetteStrength", InputSetTopVignetteStrength ),
 	DEFINE_INPUTFUNC( FIELD_FLOAT, "SetFadeTime", InputSetFadeTime ),
 END_DATADESC()
@@ -64,6 +67,7 @@ IMPLEMENT_SERVERCLASS_ST( CPostProcessController, DT_PostProcessController )
 	SendPropFloat( SENDINFO(m_fTopVignetteStrength), 0, SPROP_NOSCALE ),
 	SendPropFloat( SENDINFO(m_fFadeTime), 0, SPROP_NOSCALE ),
 	SendPropBool( SENDINFO(m_bMaster) ),
+	SendPropFloat( SENDINFO(m_fScreenBlurStrength), 0, SPROP_NOSCALE ),
 END_SEND_TABLE()
 
 
@@ -77,6 +81,7 @@ CPostProcessController::CPostProcessController()
 	m_fGrainStrength( 1.0f ),
 	m_fTopVignetteStrength( 1.0f ),
 	m_fFadeTime( 2.0f ),
+	m_fScreenBlurStrength( 0.0f ),
 	m_bMaster( false )
 {
 }
@@ -85,9 +90,28 @@ CPostProcessController::~CPostProcessController()
 {
 }
 
+bool CPostProcessController::KeyValue( const char *szKeyName, const char *szValue )
+{
+    // CS:GO uses filmgrainstrength; retain the L4D2 field and save format.
+    if ( !V_stricmp(szKeyName, "filmgrainstrength") )
+    {
+        const float value = atof(szValue);
+        if ( IsFinite(value) ) m_fGrainStrength = MAX(0.0f, value);
+        return true;
+    }
+    return BaseClass::KeyValue(szKeyName, szValue);
+}
+
+void CPostProcessController::InputSetScreenBlurStrength( inputdata_t &inputdata )
+{
+    const float value = inputdata.value.Float();
+    if ( IsFinite(value) ) m_fScreenBlurStrength = clamp(value, 0.0f, 1.0f);
+}
+
 void CPostProcessController::Spawn( void )
 {
 	BaseClass::Spawn();
+	m_fScreenBlurStrength = IsFinite(m_fScreenBlurStrength.Get()) ? clamp(m_fScreenBlurStrength.Get(), 0.0f, 1.0f) : 0.0f;
 
 	m_bMaster = IsMaster();
 }

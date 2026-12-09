@@ -113,7 +113,12 @@ bool C_ColorCorrection::ShouldDraw()
 
 void C_ColorCorrection::Update( C_BasePlayer *pPlayer, float ccScale )
 {
-	Assert( m_CCHandle != INVALID_CLIENT_CCHANDLE );
+	if ( m_CCHandle == INVALID_CLIENT_CCHANDLE ) return;
+	if ( !pPlayer )
+	{
+		SetWeight(0.0f);
+		return;
+	}
 
 	if ( mat_colcorrection_disableentities.GetInt() )
 	{
@@ -192,6 +197,11 @@ void C_ColorCorrection::EnableOnClient( bool bEnable, bool bSkipFade )
 
 	// update the clientside weight once here, in case the fade duration is 0
 	m_flCurWeightOnClient[nSlot] = Lerp( GetFadeRatio( nSlot ), m_flFadeStartWeight[nSlot], m_bFadingIn[nSlot] ? m_flMaxWeight : 0.0f );
+}
+
+void C_ColorCorrection::SetWeight( float fWeight )
+{
+	g_pColorCorrectionMgr->SetColorCorrectionWeight(m_CCHandle, fWeight, m_bExclusive);
 }
 
 void C_ColorCorrection::StartFade( int nSplitScreenSlot, float flDuration )

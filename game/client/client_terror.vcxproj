@@ -3289,4 +3289,30 @@ echo crc_complete &gt; C:\Users\jeffe\Downloads\l4d3-csgo\l4d3-csgobranch\game\c
     <ClInclude Include="c_spatialentity.h" />
     <ClInclude Include="spatialentitymgr.h" />
   </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="..\..\game\shared\terror\weapons\flare.cpp">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </ClCompile>
+    <ClInclude Include="..\..\game\shared\terror\weapons\flare.h" />
+    <ClCompile Include="..\..\game\shared\terror\weapons\flash.cpp">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </ClCompile>
+    <ClInclude Include="..\..\game\shared\terror\weapons\flash.h" />
+    <ClCompile Include="..\..\game\shared\terror\weapons\lawrocket.cpp">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </ClCompile>
+    <ClInclude Include="..\..\game\shared\terror\weapons\lawrocket.h" />
+    <ClCompile Include="..\..\game\shared\terror\weapons\lawrocketlauncher.cpp">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </ClCompile>
+    <ClInclude Include="..\..\game\shared\terror\weapons\lawrocketlauncher.h" />
+    <ClCompile Include="..\..\game\shared\terror\weapons\machinegun.cpp">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </ClCompile>
+    <ClInclude Include="..\..\game\shared\terror\weapons\machinegun.h" />
+    <ClCompile Include="..\..\game\shared\terror\weapons\survivorfist.cpp">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </ClCompile>
+    <ClInclude Include="..\..\game\shared\terror\weapons\survivorfist.h" />
+  </ItemGroup>
 </Project>
