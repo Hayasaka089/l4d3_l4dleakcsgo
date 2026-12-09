@@ -1,0 +1,13 @@
+"vpc_cache"
+{
+	"CacheVersion"		"1"
+	"win32"
+	{
+		"CRCFile"		"matchmaking_terror.vcxproj.vpc_crc"
+		"OutputFiles"
+		{
+			"0"		"matchmaking_terror.vcxproj"
+			"1"		"matchmaking_terror.vcxproj.filters"
+		}
+	}
+}

@@ -1,0 +1,10 @@
+$Macro OUTLIBNAME "interfaces"
+$Macro OUTLIBDIR "$SRCDIR/runtime/lib"
+$Include "interfaces.vpc"
+$Configuration
+{
+ $Compiler
+ {
+  $PreprocessorDefinitions "$BASE;TERROR"
+ }
+}

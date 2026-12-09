@@ -1,0 +1,16 @@
+LightmappedGeneric
+{
+
+$basetexture "Concrete/concretewall002b"
+$surfaceprop concrete
+$detail "detail\dt_conc"
+$detailscale 10
+$detailblendfactor ".7"
+$detailblendmode 0
+"%keywords" "c17sewers,wasteland"
+
+	// L4D3: conservative surface controls; Valve parameters retained.
+	"$detailcontrast" "1.04"
+	"$detailfadestart" "2048"
+	"$detailfadeend" "4096"
+}

@@ -1,0 +1,13 @@
+"vpc_cache"
+{
+	"CacheVersion"		"1"
+	"win64"
+	{
+		"CRCFile"		"bitmap_byteswap_terror_win64_x64.vcxproj.vpc_crc"
+		"OutputFiles"
+		{
+			"0"		"bitmap_byteswap_terror_win64_x64.vcxproj"
+			"1"		"bitmap_byteswap_terror_win64_x64.vcxproj.filters"
+		}
+	}
+}

@@ -1,0 +1,48 @@
+#include "common_vs_fxc.h"
+
+const float4 g_Wind : register( c48 );
+
+struct GrassVertex
+{
+	float3 root : POSITION;
+	float4 blade : TEXCOORD0; // Across blade, up blade, height, variation
+	float4 shape : TEXCOORD1; // Side direction, width, slope across the root
+	float2 lightmap : TEXCOORD2;
+};
+
+struct GrassInterpolants
+{
+	float4 position : POSITION;
+	float4 textureData : TEXCOORD0;
+	float4 worldPosition : TEXCOORD1;
+	float2 lightmap : TEXCOORD2;
+};
+
+GrassInterpolants main( GrassVertex v )
+{
+	GrassInterpolants o;
+	const float t = v.blade.y;
+	const float height = v.blade.z;
+	const float bend = t * t;
+	const float2 side = v.shape.xy;
+	const float2 lean = float2( -side.y, side.x );
+	float3 position = v.root;
+	const float lateral = ( v.blade.x - 0.5 ) * v.shape.z;
+	position.xy += side * lateral * ( 1.0 - 0.84 * t );
+	position.z += lateral * v.shape.w * ( 1.0 - t );
+	position.xy += lean * ( height * ( 0.16 + 0.38 * v.blade.w ) * bend );
+
+	// Waves travel through the patch and lag slightly along each blade.
+	const float2 wind = g_Wind.xy;
+	const float phase = dot( v.root.xy, float2( 0.023, -0.018 ) ) - g_Wind.z * 2.15 + t * 0.75;
+	const float gust = 0.67 + 0.33 * sin( phase );
+	position.xy += wind * ( height * bend * gust * ( 0.50 + 0.64 * v.blade.w ) );
+	position.z += height * ( t - 0.23 * bend * dot( wind, wind ) * gust );
+
+	o.position = mul( float4( position, 1.0 ), cViewProj );
+	o.worldPosition = float4( position, o.position.z );
+	const float sideShade = 0.45 + 0.55 * abs( dot( side, float2( 0.78, 0.63 ) ) );
+	o.textureData = float4( v.blade.x, 1.0 - t, v.blade.w, sideShade );
+	o.lightmap = v.lightmap;
+	return o;
+}

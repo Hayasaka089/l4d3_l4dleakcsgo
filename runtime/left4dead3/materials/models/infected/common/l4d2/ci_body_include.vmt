@@ -1,0 +1,74 @@
+Infected
+{
+    "$wetness" "1"
+    "$wetdrytime" "30"
+    "$wetheight" "0"
+    "$wetrainrate" "0.2"
+    "$wetstate" "[0 0 0 0]"
+    "$wetbands0" "[0 0 0 0]"
+    "$wetbands1" "[0 0 0 0]"
+    "$wetbonecount" "0"
+    "$wetbone0" "[0 0 0 0]"
+    "$wetbone1" "[0 0 0 0]"
+    "$wetbone2" "[0 0 0 0]"
+    "$wetbone3" "[0 0 0 0]"
+    "$wetbone4" "[0 0 0 0]"
+    "$wetbone5" "[0 0 0 0]"
+    "$wetbone6" "[0 0 0 0]"
+    "$wetbone7" "[0 0 0 0]"
+    "$wetbone8" "[0 0 0 0]"
+    "$wetbone9" "[0 0 0 0]"
+    "$wetbone10" "[0 0 0 0]"
+    "$wetbone11" "[0 0 0 0]"
+    "$wetbone12" "[0 0 0 0]"
+    "$wetbone13" "[0 0 0 0]"
+    "$wetbone14" "[0 0 0 0]"
+    "$wetbone15" "[0 0 0 0]"
+    "$wetbone16" "[0 0 0 0]"
+    "$wetbone17" "[0 0 0 0]"
+    "$wetbone18" "[0 0 0 0]"
+    "$wetbone19" "[0 0 0 0]"
+    "$wetbone20" "[0 0 0 0]"
+    "$wetbone21" "[0 0 0 0]"
+    "$wetbone22" "[0 0 0 0]"
+    "$wetbone23" "[0 0 0 0]"
+    "$wetbone24" "[0 0 0 0]"
+    "$wetbone25" "[0 0 0 0]"
+    "$wetbone26" "[0 0 0 0]"
+    "$wetbone27" "[0 0 0 0]"
+    "$wetbone28" "[0 0 0 0]"
+    "$wetbone29" "[0 0 0 0]"
+    "$wetbone30" "[0 0 0 0]"
+    "$wetbone31" "[0 0 0 0]"
+
+$halflambert 0
+$phong 1
+$phongtint "[.62 .72 1]"
+$phongfresnelranges "[0.75 0.25 30]"
+$phongboost "1.2"
+$DETAIL "models/infected/common/l4d2/detail/ci_detail_dirt"
+$DETAILFRAME 0
+$DETAILSCALE 2
+$DETAILBLENDFACTOR 0
+$CHEAPDIFFUSE 0
+$BURNDETAILTEXTURE "models/infected/common/l4d2/ci_burning"
+$EYEGLOW 0
+$BLOODCOLOR "[.15 0 0]"
+$DEFAULTPHONGEXPONENT 30
+$SKINPHONGEXPONENT 16
+$BLOODPHONGEXPONENT 100
+$BLOODSPECBOOST 5
+$BLOODMASKRANGE "[.1 .9]"
+$GRADIENTTEXTURE "models/infected/common/l4d2/ci_gradient_palette"
+$WOUNDCUTOUTTEXTURE "models/infected/common/body_wounds/wound_combined_cull_texture"
+$CUTOUTDECALFALLOFF 2
+$CUTOUTDECALMAPPINGSCALE 7
+$CUTOUTTEXTUREBIAS "0.95"
+$shinyblood 1
+$shinybloodexponent 3
+
+    Proxies
+    {
+        CharacterWetness {}
+    }
+}

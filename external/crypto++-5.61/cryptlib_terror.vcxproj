@@ -1,0 +1,212 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003" DefaultTargets="Build" ToolsVersion="Current">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{C4BA133B-D792-58FF-9610-148788B8038F}</ProjectGuid>
+    <WindowsTargetPlatformVersion>10.0.26100.0</WindowsTargetPlatformVersion>
+    <ProjectName>cryptlib (Terror)</ProjectName>
+    <TerrorUnifiedProject>true</TerrorUnifiedProject>
+    <VCProjectVersion>17.0</VCProjectVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <PlatformToolset>v143</PlatformToolset>
+    <UseDebugLibraries>true</UseDebugLibraries>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <PlatformToolset>v143</PlatformToolset>
+    <UseDebugLibraries>true</UseDebugLibraries>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <PlatformToolset>v143</PlatformToolset>
+    <UseDebugLibraries>false</UseDebugLibraries>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <PlatformToolset>v143</PlatformToolset>
+    <UseDebugLibraries>false</UseDebugLibraries>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)Microsoft.Cpp.props" />
+  <Import Project="$(VCTargetsPath)BuildCustomizations/masm.props" />
+  <PropertyGroup>
+    <TargetName>cryptlib</TargetName>
+    <OutDir>$(ProjectDir)build_terror\$(Platform)\$(Configuration)\</OutDir>
+    <IntDir>$(ProjectDir)build_terror\$(Platform)\$(Configuration)\</IntDir>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)'=='Debug'">
+    <ClCompile>
+      <PreprocessorDefinitions>_ITERATOR_DEBUG_LEVEL=0;_HAS_ITERATOR_DEBUGGING=0;_ALLOW_RUNTIME_LIBRARY_MISMATCH;_ALLOW_ITERATOR_DEBUG_LEVEL_MISMATCH;TERROR;WIN32;_WINDOWS;_CRT_SECURE_NO_WARNINGS;_SCL_SECURE_NO_WARNINGS;_SILENCE_STDEXT_HASH_DEPRECATION_WARNINGS;_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
+      <Optimization>Disabled</Optimization>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <WarningLevel>Level3</WarningLevel>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <ExceptionHandling>Sync</ExceptionHandling>
+      <RuntimeTypeInfo>true</RuntimeTypeInfo>
+      <ProgramDataBaseFileName>$(OutDir)$(TargetName).pdb</ProgramDataBaseFileName>
+      <ForceSynchronousPDBWrites>true</ForceSynchronousPDBWrites>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)'=='Release'">
+    <ClCompile>
+      <PreprocessorDefinitions>_ITERATOR_DEBUG_LEVEL=0;_HAS_ITERATOR_DEBUGGING=0;_ALLOW_RUNTIME_LIBRARY_MISMATCH;_ALLOW_ITERATOR_DEBUG_LEVEL_MISMATCH;TERROR;WIN32;_WINDOWS;_CRT_SECURE_NO_WARNINGS;_SCL_SECURE_NO_WARNINGS;_SILENCE_STDEXT_HASH_DEPRECATION_WARNINGS;NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <Optimization>MaxSpeed</Optimization>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <WarningLevel>Level3</WarningLevel>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <ExceptionHandling>Sync</ExceptionHandling>
+      <RuntimeTypeInfo>true</RuntimeTypeInfo>
+      <ProgramDataBaseFileName>$(OutDir)$(TargetName).pdb</ProgramDataBaseFileName>
+      <ForceSynchronousPDBWrites>true</ForceSynchronousPDBWrites>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="3way.cpp" />
+    <ClCompile Include="adler32.cpp" />
+    <ClCompile Include="algparam.cpp" />
+    <ClCompile Include="arc4.cpp" />
+    <ClCompile Include="asn.cpp" />
+    <ClCompile Include=".\authenc.cpp" />
+    <ClCompile Include="base32.cpp" />
+    <ClCompile Include="base64.cpp" />
+    <ClCompile Include="basecode.cpp" />
+    <ClCompile Include="bfinit.cpp" />
+    <ClCompile Include="blowfish.cpp" />
+    <ClCompile Include="blumshub.cpp" />
+    <ClCompile Include="camellia.cpp" />
+    <ClCompile Include="cast.cpp" />
+    <ClCompile Include="casts.cpp" />
+    <ClCompile Include="cbcmac.cpp" />
+    <ClCompile Include=".\ccm.cpp" />
+    <ClCompile Include="channels.cpp" />
+    <ClCompile Include=".\cmac.cpp" />
+    <ClCompile Include=".\cpu.cpp" />
+    <ClCompile Include="crc.cpp" />
+    <ClCompile Include="cryptlib.cpp" />
+    <ClCompile Include="default.cpp" />
+    <ClCompile Include="des.cpp" />
+    <ClCompile Include="dessp.cpp" />
+    <ClCompile Include="dh.cpp" />
+    <ClCompile Include="dh2.cpp" />
+    <ClCompile Include="dll.cpp" />
+    <ClCompile Include="dsa.cpp" />
+    <ClCompile Include=".\eax.cpp" />
+    <ClCompile Include="ec2n.cpp" />
+    <ClCompile Include="ecp.cpp" />
+    <ClCompile Include="elgamal.cpp" />
+    <ClCompile Include="emsa2.cpp" />
+    <ClCompile Include="esign.cpp" />
+    <ClCompile Include="files.cpp" />
+    <ClCompile Include="filters.cpp" />
+    <ClCompile Include="fips140.cpp" />
+    <ClCompile Include="fipstest.cpp" />
+    <ClCompile Include=".\gcm.cpp" />
+    <ClCompile Include="gf256.cpp" />
+    <ClCompile Include="gf2_32.cpp" />
+    <ClCompile Include="gf2n.cpp" />
+    <ClCompile Include="gfpcrypt.cpp" />
+    <ClCompile Include="gost.cpp" />
+    <ClCompile Include="gzip.cpp" />
+    <ClCompile Include="hex.cpp" />
+    <ClCompile Include="hmac.cpp" />
+    <ClCompile Include="hrtimer.cpp" />
+    <ClCompile Include="ida.cpp" />
+    <ClCompile Include="idea.cpp" />
+    <ClCompile Include="integer.cpp" />
+    <ClCompile Include="iterhash.cpp" />
+    <ClCompile Include="luc.cpp" />
+    <ClCompile Include="mars.cpp" />
+    <ClCompile Include="marss.cpp" />
+    <ClCompile Include="md2.cpp" />
+    <ClCompile Include="md4.cpp" />
+    <ClCompile Include="md5.cpp" />
+    <ClCompile Include="misc.cpp" />
+    <ClCompile Include="modes.cpp" />
+    <ClCompile Include="mqueue.cpp" />
+    <ClCompile Include="mqv.cpp" />
+    <ClCompile Include="nbtheory.cpp" />
+    <ClCompile Include="network.cpp" />
+    <ClCompile Include="oaep.cpp" />
+    <ClCompile Include="osrng.cpp" />
+    <ClCompile Include="panama.cpp" />
+    <ClCompile Include="pch.cpp" />
+    <ClCompile Include="pkcspad.cpp" />
+    <ClCompile Include="pssr.cpp" />
+    <ClCompile Include="pubkey.cpp" />
+    <ClCompile Include="queue.cpp" />
+    <ClCompile Include="rabin.cpp" />
+    <ClCompile Include="randpool.cpp" />
+    <ClCompile Include="rc2.cpp" />
+    <ClCompile Include="rc5.cpp" />
+    <ClCompile Include="rc6.cpp" />
+    <ClCompile Include="rdtables.cpp" />
+    <ClCompile Include="rijndael.cpp" />
+    <ClCompile Include="ripemd.cpp" />
+    <ClCompile Include="rng.cpp" />
+    <ClCompile Include="rsa.cpp" />
+    <ClCompile Include="rw.cpp" />
+    <ClCompile Include="safer.cpp" />
+    <ClCompile Include=".\salsa.cpp" />
+    <ClCompile Include="seal.cpp" />
+    <ClCompile Include=".\seed.cpp" />
+    <ClCompile Include="serpent.cpp" />
+    <ClCompile Include="sha.cpp" />
+    <ClCompile Include="shacal2.cpp" />
+    <ClCompile Include="shark.cpp" />
+    <ClCompile Include="sharkbox.cpp" />
+    <ClCompile Include="skipjack.cpp" />
+    <ClCompile Include="socketft.cpp" />
+    <ClCompile Include=".\sosemanuk.cpp" />
+    <ClCompile Include="square.cpp" />
+    <ClCompile Include="squaretb.cpp" />
+    <ClCompile Include="tea.cpp" />
+    <ClCompile Include="tftables.cpp" />
+    <ClCompile Include="tiger.cpp" />
+    <ClCompile Include="tigertab.cpp" />
+    <ClCompile Include="trdlocal.cpp" />
+    <ClCompile Include="ttmac.cpp" />
+    <ClCompile Include="twofish.cpp" />
+    <ClCompile Include=".\vmac.cpp" />
+    <ClCompile Include="wait.cpp" />
+    <ClCompile Include="wake.cpp" />
+    <ClCompile Include="whrlpool.cpp" />
+    <ClCompile Include="winpipes.cpp" />
+    <MASM Include=".\x64dll.asm" Condition="'$(Platform)' == 'x64'" />
+    <MASM Include=".\x64masm.asm" Condition="'$(Platform)' == 'x64'" />
+    <ClCompile Include="xtr.cpp" />
+    <ClCompile Include="xtrcrypt.cpp" />
+    <ClCompile Include="zdeflate.cpp" />
+    <ClCompile Include="zinflate.cpp" />
+    <ClCompile Include="zlib.cpp" />
+  </ItemGroup>
+  <PropertyGroup Label="TerrorLibraryOutput">
+    <OutDir>$(TerrorSourceRoot)runtime\lib\$(Platform)\$(Configuration)\</OutDir>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)Microsoft.Cpp.targets" />
+  <Import Project="$(VCTargetsPath)BuildCustomizations/masm.targets" />
+</Project>

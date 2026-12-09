@@ -1,0 +1,4 @@
+UnlitGeneric
+{
+$baseTexture "vgui/hud/l4d1/checkpointclock"
+}

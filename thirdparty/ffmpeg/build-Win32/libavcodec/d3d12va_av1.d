@@ -1,0 +1,1 @@
+libavcodec/d3d12va_av1.o:

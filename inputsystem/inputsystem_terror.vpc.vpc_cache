@@ -1,0 +1,13 @@
+"vpc_cache"
+{
+	"CacheVersion"		"1"
+	"win32"
+	{
+		"CRCFile"		"inputsystem_terror.vcxproj.vpc_crc"
+		"OutputFiles"
+		{
+			"0"		"inputsystem_terror.vcxproj"
+			"1"		"inputsystem_terror.vcxproj.filters"
+		}
+	}
+}

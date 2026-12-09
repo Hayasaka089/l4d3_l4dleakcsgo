@@ -1,0 +1,16 @@
+// Terror wrapper: preserve the original native project and register the adapter.
+$Include "datacache.vpc"
+$Configuration
+{
+ $Compiler
+ {
+  $PreprocessorDefinitions "$BASE;TERROR;TERROR_DLL"
+ }
+}
+$Project
+{
+ $Folder "Terror Compatibility"
+ {
+  $File "$SRCDIR/public/terror_vtx_compat.h"
+ }
+}

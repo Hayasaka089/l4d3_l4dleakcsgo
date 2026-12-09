@@ -1,0 +1,10 @@
+$Macro OUTLIBNAME "libz"
+$Macro OUTLIBDIR "$SRCDIR/runtime/lib"
+$Include "zlib.vpc"
+$Configuration
+{
+ $Compiler
+ {
+  $PreprocessorDefinitions "$BASE;TERROR"
+ }
+}

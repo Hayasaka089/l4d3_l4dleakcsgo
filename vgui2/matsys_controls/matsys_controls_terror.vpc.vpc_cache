@@ -1,0 +1,13 @@
+"vpc_cache"
+{
+	"CacheVersion"		"1"
+	"win64"
+	{
+		"CRCFile"		"matsys_controls_terror_win64_x64.vcxproj.vpc_crc"
+		"OutputFiles"
+		{
+			"0"		"matsys_controls_terror_win64_x64.vcxproj"
+			"1"		"matsys_controls_terror_win64_x64.vcxproj.filters"
+		}
+	}
+}

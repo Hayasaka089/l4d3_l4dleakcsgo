@@ -1,0 +1,53 @@
+$Macro SRCDIR ".."
+$Macro OUTBINNAME "left4dead3"
+$Macro OUTBINDIR "$SRCDIR/runtime"
+$Include "$SRCDIR/vpc_scripts/source_exe_base.vpc"
+$Configuration
+{
+ $Compiler
+ {
+  $PreprocessorDefinitions "$BASE;TERROR"
+  $ForceIncludes " "
+ }
+ $PreBuildEvent
+ {
+  $CommandLine "rem Terror launcher"
+ }
+ $PostBuildEvent
+ {
+  $CommandLine "copy /y $QUOTE$(TargetPath)$QUOTE $QUOTE$OUTBINDIR/left4dead3.exe$QUOTE"
+ }
+}
+$Configuration "Debug"
+{
+ $General
+ {
+  $OutputDirectory "Debug_terror"
+  $IntermediateDirectory "Debug_terror"
+ }
+}
+$Configuration "Release"
+{
+ $General
+ {
+  $OutputDirectory "Release_terror"
+  $IntermediateDirectory "Release_terror"
+ }
+}
+$Project "Launcher Main (Terror)"
+{
+ $Folder "Source Files"
+ {
+  -$File "$SRCDIR/public/tier0/memoverride.cpp"
+  $File "main_terror.cpp"
+  $File "launcher_main_terror.rc"
+  $File "res/terror.ico"
+ }
+ $Folder "Link Libraries"
+ {
+  -$File "$LIBPUBLIC/tier0.lib"
+  -$File "$LIBPUBLIC/tier1.lib"
+  -$File "$LIBPUBLIC/vstdlib.lib"
+  -$File "$LIBPUBLIC/interfaces.lib"
+ }
+}

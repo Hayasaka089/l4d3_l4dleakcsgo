@@ -1,0 +1,16 @@
+﻿{
+    "created_utc":  "2026-12-06T20:39:23.9526851Z",
+    "reason":  "Pre-edit SHA-256 backups for GameUI L4D2 API adaptation",
+    "files":  [
+                  {
+                      "backup":  "gameui/l4d360ui/.backup_api_real_20261206/l4dbasepanel.cpp",
+                      "sha256":  "A77B7DBCBB0E928537465C75073020CBC6576026D49CF94BCAD12D5F746CE6DD",
+                      "source":  "gameui/l4d360ui/l4dbasepanel.cpp"
+                  },
+                  {
+                      "backup":  "gameui/l4d360ui/.backup_api_real_20261206/vvideo.cpp",
+                      "sha256":  "40B12A40E80EFE7765C094DD5AFB5450383F4A989891F05DD370A667DC284BD3",
+                      "source":  "gameui/l4d360ui/vvideo.cpp"
+                  }
+              ]
+}

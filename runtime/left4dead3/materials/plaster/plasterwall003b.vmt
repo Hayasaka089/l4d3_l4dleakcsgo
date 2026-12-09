@@ -1,0 +1,15 @@
+LightmappedGeneric
+{
+$basetexture "Plaster/plasterwall003b"
+$surfaceprop plaster
+$detail "detail\plaster_detail_01"
+$detailscale "6.783"
+$detailblendfactor .8
+$detailblendmode 0
+"%keywords" "c17downtown,wasteland"
+
+	// L4D3: conservative surface controls; Valve parameters retained.
+	"$detailcontrast" "1.025"
+	"$detailfadestart" "2048"
+	"$detailfadeend" "4096"
+}

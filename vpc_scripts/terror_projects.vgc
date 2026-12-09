@@ -1,0 +1,104 @@
+// L4D3 projects: deliberately separate from CS:GO identities.
+$Project "client_terror" { "game/client/client_terror.vpc" [$WINDOWS] }
+$Project "server_terror" { "game/server/server_terror.vpc" [$WINDOWS] }
+$Project "matchmaking_terror" { "matchmaking/matchmaking_terror.vpc" [$WINDOWS] }
+$Project "launcher_terror" { "launcher/launcher_terror.vpc" [$WINDOWS] }
+$Project "launcher_main_terror" { "launcher_main/launcher_main_terror.vpc" [$WINDOWS] }
+$Project "responselib_terror" { "responselib/responselib_terror.vpc" [$WINDOWS] }
+$Group "terror"
+{
+ "responselib_terror"
+ "client_terror"
+ "server_terror"
+ "matchmaking_terror"
+ "launcher_terror"
+ "launcher_main_terror"
+}
+
+$Project "interfaces_terror"
+{
+ "interfaces/interfaces_terror.vpc" [$WINDOWS]
+}
+$Project "tier1_terror"
+{
+ "tier1/tier1_terror.vpc" [$WINDOWS]
+}
+$Project "tier2_terror"
+{
+ "tier2/tier2_terror.vpc" [$WINDOWS]
+}
+$Project "tier3_terror"
+{
+ "tier3/tier3_terror.vpc" [$WINDOWS]
+}
+$Project "mathlib_terror"
+{
+ "mathlib/mathlib_terror.vpc" [$WINDOWS]
+}
+$Project "appframework_terror"
+{
+ "appframework/appframework_terror.vpc" [$WINDOWS]
+}
+
+$Group "terror_core"
+{
+ "interfaces_terror"
+ "tier1_terror"
+ "tier2_terror"
+ "tier3_terror"
+ "mathlib_terror"
+ "appframework_terror"
+}
+
+$Project "tier0_terror"
+{
+ "tier0/tier0_terror.vpc" [$WINDOWS]
+}
+$Project "vstdlib_terror"
+{
+ "vstdlib/vstdlib_terror.vpc" [$WINDOWS]
+}
+
+$Group "terror_runtime_core"
+{
+ "tier0_terror"
+ "vstdlib_terror"
+}
+
+$Project "engine_terror"
+{
+ "engine/engine_terror.vpc" [$WINDOWS]
+}
+$Project "filesystem_stdio_terror"
+{
+ "filesystem/filesystem_stdio_terror.vpc" [$WINDOWS]
+}
+$Project "inputsystem_terror"
+{
+ "inputsystem/inputsystem_terror.vpc" [$WINDOWS]
+}
+
+$Group "terror_engine_boot"
+{
+ "engine_terror"
+ "filesystem_stdio_terror"
+ "inputsystem_terror"
+}
+
+$Project "vpklib_terror"
+{
+ "vpklib/vpklib_terror.vpc" [$WINDOWS]
+}
+
+$Include "vpc_scripts/terror_dependencies.vgc"
+
+
+$Project "particles_server_terror"
+{
+ "particles_server/particles_server_terror.vpc" [$WINDOWS]
+}
+
+$Group "terror_particles_server"
+{
+ "particles_server_terror"
+}

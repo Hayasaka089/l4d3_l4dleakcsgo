@@ -1,0 +1,3 @@
+#include "resource.h"
+#include <windows.h>
+IDI_LAUNCHER ICON "res/terror.ico"

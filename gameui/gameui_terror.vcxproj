@@ -1,0 +1,847 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003" DefaultTargets="Build" ToolsVersion="4.0">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectName>gameui (Terror)</ProjectName>
+    <ProjectGuid>{8DCAB5A7-7F6F-18E7-C9E7-59DD639FDA42}</ProjectGuid>
+    <TerrorUnifiedProject>true</TerrorUnifiedProject>
+    <WindowsTargetPlatformVersion>10.0.26100.0</WindowsTargetPlatformVersion>
+    <VCProjectVersion>17.0</VCProjectVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'" Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <CharacterSet>MultiByte</CharacterSet>
+    <TargetName>gameui</TargetName>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'" Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <CharacterSet>MultiByte</CharacterSet>
+    <TargetName>gameui</TargetName>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <CharacterSet>MultiByte</CharacterSet>
+    <TargetName>gameui</TargetName>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <CharacterSet>MultiByte</CharacterSet>
+    <TargetName>gameui</TargetName>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'" Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'" Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <PropertyGroup Label="UserMacros" Condition="'$(Platform)'=='Win32'" />
+  <PropertyGroup Condition="'$(Platform)'=='Win32'">
+    <_ProjectFileVersion>10.0.30319.1</_ProjectFileVersion>
+    <OutDir Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">$(ProjectDir)build_terror\$(Platform)\$(Configuration)\</OutDir>
+    <IntDir Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">$(ProjectDir)build_terror\$(Platform)\$(Configuration)\</IntDir>
+    <TargetExt Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">.dll</TargetExt>
+    <ExecutablePath Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">$(ExecutablePath);$(Path)</ExecutablePath>
+    <PreBuildEventUseInBuild Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">true</PreBuildEventUseInBuild>
+    <PreLinkEventUseInBuild Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">true</PreLinkEventUseInBuild>
+    <LinkIncremental Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">true</LinkIncremental>
+    <GenerateManifest Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">false</GenerateManifest>
+    <PostBuildEventUseInBuild Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">true</PostBuildEventUseInBuild>
+    <OutDir Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">$(ProjectDir)build_terror\$(Platform)\$(Configuration)\</OutDir>
+    <IntDir Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">$(ProjectDir)build_terror\$(Platform)\$(Configuration)\</IntDir>
+    <TargetExt Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">.dll</TargetExt>
+    <ExecutablePath Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">$(ExecutablePath);$(Path)</ExecutablePath>
+    <PreBuildEventUseInBuild Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">true</PreBuildEventUseInBuild>
+    <PreLinkEventUseInBuild Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">true</PreLinkEventUseInBuild>
+    <LinkIncremental Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">false</LinkIncremental>
+    <GenerateManifest Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">false</GenerateManifest>
+    <PostBuildEventUseInBuild Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">true</PostBuildEventUseInBuild>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <PreBuildEvent>
+      <Command>if EXIST ..\gameui\build_terror\bin\x64\$(TargetFileName) for /f "delims=" %%A in ('attrib "..\gameui\build_terror\bin\x64\$(TargetFileName)"') do set valveTmpIsReadOnly="%%A"
+set valveTmpIsReadOnlyLetter=%valveTmpIsReadOnly:~6,1%
+if "%valveTmpIsReadOnlyLetter%"=="R" del /q "$(TargetDir)"$(TargetFileName)
+$HOST_VPC_EXE -crc2 "$VPC_OUTPUT_FILE"
+</Command>
+    </PreBuildEvent>
+    <ClCompile>
+      <AdditionalOptions> /FIcctype</AdditionalOptions>
+      <Optimization>Disabled</Optimization>
+      <AdditionalIncludeDirectories>..\common;..\public;..\public\tier0;..\public\tier1;.;..\thirdparty\protobuf-2.5.0\src;..\game\client\generated_proto_terror</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>VPC;CSTRIKE_REL_BUILD=1;RAD_TELEMETRY_DISABLED;_HAS_ITERATOR_DEBUGGING=0;WIN32;_WIN32;_DEBUG;DEBUG;_WINDOWS;_USRDLL;_CRT_SECURE_NO_DEPRECATE;_CRT_NONSTDC_NO_DEPRECATE;DLLNAME=gameui;_ALLOW_RUNTIME_LIBRARY_MISMATCH;_ALLOW_ITERATOR_DEBUG_LEVEL_MISMATCH;_ALLOW_MSC_VER_MISMATCH;%(PreprocessorDefinitions);COMPILER_MSVC;MEMOVERRIDE_MODULE=gameui_terror;_DLL_EXT=.dll;DLLNAME=gameui;AVI_VIDEO;WMV_VIDEO;AVI_VIDEO;WMV_VIDEO;TERROR;BINK_VIDEO;GAMEUI_EXPORTS;VERSION_SAFE_STEAM_API_INTERFACES;NO_VCR;VPCGAMECAPS=VALVE;PROJECTDIR="C:/Users/jeffe/Downloads/l4d3-csgo/l4d3-csgobranch/gameui";_DLL_EXT=.dll;VPCGAME=valve;COMPILER_MSVC32</PreprocessorDefinitions>
+      <StringPooling>true</StringPooling>
+      <MinimalRebuild>false</MinimalRebuild>
+      <ExceptionHandling>false</ExceptionHandling>
+      <BasicRuntimeChecks>Default</BasicRuntimeChecks>
+      <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
+      <BufferSecurityCheck>false</BufferSecurityCheck>
+      <FloatingPointModel>Fast</FloatingPointModel>
+      <ForceConformanceInForLoopScope>true</ForceConformanceInForLoopScope>
+      <RuntimeTypeInfo>true</RuntimeTypeInfo>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AssemblerListingLocation>$(IntDir)/</AssemblerListingLocation>
+      <ObjectFileName>$(IntDir)/</ObjectFileName>
+      <ProgramDataBaseFileName>$(IntDir)/</ProgramDataBaseFileName>
+      <GenerateXMLDocumentationFiles>false</GenerateXMLDocumentationFiles>
+      <BrowseInformation>false</BrowseInformation>
+      <WarningLevel>Level4</WarningLevel>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <CompileAs>CompileAsCpp</CompileAs>
+      <DisableSpecificWarnings>;4061;4062;4091;4097;4100;4121;4127;4191;4201;4239;4242;4244;4250;4254;4255;4263;4264;4265;4266;4296;4302;4311;4316;4324;4350;4351;4355;4365;4371;4388;4435;4464;4471;4481;4505;4511;4512;4514;4530;4544;4547;4548;4571;4574;4577;4587;4611;4619;4623;4625;4626;4628;4640;4647;4668;4702;4710;4711;4738;4748;4774;4777;4786;4820;4826;4868;4883;4917;4928;4946;4986;4987;4996</DisableSpecificWarnings>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <BrowseInformationFile>$(IntDir)/</BrowseInformationFile>
+      <ErrorReporting>Prompt</ErrorReporting>
+    </ClCompile>
+    <ResourceCompile>
+      <PreprocessorDefinitions>;_DEBUG;_CRT_SECURE_NO_DEPRECATE;_CRT_NONSTDC_NO_DEPRECATE;%(PreprocessorDefinitions);COMPILER_MSVC32</PreprocessorDefinitions>
+      <Culture>1033</Culture>
+    </ResourceCompile>
+    <PreLinkEvent>
+    </PreLinkEvent>
+    <Link>
+      <AdditionalOptions> /ignore:4221</AdditionalOptions>
+      <AdditionalDependencies>;shell32.lib;user32.lib;advapi32.lib;gdi32.lib;comdlg32.lib;ole32.lib</AdditionalDependencies>
+      <ShowProgress>NotSet</ShowProgress>
+      <OutputFile>$(OutDir)\gameui.dll</OutputFile>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+      <AdditionalLibraryDirectories>..\lib\common\x64;..\lib\public\x64</AdditionalLibraryDirectories>
+      <IgnoreSpecificDefaultLibraries>libc;libcd;libcmt</IgnoreSpecificDefaultLibraries>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <ProgramDatabaseFile>$(IntDir)/$(TargetName)$(TerrorPdbSuffix).pdb</ProgramDatabaseFile>
+      <SubSystem>Windows</SubSystem>
+      <BaseAddress> </BaseAddress>
+      <TargetMachine>MachineX86</TargetMachine>
+      <LinkErrorReporting>PromptImmediately</LinkErrorReporting>
+      <ImageHasSafeExceptionHandlers>false</ImageHasSafeExceptionHandlers>
+    </Link>
+    <Manifest>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+    </Manifest>
+    <Xdcmake>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+    </Xdcmake>
+    <Bscmake>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+      <OutputFile>$(OutDir)/gameui.bsc</OutputFile>
+    </Bscmake>
+    <PostBuildEvent>
+      <Message>Publishing to ..\gameui\build_terror\bin\x64</Message>
+      <Command>if exist ..\gameui\build_terror\bin\x64 goto ValveStart
+mkdir ..\gameui\build_terror\bin\x64
+:ValveStart
+call ..\vpc_scripts\valve_p4_edit.cmd ..\gameui\build_terror\bin\x64\$(TargetFileName) ..
+copy "$(TargetDir)"$(TargetFileName) ..\gameui\build_terror\bin\x64\$(TargetFileName)
+if ERRORLEVEL 1 goto BuildEventFailed
+if exist "$(TargetDir)"$(TargetName).map copy "$(TargetDir)"$(TargetName).map ..\gameui\build_terror\bin\x64\$(TargetName).map
+call ..\vpc_scripts\valve_p4_edit.cmd ..\gameui\build_terror\bin\x64\$(TargetName).pdb ..
+copy "$(TargetDir)"$(TargetName).pdb ..\gameui\build_terror\bin\x64\$(TargetName).pdb
+if ERRORLEVEL 1 goto BuildEventFailed
+goto BuildEventOK
+:BuildEventFailed
+echo *** ERROR! PostBuildStep FAILED for $(ProjectName)! EXE or DLL is probably running. ***
+del /q "$(TargetDir)"$(TargetFileName)
+exit 1
+:BuildEventOK
+</Command>
+    </PostBuildEvent>
+    <CustomBuildStep>
+    </CustomBuildStep>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <PreBuildEvent>
+      <Command>if EXIST ..\gameui\build_terror\bin\x64\$(TargetFileName) for /f "delims=" %%A in ('attrib "..\gameui\build_terror\bin\x64\$(TargetFileName)"') do set valveTmpIsReadOnly="%%A"
+set valveTmpIsReadOnlyLetter=%valveTmpIsReadOnly:~6,1%
+if "%valveTmpIsReadOnlyLetter%"=="R" del /q "$(TargetDir)"$(TargetFileName)
+$HOST_VPC_EXE -crc2 "$VPC_OUTPUT_FILE"
+</Command>
+    </PreBuildEvent>
+    <ClCompile>
+      <AdditionalOptions>/MP /d2Zi+ /FIcctype</AdditionalOptions>
+      <Optimization>MaxSpeed</Optimization>
+      <InlineFunctionExpansion>AnySuitable</InlineFunctionExpansion>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <FavorSizeOrSpeed>Speed</FavorSizeOrSpeed>
+      <AdditionalIncludeDirectories>..\common;..\public;..\public\tier0;..\public\tier1;.;..\thirdparty\protobuf-2.5.0\src;..\game\client\generated_proto_terror</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>VPC;CSTRIKE_REL_BUILD=1;RAD_TELEMETRY_DISABLED;WIN32;_WIN32;NDEBUG;_WINDOWS;_USRDLL;_CRT_SECURE_NO_DEPRECATE;_CRT_NONSTDC_NO_DEPRECATE;DLLNAME=gameui;_ALLOW_RUNTIME_LIBRARY_MISMATCH;_ALLOW_ITERATOR_DEBUG_LEVEL_MISMATCH;_ALLOW_MSC_VER_MISMATCH;%(PreprocessorDefinitions);COMPILER_MSVC;MEMOVERRIDE_MODULE=gameui_terror;_DLL_EXT=.dll;DLLNAME=gameui;AVI_VIDEO;WMV_VIDEO;AVI_VIDEO;WMV_VIDEO;TERROR;BINK_VIDEO;GAMEUI_EXPORTS;VERSION_SAFE_STEAM_API_INTERFACES;NO_VCR;VPCGAMECAPS=VALVE;PROJECTDIR="C:/Users/jeffe/Downloads/l4d3-csgo/l4d3-csgobranch/gameui";_DLL_EXT=.dll;VPCGAME=valve;COMPILER_MSVC32</PreprocessorDefinitions>
+      <StringPooling>true</StringPooling>
+      <ExceptionHandling>false</ExceptionHandling>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <FloatingPointModel>Fast</FloatingPointModel>
+      <ForceConformanceInForLoopScope>true</ForceConformanceInForLoopScope>
+      <RuntimeTypeInfo>true</RuntimeTypeInfo>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AssemblerListingLocation>$(IntDir)/</AssemblerListingLocation>
+      <ObjectFileName>$(IntDir)/</ObjectFileName>
+      <ProgramDataBaseFileName>$(IntDir)/</ProgramDataBaseFileName>
+      <GenerateXMLDocumentationFiles>false</GenerateXMLDocumentationFiles>
+      <BrowseInformation>false</BrowseInformation>
+      <WarningLevel>Level4</WarningLevel>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <CompileAs>CompileAsCpp</CompileAs>
+      <DisableSpecificWarnings>;4061;4062;4091;4097;4100;4121;4127;4191;4201;4239;4242;4244;4250;4254;4255;4263;4264;4265;4266;4296;4302;4311;4316;4324;4350;4351;4355;4365;4371;4388;4435;4464;4471;4481;4505;4511;4512;4514;4530;4544;4547;4548;4571;4574;4577;4587;4611;4619;4623;4625;4626;4628;4640;4647;4668;4702;4710;4711;4738;4748;4774;4777;4786;4820;4826;4868;4883;4917;4928;4946;4986;4987;4996</DisableSpecificWarnings>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <BrowseInformationFile>$(IntDir)/</BrowseInformationFile>
+      <ErrorReporting>Prompt</ErrorReporting>
+    </ClCompile>
+    <ResourceCompile>
+      <PreprocessorDefinitions>;NDEBUG;_CRT_SECURE_NO_DEPRECATE;_CRT_NONSTDC_NO_DEPRECATE;%(PreprocessorDefinitions);COMPILER_MSVC32</PreprocessorDefinitions>
+      <Culture>1033</Culture>
+    </ResourceCompile>
+    <PreLinkEvent>
+    </PreLinkEvent>
+    <Link>
+      <AdditionalOptions> /ignore:4221</AdditionalOptions>
+      <AdditionalDependencies>;shell32.lib;user32.lib;advapi32.lib;gdi32.lib;comdlg32.lib;ole32.lib</AdditionalDependencies>
+      <ShowProgress>NotSet</ShowProgress>
+      <OutputFile>$(OutDir)\gameui.dll</OutputFile>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+      <AdditionalLibraryDirectories>..\lib\common\x64;..\lib\public\x64</AdditionalLibraryDirectories>
+      <IgnoreSpecificDefaultLibraries>libc;libcd;libcmtd</IgnoreSpecificDefaultLibraries>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <ProgramDatabaseFile>$(IntDir)/$(TargetName)$(TerrorPdbSuffix).pdb</ProgramDatabaseFile>
+      <SubSystem>Windows</SubSystem>
+      <OptimizeReferences>true</OptimizeReferences>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <BaseAddress> </BaseAddress>
+      <TargetMachine>MachineX86</TargetMachine>
+      <LinkErrorReporting>PromptImmediately</LinkErrorReporting>
+      <ImageHasSafeExceptionHandlers>false</ImageHasSafeExceptionHandlers>
+    </Link>
+    <Manifest>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+    </Manifest>
+    <Xdcmake>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+    </Xdcmake>
+    <Bscmake>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+      <OutputFile>$(OutDir)/gameui.bsc</OutputFile>
+    </Bscmake>
+    <PostBuildEvent>
+      <Message>Publishing to ..\gameui\build_terror\bin\x64</Message>
+      <Command>if exist ..\gameui\build_terror\bin\x64 goto ValveStart
+mkdir ..\gameui\build_terror\bin\x64
+:ValveStart
+call ..\vpc_scripts\valve_p4_edit.cmd ..\gameui\build_terror\bin\x64\$(TargetFileName) ..
+copy "$(TargetDir)"$(TargetFileName) ..\gameui\build_terror\bin\x64\$(TargetFileName)
+if ERRORLEVEL 1 goto BuildEventFailed
+if exist "$(TargetDir)"$(TargetName).map copy "$(TargetDir)"$(TargetName).map ..\gameui\build_terror\bin\x64\$(TargetName).map
+call ..\vpc_scripts\valve_p4_edit.cmd ..\gameui\build_terror\bin\x64\$(TargetName).pdb ..
+copy "$(TargetDir)"$(TargetName).pdb ..\gameui\build_terror\bin\x64\$(TargetName).pdb
+if ERRORLEVEL 1 goto BuildEventFailed
+goto BuildEventOK
+:BuildEventFailed
+echo *** ERROR! PostBuildStep FAILED for $(ProjectName)! EXE or DLL is probably running. ***
+del /q "$(TargetDir)"$(TargetFileName)
+exit 1
+:BuildEventOK
+</Command>
+    </PostBuildEvent>
+    <CustomBuildStep>
+    </CustomBuildStep>
+  </ItemDefinitionGroup>
+  <ImportGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <PropertyGroup Label="UserMacros" Condition="'$(Platform)'=='x64'" />
+  <PropertyGroup Condition="'$(Platform)'=='x64'">
+    <_ProjectFileVersion>10.0.30319.1</_ProjectFileVersion>
+    <OutDir Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">$(ProjectDir)build_terror\$(Platform)\$(Configuration)\</OutDir>
+    <IntDir Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">$(ProjectDir)build_terror\$(Platform)\$(Configuration)\</IntDir>
+    <TargetExt Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">.dll</TargetExt>
+    <ExecutablePath Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">$(ExecutablePath);$(Path)</ExecutablePath>
+    <PreBuildEventUseInBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</PreBuildEventUseInBuild>
+    <PreLinkEventUseInBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</PreLinkEventUseInBuild>
+    <LinkIncremental Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</LinkIncremental>
+    <GenerateManifest Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">false</GenerateManifest>
+    <PostBuildEventUseInBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</PostBuildEventUseInBuild>
+    <OutDir Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(ProjectDir)build_terror\$(Platform)\$(Configuration)\</OutDir>
+    <IntDir Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(ProjectDir)build_terror\$(Platform)\$(Configuration)\</IntDir>
+    <TargetExt Condition="'$(Configuration)|$(Platform)'=='Release|x64'">.dll</TargetExt>
+    <ExecutablePath Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(ExecutablePath);$(Path)</ExecutablePath>
+    <PreBuildEventUseInBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">true</PreBuildEventUseInBuild>
+    <PreLinkEventUseInBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">true</PreLinkEventUseInBuild>
+    <LinkIncremental Condition="'$(Configuration)|$(Platform)'=='Release|x64'">false</LinkIncremental>
+    <GenerateManifest Condition="'$(Configuration)|$(Platform)'=='Release|x64'">false</GenerateManifest>
+    <PostBuildEventUseInBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">true</PostBuildEventUseInBuild>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <PreBuildEvent>
+      <Command>if EXIST ..\gameui\build_terror\bin\x64\$(TargetFileName) for /f "delims=" %%A in ('attrib "..\gameui\build_terror\bin\x64\$(TargetFileName)"') do set valveTmpIsReadOnly="%%A"
+set valveTmpIsReadOnlyLetter=%valveTmpIsReadOnly:~6,1%
+if "%valveTmpIsReadOnlyLetter%"=="R" del /q "$(TargetDir)"$(TargetFileName)
+$HOST_VPC_EXE -crc2 "$VPC_OUTPUT_FILE"
+</Command>
+    </PreBuildEvent>
+    <ClCompile>
+      <AdditionalOptions> /FIcctype</AdditionalOptions>
+      <Optimization>Disabled</Optimization>
+      <AdditionalIncludeDirectories>..\common;..\public;..\public\tier0;..\public\tier1;.;..\thirdparty\protobuf-2.5.0\src;..\game\client\generated_proto_terror</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>VPC;CSTRIKE_REL_BUILD=1;RAD_TELEMETRY_DISABLED;_HAS_ITERATOR_DEBUGGING=0;WIN32;_WIN32;_DEBUG;DEBUG;_WINDOWS;_USRDLL;_CRT_SECURE_NO_DEPRECATE;_CRT_NONSTDC_NO_DEPRECATE;DLLNAME=gameui;_ALLOW_RUNTIME_LIBRARY_MISMATCH;_ALLOW_ITERATOR_DEBUG_LEVEL_MISMATCH;_ALLOW_MSC_VER_MISMATCH;%(PreprocessorDefinitions);PLATFORM_64BITS;WIN64;_WIN64;COMPILER_MSVC64;PLATFORM_64BITS;WIN64;_WIN64;COMPILER_MSVC64;COMPILER_MSVC;MEMOVERRIDE_MODULE=gameui_terror;_DLL_EXT=.dll;DLLNAME=gameui;AVI_VIDEO;WMV_VIDEO;AVI_VIDEO;WMV_VIDEO;TERROR;BINK_VIDEO;GAMEUI_EXPORTS;VERSION_SAFE_STEAM_API_INTERFACES;NO_VCR;VPCGAMECAPS=VALVE;PROJECTDIR="C:/Users/jeffe/Downloads/l4d3-csgo/l4d3-csgobranch/gameui";_DLL_EXT=.dll;VPCGAME=valve</PreprocessorDefinitions>
+      <StringPooling>true</StringPooling>
+      <MinimalRebuild>false</MinimalRebuild>
+      <ExceptionHandling>false</ExceptionHandling>
+      <BasicRuntimeChecks>Default</BasicRuntimeChecks>
+      <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
+      <BufferSecurityCheck>false</BufferSecurityCheck>
+      <FloatingPointModel>Fast</FloatingPointModel>
+      <ForceConformanceInForLoopScope>true</ForceConformanceInForLoopScope>
+      <RuntimeTypeInfo>true</RuntimeTypeInfo>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AssemblerListingLocation>$(IntDir)/</AssemblerListingLocation>
+      <ObjectFileName>$(IntDir)/</ObjectFileName>
+      <ProgramDataBaseFileName>$(IntDir)/</ProgramDataBaseFileName>
+      <GenerateXMLDocumentationFiles>false</GenerateXMLDocumentationFiles>
+      <BrowseInformation>false</BrowseInformation>
+      <WarningLevel>Level4</WarningLevel>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <CompileAs>CompileAsCpp</CompileAs>
+      <DisableSpecificWarnings>;4061;4062;4091;4097;4100;4121;4127;4191;4201;4239;4242;4244;4250;4254;4255;4263;4264;4265;4266;4296;4302;4311;4316;4324;4350;4351;4355;4365;4371;4388;4435;4464;4471;4481;4505;4511;4512;4514;4530;4544;4547;4548;4571;4574;4577;4587;4611;4619;4623;4625;4626;4628;4640;4647;4668;4702;4710;4711;4738;4748;4774;4777;4786;4820;4826;4868;4883;4917;4928;4946;4986;4987;4996</DisableSpecificWarnings>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <BrowseInformationFile>$(IntDir)/</BrowseInformationFile>
+      <ErrorReporting>Prompt</ErrorReporting>
+    </ClCompile>
+    <ResourceCompile>
+      <PreprocessorDefinitions>;_DEBUG;_CRT_SECURE_NO_DEPRECATE;_CRT_NONSTDC_NO_DEPRECATE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <Culture>1033</Culture>
+    </ResourceCompile>
+    <PreLinkEvent>
+    </PreLinkEvent>
+    <Link>
+      <AdditionalOptions> /ignore:4221</AdditionalOptions>
+      <AdditionalDependencies>;shell32.lib;user32.lib;advapi32.lib;gdi32.lib;comdlg32.lib;ole32.lib</AdditionalDependencies>
+      <ShowProgress>NotSet</ShowProgress>
+      <OutputFile>$(OutDir)\gameui.dll</OutputFile>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+      <AdditionalLibraryDirectories>..\lib\common\x64;..\lib\public\x64</AdditionalLibraryDirectories>
+      <IgnoreSpecificDefaultLibraries>libc;libcd;libcmt</IgnoreSpecificDefaultLibraries>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <ProgramDatabaseFile>$(IntDir)/$(TargetName)$(TerrorPdbSuffix).pdb</ProgramDatabaseFile>
+      <SubSystem>Windows</SubSystem>
+      <BaseAddress> </BaseAddress>
+      <TargetMachine>MachineX64</TargetMachine>
+      <LinkErrorReporting>PromptImmediately</LinkErrorReporting>
+      <ImageHasSafeExceptionHandlers>false</ImageHasSafeExceptionHandlers>
+    </Link>
+    <Manifest>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+    </Manifest>
+    <Xdcmake>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+    </Xdcmake>
+    <Bscmake>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+      <OutputFile>$(OutDir)/gameui.bsc</OutputFile>
+    </Bscmake>
+    <PostBuildEvent>
+      <Message>Publishing to ..\gameui\build_terror\bin\x64</Message>
+      <Command>if exist ..\gameui\build_terror\bin\x64 goto ValveStart
+mkdir ..\gameui\build_terror\bin\x64
+:ValveStart
+call ..\vpc_scripts\valve_p4_edit.cmd ..\gameui\build_terror\bin\x64\$(TargetFileName) ..
+copy "$(TargetDir)"$(TargetFileName) ..\gameui\build_terror\bin\x64\$(TargetFileName)
+if ERRORLEVEL 1 goto BuildEventFailed
+if exist "$(TargetDir)"$(TargetName).map copy "$(TargetDir)"$(TargetName).map ..\gameui\build_terror\bin\x64\$(TargetName).map
+call ..\vpc_scripts\valve_p4_edit.cmd ..\gameui\build_terror\bin\x64\$(TargetName).pdb ..
+copy "$(TargetDir)"$(TargetName).pdb ..\gameui\build_terror\bin\x64\$(TargetName).pdb
+if ERRORLEVEL 1 goto BuildEventFailed
+goto BuildEventOK
+:BuildEventFailed
+echo *** ERROR! PostBuildStep FAILED for $(ProjectName)! EXE or DLL is probably running. ***
+del /q "$(TargetDir)"$(TargetFileName)
+exit 1
+:BuildEventOK
+</Command>
+    </PostBuildEvent>
+    <CustomBuildStep>
+    </CustomBuildStep>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <PreBuildEvent>
+      <Command>if EXIST ..\gameui\build_terror\bin\x64\$(TargetFileName) for /f "delims=" %%A in ('attrib "..\gameui\build_terror\bin\x64\$(TargetFileName)"') do set valveTmpIsReadOnly="%%A"
+set valveTmpIsReadOnlyLetter=%valveTmpIsReadOnly:~6,1%
+if "%valveTmpIsReadOnlyLetter%"=="R" del /q "$(TargetDir)"$(TargetFileName)
+$HOST_VPC_EXE -crc2 "$VPC_OUTPUT_FILE"
+</Command>
+    </PreBuildEvent>
+    <ClCompile>
+      <AdditionalOptions>/MP /d2Zi+ /FIcctype</AdditionalOptions>
+      <Optimization>MaxSpeed</Optimization>
+      <InlineFunctionExpansion>AnySuitable</InlineFunctionExpansion>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <FavorSizeOrSpeed>Speed</FavorSizeOrSpeed>
+      <AdditionalIncludeDirectories>..\common;..\public;..\public\tier0;..\public\tier1;.;..\thirdparty\protobuf-2.5.0\src;..\game\client\generated_proto_terror</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>VPC;CSTRIKE_REL_BUILD=1;RAD_TELEMETRY_DISABLED;WIN32;_WIN32;NDEBUG;_WINDOWS;_USRDLL;_CRT_SECURE_NO_DEPRECATE;_CRT_NONSTDC_NO_DEPRECATE;DLLNAME=gameui;_ALLOW_RUNTIME_LIBRARY_MISMATCH;_ALLOW_ITERATOR_DEBUG_LEVEL_MISMATCH;_ALLOW_MSC_VER_MISMATCH;%(PreprocessorDefinitions);PLATFORM_64BITS;WIN64;_WIN64;COMPILER_MSVC64;PLATFORM_64BITS;WIN64;_WIN64;COMPILER_MSVC64;COMPILER_MSVC;MEMOVERRIDE_MODULE=gameui_terror;_DLL_EXT=.dll;DLLNAME=gameui;AVI_VIDEO;WMV_VIDEO;AVI_VIDEO;WMV_VIDEO;TERROR;BINK_VIDEO;GAMEUI_EXPORTS;VERSION_SAFE_STEAM_API_INTERFACES;NO_VCR;VPCGAMECAPS=VALVE;PROJECTDIR="C:/Users/jeffe/Downloads/l4d3-csgo/l4d3-csgobranch/gameui";_DLL_EXT=.dll;VPCGAME=valve</PreprocessorDefinitions>
+      <StringPooling>true</StringPooling>
+      <ExceptionHandling>false</ExceptionHandling>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <FloatingPointModel>Fast</FloatingPointModel>
+      <ForceConformanceInForLoopScope>true</ForceConformanceInForLoopScope>
+      <RuntimeTypeInfo>true</RuntimeTypeInfo>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AssemblerListingLocation>$(IntDir)/</AssemblerListingLocation>
+      <ObjectFileName>$(IntDir)/</ObjectFileName>
+      <ProgramDataBaseFileName>$(IntDir)/</ProgramDataBaseFileName>
+      <GenerateXMLDocumentationFiles>false</GenerateXMLDocumentationFiles>
+      <BrowseInformation>false</BrowseInformation>
+      <WarningLevel>Level4</WarningLevel>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <CompileAs>CompileAsCpp</CompileAs>
+      <DisableSpecificWarnings>;4061;4062;4091;4097;4100;4121;4127;4191;4201;4239;4242;4244;4250;4254;4255;4263;4264;4265;4266;4296;4302;4311;4316;4324;4350;4351;4355;4365;4371;4388;4435;4464;4471;4481;4505;4511;4512;4514;4530;4544;4547;4548;4571;4574;4577;4587;4611;4619;4623;4625;4626;4628;4640;4647;4668;4702;4710;4711;4738;4748;4774;4777;4786;4820;4826;4868;4883;4917;4928;4946;4986;4987;4996</DisableSpecificWarnings>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <BrowseInformationFile>$(IntDir)/</BrowseInformationFile>
+      <ErrorReporting>Prompt</ErrorReporting>
+    </ClCompile>
+    <ResourceCompile>
+      <PreprocessorDefinitions>;NDEBUG;_CRT_SECURE_NO_DEPRECATE;_CRT_NONSTDC_NO_DEPRECATE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <Culture>1033</Culture>
+    </ResourceCompile>
+    <PreLinkEvent>
+    </PreLinkEvent>
+    <Link>
+      <AdditionalOptions> /ignore:4221</AdditionalOptions>
+      <AdditionalDependencies>;shell32.lib;user32.lib;advapi32.lib;gdi32.lib;comdlg32.lib;ole32.lib</AdditionalDependencies>
+      <ShowProgress>NotSet</ShowProgress>
+      <OutputFile>$(OutDir)\gameui.dll</OutputFile>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+      <AdditionalLibraryDirectories>..\lib\common\x64;..\lib\public\x64</AdditionalLibraryDirectories>
+      <IgnoreSpecificDefaultLibraries>libc;libcd;libcmtd</IgnoreSpecificDefaultLibraries>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <ProgramDatabaseFile>$(IntDir)/$(TargetName)$(TerrorPdbSuffix).pdb</ProgramDatabaseFile>
+      <SubSystem>Windows</SubSystem>
+      <OptimizeReferences>true</OptimizeReferences>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <BaseAddress> </BaseAddress>
+      <TargetMachine>MachineX64</TargetMachine>
+      <LinkErrorReporting>PromptImmediately</LinkErrorReporting>
+      <ImageHasSafeExceptionHandlers>false</ImageHasSafeExceptionHandlers>
+    </Link>
+    <Manifest>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+    </Manifest>
+    <Xdcmake>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+    </Xdcmake>
+    <Bscmake>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+      <OutputFile>$(OutDir)/gameui.bsc</OutputFile>
+    </Bscmake>
+    <PostBuildEvent>
+      <Message>Publishing to ..\gameui\build_terror\bin\x64</Message>
+      <Command>if exist ..\gameui\build_terror\bin\x64 goto ValveStart
+mkdir ..\gameui\build_terror\bin\x64
+:ValveStart
+call ..\vpc_scripts\valve_p4_edit.cmd ..\gameui\build_terror\bin\x64\$(TargetFileName) ..
+copy "$(TargetDir)"$(TargetFileName) ..\gameui\build_terror\bin\x64\$(TargetFileName)
+if ERRORLEVEL 1 goto BuildEventFailed
+if exist "$(TargetDir)"$(TargetName).map copy "$(TargetDir)"$(TargetName).map ..\gameui\build_terror\bin\x64\$(TargetName).map
+call ..\vpc_scripts\valve_p4_edit.cmd ..\gameui\build_terror\bin\x64\$(TargetName).pdb ..
+copy "$(TargetDir)"$(TargetName).pdb ..\gameui\build_terror\bin\x64\$(TargetName).pdb
+if ERRORLEVEL 1 goto BuildEventFailed
+goto BuildEventOK
+:BuildEventFailed
+echo *** ERROR! PostBuildStep FAILED for $(ProjectName)! EXE or DLL is probably running. ***
+del /q "$(TargetDir)"$(TargetFileName)
+exit 1
+:BuildEventOK
+</Command>
+    </PostBuildEvent>
+    <CustomBuildStep>
+    </CustomBuildStep>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <Library Include="$(TerrorSourceRoot)runtime\lib\$(Platform)\$(Configuration)\bitmap.lib" />
+    <Library Include="$(TerrorSourceRoot)runtime\lib\$(Platform)\$(Configuration)\dmxloader.lib" />
+    <Library Include="$(TerrorSourceRoot)runtime\lib\$(Platform)\$(Configuration)\interfaces.lib" />
+    <Library Include="$(TerrorSourceRoot)runtime\lib\$(Platform)\$(Configuration)\jpeglib.lib" />
+    <Library Include="$(TerrorSourceRoot)runtime\lib\$(Platform)\$(Configuration)\mathlib.lib" />
+    <Library Include="$(TerrorSourceRoot)runtime\lib\$(Platform)\$(Configuration)\matsys_controls.lib" />
+    <Library Include="$(TerrorSourceRoot)runtime\lib\$(Platform)\$(Configuration)\tier0.lib" />
+    <Library Include="$(TerrorSourceRoot)runtime\lib\$(Platform)\$(Configuration)\tier1.lib" />
+    <Library Include="$(TerrorSourceRoot)runtime\lib\$(Platform)\$(Configuration)\tier2.lib" />
+    <Library Include="$(TerrorSourceRoot)runtime\lib\$(Platform)\$(Configuration)\tier3.lib" />
+    <Library Include="$(TerrorSourceRoot)runtime\lib\$(Platform)\$(Configuration)\vgui_controls.lib" />
+    <Library Include="$(TerrorSourceRoot)runtime\lib\$(Platform)\$(Configuration)\vstdlib.lib" />
+    <Library Include="$(TerrorSourceRoot)runtime\lib\$(Platform)\$(Configuration)\vtf.lib" />
+    <Library Include="$(TerrorSourceRoot)runtime\lib\$(Platform)\$(Configuration)\videocfg.lib" />
+    <Library Include="$(TerrorSourceRoot)runtime\lib\$(Platform)\$(Configuration)\vpklib.lib" />
+    <ClInclude Include="bitmapimagepanel.h" />
+    <ClInclude Include="commandcheckbutton.h" />
+    <ClInclude Include="cvarnegatecheckbutton.h" />
+    <ClInclude Include="cvarradiobutton.h" />
+    <ClInclude Include="cvarslider.h" />
+    <ClInclude Include="cvartextentry.h" />
+    <ClInclude Include="keytogglecheckbutton.h" />
+    <ClInclude Include="labeledcommandcombobox.h" />
+    <ClInclude Include="urlbutton.h" />
+    <ClInclude Include="vcontrolslistpanel.h" />
+    <ClInclude Include="contentcontroldialog.h" />
+    <ClInclude Include="customtabexplanationdialog.h" />
+    <ClInclude Include="gameconsoledialog.h" />
+    <ClInclude Include="multiplayeradvanceddialog.h" />
+    <ClInclude Include="nonsteamserverhistory.h" />
+    <ClInclude Include="playerlistdialog.h" />
+    <ClInclude Include="backgroundmenubutton.h" />
+    <ClInclude Include="cdkeyentrydialog.h" />
+    <ClInclude Include="createmultiplayergamebotpage.h" />
+    <ClInclude Include="createmultiplayergamedialog.h" />
+    <ClInclude Include="createmultiplayergamegameplayPage.h" />
+    <ClInclude Include="CreateMultiplayerGameServerPage.h" />
+    <ClInclude Include="EngineInterface.h" />
+    <ClInclude Include="GameConsole.h" />
+    <ClInclude Include="GameUI_Interface.h" />
+    <ClInclude Include="LoadingDialog.h" />
+    <ClInclude Include="loadingtippanel.h" />
+    <ClInclude Include="..\vgui2\src\Memorybitmap.h" />
+    <ClInclude Include="ModInfo.h" />
+    <ClInclude Include="MouseMessageForwardingPanel.h" />
+    <ClInclude Include="PanelListPanel.h" />
+    <ClInclude Include="ScriptObject.h" />
+    <ClInclude Include="Sys_Utils.h" />
+    <ClInclude Include="TextEntryBox.h" />
+    <ClInclude Include="TGAImagePanel.h" />
+    <ClInclude Include="VGuiSystemModuleLoader.h" />
+    <ClInclude Include="l4d360ui\gamemodes.h" />
+    <ClInclude Include="l4d360ui\l4d360ui.h" />
+    <ClInclude Include="l4d360ui\l4dbasepanel.h" />
+    <ClInclude Include="l4d360ui\l4dframe.h" />
+    <ClInclude Include="l4d360ui\uiavatarimage.h" />
+    <ClInclude Include="l4d360ui\uigamedata.h" />
+    <ClInclude Include="l4d360ui\vachievements.h" />
+    <ClInclude Include="l4d360ui\vaddonassociation.h" />
+    <ClInclude Include="l4d360ui\vaddons.h" />
+    <ClInclude Include="l4d360ui\vattractscreen.h" />
+    <ClInclude Include="l4d360ui\vaudio.h" />
+    <ClInclude Include="l4d360ui\vaudiovideo.h" />
+    <ClInclude Include="l4d360ui\vblogpost.h" />
+    <ClInclude Include="l4d360ui\vcloud.h" />
+    <ClInclude Include="l4d360ui\vcontrolleroptions.h" />
+    <ClInclude Include="l4d360ui\vcontrolleroptionsbuttons.h" />
+    <ClInclude Include="l4d360ui\vcontrolleroptionssticks.h" />
+    <ClInclude Include="l4d360ui\vcustomcampaigns.h" />
+    <ClInclude Include="l4d360ui\vdownloadcampaign.h" />
+    <ClInclude Include="l4d360ui\vdownloads.h" />
+    <ClInclude Include="l4d360ui\vdropdownmenu.h" />
+    <ClInclude Include="l4d360ui\vflyoutmenu.h" />
+    <ClInclude Include="l4d360ui\vfooterpanel.h" />
+    <ClInclude Include="l4d360ui\vfoundgames.h" />
+    <ClInclude Include="l4d360ui\vfoundgroupgames.h" />
+    <ClInclude Include="l4d360ui\vfoundpublicgames.h" />
+    <ClInclude Include="l4d360ui\vgamelobby.h" />
+    <ClInclude Include="l4d360ui\vgamelobbychat.h" />
+    <ClInclude Include="l4d360ui\vgameoptions.h" />
+    <ClInclude Include="l4d360ui\vgamesettings.h" />
+    <ClInclude Include="l4d360ui\vgenericconfirmation.h" />
+    <ClInclude Include="l4d360ui\vgenericpanellist.h" />
+    <ClInclude Include="l4d360ui\vgenericwaitscreen.h" />
+    <ClInclude Include="l4d360ui\vgetlegacydata.h" />
+    <ClInclude Include="l4d360ui\vhybridbutton.h" />
+    <ClInclude Include="l4d360ui\vingamechapterselect.h" />
+    <ClInclude Include="l4d360ui\vingamedifficultyselect.h" />
+    <ClInclude Include="l4d360ui\vingamekickplayerlist.h" />
+    <ClInclude Include="l4d360ui\vingamemainmenu.h" />
+    <ClInclude Include="l4d360ui\vkeyboardmouse.h" />
+    <ClInclude Include="l4d360ui\vleaderboard.h" />
+    <ClInclude Include="l4d360ui\vloadingprogress.h" />
+    <ClInclude Include="l4d360ui\vmainmenu.h" />
+    <ClInclude Include="l4d360ui\vmultiplayer.h" />
+    <ClInclude Include="l4d360ui\voptions.h" />
+    <ClInclude Include="l4d360ui\vpasswordentry.h" />
+    <ClInclude Include="l4d360ui\vquickjoin.h" />
+    <ClInclude Include="l4d360ui\vquickjoingroups.h" />
+    <ClInclude Include="l4d360ui\vscriptedmodes.h" />
+    <ClInclude Include="l4d360ui\vsignindialog.h" />
+    <ClInclude Include="l4d360ui\vslidercontrol.h" />
+    <ClInclude Include="l4d360ui\vspinnercontrol.h" />
+    <ClInclude Include="l4d360ui\vsteamcloudconfirmation.h" />
+    <ClInclude Include="l4d360ui\vtransitionscreen.h" />
+    <ClInclude Include="l4d360ui\vvideo.h" />
+    <ClInclude Include="l4d360ui\vvoteoptions.h" />
+    <ClInclude Include="optionsdialog.h" />
+    <ClInclude Include="optionssubaudio.h" />
+    <ClInclude Include="optionssubdifficulty.h" />
+    <ClInclude Include="optionssubgame.h" />
+    <ClInclude Include="optionssubkeyboard.h" />
+    <ClInclude Include="optionssubmouse.h" />
+    <ClInclude Include="optionssubmultiplayer.h" />
+    <ClInclude Include="optionssubportal.h" />
+    <ClInclude Include="optionssubvideo.h" />
+    <ClInclude Include="optionssubvoice.h" />
+    <ClInclude Include="..\public\iachievementmgr.h" />
+    <ClInclude Include="..\public\game\client\IGameClientExports.h" />
+    <ClInclude Include="..\common\GameUI\IGameUI.h" />
+    <ClInclude Include="..\public\IGameUIFuncs.h" />
+    <ClInclude Include="..\public\tier1\interface.h" />
+    <ClInclude Include="..\common\IObjectContainer.h" />
+    <ClInclude Include="..\common\IRunGameEngine.h" />
+    <ClInclude Include="..\common\IVGuiModule.h" />
+    <ClInclude Include="..\common\IVGuiModuleLoader.h" />
+    <ClInclude Include="..\common\language.h" />
+    <ClInclude Include="..\common\GameUI\ObjectList.h" />
+    <ClInclude Include="..\Public\savegame_version.h" />
+    <ClInclude Include="gameui_util.h" />
+    <ClCompile Include="bitmapimagepanel.cpp" />
+    <ClCompile Include="commandcheckbutton.cpp" />
+    <ClCompile Include="cvarnegatecheckbutton.cpp" />
+    <ClCompile Include="cvarradiobutton.cpp" />
+    <ClCompile Include="cvarslider.cpp" />
+    <ClCompile Include="cvartextentry.cpp" />
+    <ClCompile Include="keytogglecheckbutton.cpp" />
+    <ClCompile Include="labeledcommandcombobox.cpp" />
+    <ClCompile Include="urlbutton.cpp" />
+    <ClCompile Include="vcontrolslistpanel.cpp" />
+    <ClCompile Include="basesavegamedialog.cpp" />
+    <ClCompile Include="contentcontroldialog.cpp" />
+    <ClCompile Include="createmultiplayergamebotpage.cpp" />
+    <ClCompile Include="createmultiplayergamedialog.cpp" />
+    <ClCompile Include="createmultiplayergamegameplaypage.cpp" />
+    <ClCompile Include="createmultiplayergameserverpage.cpp" />
+    <ClCompile Include="customtabexplanationdialog.cpp" />
+    <ClCompile Include="gameconsoledialog.cpp" />
+    <ClCompile Include="loadcommentarydialog.cpp" />
+    <ClCompile Include="loadingdialog.cpp" />
+    <ClCompile Include="multiplayeradvanceddialog.cpp" />
+    <ClCompile Include="nonsteamserverhistory.cpp" />
+    <ClCompile Include="playerlistdialog.cpp" />
+    <ClCompile Include="l4d360ui\gamemodes.cpp" />
+    <ClCompile Include="l4d360ui\l4dbasepanel.cpp" />
+    <ClCompile Include="l4d360ui\l4dframe.cpp" />
+    <ClCompile Include="l4d360ui\uiavatarimage.cpp" />
+    <ClCompile Include="l4d360ui\vaddonassociation.cpp" />
+    <ClCompile Include="l4d360ui\vaddons.cpp" />
+    <ClCompile Include="l4d360ui\vcloud.cpp" />
+    <ClCompile Include="l4d360ui\vcustomcampaigns.cpp" />
+    <ClCompile Include="l4d360ui\vdownloadcampaign.cpp" />
+    <ClCompile Include="l4d360ui\vdownloads.cpp" />
+    <ClCompile Include="l4d360ui\vgetlegacydata.cpp" />
+    <ClCompile Include="l4d360ui\vkeyboardmouse.cpp" />
+    <ClCompile Include="l4d360ui\vscriptedmodes.cpp" />
+    <ClCompile Include="l4d360ui\vsteamcloudconfirmation.cpp" />
+    <ClCompile Include="l4d360ui\uigamedata.cpp" />
+    <ClCompile Include="l4d360ui\uigamedata_invite.cpp" />
+    <ClCompile Include="l4d360ui\uigamedata_storage.cpp" />
+    <ClCompile Include="l4d360ui\vachievements.cpp" />
+    <ClCompile Include="l4d360ui\vattractscreen.cpp" />
+    <ClCompile Include="l4d360ui\vaudio.cpp" />
+    <ClCompile Include="l4d360ui\vaudiovideo.cpp" />
+    <ClCompile Include="l4d360ui\vblogpost.cpp" />
+    <ClCompile Include="l4d360ui\vcontrolleroptions.cpp" />
+    <ClCompile Include="l4d360ui\vcontrolleroptionsbuttons.cpp" />
+    <ClCompile Include="l4d360ui\vcontrolleroptionssticks.cpp" />
+    <ClCompile Include="l4d360ui\vdropdownmenu.cpp" />
+    <ClCompile Include="l4d360ui\vflyoutmenu.cpp" />
+    <ClCompile Include="l4d360ui\vfooterpanel.cpp" />
+    <ClCompile Include="l4d360ui\vfoundgames.cpp" />
+    <ClCompile Include="l4d360ui\vfoundgroupgames.cpp" />
+    <ClCompile Include="l4d360ui\vfoundpublicgames.cpp" />
+    <ClCompile Include="l4d360ui\vgamelobby.cpp" />
+    <ClCompile Include="l4d360ui\vgamelobbychat.cpp" />
+    <ClCompile Include="l4d360ui\vgameoptions.cpp" />
+    <ClCompile Include="l4d360ui\vgamesettings.cpp" />
+    <ClCompile Include="l4d360ui\vgenericconfirmation.cpp" />
+    <ClCompile Include="l4d360ui\vgenericpanellist.cpp" />
+    <ClCompile Include="l4d360ui\vgenericwaitscreen.cpp" />
+    <ClCompile Include="l4d360ui\vhybridbutton.cpp" />
+    <ClCompile Include="l4d360ui\vingamechapterselect.cpp" />
+    <ClCompile Include="l4d360ui\vingamedifficultyselect.cpp" />
+    <ClCompile Include="l4d360ui\vingamekickplayerlist.cpp" />
+    <ClCompile Include="l4d360ui\vingamemainmenu.cpp" />
+    <ClCompile Include="l4d360ui\vleaderboard.cpp" />
+    <ClCompile Include="l4d360ui\vloadingprogress.cpp" />
+    <ClCompile Include="l4d360ui\vmainmenu.cpp" />
+    <ClCompile Include="l4d360ui\vmenubackground.cpp" />
+    <ClCompile Include="l4d360ui\vmultiplayer.cpp" />
+    <ClCompile Include="l4d360ui\voptions.cpp" />
+    <ClCompile Include="l4d360ui\vpasswordentry.cpp" />
+    <ClCompile Include="l4d360ui\vquickjoin.cpp" />
+    <ClCompile Include="l4d360ui\vquickjoingroups.cpp" />
+    <ClCompile Include="l4d360ui\vsignindialog.cpp" />
+    <ClCompile Include="l4d360ui\vslidercontrol.cpp" />
+    <ClCompile Include="l4d360ui\vspinnercontrol.cpp" />
+    <ClCompile Include="l4d360ui\vtransitionscreen.cpp" />
+    <ClCompile Include="l4d360ui\vvideo.cpp" />
+    <ClCompile Include="l4d360ui\vvoteoptions.cpp" />
+    <ClCompile Include="optionsdialog.cpp" />
+    <ClCompile Include="optionssubaudio.cpp" />
+    <ClCompile Include="optionssubdifficulty.cpp" />
+    <ClCompile Include="optionssubgame.cpp" />
+    <ClCompile Include="optionssubkeyboard.cpp" />
+    <ClCompile Include="optionssubmouse.cpp" />
+    <ClCompile Include="optionssubmultiplayer.cpp" />
+    <ClCompile Include="optionssubportal.cpp" />
+    <ClCompile Include="optionssubvideo.cpp" />
+    <ClCompile Include="optionssubvoice.cpp" />
+    <ClCompile Include="backgroundmenubutton.cpp" />
+    <ClCompile Include="..\common\debug_dll_check.cpp">
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">NotUsing</PrecompiledHeader>
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">NotUsing</PrecompiledHeader>
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">NotUsing</PrecompiledHeader>
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="gameconsole.cpp" />
+    <ClCompile Include="gameui_interface.cpp" />
+    <ClCompile Include="gameui_util.cpp" />
+    <ClCompile Include="..\common\language.cpp" />
+    <ClCompile Include="loadingtippanel.cpp" />
+    <ClCompile Include="logofile.cpp" />
+    <ClCompile Include="..\public\tier0\memoverride_terror.cpp">
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">NotUsing</PrecompiledHeader>
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">NotUsing</PrecompiledHeader>
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">NotUsing</PrecompiledHeader>
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="modinfo.cpp" />
+    <ClCompile Include="mousemessageforwardingpanel.cpp" />
+    <ClCompile Include="panellistpanel.cpp" />
+    <ClCompile Include="rungameengine.cpp" />
+    <ClCompile Include="scriptobject.cpp" />
+    <ClCompile Include="sys_utils.cpp" />
+    <ClCompile Include="textentrybox.cpp" />
+    <ClCompile Include="tgaimagepanel.cpp" />
+    <ClCompile Include="..\public\vgui_controls\vgui_controls.cpp" />
+    <ClCompile Include="vguisystemmoduleloader.cpp" />
+    <CustomBuild Include="gameui_terror.vpc">
+      <Message Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Running VPC CRC Check - gameui_terror.vpc</Message>
+      <Command Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">if exist $SRCDIR\devtools\bin\vpc.exe $SRCDIR\devtools\bin\vpc.exe -crc2 gameui_terror_win64.vcxproj
+if ERRORLEVEL 1 exit 1
+echo crc_complete &gt; C:\Users\jeffe\Downloads\l4d3-csgo\l4d3-csgobranch\gameui\gameui_terror.vpc.sentinel</Command>
+      <Outputs Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">C:\Users\jeffe\Downloads\l4d3-csgo\l4d3-csgobranch\gameui\gameui_terror.vpc.sentinel</Outputs>
+      <Message Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Running VPC CRC Check - gameui_terror.vpc</Message>
+      <Command Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">if exist $SRCDIR\devtools\bin\vpc.exe $SRCDIR\devtools\bin\vpc.exe -crc2 gameui_terror_win64.vcxproj
+if ERRORLEVEL 1 exit 1
+echo crc_complete &gt; C:\Users\jeffe\Downloads\l4d3-csgo\l4d3-csgobranch\gameui\gameui_terror.vpc.sentinel</Command>
+      <Outputs Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">C:\Users\jeffe\Downloads\l4d3-csgo\l4d3-csgobranch\gameui\gameui_terror.vpc.sentinel</Outputs>
+      <Message Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Running VPC CRC Check - gameui_terror.vpc</Message>
+      <Command Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">if exist $SRCDIR\devtools\bin\vpc.exe $SRCDIR\devtools\bin\vpc.exe -crc2 gameui_terror_win64.vcxproj
+if ERRORLEVEL 1 exit 1
+echo crc_complete &gt; C:\Users\jeffe\Downloads\l4d3-csgo\l4d3-csgobranch\gameui\gameui_terror.vpc.sentinel</Command>
+      <Outputs Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">C:\Users\jeffe\Downloads\l4d3-csgo\l4d3-csgobranch\gameui\gameui_terror.vpc.sentinel</Outputs>
+      <Message Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Running VPC CRC Check - gameui_terror.vpc</Message>
+      <Command Condition="'$(Configuration)|$(Platform)'=='Release|x64'">if exist $SRCDIR\devtools\bin\vpc.exe $SRCDIR\devtools\bin\vpc.exe -crc2 gameui_terror_win64.vcxproj
+if ERRORLEVEL 1 exit 1
+echo crc_complete &gt; C:\Users\jeffe\Downloads\l4d3-csgo\l4d3-csgobranch\gameui\gameui_terror.vpc.sentinel</Command>
+      <Outputs Condition="'$(Configuration)|$(Platform)'=='Release|x64'">C:\Users\jeffe\Downloads\l4d3-csgo\l4d3-csgobranch\gameui\gameui_terror.vpc.sentinel</Outputs>
+    </CustomBuild>
+    <None Include="..\vpc_scripts\loadaddress.vpc" />
+    <None Include="..\vpc_scripts\platform_dirs.vpc" />
+    <None Include="..\vpc_scripts\source_base.vpc" />
+    <None Include="..\vpc_scripts\source_dll_base.vpc" />
+    <None Include="..\vpc_scripts\source_dll_win32_base.vpc" />
+    <None Include="..\vpc_scripts\source_dll_win32_debug.vpc" />
+    <None Include="..\vpc_scripts\source_dll_win32_release.vpc" />
+    <None Include="..\vpc_scripts\source_lowest_base.vpc" />
+    <None Include="..\vpc_scripts\source_video_base.vpc" />
+    <None Include="..\vpc_scripts\source_win32_base.vpc" />
+    <None Include="..\vpc_scripts\version.vpc" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <ItemGroup>
+    </ItemGroup>
+  <ItemGroup>
+    </ItemGroup>
+  <ItemGroup Label="TerrorNativeDependencies">
+    <ProjectReference Include="..\bitmap\bitmap_terror.vcxproj">
+      <Project>{CF83615D-7365-B933-1025-93B39B039A09}</Project>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
+    <ProjectReference Include="..\dmxloader\dmxloader_terror.vcxproj">
+      <Project>{A7E21659-C386-11BA-C747-7F0E54C24896}</Project>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
+    <ProjectReference Include="..\interfaces\interfaces_terror.vcxproj">
+      <Project>{783400EA-103C-3553-51E1-4982D02D07A0}</Project>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
+    <ProjectReference Include="..\thirdparty\terror_jpeglib\jpeglib_terror.vcxproj">
+      <Project>{1D08EFFA-BE50-5ECD-B19F-4310EDCEBFBA}</Project>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
+    <ProjectReference Include="..\mathlib\mathlib_terror.vcxproj">
+      <Project>{3CEAB1D6-650A-B705-E600-DCC568E69D4B}</Project>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
+    <ProjectReference Include="..\vgui2\matsys_controls\matsys_controls_terror.vcxproj">
+      <Project>{A2FAD216-66E9-FB69-95EA-A5D589534FA5}</Project>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
+    <ProjectReference Include="..\tier0\tier0_terror.vcxproj">
+      <Project>{4F54138C-B5FB-E731-F34B-4804A7C9DF1C}</Project>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
+    <ProjectReference Include="..\tier1\tier1_terror.vcxproj">
+      <Project>{ECE240E5-7E82-B93D-9D5A-C73F72559C0A}</Project>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
+    <ProjectReference Include="..\tier2\tier2_terror.vcxproj">
+      <Project>{5BEF23C1-F6AA-AF2B-F06C-AFE4F19B2AC7}</Project>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
+    <ProjectReference Include="..\tier3\tier3_terror.vcxproj">
+      <Project>{27B17E85-011C-911F-9AD6-7CA148C1C8DD}</Project>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
+    <ProjectReference Include="..\vgui2\vgui_controls\vgui_controls_terror.vcxproj">
+      <Project>{DCFBAABF-CA07-566B-693C-F90376373326}</Project>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
+    <ProjectReference Include="..\vstdlib\vstdlib_terror.vcxproj">
+      <Project>{7F4BCBBE-C343-47DD-12ED-2113AA2BAD96}</Project>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
+    <ProjectReference Include="..\vtf\vtf_terror.vcxproj">
+      <Project>{922F4AD2-C511-BA5D-B5C0-09F89FEFA0A8}</Project>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
+    <ProjectReference Include="..\videocfg\videocfg_terror.vcxproj">
+      <Project>{839339EF-38EE-E936-DD03-F5F20F185330}</Project>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
+    <ProjectReference Include="..\vpklib\vpklib_terror.vcxproj">
+      <Project>{B4ECE6C7-2A52-7884-D710-EA7BF491A861}</Project>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
+  </ItemGroup>
+  <ItemGroup>
+    <Library Include="$(TerrorSourceRoot)runtime/lib/steam_api.lib" Condition="'$(Platform)'=='Win32'" />
+    <Library Include="$(TerrorSourceRoot)runtime/lib/x64/steam_api64.lib" Condition="'$(Platform)'=='x64'" />
+  </ItemGroup>
+</Project>

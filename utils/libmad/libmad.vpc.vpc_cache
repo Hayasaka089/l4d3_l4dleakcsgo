@@ -1,0 +1,12 @@
+"vpc_cache"
+{
+	"win64"
+	{
+		"CRCFile"		"libmad_win64__maptools_terror.vcxproj.vpc_crc"
+		"OutputFiles"
+		{
+			"0"		"libmad_win64__maptools_terror.vcxproj"
+			"1"		"libmad_win64__maptools_terror.vcxproj.filters"
+		}
+	}
+}

@@ -1,0 +1,6 @@
+UnlitGeneric
+{
+$basetexture "vgui/hud/l4d2/loadingbar_bg"
+$translucent 1
+$ignorez 1
+}

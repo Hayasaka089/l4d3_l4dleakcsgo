@@ -1,0 +1,12 @@
+prefix=
+exec_prefix=
+libdir=${pcfiledir}/../../../libswscale
+includedir=/c/Temp/terror-build-tools/ffmpeg-12bd74dcd508af124553116baa9aa2e8dc86bd29
+
+Name: libswscale
+Description: FFmpeg image rescaling library
+Version: 10.4.100
+Requires:  libavutil >= 61.18.100
+Conflicts:
+Libs: -L${libdir} -Wl,-rpath,${libdir} -lswscale 
+Cflags: -I${includedir}

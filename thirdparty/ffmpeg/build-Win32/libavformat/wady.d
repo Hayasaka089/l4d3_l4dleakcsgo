@@ -1,0 +1,1 @@
+libavformat/wady.o:

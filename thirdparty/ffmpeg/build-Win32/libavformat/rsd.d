@@ -1,0 +1,1 @@
+libavformat/rsd.o:

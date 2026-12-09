@@ -1,0 +1,1 @@
+libavcodec/magicyuv.o:

@@ -1,0 +1,14 @@
+"Resource/UI/L4D360UI/dropdownadvancedcampaignslots.res"
+{
+ "PnlBackground" { "ControlName" "Panel" "wide" "245" "tall" "185" "paintbackground" "1" "paintborder" "1" }
+ "Btn0" { "ControlName" "L4D360HybridButton" "fieldName" "Btn0" "xpos" "0" "ypos" "0" "wide" "239" "tall" "20" "visible" "1" "enabled" "1" "navUp" "Btn8" "navDown" "Btn1" "labelText" "#L4D360UI_AdvancedSlots_Default" "style" "FlyoutMenuButton" "command" "CampaignSlotsCount0" "OnlyActiveUser" "1" }
+ "Btn1" { "ControlName" "L4D360HybridButton" "fieldName" "Btn1" "xpos" "0" "ypos" "20" "wide" "239" "tall" "20" "visible" "1" "enabled" "1" "navUp" "Btn0" "navDown" "Btn2" "labelText" "1" "style" "FlyoutMenuButton" "command" "CampaignSlotsCount1" "OnlyActiveUser" "1" }
+ "Btn2" { "ControlName" "L4D360HybridButton" "fieldName" "Btn2" "xpos" "0" "ypos" "40" "wide" "239" "tall" "20" "visible" "1" "enabled" "1" "navUp" "Btn1" "navDown" "Btn3" "labelText" "2" "style" "FlyoutMenuButton" "command" "CampaignSlotsCount2" "OnlyActiveUser" "1" }
+ "Btn3" { "ControlName" "L4D360HybridButton" "fieldName" "Btn3" "xpos" "0" "ypos" "60" "wide" "239" "tall" "20" "visible" "1" "enabled" "1" "navUp" "Btn2" "navDown" "Btn4" "labelText" "3" "style" "FlyoutMenuButton" "command" "CampaignSlotsCount3" "OnlyActiveUser" "1" }
+ "Btn4" { "ControlName" "L4D360HybridButton" "fieldName" "Btn4" "xpos" "0" "ypos" "80" "wide" "239" "tall" "20" "visible" "1" "enabled" "1" "navUp" "Btn3" "navDown" "Btn5" "labelText" "4" "style" "FlyoutMenuButton" "command" "CampaignSlotsCount4" "OnlyActiveUser" "1" }
+ "Btn5" { "ControlName" "L4D360HybridButton" "fieldName" "Btn5" "xpos" "0" "ypos" "100" "wide" "239" "tall" "20" "visible" "1" "enabled" "1" "navUp" "Btn4" "navDown" "Btn6" "labelText" "5" "style" "FlyoutMenuButton" "command" "CampaignSlotsCount5" "OnlyActiveUser" "1" }
+ "Btn6" { "ControlName" "L4D360HybridButton" "fieldName" "Btn6" "xpos" "0" "ypos" "120" "wide" "239" "tall" "20" "visible" "1" "enabled" "1" "navUp" "Btn5" "navDown" "Btn7" "labelText" "6" "style" "FlyoutMenuButton" "command" "CampaignSlotsCount6" "OnlyActiveUser" "1" }
+ "Btn7" { "ControlName" "L4D360HybridButton" "fieldName" "Btn7" "xpos" "0" "ypos" "140" "wide" "239" "tall" "20" "visible" "1" "enabled" "1" "navUp" "Btn6" "navDown" "Btn8" "labelText" "7" "style" "FlyoutMenuButton" "command" "CampaignSlotsCount7" "OnlyActiveUser" "1" }
+ "Btn8" { "ControlName" "L4D360HybridButton" "fieldName" "Btn8" "xpos" "0" "ypos" "160" "wide" "239" "tall" "20" "visible" "1" "enabled" "1" "navUp" "Btn7" "navDown" "Btn0" "labelText" "8" "style" "FlyoutMenuButton" "command" "CampaignSlotsCount8" "OnlyActiveUser" "1" }
+ "BtnAny" { "ControlName" "L4D360HybridButton" "fieldName" "BtnAny" "xpos" "0" "ypos" "0" "wide" "239" "tall" "20" "visible" "0" "enabled" "1" "labelText" "#L4D360UI_AdvancedFilters_Any" "style" "FlyoutMenuButton" "command" "CampaignSlotsAny" "navDown" "Btn0" "navUp" "Btn8" "OnlyActiveUser" "1" }
+}

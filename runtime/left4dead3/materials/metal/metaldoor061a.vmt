@@ -1,0 +1,16 @@
+LightmappedGeneric
+{
+
+$basetexture "Metal/metaldoor061a"
+$surfaceprop metalvent
+$detail "detail\dt_metal2"
+$detailscale 5
+$detailblendfactor .4
+$detailblendmode 0
+"%keywords" "c17industrial,wasteland"
+
+	// L4D3: conservative surface controls; Valve parameters retained.
+	"$detailcontrast" "1.02"
+	"$detailfadestart" "2048"
+	"$detailfadeend" "4096"
+}

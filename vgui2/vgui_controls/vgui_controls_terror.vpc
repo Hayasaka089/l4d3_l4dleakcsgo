@@ -1,0 +1,11 @@
+$Macro OUTLIBNAME "vgui_controls"
+$Macro OUTLIBDIR "$SRCDIR/runtime/lib"
+$Include "vgui_controls.vpc"
+$Configuration
+{
+ $Compiler
+ {
+  $PreprocessorDefinitions "$BASE;TERROR"
+ }
+}
+

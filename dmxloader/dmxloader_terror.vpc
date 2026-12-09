@@ -1,0 +1,11 @@
+$Macro OUTLIBNAME "dmxloader"
+$Macro OUTLIBDIR "$SRCDIR/runtime/lib"
+$Include "dmxloader.vpc"
+$Configuration
+{
+ $Compiler
+ {
+  $PreprocessorDefinitions "$BASE;TERROR"
+ }
+}
+

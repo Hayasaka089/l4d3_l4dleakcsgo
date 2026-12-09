@@ -1,0 +1,1 @@
+libavcodec/version.o:

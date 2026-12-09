@@ -1,0 +1,12 @@
+prefix=
+exec_prefix=
+libdir=${pcfiledir}/../../../libavcodec
+includedir=/c/Temp/terror-build-tools/ffmpeg-12bd74dcd508af124553116baa9aa2e8dc86bd29
+
+Name: libavcodec
+Description: FFmpeg codec library
+Version: 63.23.102
+Requires:  libswresample >= 7.5.100,  libavutil >= 61.18.100
+Conflicts:
+Libs: -L${libdir} -Wl,-rpath,${libdir} -lavcodec 
+Cflags: -I${includedir}

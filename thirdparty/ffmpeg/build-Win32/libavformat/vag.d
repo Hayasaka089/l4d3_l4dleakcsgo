@@ -1,0 +1,1 @@
+libavformat/vag.o:

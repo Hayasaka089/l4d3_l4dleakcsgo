@@ -1,0 +1,12 @@
+"Grass"
+{
+	"$grassblades" "1"
+	"$grassdensity" "148"
+	"$grassheight" "[7 17]"
+	"$grasswidth" "[0.65 1.55]"
+	"$grassrootcolor" "[0.29 0.34 0.15]"
+	"$grasstipcolor" "[0.55 0.59 0.30]"
+	"$grasswind" "0.9"
+	"$grassdistance" "[210 560]"
+	"$grassslope" "0.65"
+}

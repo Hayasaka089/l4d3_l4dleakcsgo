@@ -1,0 +1,20 @@
+"Refract"
+{
+	"$normalmap" "dev/watera_normal"
+	"$refractamount" "0.055"
+	"$bluramount" "1"
+	"$fadeoutonsilhouette" "0"
+	"$nowritez" "1"
+	"$ignorez" "1"
+	"$nofog" "1"
+
+	"Proxies"
+	{
+		"TextureScroll"
+		{
+			"texturescrollvar" "$bumptransform"
+			"texturescrollrate" "0.075"
+			"texturescrollangle" "55"
+		}
+	}
+}

@@ -1,0 +1,624 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003" DefaultTargets="Build" ToolsVersion="Current">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectName>stdshader_dx9 (Terror)</ProjectName>
+    <ProjectGuid>{F64E9CFC-4CA5-5980-81B5-FFBD60BBF9D4}</ProjectGuid>
+    <IgnoreWarnCompileDuplicatedFilename>true</IgnoreWarnCompileDuplicatedFilename>
+    <WindowsTargetPlatformVersion>10.0.26100.0</WindowsTargetPlatformVersion>
+    <VCProjectVersion>17.0</VCProjectVersion>
+    <TerrorUnifiedProject>true</TerrorUnifiedProject>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'" Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <CharacterSet>MultiByte</CharacterSet>
+    <TargetName>stdshader_dx9</TargetName>
+    <PlatformToolset>v143</PlatformToolset>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'" Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <CharacterSet>MultiByte</CharacterSet>
+    <TargetName>stdshader_dx9</TargetName>
+    <PlatformToolset>v143</PlatformToolset>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <CharacterSet>MultiByte</CharacterSet>
+    <TargetName>stdshader_dx9</TargetName>
+    <PlatformToolset>v143</PlatformToolset>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <CharacterSet>MultiByte</CharacterSet>
+    <TargetName>stdshader_dx9</TargetName>
+    <PlatformToolset>v143</PlatformToolset>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Condition="('$(Configuration)|$(Platform)'=='Debug|Win32') And ('$(Platform)'=='Win32')" Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Condition="('$(Configuration)|$(Platform)'=='Release|Win32') And ('$(Platform)'=='Win32')" Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <PropertyGroup Label="UserMacros" Condition="'$(Platform)'=='Win32'" />
+  <PropertyGroup Condition="'$(Platform)'=='Win32'">
+    <_ProjectFileVersion>10.0.30319.1</_ProjectFileVersion>
+    <OutDir Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">$(ProjectDir)build_terror\$(Platform)\$(Configuration)\</OutDir>
+    <IntDir Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">$(ProjectDir)build_terror\$(Platform)\$(Configuration)\</IntDir>
+    <TargetExt Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">.dll</TargetExt>
+    <ExecutablePath Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">..\devtools\vstools;$(ExecutablePath);$(Path)</ExecutablePath>
+    <PreBuildEventUseInBuild Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">true</PreBuildEventUseInBuild>
+    <PreLinkEventUseInBuild Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">true</PreLinkEventUseInBuild>
+    <LinkIncremental Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">true</LinkIncremental>
+    <GenerateManifest Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">false</GenerateManifest>
+    <PostBuildEventUseInBuild Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">true</PostBuildEventUseInBuild>
+    <OutDir Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">$(ProjectDir)build_terror\$(Platform)\$(Configuration)\</OutDir>
+    <IntDir Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">$(ProjectDir)build_terror\$(Platform)\$(Configuration)\</IntDir>
+    <TargetExt Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">.dll</TargetExt>
+    <ExecutablePath Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">..\devtools\vstools;$(ExecutablePath);$(Path)</ExecutablePath>
+    <PreBuildEventUseInBuild Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">true</PreBuildEventUseInBuild>
+    <PreLinkEventUseInBuild Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">true</PreLinkEventUseInBuild>
+    <LinkIncremental Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">false</LinkIncremental>
+    <GenerateManifest Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">false</GenerateManifest>
+    <PostBuildEventUseInBuild Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">true</PostBuildEventUseInBuild>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="('$(Configuration)|$(Platform)'=='Debug|Win32') And ('$(Platform)'=='Win32')">
+    <PreBuildEvent>
+      <Command>echo Native Terror build event</Command>
+    </PreBuildEvent>
+    <ClCompile>
+      <Optimization>Disabled</Optimization>
+      <AdditionalIncludeDirectories>$(ProjectDir)fxctmp9;$(ProjectDir)vshtmp9;$(TerrorSourceRoot)common;$(TerrorSourceRoot)public;$(TerrorSourceRoot)public/tier0;$(TerrorSourceRoot)public/tier1;$(TerrorSourceRoot)materialsystem;$(TerrorSourceRoot)dx9sdk/include</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>VPC;CSTRIKE_REL_BUILD=1;RAD_TELEMETRY_DISABLED;_HAS_ITERATOR_DEBUGGING=0;WIN32;_WIN32;_DEBUG;DEBUG;_WINDOWS;_USRDLL;_CRT_SECURE_NO_DEPRECATE;_CRT_NONSTDC_NO_DEPRECATE;DLLNAME=stdshader_dx9;_ALLOW_RUNTIME_LIBRARY_MISMATCH;_ALLOW_ITERATOR_DEBUG_LEVEL_MISMATCH;_ALLOW_MSC_VER_MISMATCH;%(PreprocessorDefinitions);COMPILER_MSVC32;COMPILER_MSVC32;COMPILER_MSVC;MEMOVERRIDE_MODULE=stdshader_dx9;_DLL_EXT=.dll;DLLNAME=stdshader_dx9;AVI_VIDEO;WMV_VIDEO;CSTRIKE15;PROTECTED_THINGS_ENABLE;VERSION_SAFE_STEAM_API_INTERFACES;USE_ACTUAL_DX;strncpy=use_Q_strncpy_instead;_snprintf=use_Q_snprintf_instead;_DLL_EXT=.dll;_DLL_PREFIX=;_EXTERNAL_DLL_EXT=.dll;PROJECTDIR="C:/Users/jeffe/Downloads/l4d3-csgo/l4d3-csgobranch/materialsystem/stdshaders";VPCGAME=csgo;VPCGAMECAPS=CSGO;STDSHADER_DX9_DLL_EXPORT;FAST_MATERIALVAR_ACCESS</PreprocessorDefinitions>
+      <StringPooling>true</StringPooling>
+      <MinimalRebuild>false</MinimalRebuild>
+      <ExceptionHandling>Sync</ExceptionHandling>
+      <BasicRuntimeChecks>Default</BasicRuntimeChecks>
+      <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
+      <BufferSecurityCheck>false</BufferSecurityCheck>
+      <EnableEnhancedInstructionSet>StreamingSIMDExtensions2</EnableEnhancedInstructionSet>
+      <FloatingPointModel>Fast</FloatingPointModel>
+      <ForceConformanceInForLoopScope>true</ForceConformanceInForLoopScope>
+      <RuntimeTypeInfo>true</RuntimeTypeInfo>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <PrecompiledHeaderFile />
+      <AssemblerListingLocation>$(IntDir)/</AssemblerListingLocation>
+      <ObjectFileName>$(IntDir)/</ObjectFileName>
+      <ProgramDataBaseFileName>$(IntDir)/</ProgramDataBaseFileName>
+      <GenerateXMLDocumentationFiles>false</GenerateXMLDocumentationFiles>
+      <BrowseInformation>false</BrowseInformation>
+      <WarningLevel>Level4</WarningLevel>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <CompileAs>CompileAsCpp</CompileAs>
+      <DisableSpecificWarnings>;4061;4062;4091;4097;4100;4121;4127;4191;4201;4239;4242;4244;4250;4254;4255;4263;4264;4265;4266;4296;4302;4311;4316;4324;4350;4351;4355;4365;4371;4388;4435;4464;4471;4481;4505;4511;4512;4514;4530;4544;4547;4548;4571;4574;4577;4587;4611;4619;4623;4625;4626;4628;4640;4647;4668;4702;4710;4711;4738;4748;4774;4777;4786;4820;4826;4868;4883;4917;4928;4946;4986;4987;4996</DisableSpecificWarnings>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <BrowseInformationFile>$(IntDir)/</BrowseInformationFile>
+      <ErrorReporting>Prompt</ErrorReporting>
+    </ClCompile>
+    <ResourceCompile>
+      <PreprocessorDefinitions>;_DEBUG;_CRT_SECURE_NO_DEPRECATE;_CRT_NONSTDC_NO_DEPRECATE;%(PreprocessorDefinitions);COMPILER_MSVC;COMPILER_MSVC32;STDSHADER_DX9_DLL_EXPORT;FAST_MATERIALVAR_ACCESS</PreprocessorDefinitions>
+      <Culture>1033</Culture>
+    </ResourceCompile>
+    <PreLinkEvent>
+      <Command>echo Native Terror build event</Command>
+    </PreLinkEvent>
+    <Link>
+      <AdditionalOptions> /ignore:4221</AdditionalOptions>
+      <AdditionalDependencies>version.lib;winmm.lib;user32.lib;advapi32.lib;$(TerrorSourceRoot)runtime/lib/$(Platform)/sdk/d3dx9.lib</AdditionalDependencies>
+      <ShowProgress>NotSet</ShowProgress>
+      <OutputFile>$(OutDir)$(TargetName)$(TargetExt)</OutputFile>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+      <AdditionalLibraryDirectories>%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <IgnoreSpecificDefaultLibraries>libc;libcd;libcmt</IgnoreSpecificDefaultLibraries>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <ProgramDatabaseFile>$(IntDir)/$(TargetName)$(TerrorPdbSuffix).pdb</ProgramDatabaseFile>
+      <SubSystem>Windows</SubSystem>
+      <BaseAddress>
+      </BaseAddress>
+      <TargetMachine>MachineX86</TargetMachine>
+      <LinkErrorReporting>PromptImmediately</LinkErrorReporting>
+      <ImageHasSafeExceptionHandlers>false</ImageHasSafeExceptionHandlers>
+    </Link>
+    <Manifest>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+    </Manifest>
+    <Xdcmake>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+    </Xdcmake>
+    <Bscmake>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+      <OutputFile>$(OutDir)$(TargetName)$(TargetExt)</OutputFile>
+    </Bscmake>
+    <PostBuildEvent>
+      <Command>echo Native Terror shaders linked</Command>
+    </PostBuildEvent>
+    <CustomBuildStep />
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="('$(Configuration)|$(Platform)'=='Release|Win32') And ('$(Platform)'=='Win32')">
+    <PreBuildEvent>
+      <Command>echo Native Terror build event</Command>
+    </PreBuildEvent>
+    <ClCompile>
+      <AdditionalOptions>/MP /d2Zi+</AdditionalOptions>
+      <Optimization>MaxSpeed</Optimization>
+      <InlineFunctionExpansion>AnySuitable</InlineFunctionExpansion>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <FavorSizeOrSpeed>Speed</FavorSizeOrSpeed>
+      <AdditionalIncludeDirectories>$(ProjectDir)fxctmp9;$(ProjectDir)vshtmp9;$(TerrorSourceRoot)common;$(TerrorSourceRoot)public;$(TerrorSourceRoot)public/tier0;$(TerrorSourceRoot)public/tier1;$(TerrorSourceRoot)materialsystem;$(TerrorSourceRoot)dx9sdk/include</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>VPC;CSTRIKE_REL_BUILD=1;RAD_TELEMETRY_DISABLED;WIN32;_WIN32;NDEBUG;_WINDOWS;_USRDLL;_CRT_SECURE_NO_DEPRECATE;_CRT_NONSTDC_NO_DEPRECATE;DLLNAME=stdshader_dx9;_ALLOW_RUNTIME_LIBRARY_MISMATCH;_ALLOW_ITERATOR_DEBUG_LEVEL_MISMATCH;_ALLOW_MSC_VER_MISMATCH;%(PreprocessorDefinitions);COMPILER_MSVC32;COMPILER_MSVC32;COMPILER_MSVC;MEMOVERRIDE_MODULE=stdshader_dx9;_DLL_EXT=.dll;DLLNAME=stdshader_dx9;AVI_VIDEO;WMV_VIDEO;CSTRIKE15;PROTECTED_THINGS_ENABLE;VERSION_SAFE_STEAM_API_INTERFACES;USE_ACTUAL_DX;strncpy=use_Q_strncpy_instead;_snprintf=use_Q_snprintf_instead;_DLL_EXT=.dll;_DLL_PREFIX=;_EXTERNAL_DLL_EXT=.dll;PROJECTDIR="C:/Users/jeffe/Downloads/l4d3-csgo/l4d3-csgobranch/materialsystem/stdshaders";VPCGAME=csgo;VPCGAMECAPS=CSGO;STDSHADER_DX9_DLL_EXPORT;FAST_MATERIALVAR_ACCESS</PreprocessorDefinitions>
+      <StringPooling>true</StringPooling>
+      <ExceptionHandling>Sync</ExceptionHandling>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <BufferSecurityCheck>false</BufferSecurityCheck>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <EnableEnhancedInstructionSet>StreamingSIMDExtensions2</EnableEnhancedInstructionSet>
+      <FloatingPointModel>Fast</FloatingPointModel>
+      <ForceConformanceInForLoopScope>true</ForceConformanceInForLoopScope>
+      <RuntimeTypeInfo>true</RuntimeTypeInfo>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <PrecompiledHeaderFile />
+      <AssemblerListingLocation>$(IntDir)/</AssemblerListingLocation>
+      <ObjectFileName>$(IntDir)/</ObjectFileName>
+      <ProgramDataBaseFileName>$(IntDir)/</ProgramDataBaseFileName>
+      <GenerateXMLDocumentationFiles>false</GenerateXMLDocumentationFiles>
+      <BrowseInformation>false</BrowseInformation>
+      <WarningLevel>Level4</WarningLevel>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <CompileAs>CompileAsCpp</CompileAs>
+      <DisableSpecificWarnings>;4061;4062;4091;4097;4100;4121;4127;4191;4201;4239;4242;4244;4250;4254;4255;4263;4264;4265;4266;4296;4302;4311;4316;4324;4350;4351;4355;4365;4371;4388;4435;4464;4471;4481;4505;4511;4512;4514;4530;4544;4547;4548;4571;4574;4577;4587;4611;4619;4623;4625;4626;4628;4640;4647;4668;4702;4710;4711;4738;4748;4774;4777;4786;4820;4826;4868;4883;4917;4928;4946;4986;4987;4996</DisableSpecificWarnings>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <BrowseInformationFile>$(IntDir)/</BrowseInformationFile>
+      <ErrorReporting>Prompt</ErrorReporting>
+    </ClCompile>
+    <ResourceCompile>
+      <PreprocessorDefinitions>;NDEBUG;_CRT_SECURE_NO_DEPRECATE;_CRT_NONSTDC_NO_DEPRECATE;%(PreprocessorDefinitions);COMPILER_MSVC;COMPILER_MSVC32;STDSHADER_DX9_DLL_EXPORT;FAST_MATERIALVAR_ACCESS</PreprocessorDefinitions>
+      <Culture>1033</Culture>
+    </ResourceCompile>
+    <PreLinkEvent>
+      <Command>echo Native Terror build event</Command>
+    </PreLinkEvent>
+    <Link>
+      <AdditionalOptions> /ignore:4221</AdditionalOptions>
+      <AdditionalDependencies>version.lib;winmm.lib;user32.lib;advapi32.lib;$(TerrorSourceRoot)runtime/lib/$(Platform)/sdk/d3dx9.lib</AdditionalDependencies>
+      <ShowProgress>NotSet</ShowProgress>
+      <OutputFile>$(OutDir)$(TargetName)$(TargetExt)</OutputFile>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+      <AdditionalLibraryDirectories>%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <IgnoreSpecificDefaultLibraries>libc;libcd;libcmtd</IgnoreSpecificDefaultLibraries>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <ProgramDatabaseFile>$(IntDir)/$(TargetName)$(TerrorPdbSuffix).pdb</ProgramDatabaseFile>
+      <SubSystem>Windows</SubSystem>
+      <OptimizeReferences>true</OptimizeReferences>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <BaseAddress>
+      </BaseAddress>
+      <TargetMachine>MachineX86</TargetMachine>
+      <LinkErrorReporting>PromptImmediately</LinkErrorReporting>
+      <ImageHasSafeExceptionHandlers>false</ImageHasSafeExceptionHandlers>
+    </Link>
+    <Manifest>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+    </Manifest>
+    <Xdcmake>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+    </Xdcmake>
+    <Bscmake>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+      <OutputFile>$(OutDir)$(TargetName)$(TargetExt)</OutputFile>
+    </Bscmake>
+    <PostBuildEvent>
+      <Command>echo Native Terror shaders linked</Command>
+    </PostBuildEvent>
+    <CustomBuildStep />
+  </ItemDefinitionGroup>
+  <ImportGroup Condition="('$(Configuration)|$(Platform)'=='Debug|x64') And ('$(Platform)'=='x64')" Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Condition="('$(Configuration)|$(Platform)'=='Release|x64') And ('$(Platform)'=='x64')" Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <PropertyGroup Label="UserMacros" Condition="'$(Platform)'=='x64'" />
+  <PropertyGroup Condition="'$(Platform)'=='x64'">
+    <_ProjectFileVersion>10.0.30319.1</_ProjectFileVersion>
+    <OutDir Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">$(ProjectDir)build_terror\$(Platform)\$(Configuration)\</OutDir>
+    <IntDir Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">$(ProjectDir)build_terror\$(Platform)\$(Configuration)\</IntDir>
+    <TargetExt Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">.dll</TargetExt>
+    <ExecutablePath Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">..\devtools\vstools;$(ExecutablePath);$(Path)</ExecutablePath>
+    <PreBuildEventUseInBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</PreBuildEventUseInBuild>
+    <PreLinkEventUseInBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</PreLinkEventUseInBuild>
+    <LinkIncremental Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</LinkIncremental>
+    <GenerateManifest Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">false</GenerateManifest>
+    <PostBuildEventUseInBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</PostBuildEventUseInBuild>
+    <OutDir Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(ProjectDir)build_terror\$(Platform)\$(Configuration)\</OutDir>
+    <IntDir Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(ProjectDir)build_terror\$(Platform)\$(Configuration)\</IntDir>
+    <TargetExt Condition="'$(Configuration)|$(Platform)'=='Release|x64'">.dll</TargetExt>
+    <ExecutablePath Condition="'$(Configuration)|$(Platform)'=='Release|x64'">..\devtools\vstools;$(ExecutablePath);$(Path)</ExecutablePath>
+    <PreBuildEventUseInBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">true</PreBuildEventUseInBuild>
+    <PreLinkEventUseInBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">true</PreLinkEventUseInBuild>
+    <LinkIncremental Condition="'$(Configuration)|$(Platform)'=='Release|x64'">false</LinkIncremental>
+    <GenerateManifest Condition="'$(Configuration)|$(Platform)'=='Release|x64'">false</GenerateManifest>
+    <PostBuildEventUseInBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">true</PostBuildEventUseInBuild>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="('$(Configuration)|$(Platform)'=='Debug|x64') And ('$(Platform)'=='x64')">
+    <PreBuildEvent>
+      <Command>echo Native Terror build event</Command>
+    </PreBuildEvent>
+    <ClCompile>
+      <Optimization>Disabled</Optimization>
+      <AdditionalIncludeDirectories>$(ProjectDir)fxctmp9;$(ProjectDir)vshtmp9;$(TerrorSourceRoot)common;$(TerrorSourceRoot)public;$(TerrorSourceRoot)public/tier0;$(TerrorSourceRoot)public/tier1;$(TerrorSourceRoot)materialsystem;$(TerrorSourceRoot)dx9sdk/include</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>VPC;CSTRIKE_REL_BUILD=1;RAD_TELEMETRY_DISABLED;_HAS_ITERATOR_DEBUGGING=0;WIN32;_WIN32;_DEBUG;DEBUG;_WINDOWS;_USRDLL;_CRT_SECURE_NO_DEPRECATE;_CRT_NONSTDC_NO_DEPRECATE;DLLNAME=stdshader_dx9;_ALLOW_RUNTIME_LIBRARY_MISMATCH;_ALLOW_ITERATOR_DEBUG_LEVEL_MISMATCH;_ALLOW_MSC_VER_MISMATCH;%(PreprocessorDefinitions);COMPILER_MSVC;MEMOVERRIDE_MODULE=stdshader_dx9;_DLL_EXT=.dll;DLLNAME=stdshader_dx9;AVI_VIDEO;WMV_VIDEO;CSTRIKE15;PROTECTED_THINGS_ENABLE;VERSION_SAFE_STEAM_API_INTERFACES;USE_ACTUAL_DX;strncpy=use_Q_strncpy_instead;_snprintf=use_Q_snprintf_instead;_DLL_EXT=.dll;_DLL_PREFIX=;_EXTERNAL_DLL_EXT=.dll;PROJECTDIR="C:/Users/jeffe/Downloads/l4d3-csgo/l4d3-csgobranch/materialsystem/stdshaders";VPCGAME=csgo;VPCGAMECAPS=CSGO;COMPILER_MSVC64;PLATFORM_64BITS;WIN64;_WIN64;STDSHADER_DX9_DLL_EXPORT;FAST_MATERIALVAR_ACCESS</PreprocessorDefinitions>
+      <StringPooling>true</StringPooling>
+      <MinimalRebuild>false</MinimalRebuild>
+      <ExceptionHandling>Sync</ExceptionHandling>
+      <BasicRuntimeChecks>Default</BasicRuntimeChecks>
+      <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
+      <BufferSecurityCheck>false</BufferSecurityCheck>
+      <EnableEnhancedInstructionSet>NotSet</EnableEnhancedInstructionSet>
+      <FloatingPointModel>Fast</FloatingPointModel>
+      <ForceConformanceInForLoopScope>true</ForceConformanceInForLoopScope>
+      <RuntimeTypeInfo>true</RuntimeTypeInfo>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <PrecompiledHeaderFile />
+      <AssemblerListingLocation>$(IntDir)/</AssemblerListingLocation>
+      <ObjectFileName>$(IntDir)/</ObjectFileName>
+      <ProgramDataBaseFileName>$(IntDir)/</ProgramDataBaseFileName>
+      <GenerateXMLDocumentationFiles>false</GenerateXMLDocumentationFiles>
+      <BrowseInformation>false</BrowseInformation>
+      <WarningLevel>Level4</WarningLevel>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <CompileAs>CompileAsCpp</CompileAs>
+      <DisableSpecificWarnings>;4061;4062;4091;4097;4100;4121;4127;4191;4201;4239;4242;4244;4250;4254;4255;4263;4264;4265;4266;4296;4302;4311;4316;4324;4350;4351;4355;4365;4371;4388;4435;4464;4471;4481;4505;4511;4512;4514;4530;4544;4547;4548;4571;4574;4577;4587;4611;4619;4623;4625;4626;4628;4640;4647;4668;4702;4710;4711;4738;4748;4774;4777;4786;4820;4826;4868;4883;4917;4928;4946;4986;4987;4996</DisableSpecificWarnings>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <BrowseInformationFile>$(IntDir)/</BrowseInformationFile>
+      <ErrorReporting>Prompt</ErrorReporting>
+    </ClCompile>
+    <ResourceCompile>
+      <PreprocessorDefinitions>;_DEBUG;_CRT_SECURE_NO_DEPRECATE;_CRT_NONSTDC_NO_DEPRECATE;%(PreprocessorDefinitions);COMPILER_MSVC;COMPILER_MSVC64;PLATFORM_64BITS;WIN64;_WIN64;STDSHADER_DX9_DLL_EXPORT;FAST_MATERIALVAR_ACCESS</PreprocessorDefinitions>
+      <Culture>1033</Culture>
+    </ResourceCompile>
+    <PreLinkEvent>
+      <Command>echo Native Terror build event</Command>
+    </PreLinkEvent>
+    <Link>
+      <AdditionalOptions> /ignore:4221</AdditionalOptions>
+      <AdditionalDependencies>version.lib;winmm.lib;user32.lib;advapi32.lib;$(TerrorSourceRoot)runtime/lib/$(Platform)/sdk/d3dx9.lib</AdditionalDependencies>
+      <ShowProgress>NotSet</ShowProgress>
+      <OutputFile>$(OutDir)$(TargetName)$(TargetExt)</OutputFile>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+      <AdditionalLibraryDirectories>%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <IgnoreSpecificDefaultLibraries>libc;libcd;libcmt</IgnoreSpecificDefaultLibraries>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <ProgramDatabaseFile>$(IntDir)/$(TargetName)$(TerrorPdbSuffix).pdb</ProgramDatabaseFile>
+      <SubSystem>Windows</SubSystem>
+      <BaseAddress>
+      </BaseAddress>
+      <TargetMachine>MachineX64</TargetMachine>
+      <LinkErrorReporting>PromptImmediately</LinkErrorReporting>
+      <ImageHasSafeExceptionHandlers>false</ImageHasSafeExceptionHandlers>
+    </Link>
+    <Manifest>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+    </Manifest>
+    <Xdcmake>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+    </Xdcmake>
+    <Bscmake>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+      <OutputFile>$(OutDir)$(TargetName)$(TargetExt)</OutputFile>
+    </Bscmake>
+    <PostBuildEvent>
+      <Command>echo Native Terror shaders linked</Command>
+    </PostBuildEvent>
+    <CustomBuildStep />
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="('$(Configuration)|$(Platform)'=='Release|x64') And ('$(Platform)'=='x64')">
+    <PreBuildEvent>
+      <Command>echo Native Terror build event</Command>
+    </PreBuildEvent>
+    <ClCompile>
+      <AdditionalOptions>/MP /d2Zi+</AdditionalOptions>
+      <Optimization>MaxSpeed</Optimization>
+      <InlineFunctionExpansion>AnySuitable</InlineFunctionExpansion>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <FavorSizeOrSpeed>Speed</FavorSizeOrSpeed>
+      <AdditionalIncludeDirectories>$(ProjectDir)fxctmp9;$(ProjectDir)vshtmp9;$(TerrorSourceRoot)common;$(TerrorSourceRoot)public;$(TerrorSourceRoot)public/tier0;$(TerrorSourceRoot)public/tier1;$(TerrorSourceRoot)materialsystem;$(TerrorSourceRoot)dx9sdk/include</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>VPC;CSTRIKE_REL_BUILD=1;RAD_TELEMETRY_DISABLED;WIN32;_WIN32;NDEBUG;_WINDOWS;_USRDLL;_CRT_SECURE_NO_DEPRECATE;_CRT_NONSTDC_NO_DEPRECATE;DLLNAME=stdshader_dx9;_ALLOW_RUNTIME_LIBRARY_MISMATCH;_ALLOW_ITERATOR_DEBUG_LEVEL_MISMATCH;_ALLOW_MSC_VER_MISMATCH;%(PreprocessorDefinitions);COMPILER_MSVC;MEMOVERRIDE_MODULE=stdshader_dx9;_DLL_EXT=.dll;DLLNAME=stdshader_dx9;AVI_VIDEO;WMV_VIDEO;CSTRIKE15;PROTECTED_THINGS_ENABLE;VERSION_SAFE_STEAM_API_INTERFACES;USE_ACTUAL_DX;strncpy=use_Q_strncpy_instead;_snprintf=use_Q_snprintf_instead;_DLL_EXT=.dll;_DLL_PREFIX=;_EXTERNAL_DLL_EXT=.dll;PROJECTDIR="C:/Users/jeffe/Downloads/l4d3-csgo/l4d3-csgobranch/materialsystem/stdshaders";VPCGAME=csgo;VPCGAMECAPS=CSGO;COMPILER_MSVC64;PLATFORM_64BITS;WIN64;_WIN64;STDSHADER_DX9_DLL_EXPORT;FAST_MATERIALVAR_ACCESS</PreprocessorDefinitions>
+      <StringPooling>true</StringPooling>
+      <ExceptionHandling>Sync</ExceptionHandling>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <BufferSecurityCheck>false</BufferSecurityCheck>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <EnableEnhancedInstructionSet>NotSet</EnableEnhancedInstructionSet>
+      <FloatingPointModel>Fast</FloatingPointModel>
+      <ForceConformanceInForLoopScope>true</ForceConformanceInForLoopScope>
+      <RuntimeTypeInfo>true</RuntimeTypeInfo>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <PrecompiledHeaderFile />
+      <AssemblerListingLocation>$(IntDir)/</AssemblerListingLocation>
+      <ObjectFileName>$(IntDir)/</ObjectFileName>
+      <ProgramDataBaseFileName>$(IntDir)/</ProgramDataBaseFileName>
+      <GenerateXMLDocumentationFiles>false</GenerateXMLDocumentationFiles>
+      <BrowseInformation>false</BrowseInformation>
+      <WarningLevel>Level4</WarningLevel>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <CompileAs>CompileAsCpp</CompileAs>
+      <DisableSpecificWarnings>;4061;4062;4091;4097;4100;4121;4127;4191;4201;4239;4242;4244;4250;4254;4255;4263;4264;4265;4266;4296;4302;4311;4316;4324;4350;4351;4355;4365;4371;4388;4435;4464;4471;4481;4505;4511;4512;4514;4530;4544;4547;4548;4571;4574;4577;4587;4611;4619;4623;4625;4626;4628;4640;4647;4668;4702;4710;4711;4738;4748;4774;4777;4786;4820;4826;4868;4883;4917;4928;4946;4986;4987;4996</DisableSpecificWarnings>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <BrowseInformationFile>$(IntDir)/</BrowseInformationFile>
+      <ErrorReporting>Prompt</ErrorReporting>
+    </ClCompile>
+    <ResourceCompile>
+      <PreprocessorDefinitions>;NDEBUG;_CRT_SECURE_NO_DEPRECATE;_CRT_NONSTDC_NO_DEPRECATE;%(PreprocessorDefinitions);COMPILER_MSVC;COMPILER_MSVC64;PLATFORM_64BITS;WIN64;_WIN64;STDSHADER_DX9_DLL_EXPORT;FAST_MATERIALVAR_ACCESS</PreprocessorDefinitions>
+      <Culture>1033</Culture>
+    </ResourceCompile>
+    <PreLinkEvent>
+      <Command>echo Native Terror build event</Command>
+    </PreLinkEvent>
+    <Link>
+      <AdditionalOptions> /ignore:4221</AdditionalOptions>
+      <AdditionalDependencies>version.lib;winmm.lib;user32.lib;advapi32.lib;$(TerrorSourceRoot)runtime/lib/$(Platform)/sdk/d3dx9.lib</AdditionalDependencies>
+      <ShowProgress>NotSet</ShowProgress>
+      <OutputFile>$(OutDir)$(TargetName)$(TargetExt)</OutputFile>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+      <AdditionalLibraryDirectories>%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <IgnoreSpecificDefaultLibraries>libc;libcd;libcmtd</IgnoreSpecificDefaultLibraries>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <ProgramDatabaseFile>$(IntDir)/$(TargetName)$(TerrorPdbSuffix).pdb</ProgramDatabaseFile>
+      <SubSystem>Windows</SubSystem>
+      <OptimizeReferences>true</OptimizeReferences>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <BaseAddress>
+      </BaseAddress>
+      <TargetMachine>MachineX64</TargetMachine>
+      <LinkErrorReporting>PromptImmediately</LinkErrorReporting>
+      <ImageHasSafeExceptionHandlers>false</ImageHasSafeExceptionHandlers>
+    </Link>
+    <Manifest>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+    </Manifest>
+    <Xdcmake>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+    </Xdcmake>
+    <Bscmake>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+      <OutputFile>$(OutDir)$(TargetName)$(TargetExt)</OutputFile>
+    </Bscmake>
+    <PostBuildEvent>
+      <Command>echo Native Terror shaders linked</Command>
+    </PostBuildEvent>
+    <CustomBuildStep />
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <ItemGroup>
+    </ItemGroup>
+  <ItemGroup>
+    </ItemGroup>
+  <ItemGroup>
+    </ItemGroup>
+  <ItemGroup>
+    </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="aftershock.cpp" />
+    <ClCompile Include="aftershock_helper.cpp" />
+    <ClCompile Include="AccumBuff4Sample.cpp" />
+    <ClCompile Include="accumbuff5sample.cpp" />
+    <ClCompile Include="BaseVSShader.cpp" />
+    <ClCompile Include="bik_dx90.cpp" />
+    <ClCompile Include="black.cpp" />
+    <ClCompile Include="Blob_dx9.cpp" />
+    <ClCompile Include="Blob_helper.cpp" />
+    <ClCompile Include="Bloom.cpp" />
+    <ClCompile Include="BlurFilterX.cpp" />
+    <ClCompile Include="BlurFilterY.cpp" />
+    <ClCompile Include="BufferClearObeyStencil_dx9.cpp" />
+    <ClCompile Include="cable_dx9.cpp" />
+    <ClCompile Include="character_ssao.cpp" />
+    <ClCompile Include="character.cpp" />
+    <ClCompile Include="cloak.cpp" />
+    <ClCompile Include="cloak_blended_pass_helper.cpp" />
+    <ClCompile Include="cloak_dx9_helper.cpp" />
+    <ClCompile Include="colorcorrection.cpp" />
+    <ClCompile Include="colorout.cpp" />
+    <ClCompile Include="cs_grass.cpp" />
+    <ClCompile Include="customclothing.cpp" />
+    <ClCompile Include="customweapon_dx9.cpp" />
+    <ClCompile Include="customweapon_dx9_helper.cpp" />
+    <ClCompile Include="customcharacter.cpp" />
+    <ClCompile Include="debugmrttexture.cpp" />
+    <ClCompile Include="debugmorphaccumulator_dx9.cpp" />
+    <ClCompile Include="DebugTextureView.cpp" />
+    <ClCompile Include="DecalModulate_dx9.cpp" />
+    <ClCompile Include="DepthOfField_dx9.cpp" />
+    <ClCompile Include="depthwrite.cpp" />
+    <ClCompile Include="Downsample.cpp" />
+    <ClCompile Include="downsample_nohdr.cpp" />
+    <ClCompile Include="Engine_Post_dx9.cpp" />
+    <ClCompile Include="embroider.cpp" />
+    <ClCompile Include="emissive_scroll_blended_pass_helper.cpp" />
+    <ClCompile Include="eye_refract.cpp" />
+    <ClCompile Include="eye_refract_helper.cpp" />
+    <ClCompile Include="eyes_dx8_dx9_helper.cpp" />
+    <ClCompile Include="eyes_dx9.cpp" />
+    <ClCompile Include="eyeglint_dx9.cpp" />
+    <ClCompile Include="flesh_interior_blended_pass_helper.cpp" />
+    <ClCompile Include="floatcombine.cpp" />
+    <ClCompile Include="floatcombine_autoexpose.cpp" />
+    <ClCompile Include="floattoscreen.cpp" />
+    <ClCompile Include="floattoscreen_vanilla.cpp" />
+    <ClCompile Include="gamecontrols.cpp" />
+    <ClCompile Include="HDRCombineTo16Bit.cpp" />
+    <ClCompile Include="HDRSelectRange.cpp" />
+    <ClCompile Include="hsl_filmgrain_pass1.cpp" />
+    <ClCompile Include="hsl_filmgrain_pass2.cpp" />
+    <ClCompile Include="filmgrain.cpp" />
+    <ClCompile Include="filmdust.cpp" />
+    <ClCompile Include="hsv.cpp" />
+    <ClCompile Include="IceSurface_dx9.cpp" />
+    <ClCompile Include="IceSurface_helper.cpp" />
+    <ClCompile Include="introscreenspaceeffect.cpp" />
+    <ClCompile Include="lightmappedgeneric_dx9.cpp" />
+    <ClCompile Include="lightmappedgeneric_dx9_helper.cpp" />
+    <ClCompile Include="lightmappedpaint_dx9_helper.cpp" />
+    <ClCompile Include="lightmappedreflective.cpp" />
+    <ClCompile Include="lightmapped_4wayblend.cpp" />
+    <ClCompile Include="lightmapped_4wayblend_dx9_helper.cpp" />
+    <ClCompile Include="lightshafts.cpp" />
+    <ClCompile Include="lightshafts_helper.cpp" />
+    <ClCompile Include="modulate_dx9.cpp" />
+    <ClCompile Include="MonitorScreen_dx9.cpp" />
+    <ClCompile Include="morphaccumulate_dx9.cpp" />
+    <ClCompile Include="morphweight_dx9.cpp" />
+    <ClCompile Include="motion_blur_dx9.cpp" />
+    <ClCompile Include="object_motion_blur_dx9.cpp" />
+    <ClCompile Include="multiblend.cpp" />
+    <ClCompile Include="multiblend_dx9_helper.cpp" />
+    <ClCompile Include="occlusion_dx9.cpp" />
+    <ClCompile Include="paintblob_dx9.cpp" />
+    <ClCompile Include="paintblob_helper.cpp" />
+    <ClCompile Include="parallaxtest.cpp" />
+    <ClCompile Include="particlelitgeneric_dx9.cpp" />
+    <ClCompile Include="particlelitgeneric_dx9_helper.cpp" />
+    <ClCompile Include="particlesphere_dx9.cpp" />
+    <ClCompile Include="portal.cpp" />
+    <ClCompile Include="portalstaticoverlay.cpp" />
+    <ClCompile Include="portal_refract.cpp" />
+    <ClCompile Include="portal_refract_helper.cpp" />
+    <ClCompile Include="projected.cpp" />
+    <ClCompile Include="projected_dx9_helper.cpp" />
+    <ClCompile Include="proto_ice.cpp" />
+    <ClCompile Include="proto_ice_helper.cpp" />
+    <ClCompile Include="prototype.cpp" />
+    <ClCompile Include="prototype_helper.cpp" />
+    <ClCompile Include="refract.cpp" />
+    <ClCompile Include="refract_dx9_helper.cpp" />
+    <ClCompile Include="sample4x4.cpp" />
+    <ClCompile Include="sample4x4_blend.cpp" />
+    <ClCompile Include="screenspace_general.cpp" />
+    <ClCompile Include="sfm_blurfilterx.cpp" />
+    <ClCompile Include="sfm_blurfiltery.cpp" />
+    <ClCompile Include="sfm_shape.cpp" />
+    <ClCompile Include="sfm_downsample.cpp" />
+    <ClCompile Include="sfm_integercombine.cpp" />
+    <ClCompile Include="sfm_ambientocclusion.cpp" />
+    <ClCompile Include="sfm_ao_blur.cpp" />
+    <ClCompile Include="shadow.cpp" />
+    <ClCompile Include="shadowbuild_dx9.cpp" />
+    <ClCompile Include="shadowmodel_dx9.cpp" />
+    <ClCompile Include="shatteredglass.cpp" />
+    <ClCompile Include="showz.cpp" />
+    <ClCompile Include="solidenergy_dx9.cpp" />
+    <ClCompile Include="solidenergy_dx9_helper.cpp" />
+    <ClCompile Include="phong_dx9_helper.cpp" />
+    <ClCompile Include="sky_hdr_dx9.cpp" />
+    <ClCompile Include="splinerope.cpp" />
+    <ClCompile Include="sprite_dx9.cpp" />
+    <ClCompile Include="spritecard.cpp" />
+    <ClCompile Include="teeth.cpp" />
+    <ClCompile Include="TreeLeaf.cpp" />
+    <ClCompile Include="unlitgeneric_dx9.cpp" />
+    <ClCompile Include="unlitworld_screensample.cpp" />
+    <ClCompile Include="unlittwotexture_dx9.cpp" />
+    <ClCompile Include="vertexlitgeneric_dx9.cpp" />
+    <ClCompile Include="vertexlitgeneric_dx9_helper.cpp" />
+    <ClCompile Include="volume_clouds.cpp" />
+    <ClCompile Include="volume_clouds_helper.cpp" />
+    <ClCompile Include="vortwarp_dx9.cpp" />
+    <ClCompile Include="water.cpp" />
+    <ClCompile Include="weapondecal_dx9.cpp" />
+    <ClCompile Include="weapondecal_dx9_helper.cpp" />
+    <ClCompile Include="windowimposter_dx90.cpp" />
+    <ClCompile Include="wireframe_dx9.cpp" />
+    <ClCompile Include="worldimposter.cpp" />
+    <ClCompile Include="worldtwotextureblend.cpp" />
+    <ClCompile Include="worldvertextransition.cpp" />
+    <ClCompile Include="worldvertextransition_dx8_helper.cpp" />
+    <ClCompile Include="writez_dx9.cpp" />
+    <ClCompile Include="writestencil_dx9.cpp" />
+    <ClCompile Include="../..\tier1\checksum_crc.cpp" />
+    <ClCompile Include="../..\tier1\checksum_md5.cpp" />
+    <ClCompile Include="..\shader_dll_verify.cpp" />
+    <ClCompile Include="debugdepth.cpp" />
+    <ClCompile Include="DebugDrawEnvmapMask.cpp" />
+    <ClCompile Include="debugluxel.cpp" />
+    <ClCompile Include="debugnormalmap.cpp" />
+    <ClCompile Include="debugtangentspace.cpp" />
+    <ClCompile Include="fillrate.cpp" />
+    <ClCompile Include="eyeball.cpp" />
+    <ClCompile Include="../../public/tier0/memoverride_terror.cpp" />
+    <Library Include="$(TerrorSourceRoot)runtime\lib\$(Platform)\$(Configuration)\mathlib.lib" />
+    <Library Include="$(TerrorSourceRoot)runtime\lib\$(Platform)\$(Configuration)\shaderlib.lib" />
+    <Library Include="$(TerrorSourceRoot)runtime\lib\$(Platform)\$(Configuration)\tier0.lib" />
+    <Library Include="$(TerrorSourceRoot)runtime\lib\$(Platform)\$(Configuration)\tier1.lib" />
+    <Library Include="$(TerrorSourceRoot)runtime\lib\$(Platform)\$(Configuration)\vstdlib.lib" />
+    <Library Include="$(TerrorSourceRoot)runtime\lib\$(Platform)\$(Configuration)\interfaces.lib" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="TerrorSkyLDR.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="infected.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="grass.cpp" />
+    <None Include="grass_vs30.fxc" />
+    <None Include="grass_ps30.fxc" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="terror_vertexlit_and_unlit_generic_vs20.fxc" />
+    <None Include="terror_vertexlit_and_unlit_generic_ps2x.fxc" />
+  </ItemGroup>
+  <ItemGroup Label="TerrorNativeDependencies">
+    <ProjectReference Include="..\..\mathlib\mathlib_terror.vcxproj">
+      <Project>{3CEAB1D6-650A-B705-E600-DCC568E69D4B}</Project>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
+    <ProjectReference Include="..\shaderlib\shaderlib_terror.vcxproj">
+      <Project>{2E384C24-80EC-5C14-8173-B048ED39E394}</Project>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
+    <ProjectReference Include="..\..\tier0\tier0_terror.vcxproj">
+      <Project>{4F54138C-B5FB-E731-F34B-4804A7C9DF1C}</Project>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
+    <ProjectReference Include="..\..\tier1\tier1_terror.vcxproj">
+      <Project>{ECE240E5-7E82-B93D-9D5A-C73F72559C0A}</Project>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
+    <ProjectReference Include="..\..\vstdlib\vstdlib_terror.vcxproj">
+      <Project>{7F4BCBBE-C343-47DD-12ED-2113AA2BAD96}</Project>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
+    <ProjectReference Include="..\..\interfaces\interfaces_terror.vcxproj">
+      <Project>{783400EA-103C-3553-51E1-4982D02D07A0}</Project>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
+  </ItemGroup>
+  <ItemGroup>
+  </ItemGroup>
+</Project>

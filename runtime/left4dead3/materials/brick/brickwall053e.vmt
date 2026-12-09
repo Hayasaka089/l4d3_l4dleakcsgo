@@ -1,0 +1,14 @@
+LightmappedGeneric
+{
+$basetexture "Brick/brickwall053e"
+$surfaceprop brick
+$detail "detail\dt_brick"
+$detailscale 10
+$detailblendfactor .6
+$detailblendmode 0
+
+	// L4D3: conservative surface controls; Valve parameters retained.
+	"$detailcontrast" "1.04"
+	"$detailfadestart" "2048"
+	"$detailfadeend" "4096"
+}

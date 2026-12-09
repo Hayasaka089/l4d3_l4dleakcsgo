@@ -1,0 +1,11 @@
+$Macro OUTLIBNAME "responserules_runtime"
+$Macro OUTLIBDIR "$SRCDIR/runtime/lib"
+$Include "responserules_runtime.vpc"
+$Configuration
+{
+ $Compiler
+ {
+  $PreprocessorDefinitions "$BASE;TERROR"
+ }
+}
+

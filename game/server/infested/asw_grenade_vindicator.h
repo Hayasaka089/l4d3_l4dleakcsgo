@@ -1,0 +1,53 @@
+#ifndef _DEFINED_ASW_GRENADE_VINDICATOR_H
+#define _DEFINED_ASW_GRENADE_VINDICATOR_H
+#pragma once
+
+#ifdef CLIENT_DLL
+#define CBaseEntity C_BaseEntity
+#endif
+
+#include "asw_rifle_grenade.h"
+
+class CASW_Grenade_Vindicator : public CASW_Rifle_Grenade
+{
+public:
+	DECLARE_CLASS( CASW_Grenade_Vindicator, CASW_Rifle_Grenade );
+
+#if !defined( CLIENT_DLL )
+	DECLARE_DATADESC();
+#endif
+					
+	virtual ~CASW_Grenade_Vindicator( void );
+	void Spawn();
+	void Precache();
+	
+	virtual void Detonate();
+	virtual	bool		AllowedToIgnite( void ) { return true; }
+	void VGrenadeTouch( CBaseEntity *pOther );
+	static CASW_Grenade_Vindicator *Vindicator_Grenade_Create( int iDamage, float fRadius, const Vector &position, const QAngle &angles, const Vector &velocity, const AngularImpulse &angVelocity, CBaseEntity *pOwner );	
+	virtual void CreateEffects();
+	virtual void KillEffects();
+	virtual float GetEarliestTouchDetonationTime();
+
+	static int m_nTrailSprite;
+
+	virtual void SetFuseLength(float fSeconds);
+	virtual void SetClusters(int iClusters, bool bMaster = false) { m_iClusters = iClusters; m_bMaster = bMaster;}
+	virtual int OnTakeDamage_Dying( const CTakeDamageInfo &info );
+	virtual int OnTakeDamage( const CTakeDamageInfo &info );
+	virtual void BurntAlien(CBaseEntity *pAlien);
+
+	int m_iClusters;
+	bool m_bMaster;
+	float m_fEarliestTouchDetonationTime;
+
+	EHANDLE m_hFirer;
+
+	bool m_bKicked;
+
+	CHandle<CSprite>		m_pMainGlow;
+	CHandle<CSpriteTrail>	m_pGlowTrail;
+};
+
+
+#endif // _DEFINED_ASW_GRENADE_VINDICATOR_H

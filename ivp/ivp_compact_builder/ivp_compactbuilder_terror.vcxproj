@@ -1,0 +1,165 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003" DefaultTargets="Build" ToolsVersion="Current">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{20E92214-8C2D-5021-B5E8-349F61A18F1E}</ProjectGuid>
+    <ProjectName>ivp_compactbuilder (Terror)</ProjectName>
+    <TerrorUnifiedProject>true</TerrorUnifiedProject>
+    <WindowsTargetPlatformVersion>10.0.26100.0</WindowsTargetPlatformVersion>
+    <VCProjectVersion>17.0</VCProjectVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <PlatformToolset>v143</PlatformToolset>
+    <TargetName>ivp_compactbuilder</TargetName>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)Microsoft.Cpp.props" />
+  <PropertyGroup>
+    <IntDir>$(ProjectDir)build_terror\$(Platform)\$(Configuration)\</IntDir>
+    <OutDir>$(ProjectDir)build_terror\$(Platform)\$(Configuration)\</OutDir>
+    <TargetName>ivp_compactbuilder</TargetName>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <ClCompile>
+      <AdditionalIncludeDirectories>.;havok;../havana/havok;../ivp_physics;../ivp_utility;../ivp_controller;../ivp_surface_manager;../ivp_collision;$(TerrorSourceRoot)public;$(TerrorSourceRoot)public/tier0;$(TerrorSourceRoot)public/tier1</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>WIN32;_WIN32;COMPILER_MSVC;VPHYSICS_EXPORTS;HAVANA_CONSTRAINTS;HAVOK_MOPP;IVP_VERSION_SDK;_ITERATOR_DEBUG_LEVEL=0;_HAS_ITERATOR_DEBUGGING=0;DEBUG;COMPILER_MSVC32;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
+      <Optimization>Disabled</Optimization>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <ExceptionHandling>Sync</ExceptionHandling>
+      <RuntimeTypeInfo>true</RuntimeTypeInfo>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <CompileAs>CompileAsCpp</CompileAs>
+      <ProgramDataBaseFileName>$(OutDir)$(TargetName).pdb</ProgramDataBaseFileName>
+      <ForceSynchronousPDBWrites>true</ForceSynchronousPDBWrites>
+    </ClCompile>
+    <Lib>
+      <OutputFile>$(TerrorSourceRoot)runtime\lib\$(Platform)\$(Configuration)\$(TargetName).lib</OutputFile>
+    </Lib>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <ClCompile>
+      <AdditionalIncludeDirectories>.;havok;../havana/havok;../ivp_physics;../ivp_utility;../ivp_controller;../ivp_surface_manager;../ivp_collision;$(TerrorSourceRoot)public;$(TerrorSourceRoot)public/tier0;$(TerrorSourceRoot)public/tier1</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>WIN32;_WIN32;COMPILER_MSVC;VPHYSICS_EXPORTS;HAVANA_CONSTRAINTS;HAVOK_MOPP;IVP_VERSION_SDK;_ITERATOR_DEBUG_LEVEL=0;_HAS_ITERATOR_DEBUGGING=0;NDEBUG;COMPILER_MSVC32;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <Optimization>MaxSpeed</Optimization>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <ExceptionHandling>Sync</ExceptionHandling>
+      <RuntimeTypeInfo>true</RuntimeTypeInfo>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <CompileAs>CompileAsCpp</CompileAs>
+      <ProgramDataBaseFileName>$(OutDir)$(TargetName).pdb</ProgramDataBaseFileName>
+      <ForceSynchronousPDBWrites>true</ForceSynchronousPDBWrites>
+    </ClCompile>
+    <Lib>
+      <OutputFile>$(TerrorSourceRoot)runtime\lib\$(Platform)\$(Configuration)\$(TargetName).lib</OutputFile>
+    </Lib>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <ClCompile>
+      <AdditionalIncludeDirectories>.;havok;../havana/havok;../ivp_physics;../ivp_utility;../ivp_controller;../ivp_surface_manager;../ivp_collision;$(TerrorSourceRoot)public;$(TerrorSourceRoot)public/tier0;$(TerrorSourceRoot)public/tier1</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>WIN32;_WIN32;COMPILER_MSVC;VPHYSICS_EXPORTS;HAVANA_CONSTRAINTS;HAVOK_MOPP;IVP_VERSION_SDK;_ITERATOR_DEBUG_LEVEL=0;_HAS_ITERATOR_DEBUGGING=0;DEBUG;COMPILER_MSVC64;PLATFORM_64BITS;WIN64;_WIN64;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
+      <Optimization>Disabled</Optimization>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <ExceptionHandling>Sync</ExceptionHandling>
+      <RuntimeTypeInfo>true</RuntimeTypeInfo>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <CompileAs>CompileAsCpp</CompileAs>
+      <ProgramDataBaseFileName>$(OutDir)$(TargetName).pdb</ProgramDataBaseFileName>
+      <ForceSynchronousPDBWrites>true</ForceSynchronousPDBWrites>
+    </ClCompile>
+    <Lib>
+      <OutputFile>$(TerrorSourceRoot)runtime\lib\$(Platform)\$(Configuration)\$(TargetName).lib</OutputFile>
+    </Lib>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <ClCompile>
+      <AdditionalIncludeDirectories>.;havok;../havana/havok;../ivp_physics;../ivp_utility;../ivp_controller;../ivp_surface_manager;../ivp_collision;$(TerrorSourceRoot)public;$(TerrorSourceRoot)public/tier0;$(TerrorSourceRoot)public/tier1</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>WIN32;_WIN32;COMPILER_MSVC;VPHYSICS_EXPORTS;HAVANA_CONSTRAINTS;HAVOK_MOPP;IVP_VERSION_SDK;_ITERATOR_DEBUG_LEVEL=0;_HAS_ITERATOR_DEBUGGING=0;NDEBUG;COMPILER_MSVC64;PLATFORM_64BITS;WIN64;_WIN64;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <Optimization>MaxSpeed</Optimization>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <ExceptionHandling>Sync</ExceptionHandling>
+      <RuntimeTypeInfo>true</RuntimeTypeInfo>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <CompileAs>CompileAsCpp</CompileAs>
+      <ProgramDataBaseFileName>$(OutDir)$(TargetName).pdb</ProgramDataBaseFileName>
+      <ForceSynchronousPDBWrites>true</ForceSynchronousPDBWrites>
+    </ClCompile>
+    <Lib>
+      <OutputFile>$(TerrorSourceRoot)runtime\lib\$(Platform)\$(Configuration)\$(TargetName).lib</OutputFile>
+    </Lib>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="ivp_compact_ledge_gen.cxx" />
+    <ClCompile Include="ivp_compact_modify.cxx" />
+    <ClCompile Include="ivp_compact_recursive.cxx" />
+    <ClCompile Include="ivp_convex_decompositor.cxx" />
+    <ClCompile Include="ivp_halfspacesoup.cxx" />
+    <ClCompile Include="ivp_i_fpoint_vhash.cxx" />
+    <ClCompile Include="ivp_i_point_vhash.cxx" />
+    <ClCompile Include="ivp_object_polygon_tetra.cxx" />
+    <ClCompile Include="ivp_rot_inertia_solver.cxx" />
+    <ClCompile Include="ivp_surbuild_halfspacesoup.cxx" />
+    <ClCompile Include="ivp_surbuild_ledge_soup.cxx" />
+    <ClCompile Include="ivp_surbuild_pointsoup.cxx" />
+    <ClCompile Include="ivp_surbuild_polygon_convex.cxx" />
+    <ClCompile Include="ivp_surbuild_polyhdrn_cncv.cxx" />
+    <ClCompile Include="ivp_surbuild_q12.cxx" />
+    <ClCompile Include="ivp_templates_intern.cxx" />
+    <ClCompile Include="ivp_tetra_intrude.cxx" />
+    <ClCompile Include="ivv_cluster_min_hash.cxx" />
+    <ClCompile Include="qhull.cxx" />
+    <ClCompile Include="qhull_geom.cxx" />
+    <ClCompile Include="qhull_geom2.cxx" />
+    <ClCompile Include="qhull_global.cxx" />
+    <ClCompile Include="qhull_io.cxx" />
+    <ClCompile Include="qhull_mem.cxx" />
+    <ClCompile Include="qhull_merge.cxx" />
+    <ClCompile Include="qhull_poly.cxx" />
+    <ClCompile Include="qhull_poly2.cxx" />
+    <ClCompile Include="qhull_qset.cxx" />
+    <ClCompile Include="qhull_stat.cxx" />
+    <ClCompile Include="qhull_user.cxx" />
+    <ClCompile Include="geompack_cutfac.cxx" />
+    <ClCompile Include="geompack_cvdec3.cxx" />
+    <ClCompile Include="geompack_drdec3.cxx" />
+    <ClCompile Include="geompack_dsphdc.cxx" />
+    <ClCompile Include="geompack_edght.cxx" />
+    <ClCompile Include="geompack_initcb.cxx" />
+    <ClCompile Include="geompack_insed3.cxx" />
+    <ClCompile Include="geompack_insfac.cxx" />
+    <ClCompile Include="geompack_insvr3.cxx" />
+    <ClCompile Include="geompack_prime.cxx" />
+    <ClCompile Include="geompack_ptpolg.cxx" />
+    <ClCompile Include="geompack_resedg.cxx" />
+    <ClCompile Include="3dsimport_co.cxx" />
+  </ItemGroup>
+  <PropertyGroup Label="TerrorLibraryOutput">
+    <OutDir>$(TerrorSourceRoot)runtime\lib\$(Platform)\$(Configuration)\</OutDir>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)Microsoft.Cpp.targets" />
+</Project>

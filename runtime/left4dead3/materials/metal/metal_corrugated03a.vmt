@@ -1,0 +1,13 @@
+lightmappedgeneric
+{
+$baseTexture "metal/metal_corrugated03a"
+$surfaceprop metalvent
+$bumpmap "metal/corrugated-ssbump"
+$ssbump 1
+$envmap env_cubemap
+$normalmapalphaenvmapmask 1
+$envmaptint "[ .05 .05 .05 ]"
+
+	// L4D3: conservative surface controls; Valve parameters retained.
+	"$envmaproughness" "0.20"
+}

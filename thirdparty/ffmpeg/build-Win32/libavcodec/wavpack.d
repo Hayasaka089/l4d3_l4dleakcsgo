@@ -1,0 +1,1 @@
+libavcodec/wavpack.o:

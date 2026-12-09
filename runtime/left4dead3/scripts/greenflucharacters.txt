@@ -1,0 +1,159 @@
+// Green Flu Stories character definitions. Valve/Source KeyValues format.
+// Display names are localization tokens from l4d360ui_<language>.txt.
+// Survivor ID: 3 SURVIVOR_FIREFIGHTER (Traicionado).
+// Choose the playable BSP in missions/GFS/<story>.txt under modes/coop/1/Map.
+// Each GFSMission chapter fixes ONE protagonist with GFS/Survivor.
+//
+// PORTRAITS AND DIALOGUE
+// portraits/health: survivor face beside the health bar (NOT the bar texture).
+// portraits/incap: incapacitated portrait; omitted = health portrait.
+// portraits/scoreboard: scoreboard/menu portrait; omitted = health portrait.
+// Image names are relative to materials/vgui/, without .vmt (e.g. gfs/paramedic).
+// maps/unknown below is an existing placeholder; install your own portrait assets.
+// voice/mute defaults to 1: suppress native survivor dialogue and PlayScene.
+// Set mute to 0 and supply response_rules (scripts/talker/<your_rules>.txt)
+// plus a unique who criterion. Uses native concepts, Response Rules and VCD scenes.
+// See missions/GFS/README.md. Never point these profiles at campaign cast voices.
+//
+// LOADOUT FIELDS
+// primary / secondary: firearm slots; omitted slots stay empty.
+// id: numeric TerrorWeaponID; clip: loaded rounds; reserve: additional rounds.
+// health: starting health; medical / throwable: item IDs (0 means none).
+// Difficulty keys: Easy, Normal, Hard, Impossible (Expert in the menu).
+// Models below are example paths; provide compatible assets before playtesting.
+// The map adapter validates item slots, clip capacity and supported weapons.
+//
+// WEAPON AND ITEM ID REFERENCE
+// Source: game/shared/terror/TerrorWeaponIDs.h. These are not CS:GO economy IDs.
+// Infected claw IDs are intentionally omitted. Preserve reserved numeric gaps.
+//   0 = TERROR_WEAPON_NONE
+//   1 = TERROR_WEAPON_PISTOL
+//   2 = TERROR_WEAPON_SMG
+//   3 = TERROR_WEAPON_PUMPSHOTGUN
+//   4 = TERROR_WEAPON_AUTOSHOTGUN
+//   5 = TERROR_WEAPON_RIFLE
+//   6 = TERROR_WEAPON_HUNTINGRIFLE
+//   7 = TERROR_WEAPON_SMG_SILENCED
+//   8 = TERROR_WEAPON_SHOTGUN_CHROME
+//   9 = TERROR_WEAPON_RIFLE_DESERT
+//  10 = TERROR_WEAPON_SNIPER_MILITARY
+//  11 = TERROR_WEAPON_SHOTGUN_SPAS
+//  12 = TERROR_WEAPON_FIRST_AID_KIT
+//  13 = TERROR_WEAPON_MOLOTOV
+//  14 = TERROR_WEAPON_PIPE_BOMB
+//  15 = TERROR_WEAPON_PAIN_PILLS
+//  16 = TERROR_WEAPON_GASCAN
+//  17 = TERROR_WEAPON_PROPANETANK
+//  18 = TERROR_WEAPON_OXYGENTANK
+//  19 = TERROR_WEAPON_MELEE
+//  20 = TERROR_WEAPON_CHAINSAW
+//  21 = TERROR_WEAPON_GRENADE_LAUNCHER
+//  22 = TERROR_WEAPON_AMMO_PACK
+//  23 = TERROR_WEAPON_ADRENALINE
+//  24 = TERROR_WEAPON_DEFIBRILLATOR
+//  25 = TERROR_WEAPON_VOMITJAR
+//  26 = TERROR_WEAPON_RIFLE_AK47
+//  30 = TERROR_WEAPON_UPGRADEPACK_INCENDIARY
+//  31 = TERROR_WEAPON_UPGRADEPACK_EXPLOSIVE
+//  32 = TERROR_WEAPON_PISTOL_MAGNUM
+//  33 = TERROR_WEAPON_SMG_MP5
+//  34 = TERROR_WEAPON_RIFLE_SG552
+//  35 = TERROR_WEAPON_SNIPER_AWP
+//  36 = TERROR_WEAPON_SNIPER_SCOUT
+//  37 = TERROR_WEAPON_RIFLE_M60
+//  64 = TERROR_WEAPON_REVOLVER
+//  65 = TERROR_WEAPON_SHOTGUN_DOUBLEBARREL
+//  66 = TERROR_WEAPON_SHIELDGUN
+//  67 = TERROR_WEAPON_P228
+//  68 = TERROR_WEAPON_GLOCK
+//  69 = TERROR_WEAPON_SCOUT
+//  70 = TERROR_WEAPON_HEGRENADE
+//  71 = TERROR_WEAPON_XM1014
+//  72 = TERROR_WEAPON_C4
+//  73 = TERROR_WEAPON_MAC10
+//  74 = TERROR_WEAPON_AUG
+//  75 = TERROR_WEAPON_SMOKEGRENADE
+//  76 = TERROR_WEAPON_ELITE
+//  77 = TERROR_WEAPON_FIVESEVEN
+//  78 = TERROR_WEAPON_UMP45
+//  79 = TERROR_WEAPON_SG550
+//  80 = TERROR_WEAPON_GALIL
+//  81 = TERROR_WEAPON_FAMAS
+//  82 = TERROR_WEAPON_USP
+//  83 = TERROR_WEAPON_AWP
+//  84 = TERROR_WEAPON_MP5NAVY
+//  85 = TERROR_WEAPON_M249
+//  86 = TERROR_WEAPON_M3
+//  87 = TERROR_WEAPON_M4A1
+//  88 = TERROR_WEAPON_TMP
+//  89 = TERROR_WEAPON_G3SG1
+//  90 = TERROR_WEAPON_FLASHBANG
+//  91 = TERROR_WEAPON_DEAGLE
+//  92 = TERROR_WEAPON_SG552
+//  93 = TERROR_WEAPON_AK47
+//  94 = TERROR_WEAPON_KNIFE
+//  95 = TERROR_WEAPON_P90
+//  96 = TERROR_WEAPON_KEVLAR
+//  97 = TERROR_WEAPON_ASSAULTSUIT
+//  98 = TERROR_WEAPON_NVG
+
+"GreenFluCharacters"
+{
+    "Version" "1"
+    "survivors"
+    {
+        "firefighter"
+        {
+            "id" "3"
+            "name_token" "#L4D360UI_GFS_Survivor_Betrayed"
+            "model" "models/survivors/stories/survivor_firefighter.mdl"
+            "portraits"
+            {
+                "health" "maps/unknown"
+                "incap" "maps/unknown"
+                "scoreboard" "maps/unknown"
+            }
+            "voice"
+            {
+                "mute" "1"
+                "response_rules" ""
+                "who" ""
+            }
+            "loadouts"
+            {
+                "Easy"
+                {
+                    "primary" { "id" "3" "clip" "8" "reserve" "40" }
+                    "secondary" { "id" "19" "melee_script" "fireaxe" "clip" "0" "reserve" "0" }
+                    "health" "100"
+                    "medical" "12"
+                    "throwable" "14"
+                }
+                "Normal"
+                {
+                    "primary" { "id" "3" "clip" "8" "reserve" "24" }
+                    "secondary" { "id" "19" "melee_script" "fireaxe" "clip" "0" "reserve" "0" }
+                    "health" "100"
+                    "medical" "15"
+                    "throwable" "14"
+                }
+                "Hard"
+                {
+                    "primary" { "id" "3" "clip" "6" "reserve" "16" }
+                    "secondary" { "id" "19" "melee_script" "fireaxe" "clip" "0" "reserve" "0" }
+                    "health" "85"
+                    "medical" "15"
+                    "throwable" "0"
+                }
+                "Impossible"
+                {
+                    "primary" { "id" "3" "clip" "4" "reserve" "8" }
+                    "secondary" { "id" "19" "melee_script" "fireaxe" "clip" "0" "reserve" "0" }
+                    "health" "70"
+                    "medical" "0"
+                    "throwable" "0"
+                }
+            }
+        }
+    }
+}

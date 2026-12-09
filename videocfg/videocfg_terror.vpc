@@ -1,0 +1,11 @@
+$Macro OUTLIBNAME "videocfg"
+$Macro OUTLIBDIR "$SRCDIR/runtime/lib"
+$Include "videocfg.vpc"
+$Configuration
+{
+ $Compiler
+ {
+  $PreprocessorDefinitions "$BASE;TERROR"
+ }
+}
+

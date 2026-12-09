@@ -1,0 +1,10 @@
+$Macro OUTLIBNAME "tier1"
+$Macro OUTLIBDIR "$SRCDIR/runtime/lib"
+$Include "tier1.vpc"
+$Configuration
+{
+ $Compiler
+ {
+  $PreprocessorDefinitions "$BASE;TERROR"
+ }
+}

@@ -1,0 +1,28 @@
+{
+  "BasedOnStyle": "Microsoft",
+  "UseTab": "ForIndentation",
+  "IndentWidth": 4,
+  "TabWidth": 4,
+  "ColumnLimit": 110,
+  "BreakBeforeBraces": "Allman",
+  "AllowShortFunctionsOnASingleLine": "Empty",
+  "AllowShortIfStatementsOnASingleLine": "Never",
+  "AllowShortLoopsOnASingleLine": false,
+  "AllowShortBlocksOnASingleLine": "Never",
+  "AllowShortCaseLabelsOnASingleLine": false,
+  "SortIncludes": false,
+  "SortUsingDeclarations": false,
+  "ReflowComments": false,
+  "FixNamespaceComments": false,
+  "IncludeBlocks": "Preserve",
+  "PointerAlignment": "Right",
+  "SpaceBeforeParens": "ControlStatements",
+  "SpacesInParentheses": true,
+  "BreakStringLiterals": false,
+  "MaxEmptyLinesToKeep": 2,
+  "NamespaceIndentation": "None",
+  "StatementMacros": [
+    "M",
+    "AVERAGE_MATCH_FIELD"
+  ]
+}

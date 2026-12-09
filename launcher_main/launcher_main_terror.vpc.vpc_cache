@@ -1,0 +1,22 @@
+"vpc_cache"
+{
+	"CacheVersion"		"1"
+	"win32"
+	{
+		"CRCFile"		"launcher_main_terror.vcxproj.vpc_crc"
+		"OutputFiles"
+		{
+			"0"		"launcher_main_terror.vcxproj"
+			"1"		"launcher_main_terror.vcxproj.filters"
+		}
+	}
+	"win64"
+	{
+		"CRCFile"		"launcher_main_terror_win64_x64.vcxproj.vpc_crc"
+		"OutputFiles"
+		{
+			"0"		"launcher_main_terror_win64_x64.vcxproj"
+			"1"		"launcher_main_terror_win64_x64.vcxproj.filters"
+		}
+	}
+}

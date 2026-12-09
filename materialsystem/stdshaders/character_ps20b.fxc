@@ -1,0 +1,1114 @@
+//========== Copyright (c) Valve Corporation, All rights reserved. ==========//
+
+// STATIC:	"MASKS1"					"0..1"		
+// STATIC:	"MASKS2"					"0..1"
+// STATIC:	"FRESNELRANGESTEXTURE"		"0..1"		
+// STATIC:	"PHONGWARPTEXTURE"			"0..1"		[ps30]
+// STATIC:	"ENVMAP"					"0..1"
+// STATIC:	"AMBIENTREFLECTION"			"0..1"		
+// STATIC:	"USEBOUNCECOLOR"			"0..1"		[ps30]
+// STATIC:	"ANISOTROPY"				"0..1"		[ps30]
+// STATIC:	"BASEALPHAPHONGMASK"		"0..1"		[ps30]
+// STATIC:	"BASEALPHAENVMASK"			"0..1"
+// STATIC:	"BUMPALPHAENVMASK"			"0..1"
+// STATIC:	"SHADOWSATURATION"			"0..1"		[ps30]
+// STATIC:  "BASEALPHASELFILLUMMASK"	"0..1"	
+// STATIC:  "FAKERIM"					"0..1"
+// STATIC:  "CASCADED_SHADOW_MAPPING"	"0..1"		[ps30]
+// STATIC:	"CSM_MODE"					"0..3"		[ps30]
+// STATIC:  "DOPREVIEW"					"0..1"
+// STATIC:  "USEPATTERN"				"0..4"
+// STATIC:  "FLASHLIGHT"				"0..1"
+// STATIC:  "FLASHLIGHTDEPTHFILTERMODE" "0..3"
+
+// DYNAMIC: "NUM_LIGHTS"				"0..4"		[ps30]
+// DYNAMIC: "DYN_CSM_ENABLED"			"0..1"		
+// DYNAMIC: "WRITE_DEPTH_TO_DESTALPHA"	"0..0"
+// DYNAMIC: "WRITEWATERFOGTODESTALPHA"	"0..1"
+
+#include "common_fog_ps_fxc.h"
+
+// SKIP: ( $AMBIENTREFLECTION == 0 ) && ( $USEBOUNCECOLOR == 1 )
+// SKIP: ( $BASEALPHAENVMASK == 1 ) && ( $ENVMAP == 0 )
+// SKIP: ( $BUMPALPHAENVMASK == 1 ) && ( $ENVMAP == 0 )
+// SKIP: ( $BASEALPHAENVMASK == 1 ) && ( $BUMPALPHAENVMASK == 1 )
+// SKIP: ( $BASEALPHASELFILLUMMASK == 1) && ( $BASEALPHAENVMASK == 1 )
+// SKIP: ( $BASEALPHASELFILLUMMASK == 1) && ( $BASEALPHAPHONGMASK == 1 )
+// SKIP: ( $BASEALPHAENVMASK == 1 ) && ( $BASEALPHASELFILLUMMASK )
+// SKIP: ( $CASCADED_SHADOW_MAPPING == 0 ) && ( $DYN_CSM_ENABLED == 1 )
+// SKIP: ( $CASCADED_SHADOW_MAPPING == 0 ) && ( $CSM_MODE != 0 ) 
+// SKIP: ( $DOPREVIEW == 0 ) && ( $USEPATTERN != 0 )
+// SKIP: ( $DOPREVIEW == 1 ) && ( $USEBOUNCECOLOR == 1 )
+// SKIP: ( $DOPREVIEW == 1 ) && ( $BASEALPHASELFILLUMMASK == 1)
+// SKIP: ( $DOPREVIEW == 1 ) && ( $FAKERIM == 1 )
+// SKIP: ( $DOPREVIEW == 1 ) && ( $CSM_MODE > 0 )
+// SKIP: ( $DOPREVIEW == 1 ) && ( $DYN_CSM_ENALBED == 1 )
+// SKIP: ( $DOPREVIEW == 1 ) && ( $NUM_LIGHTS > 1 )
+// SKIP: ( $DOPREVIEW == 1 ) && ( $FLASHLIGHT == 1 )
+// SKIP: ( $CASCADED_SHADOW_MAPPING > 0) && ( $FLASHLIGHT == 1 )
+// SKIP: ( $DYN_CSM_ENALBED == 1 ) && ( $FLASHLIGHT == 1 )
+// SKIP: ( $CSM_MODE > 0 ) && ( $FLASHLIGHT == 1 )
+// SKIP: ( $FLASHLIGHTDEPTHFILTERMODE > 0 ) && ( $FLASHLIGHT == 0 )
+// SKIP: ( $FLASHLIGHT == 1 ) && ( $FAKERIM == 1 )
+
+#define PHONG 1
+#define RIMLIGHT 1
+#define BUMPMAP 1
+#define HALFLAMBERT 0
+ 
+#include "common_ps_fxc.h"
+#include "shader_constant_register_map.h"
+
+#if ( DOPREVIEW == 1 )
+	#define GENERATEBASETEXTURE 1
+	#if ( BUMPMAP == 1 )
+		#define GENERATENORMAL 1
+	#endif
+	#if( MASKS1 == 1 )
+		#define GENERATEMASKS1 1
+	#endif
+	#define CHEAPFILTERING 1
+	#include "custom_character_fxc.h"
+#endif
+
+sampler BaseTextureSampler			: register( s0 );
+sampler NormalMapSampler			: register( s1 );
+#if ( DOPREVIEW == 1 )
+	sampler Masks1Sampler				: register( s2 );
+#else
+	sampler Masks1Sampler				: register( s10 );
+#endif
+sampler Masks2Sampler				: register( s3 );
+sampler FresnelRangesSampler		: register( s4 );
+sampler NormalizeSampler			: register( s5 );
+sampler EnvmapSampler				: register( s6 );
+sampler PhongWarpSampler			: register( s7 );
+
+// Character v2: c111.x enables the water film. Preview owns s9.
+#if defined( SHADER_MODEL_PS_3_0 ) && ( DOPREVIEW == 0 )
+sampler CharacterWetMaskSampler : register( s9 );
+const float4 g_vWetState : register( c110 );
+const float4 g_vWetControl : register( c111 );
+const float4 g_vWetResponse : register( c112 );
+const float4 g_vWetBands0 : register( c113 );
+const float4 g_vWetBands1 : register( c114 );
+// Character v3: a separate dielectric lobe, with optional linear material weights.
+const float4 g_vWetCoat : register( c115 );
+const float4 g_vWetMaterialWeights : register( c116 );
+sampler CharacterWetMaterialSampler : register( s12 );
+const float4 g_vContamination : register( c119 );
+sampler CharacterBileSampler : register( s14 );
+sampler CharacterBloodSampler : register( s15 );
+const float4 g_vScorch : register( c118 );
+// Runtime guard: only Terror's scoped survivor pass supplies a nonzero amount.
+// Character.cpp explicitly supplies zero for original CS and material previews.
+const float4 g_vCharacterComic : register( c120 ); // comic amount, skin weight, TF2 amount, Terror binding tag
+
+float3 CharacterComicLighting( float3 lighting )
+{
+    float light = max( 0, dot( lighting, float3( .2126, .7152, .0722 ) ) );
+    // Work on illumination, not final RGB: skin tone and painted shirt marks
+    // keep their original color. Compression supports both dim rooms and HDR.
+    float mapped = light / ( 1 + light );
+    float bands = mapped * 4;
+    float width = min( .18, max( .035, fwidth( bands ) ) );
+    float painted = ( floor( bands ) + smoothstep( .5-width, .5+width, frac( bands ) ) ) * .25;
+    mapped = lerp( mapped, painted, .82 );
+    float paintedLight = mapped / max( .001, 1-mapped );
+    return lighting * clamp( paintedLight / max( light, .0001 ), .38, 1.5 );
+}
+
+float CharacterComicInk( float3 normal, float3 geometricNormal, float3 eye, float3 worldPos,
+                         float skin )
+{
+    // Derivative-sized strokes remain thin as a face gets smaller on screen.
+    float facing = abs( dot( geometricNormal, eye ) );
+    float width = max( .012, fwidth( facing ) * 1.3 );
+    float contour = 1-smoothstep( width*.75, width*2.75, facing );
+    float bumpCurvature = length( ddx( normal ) ) + length( ddy( normal ) );
+    float meshCurvature = length( ddx( geometricNormal ) ) + length( ddy( geometricNormal ) );
+    float crease = max( 0, bumpCurvature-meshCurvature );
+    float footprint = max( length( ddx( worldPos ) ), length( ddy( worldPos ) ) );
+    float resolvedDetail = 1-smoothstep( .15, .65, footprint );
+    // Cloth gets defined folds; skin keeps softer nose/eye/brow detail. Distant
+    // pores are not ink strokes and must disappear rather than turn into dots.
+    float detail = smoothstep( .075, .24, crease ) * resolvedDetail * lerp( .55, .30, skin );
+    return max( contour*.78, detail );
+}
+
+float CharacterSurfaceNoise( float2 uv )
+{
+    float2 cell = floor( uv ), t = frac( uv );
+    t = t * t * ( 3.0f - 2.0f * t );
+    float4 h = frac( sin( float4( dot( cell, float2( 127.1, 311.7 ) ), dot( cell + float2( 1, 0 ), float2( 127.1, 311.7 ) ), dot( cell + float2( 0, 1 ), float2( 127.1, 311.7 ) ), dot( cell + 1, float2( 127.1, 311.7 ) ) ) ) * 43758.5453f );
+    return lerp( lerp( h.x, h.y, t.x ), lerp( h.z, h.w, t.x ), t.y );
+}
+const float4 g_vInfectedDetail : register( c117 );
+sampler CharacterInfectedDetailSampler : register( s13 );
+
+float CharacterFilmFresnel( float cosine, float f0 )
+{
+	float f = 1.0f - saturate( cosine );
+	return f0 + ( 1.0f - f0 ) * f * f * f * f * f;
+}
+
+float CharacterFilmSpecular( float3 normal, float3 eye, float3 light, float exponent, float f0 )
+{
+	float3 halfVector = eye + light;
+	halfVector *= rsqrt( max( dot( halfVector, halfVector ), 0.0001f ) );
+	float distribution = ( exponent + 2.0f ) * 0.125f * pow( saturate( dot( normal, halfVector ) ), exponent );
+	return distribution * saturate( dot( normal, light ) ) * CharacterFilmFresnel( dot( eye, halfVector ), f0 );
+}
+
+
+float CharacterRetainedWetness( float worldZ )
+{
+	float t = saturate( ( worldZ - g_vWetState.x ) * g_vWetState.w ) * 7.0f;
+	// Linear interpolation without dynamically indexing a constant array.
+	return saturate( g_vWetBands0.x
+		+ ( g_vWetBands0.y - g_vWetBands0.x ) * saturate( t )
+		+ ( g_vWetBands0.z - g_vWetBands0.y ) * saturate( t - 1 )
+		+ ( g_vWetBands0.w - g_vWetBands0.z ) * saturate( t - 2 )
+		+ ( g_vWetBands1.x - g_vWetBands0.w ) * saturate( t - 3 )
+		+ ( g_vWetBands1.y - g_vWetBands1.x ) * saturate( t - 4 )
+		+ ( g_vWetBands1.z - g_vWetBands1.y ) * saturate( t - 5 )
+		+ ( g_vWetBands1.w - g_vWetBands1.z ) * saturate( t - 6 ) );
+}
+#endif
+
+
+#if ( FLASHLIGHT == 1 )
+#include "common_flashlight_fxc.h"
+	sampler FlashlightSampler			: register( s8 );
+	sampler ShadowDepthSampler			: register( s11 );
+#else
+	sampler CSMDepthAtlasSampler		: register( s8 );
+#endif
+
+//#undef CASCADED_SHADOW_MAPPING
+//#define CASCADED_SHADOW_MAPPING 1
+
+#if ( CASCADED_SHADOW_MAPPING == 1 )
+	#define CASCADE_SIZE 3
+	#define CSM_ENABLED 1
+	#include "csm_common_fxc.h"
+#endif
+
+const float4 g_vBounceTerms							: register( c0 );
+#define		 g_cBounce								g_vBounceTerms.rgb
+#define		 g_fAmbientBounceBoost					g_vBounceTerms.w
+
+const float4 g_vDiffuseModulation					: register( c1 );
+
+const float4 g_vDiffuseTerms						: register( c101 );
+#define		 g_fEnvmapLightScale					g_vDiffuseTerms.x
+#define		 g_fShadowSaturation					g_vDiffuseTerms.y
+#define		 g_fMetalness							g_vDiffuseTerms.z
+#define		 g_fRimLightAlbedo						g_vDiffuseTerms.w
+
+const float4 g_vShadowSaturationBounds				: register( c2 );
+const float3 g_vEyePos								: register( c3 );
+
+const float3 g_cAmbientCube[6]						: register( PSREG_AMBIENT_CUBE ); // (c4-c9)
+
+const float4 g_vPhongTerms							: register( c10 );
+#define		 g_fPhongBoost							g_vPhongTerms.x
+#define		 g_fPhongAlbedoBoost					g_vPhongTerms.y
+#define		 g_fPhongExponent						g_vPhongTerms.z
+#define		 g_fAnisotropyAmount					g_vPhongTerms.w
+
+const float4 g_vPhongTint_ShadowRimBoost			: register( c11 );
+#define		 g_cPhongTint							g_vPhongTint_ShadowRimBoost.rgb
+#define		 g_fShadowRimBoost						g_vPhongTint_ShadowRimBoost.w
+
+const float3 g_vFresnelRanges						: register( c12 );
+const float4 g_cShadowTint							: register( c102 );
+
+const float4 g_vEnvmapTerm							: register( c103 );
+#define		 g_vEnvmapLightScaleMin					g_vEnvmapTerm.xxx
+#define		 g_vEnvmapLightScaleMax					g_vEnvmapTerm.yyy
+#define		 g_fEnvmapContrast						g_vEnvmapTerm.z
+#define		 g_fEnvmapSaturation					g_vEnvmapTerm.w
+
+const float3 g_cEnvmapTint							: register( c104 );
+
+const float4 g_vRimTerms_SelfIllumTerms				: register( c105 );
+#define		 g_fRimLightExponent					g_vRimTerms_SelfIllumTerms.x
+#define		 g_fRimLightBoost						g_vRimTerms_SelfIllumTerms.y
+#define		 g_fSelfIllumBoost						g_vRimTerms_SelfIllumTerms.z
+#define		 g_fWarpIndex							g_vRimTerms_SelfIllumTerms.w
+
+const float4 g_cRimLightTint_fRimHaloBoost			: register( c106 );
+#define		 g_cRimLightTint						g_cRimLightTint_fRimHaloBoost.xyz
+#define		 g_fRimHaloBoost						g_cRimLightTint_fRimHaloBoost.w
+
+
+const float4 g_vFakeRimTint_ShadowScale				: register( c107 );
+#define		 g_cFakeRimTint							g_vFakeRimTint_ShadowScale.rgb
+#define		 g_fShadowScale							g_vFakeRimTint_ShadowScale.w
+
+const float4 g_FogParams							: register( c19 );
+
+PixelShaderLightInfo g_cLightInfo[3]				: register( PSREG_LIGHT_INFO_ARRAY ); // (c20-c25)
+
+const float4 g_vRimHaloBounds						: register( c33 );
+
+//const float4 cFlashlightColor						: register( PSREG_FLASHLIGHT_COLOR ); // c28 - 31
+const float4 g_FlashlightAttenuationFactors			: register( PSREG_FLASHLIGHT_ATTENUATION );
+const float4 g_FlashlightPos_RimBoost				: register( PSREG_FLASHLIGHT_POSITION_RIM_BOOST );  
+#define		 g_FlashlightPos						g_FlashlightPos_RimBoost.xyz
+const float4x4 g_FlashlightWorldToTexture			: register( PSREG_FLASHLIGHT_TO_WORLD_TEXTURE );
+const float4 g_vShadowTweaks						: register( c109 );
+
+#define g_fRetroReflectivityBoost 5.0f
+#define g_fRetroReflectivityPower 4.0f
+
+struct PS_INPUT
+{
+	float4 vTexCoord0							: TEXCOORD0;
+	float4 lightAtten							: TEXCOORD1;
+	float4 tangentSpaceTranspose0_FakeRimx		: TEXCOORD2;  // when flashlight is on, the .w components
+	float4 tangentSpaceTranspose1_FakeRimy		: TEXCOORD3;  // hold the projection position
+	float4 tangentSpaceTranspose2_FakeRimz		: TEXCOORD4;  // instead of rim params
+	float4 vWorldPos_projZ						: TEXCOORD5;
+	float4 cAmbient_fRimBoost					: TEXCOORD6;
+	#if defined( SHADER_MODEL_PS_3_0 )
+		float4 vWorldTangentS_vBounceCenterx	: TEXCOORD7;
+		float4 vWorldTangentT_vBounceCentery	: TEXCOORD8;
+		float4 vBounceCenterDir_vBounceCenterz	: TEXCOORD9;
+	#endif
+};
+
+float3 saturateColor( float3 c1, float fsat )
+{
+	float3 finalColor = c1;
+
+	if ( fsat != 0 )
+	{
+
+		// perceptual luminance
+		float3 lum = float3( 0.299, 0.587, 0.114 );
+
+		float3 c2 = pow( c1, 4 );
+		float luminance1 = dot( c1, lum );
+
+		if ( fsat < 0 )
+		{
+			finalColor = lerp( c1, luminance1, -fsat );
+		}
+		else
+		{
+			float luminance2 = dot( c2, lum );
+			luminance2 = max( luminance2, 0.000001f );
+			c2 = c2 * luminance1 / luminance2;
+			finalColor = lerp( c1, c2, fsat );
+		}
+	}
+	return finalColor;
+}
+
+float3 tintColor( float3 c1, float3 tint, float amt )
+{
+   // perceptual luminance
+   float3 lum = float3( 0.299, 0.587, 0.114 ); 
+
+   float3 c2 = tint;
+   float luminance1 = dot( c1, lum );
+   float luminance2 = dot( c2, lum );
+   luminance2 = max( luminance2, 0.000001f );
+   c2 = c2 * luminance1 / luminance2 ;
+   return lerp( c1, c2, amt );
+}
+
+void CharacterSpecularAndRimTerms( const float3 vWorldNormal, const float3 vLightDir, const float fSpecularExponent, const float3 vEyeDir,
+						  const bool bDoSpecularWarp, in sampler specularWarpSampler,
+						  const float3 color, const bool bDoRimLighting, const float fRimExponent, const float fWarpIndex,
+						  const bool bDoAnisotropy, const float fAnisoAmount, const float VdotT, const float sVdotT, const float vTangent,
+						  const bool bDoRetroReflectivity, const float fRetroReflectivityAmount, const float fRetroReflectivityFresnel,
+
+						  // Outputs
+						  out float3 specularLighting, out float3 rimLighting, out float rimHalo )
+{
+	float3 vHalfAngle = normalize( vEyeDir.xyz + vLightDir.xyz );
+	float flNDotH = saturate( dot( vWorldNormal.xyz, vHalfAngle.xyz ) );
+	float flNDotL = saturate( dot( vWorldNormal, vLightDir ) );
+	specularLighting = float3( 0.0f, 0.0f, 0.0f );
+	
+	if ( bDoAnisotropy )
+	{
+		float LdotT = dot( vLightDir, vTangent );
+		float sLdotT = sqrt( 1 - LdotT * LdotT );
+
+		float anisotropicSpecular = saturate( VdotT * LdotT + sVdotT * sLdotT );
+		/*if ( bDoSpecularWarp )
+		{
+			anisotropicSpecular = pow( anisotropicSpecular, 16.0f ); // need to raise it to a power to keep anisotropic feel, otherwise the falloff is too abrupt
+		}*/
+		flNDotH = lerp( flNDotH, anisotropicSpecular, fAnisoAmount );
+	}
+
+	// Optionally warp as function of scalar specular
+	if ( bDoSpecularWarp )
+	{
+		specularLighting = tex2D( specularWarpSampler, float2( flNDotH, fWarpIndex ) ).rgb;
+	}
+	else
+	{
+		specularLighting = pow( flNDotH, fSpecularExponent );
+	}
+
+	if ( bDoRetroReflectivity )
+	{
+		float flVDotL = saturate( dot( vEyeDir.xyz, vLightDir.xyz ) );
+		specularLighting = lerp( specularLighting, fRetroReflectivityFresnel * flVDotL * g_fRetroReflectivityBoost, fRetroReflectivityAmount );
+	}
+
+	specularLighting *= pow( flNDotL, 0.5 );
+	specularLighting *= color;													// Modulate with light color
+
+	// Optionally do rim lighting
+	rimLighting = float3( 0.0, 0.0, 0.0 );
+	rimHalo = 0;
+	if ( bDoRimLighting )
+	{
+		float flNDotV = 1.0f - saturate( dot( vWorldNormal.xyz, vEyeDir.xyz ) );
+
+		rimHalo  = flNDotH * flNDotL;													
+		rimHalo *=  pow( flNDotV, fRimExponent );							
+		rimHalo *= pow( flNDotL, 0.5 );
+
+		rimLighting = rimHalo * color;
+	}
+}
+
+void CharacterDoSpecularLighting( const float3 worldPos, const float3 vWorldNormal, const float fSpecularExponent, const float3 vEyeDir,
+								  const float4 lightAtten, const int nNumLights, PixelShaderLightInfo cLightInfo[3],
+								  const bool bDoSpecularWarp, in sampler specularWarpSampler,
+								  const bool bDoRimLighting, const float fRimExponent, const float flDirectShadow, const float fWarpIndex,
+								  const bool bDoAnisotropy, const float fAnisoAmount, const float fAnisotropyAngle, 
+								  const float3 vTangent,
+								  const bool bDoRetroReflectivity, const float fRetroReflectivityAmount, const float3 ambient,
+
+								  // Outputs
+								  out float3 specularLighting, out float3 rimLighting, out float rimHalo )
+{
+	specularLighting = rimLighting = float3( 0.0f, 0.0f, 0.0f );
+	rimHalo = 0.0f;
+	float3 localSpecularTerm, localRimTerm = float3( 0.0f, 0.0f, 0.0f );
+	float localRimHalo = 0.0f;
+	float flVDotN = 0.0f;
+	if ( bDoRetroReflectivity )
+	{
+		flVDotN = saturate( dot( vWorldNormal.xyz, vEyeDir.xyz ) );
+		flVDotN = pow( flVDotN, g_fRetroReflectivityPower );
+		specularLighting += fRetroReflectivityAmount * flVDotN * ambient * g_fRetroReflectivityBoost;
+	}
+
+	float VdotT = 1;
+	float sVdotT = 1;
+	if ( bDoAnisotropy )
+	{
+	
+		VdotT = dot( vEyeDir, vTangent );
+		sVdotT = sqrt( 1 - VdotT * VdotT );
+	}
+
+	if( nNumLights > 0 )
+	{
+		// First local light will always be forced to a directional light in CS:GO (see CanonicalizeMaterialLightingState() in shaderapidx8.cpp) - it may be completely black.
+		CharacterSpecularAndRimTerms( vWorldNormal, PixelShaderGetLightVector( worldPos, cLightInfo, 0 ), fSpecularExponent, vEyeDir,
+							 bDoSpecularWarp, specularWarpSampler, PixelShaderGetLightColor( cLightInfo, 0 ) * lightAtten[0],
+							 bDoRimLighting, fRimExponent, fWarpIndex,
+							 bDoAnisotropy, fAnisoAmount, VdotT, sVdotT, vTangent,
+							 bDoRetroReflectivity, fRetroReflectivityAmount, flVDotN,
+							 localSpecularTerm, localRimTerm, localRimHalo );
+
+
+		specularLighting += localSpecularTerm * flDirectShadow;		// Accumulate specular and rim terms
+		rimLighting += localRimTerm * flDirectShadow;
+		rimHalo += localRimHalo;
+	}
+
+	if( nNumLights > 1 )
+	{
+		CharacterSpecularAndRimTerms( vWorldNormal, PixelShaderGetLightVector( worldPos, cLightInfo, 1 ), fSpecularExponent, vEyeDir,
+							 bDoSpecularWarp, specularWarpSampler, PixelShaderGetLightColor( cLightInfo, 1 ) * lightAtten[1],
+							 bDoRimLighting, fRimExponent, fWarpIndex,
+							 bDoAnisotropy, fAnisoAmount, VdotT, sVdotT, vTangent,
+							 bDoRetroReflectivity, fRetroReflectivityAmount, flVDotN,
+							 localSpecularTerm, localRimTerm, localRimHalo );
+
+		specularLighting += localSpecularTerm;		// Accumulate specular and rim terms
+		rimLighting += localRimTerm;
+		rimHalo += localRimHalo;
+	}
+
+
+	if( nNumLights > 2 )
+	{
+		CharacterSpecularAndRimTerms( vWorldNormal, PixelShaderGetLightVector( worldPos, cLightInfo, 2 ), fSpecularExponent, vEyeDir,
+							 bDoSpecularWarp, specularWarpSampler, PixelShaderGetLightColor( cLightInfo, 2 ) * lightAtten[2],
+							 bDoRimLighting, fRimExponent, fWarpIndex,
+							 bDoAnisotropy, fAnisoAmount, VdotT, sVdotT, vTangent,
+							 bDoRetroReflectivity, fRetroReflectivityAmount, flVDotN,
+							 localSpecularTerm, localRimTerm, localRimHalo );
+
+		specularLighting += localSpecularTerm;		// Accumulate specular and rim terms
+		rimLighting += localRimTerm;
+		rimHalo += localRimHalo;
+	}
+
+	if( nNumLights > 3 )
+	{
+		CharacterSpecularAndRimTerms( vWorldNormal, PixelShaderGetLightVector( worldPos, cLightInfo, 3 ), fSpecularExponent, vEyeDir,
+							 bDoSpecularWarp, specularWarpSampler, PixelShaderGetLightColor( cLightInfo, 3 ) * lightAtten[3],
+							 bDoRimLighting, fRimExponent, fWarpIndex,
+							 bDoAnisotropy, fAnisoAmount, VdotT, sVdotT, vTangent,
+							 bDoRetroReflectivity, fRetroReflectivityAmount, flVDotN,
+							 localSpecularTerm, localRimTerm, localRimHalo );
+
+		specularLighting += localSpecularTerm;		// Accumulate specular and rim terms
+		rimLighting += localRimTerm;
+		rimHalo += localRimHalo;
+	}
+}
+
+float3 desaturateColor( float3 c1 )
+{
+   // perceptual luminance
+   float3 lum = float3( 0.299, 0.587, 0.114 ); 
+
+
+   return dot( c1, lum );
+}
+
+
+// Analytic version of TF2's diffuse warp: cool shadows, a narrow red
+// terminator and continuous warm light. Apply it per light, before albedo;
+// quantizing final RGB would destroy skin, clothing colors and HDR lighting.
+float3 CharacterTF2Warp( float halfLambert )
+{
+    float h = saturate( halfLambert );
+    float3 shadow = float3( .16, .20, .27 ) + h * float3( .20, .22, .24 );
+    float3 light = float3( .48, .46, .41 ) + h * float3( .60, .59, .56 );
+    float transition = smoothstep( .42, .60, h );
+    float terminator = exp2( -180 * ( h-.50 ) * ( h-.50 ) );
+    return lerp( shadow, light, transition ) + float3( .075, .014, .002 ) * terminator;
+}
+
+float3 CharacterTF2Diffuse( float3 worldPos, float3 normal, float4 attenuation, float shadow )
+{
+    float3 lighting = AmbientLight( normal, g_cAmbientCube );
+    [unroll] for ( int light = 0; light < NUM_LIGHTS; ++light )
+    {
+        float3 direction = PixelShaderGetLightVector( worldPos, g_cLightInfo, light );
+        float halfLambert = dot( normal, direction ) * .5 + .5;
+        lighting += PixelShaderGetLightColor( g_cLightInfo, light ) * attenuation[light] *
+            CharacterTF2Warp( halfLambert ) * ( light == 0 ? shadow : 1 );
+    }
+    return lighting;
+}
+
+// ======================= MAIN ======================= //
+
+#if defined(SHADER_MODEL_PS_3_0)
+const float4 g_TerrorModelPixel : register(c121);
+#endif
+float4_color_return_type main( PS_INPUT i ) : COLOR
+{
+	const float2 uv = i.vTexCoord0.xy;
+	float4 vBaseTextureSample = tex2D( BaseTextureSampler, uv );
+#if defined( SHADER_MODEL_PS_3_0 ) && ( DOPREVIEW == 0 )
+	const float pixelAmount = g_TerrorModelPixel.y == 35360.0f ? saturate( g_TerrorModelPixel.x ) : 0.0f;
+	const float2 uvDx = ddx( uv );
+	const float2 uvDy = ddy( uv );
+	[branch] if ( pixelAmount > 0.0f )
+	{
+		// Use the original gradients and alpha so pixel styling cannot change hair coverage or mip selection.
+		const float2 pixelUV = lerp( uv, ( floor( uv * 64.0f ) + 0.5f ) / 64.0f, pixelAmount );
+		vBaseTextureSample.rgb = tex2Dgrad( BaseTextureSampler, pixelUV, uvDx, uvDy ).rgb;
+	}
+#endif
+#if defined( SHADER_MODEL_PS_3_0 ) && ( DOPREVIEW == 0 )
+	float tf2Amount = g_vCharacterComic.w == 35360 ? saturate( g_vCharacterComic.z ) : 0;
+	// Gradients are evaluated outside the branch for the runtime DX9 compiler.
+	// A modest UV-space mip bias removes pores/weave, without screen-space
+	// smearing or changes to the alpha silhouette. Damage overlays run afterward.
+	float2 tf2TextureDx = ddx( i.vTexCoord0.xy ) * 2;
+	float2 tf2TextureDy = ddy( i.vTexCoord0.xy ) * 2;
+	[branch] if ( tf2Amount > 0 )
+	{
+		float3 pigment = tex2Dgrad( BaseTextureSampler, i.vTexCoord0.xy,
+		    tf2TextureDx, tf2TextureDy ).rgb;
+		vBaseTextureSample.rgb = lerp( vBaseTextureSample.rgb, pigment, tf2Amount*.75 );
+	}
+#endif
+	#if ( MASKS1 )
+		float4 vMasks1Params = tex2D( Masks1Sampler, uv );
+	#else
+		float4 vMasks1Params = float4( 1.0f, 0.0f, 1.0f, 0.0f );
+	#endif
+	#if ( BUMPMAP )
+		float4 vNormalSample = tex2D( NormalMapSampler, uv );
+	#else
+		float4 vNormalSample = float4( 0.0f, 0.0f, 1.0f, 1.0f );
+	#endif
+	#if ( DOPREVIEW )
+		customizeCharacter( i.vTexCoord0.xy, vBaseTextureSample, vNormalSample, vMasks1Params );
+	#endif
+	#if defined( SHADER_MODEL_PS_3_0 ) && ( DOPREVIEW == 0 )
+	// Character v3: original BloodyHands/BurnLevel detail inputs stay active.
+	float2 detailUV = i.vTexCoord0.xy * g_vInfectedDetail.y;
+	float2 detailDx = ddx( detailUV ), detailDy = ddy( detailUV );
+	[branch] if ( g_vInfectedDetail.x > 0 )
+	{
+		float3 detailColor = tex2Dgrad( CharacterInfectedDetailSampler, detailUV, detailDx, detailDy ).rgb;
+		float3 detailed = g_vInfectedDetail.z > 1.5f ? vBaseTextureSample.rgb * detailColor : vBaseTextureSample.rgb * detailColor * 2.0f;
+		vBaseTextureSample.rgb = lerp( vBaseTextureSample.rgb, detailed, g_vInfectedDetail.x );
+	}
+#endif
+	#if defined( SHADER_MODEL_PS_3_0 ) && ( DOPREVIEW == 0 )
+    // IT and BloodyHands bind the owning survivor, never the local camera player.
+    // Match the original detail mode (base * detail * 2) so neutral texels stay neutral.
+    float2 bileUV = i.vTexCoord0.xy * g_vContamination.z;
+    float2 bloodUV = i.vTexCoord0.xy * g_vContamination.w;
+    float2 bileDx = ddx( bileUV ), bileDy = ddy( bileUV );
+    float2 bloodDx = ddx( bloodUV ), bloodDy = ddy( bloodUV );
+    [branch] if ( g_vContamination.y > 0 )
+        vBaseTextureSample.rgb = lerp( vBaseTextureSample.rgb, vBaseTextureSample.rgb * tex2Dgrad( CharacterBloodSampler, bloodUV, bloodDx, bloodDy ).rgb * 2.0f, g_vContamination.y );
+    [branch] if ( g_vContamination.x > 0 )
+        vBaseTextureSample.rgb = lerp( vBaseTextureSample.rgb, vBaseTextureSample.rgb * tex2Dgrad( CharacterBileSampler, bileUV, bileDx, bileDy ).rgb * 2.0f, g_vContamination.x );
+#endif
+    float fScorchCoverage = 0;
+	float fAlpha = vBaseTextureSample.a;
+	float3 cBase = vBaseTextureSample.rgb;
+#if defined( SHADER_MODEL_PS_3_0 ) && ( DOPREVIEW == 0 )
+    float4 surfaceClasses = max( g_vWetMaterialWeights, 0 );
+    [branch] if ( g_vWetCoat.w > 0 && ( g_vWetControl.x > 0 || ( g_vScorch.x > 0 && g_vScorch.y > 0 ) ) )
+        surfaceClasses = tex2D( CharacterWetMaterialSampler, i.vTexCoord0.xy );
+
+    // Character v4: UV-anchored marks fade with the existing scorch state.
+    [branch] if ( g_vScorch.x > 0 && g_vScorch.y > 0 )
+    {
+        float2 uv = i.vTexCoord0.xy * g_vScorch.w;
+        float noise = CharacterSurfaceNoise( uv ) * 0.7f + CharacterSurfaceNoise( uv * 2.1f + 7.0f ) * 0.3f;
+        float threshold = lerp( 0.78f, 0.46f, g_vScorch.y );
+        float patch = smoothstep( threshold - 0.06f, threshold + 0.06f, noise );
+        float strength = saturate( g_vScorch.z * sqrt( g_vScorch.y ) );
+        // Require a dominant skin classification so filtered mask edges do not
+        // put red burn marks on adjacent sleeves or accessories.
+        float total = dot( surfaceClasses, float4( 1, 1, 1, 1 ) );
+        float skin = smoothstep( 0.65f, 0.95f, surfaceClasses.r / max( total, 0.0001f ) );
+        float charCoverage = patch * saturate( strength * 1.9f ) * ( 1.0f - skin );
+        float luminance = dot( cBase, float3( 0.2126f, 0.7152f, 0.0722f ) );
+        float3 charredFabric = ( luminance * 0.035f ).xxx;
+
+        float redness = smoothstep( threshold - 0.17f, threshold + 0.04f, noise ) * strength * skin;
+        float grain = CharacterSurfaceNoise( uv * 27.0f + 13.0f );
+        float peelEdge = smoothstep( threshold - 0.04f, threshold, noise )
+                       * ( 1.0f - smoothstep( threshold + 0.015f, threshold + 0.065f, noise ) );
+        float flakes = peelEdge * smoothstep( 0.55f, 0.8f, grain ) * strength * skin;
+        float3 irritatedSkin = cBase * float3( 1.0f, 0.52f, 0.49f )
+                             + luminance * float3( 0.28f, 0.025f, 0.035f );
+        irritatedSkin *= lerp( 0.87f, 1.08f, grain );
+        cBase = lerp( cBase, charredFabric, charCoverage );
+        cBase = lerp( cBase, irritatedSkin, redness );
+        cBase = lerp( cBase, cBase * 0.75f + luminance * float3( 0.55f, 0.49f, 0.42f ), flakes );
+        fScorchCoverage = saturate( charCoverage + redness * 0.65f + flakes );
+    }
+#endif
+    float fWetSpecular = 0.0f;
+	float fWetEnv = 1.0f;
+	float fCharacterPhongExponent = g_fPhongExponent;
+	float fWaterFilm = 0;
+	float fWaterFilmExponent = 1;
+	float fWaterFilmMip = 0;
+	float fWetFabric = 0;
+	float fWaterFilmRoughness = 0;
+	float3 vCoatTangentNormal = vNormalSample.xyz * 2.0f - 1.0f;
+#if defined( SHADER_MODEL_PS_3_0 ) && ( DOPREVIEW == 0 )
+	[branch] if ( g_vWetControl.x > 0.0f )
+	{
+		float contact = g_vWetState.z * saturate( ( g_vWetState.y - i.vWorldPos_projZ.z ) * g_vWetControl.z );
+		// Character v3: skeletal retention is attached in bind pose by the VS.
+		float retained = i.vTexCoord0.w > 0.5f ? i.vTexCoord0.z : CharacterRetainedWetness( i.vWorldPos_projZ.z );
+		float wet = saturate( max( contact, retained ) * g_vWetControl.y );
+		float3 responseMask = tex2D( CharacterWetMaskSampler, i.vTexCoord0.xy ).rgb;
+		float4 classes = surfaceClasses;
+		float total = dot( classes, float4( 1, 1, 1, 1 ) );
+		float3 response = float3( 1, 1, 1 );
+		float fabric = 0;
+		float skin = 0;
+		float leather = 0;
+		if ( total > 0.0001f )
+		{
+			classes /= total;
+			fabric = classes.g;
+			skin = classes.r;
+			leather = classes.b;
+			// R skin, G cloth, B leather, A metal: darkening, film and smoothing.
+			response.x = dot( classes, float4( 0.35f, 1.0f, 0.75f, 0.05f ) );
+			response.y = dot( classes, float4( 1.0f, 0.65f, 0.90f, 1.0f ) );
+			response.z = dot( classes, float4( 0.4f, 1.0f, 0.6f, 0.15f ) );
+		}
+		// Character v3: fabric absorbs before a continuous surface film forms.
+		// Keep the response tied to moisture, so drying removes the sheen first.
+		// Character v3: reuse original texture relief to break up the film;
+		// fibre valleys retain water while raised threads remain perceptible.
+		float relief = saturate( length( vNormalSample.xy * 2.0f - 1.0f ) );
+		float fibreCoverage = lerp( 1.0f, lerp( 0.65f, 1.0f, relief ), fabric );
+		// Character v4: pore/weave masks change absorption within each UV island.
+		// A damp garment develops dark irregular patches before its surface shines.
+		float absorptionVariation = lerp( 0.82f, 1.0f, responseMask.r );
+		float absorbed = lerp( wet, sqrt( wet ), fabric ) * absorptionVariation;
+		float surfaceFilm = lerp( wet, wet * wet, fabric );
+		float absorption = saturate( absorbed * responseMask.r * response.x * g_vWetResponse.x );
+		// Shorter reflected paths in soaked fibres retain pigment and deepen color.
+		// This keeps the original logos, pores and fold shading rather than painting
+		// a second wet diffuse map over the atlas.
+		float3 transmission = lerp( float3( 1, 1, 1 ), float3( 0.92f, 0.95f, 1.0f ), fabric * absorption * 0.35f );
+		cBase *= ( 1.0f - absorption ) * transmission;
+		fWetSpecular = surfaceFilm * responseMask.g * response.y * fibreCoverage;
+		// Rough textile fibres broaden the highlight and blur cubemap reflections.
+		fWaterFilmExponent = lerp( g_vWetResponse.z, min( g_vWetResponse.z, 32.0f ), fabric );
+		fWaterFilmMip = 1.5f * fabric;
+		fWaterFilmRoughness = saturate( 0.45f * fabric + 0.45f * skin + 0.3f * leather );
+		fWetFabric = wet * responseMask.g * fabric * saturate( g_vWetCoat.x );
+		vCoatTangentNormal.xy *= 1.0f - wet * responseMask.b * response.z * g_vWetResponse.w;
+		vCoatTangentNormal = normalize( vCoatTangentNormal );
+		if ( g_vWetCoat.x > 0 )
+		{
+			fWaterFilm = fWetSpecular;
+			fWetSpecular = 0; // The substrate retains its original mask, tint and exponent.
+		}
+		else
+		{
+			fWetEnv = lerp( 1.0f, g_vWetControl.w, fWetSpecular );
+			fCharacterPhongExponent = lerp( g_fPhongExponent, g_vWetResponse.z, fWetSpecular );
+			vNormalSample.xyz = vCoatTangentNormal * 0.5f + 0.5f;
+		}
+	}
+#endif
+	float fSpecMask = 1.0f;
+	float fEnvMask = 1.0f;
+	float fSelfIllumMask = 0.0f;
+	#if ( BASEALPHAPHONGMASK == 1 )
+		fSpecMask =  vBaseTextureSample.a;
+		fAlpha = 1.0f;
+	#endif
+	#if ( BASEALPHAENVMASK == 1 )
+		fEnvMask =  vBaseTextureSample.a;
+		fAlpha = 1.0f;
+	#endif
+	#if ( BASEALPHASELFILLUMMASK == 1 )
+		fSelfIllumMask = vBaseTextureSample.a;
+	#endif
+
+	float fRimMask = 1.0f;
+	float fMetalnessMask = 1.0f;
+	float fPhongAlbedoMask = 0.0f;
+	float fWarpIndex = g_fWarpIndex;
+	#if ( MASKS1 )
+	{
+		fRimMask = vMasks1Params.r;
+		fPhongAlbedoMask = vMasks1Params.g;
+		fMetalnessMask = vMasks1Params.b;
+		fWarpIndex = vMasks1Params.a;
+	}
+	#else
+		fMetalnessMask = g_fMetalness;
+	#endif
+
+	float3 vTangentNormal = float3( 0.0f, 0.0f, 1.0f );
+	#if ( BUMPMAP )
+	{
+		vTangentNormal = vNormalSample.xyz * 2.0f - 1.0f;
+		#if ( BASEALPHAPHONGMASK == 0 )
+			fSpecMask = vNormalSample.a;
+		#endif
+		#if ( BUMPALPHAENVMASK )
+			fEnvMask = vNormalSample.a;
+		#endif	
+	}
+	#endif
+	
+#if defined( SHADER_MODEL_PS_3_0 ) && ( DOPREVIEW == 0 )
+	// Keep modeled folds while reducing fine normal-map relief. Broad specular
+	// highlights and the original material masks still describe surface shape.
+	[branch] if ( tf2Amount > 0 )
+	{
+		vTangentNormal = normalize( float3( vTangentNormal.xy * ( 1-tf2Amount*.65 ), vTangentNormal.z ) );
+		fCharacterPhongExponent = lerp( fCharacterPhongExponent, clamp( fCharacterPhongExponent, 8, 24 ), tf2Amount );
+	}
+#endif
+	float3x3 mTangentSpaceTranspose = float3x3( i.tangentSpaceTranspose0_FakeRimx.xyz, i.tangentSpaceTranspose1_FakeRimy.xyz, i.tangentSpaceTranspose2_FakeRimz.xyz );
+	float3 vWorldNormal = normalize( mul( mTangentSpaceTranspose, vTangentNormal ) );
+	float3 vEyeDir = normalize( g_vEyePos - i.vWorldPos_projZ.xyz );
+
+	#if ( FRESNELRANGESTEXTURE )
+		float fFresnel = saturate( dot( vEyeDir, vWorldNormal ) );
+
+		float3 vFresnelParams = tex2D( FresnelRangesSampler, float2( fFresnel, fWarpIndex ) );
+		fFresnel = vFresnelParams.y;
+		float fAmbientReflectionMask = vFresnelParams.z * fRimMask;
+	#else
+		float fFresnel = Fresnel( vWorldNormal, vEyeDir, g_vFresnelRanges );
+		float fAmbientReflectionMask = fFresnel * fRimMask;
+	#endif
+
+	float fCSMShadow = 1.0f;
+	#if ( CASCADED_SHADOW_MAPPING && DYN_CSM_ENABLED ) && defined( SHADER_MODEL_PS_3_0 )
+		fCSMShadow = CSMComputeShadowing( i.vWorldPos_projZ.xyz );
+	#endif
+
+	float3 linearLightColor = PixelShaderDoLighting( i.vWorldPos_projZ.xyz, vWorldNormal, 
+				float3( 0.0f, 0.0f, 0.0f), false,
+				true, i.lightAtten, g_cAmbientCube, 
+				NormalizeSampler, NUM_LIGHTS, g_cLightInfo, ( HALFLAMBERT == 1 ),
+				false, NULL, fCSMShadow );
+
+#if defined( SHADER_MODEL_PS_3_0 ) && ( DOPREVIEW == 0 )
+	[branch] if ( tf2Amount > 0 )
+		linearLightColor = lerp( linearLightColor,
+		    CharacterTF2Diffuse( i.vWorldPos_projZ.xyz, vWorldNormal, i.lightAtten, fCSMShadow ), tf2Amount );
+#endif
+
+	float fShadowSaturationMask = 1.0f;
+	float fAnisotropyAmount = g_fAnisotropyAmount;
+	float fAnisotropyAngle = 1.57;
+	
+	float fRetroReflectivityMask = 0.0f;
+	float fEnvmapLightScale = g_fEnvmapLightScale;
+	#if ( MASKS2 )
+		float4 vMasks2Params = tex2D( Masks2Sampler, i.vTexCoord0.xy );
+		fShadowSaturationMask *= vMasks2Params.x;
+		fAnisotropyAmount *= ( vMasks2Params.g > 0 );
+		fAnisotropyAngle = vMasks2Params.g * 3.14159;
+		fEnvmapLightScale *= vMasks2Params.b;
+		fRetroReflectivityMask = 1.0f - vMasks2Params.a;
+	#endif
+
+	float3 cSpecularLight = float3( 0.0f, 0.0f, 0.0f );
+	float3 cRimLight = float3( 0.0f, 0.0f, 0.0f );
+	float3 cAdditiveRimlight = float3( 0.0f, 0.0f, 0.0f );
+	float3 vTangent = float3( 0.0f, 0.0f, 0.0f );
+	float3 vReflectionEyeVec = vEyeDir;
+	float fRimHalo = 0;
+
+	#if ( FLASHLIGHT )
+		float4 flashlightSpacePosition = TransformFlashlightWorldToTexture( i.vWorldPos_projZ.xyz, g_FlashlightWorldToTexture );
+		float3 vProjPos = float3( i.tangentSpaceTranspose0_FakeRimx.w, i.tangentSpaceTranspose1_FakeRimy.w, i.tangentSpaceTranspose2_FakeRimz.w );
+		float3 vProjCoords = flashlightSpacePosition.xyz / flashlightSpacePosition.w;
+		float2 vScreenPos = vProjPos.xy / vProjPos.z;
+		bool bShadows = true;
+
+		linearLightColor += DoFlashlight( g_FlashlightPos, i.vWorldPos_projZ.xyz, flashlightSpacePosition, vWorldNormal,
+					  g_FlashlightAttenuationFactors.xyz, g_FlashlightAttenuationFactors.w, FlashlightSampler, ShadowDepthSampler,
+					  NormalizeSampler, FLASHLIGHTDEPTHFILTERMODE, bShadows,
+					  vProjCoords.xy, false, g_vShadowTweaks, true );
+
+		#if ( PHONG )
+			float3 cSpecularFlashlight = float3( 0.0f, 0.0f, 0.0f );
+			float3 flashlightColor = tex2D( FlashlightSampler, vProjCoords.xy ).rgb;
+			flashlightColor *= flashlightSpacePosition.www > float3(0,0,0);
+			float3 vFlashlightDir = g_FlashlightPos - i.vWorldPos_projZ.xyz;
+			float distSquared = dot( vFlashlightDir, vFlashlightDir );
+			float dist = sqrt( distSquared );
+			float fAtten = saturate( dot( g_FlashlightAttenuationFactors.xyz, float3( 1.0f, 1.0f/dist, 1.0f/distSquared ) ) );
+			vFlashlightDir = normalize( vFlashlightDir );
+			float endFalloffFactor = RemapNormalizedValClamped( dist, g_FlashlightAttenuationFactors.w, 0.6f * g_FlashlightAttenuationFactors.w );
+			flashlightColor *= fAtten * endFalloffFactor * cFlashlightColor;
+			float VdotT = 0;
+			float sVdotT = 0;
+			float NdotL = dot( vFlashlightDir, vWorldNormal );
+
+			if ( bShadows )
+			{
+				float flShadow = DoFlashlightShadow( ShadowDepthSampler, NormalizeSampler, vProjCoords.xyz, vScreenPos, FLASHLIGHTDEPTHFILTERMODE, g_vShadowTweaks, NdotL );
+				float flAttenuated = lerp( flShadow, 1.0f, g_vShadowTweaks.y );	// Blend between fully attenuated and not attenuated
+				flShadow = saturate( lerp( flAttenuated, flShadow, fAtten ) );	// Blend between shadow and above, according to light attenuation
+				flashlightColor *= flShadow;									// Shadow term
+			}
+
+			if ( ANISOTROPY == 1 )
+			{
+				VdotT = dot( vEyeDir, vTangent );
+				sVdotT = sqrt( 1 - VdotT * VdotT );
+			}
+
+			CharacterSpecularAndRimTerms( vWorldNormal, vFlashlightDir, fCharacterPhongExponent, vEyeDir,
+										  ( PHONGWARPTEXTURE == 1 ), PhongWarpSampler,
+										  flashlightColor, false, g_fRimLightExponent, fWarpIndex,
+										  ( ANISOTROPY == 1 ), fAnisotropyAmount, VdotT, sVdotT, vTangent,
+										  false, 0, 0, // TODO: enable retroreflectivity with flashlight
+
+										  // Outputs
+										  cSpecularFlashlight, cAdditiveRimlight, fRimHalo );
+
+
+		#endif
+
+	#endif
+
+	#if ( FAKERIM )
+	{
+		float3 localRimTerm, localSpecularTerm = float3( 0.0f, 0.0f, 0.0f );
+		float localRimHalo = 0;
+		float3 vFakeRimDir = float3( i.tangentSpaceTranspose0_FakeRimx.w, i.tangentSpaceTranspose1_FakeRimy.w, i.tangentSpaceTranspose2_FakeRimz.w );
+		float3 cFakeRimColor = i.cAmbient_fRimBoost.rgb * i.cAmbient_fRimBoost.a * g_cFakeRimTint;
+
+		CharacterSpecularAndRimTerms( vWorldNormal, vFakeRimDir, 1.0f, vEyeDir,
+								false, NULL, cFakeRimColor,
+								true, g_fRimLightExponent, 0.0f,
+								false, 0.0f, 0.0f, 0.0f, float3( 0.0f, 0.0f, 0.0f ),
+								false, 0.0f, 0.0f,
+								localSpecularTerm, localRimTerm, localRimHalo );						
+		cAdditiveRimlight += localRimTerm * fRimMask;
+		// TODO: add rim saturation here?
+	}
+	#endif
+
+	#if ( ANISOTROPY )
+		float3 vnWorldTangentS = normalize( cross( vWorldNormal, i.vWorldTangentT_vBounceCentery.xyz ) );
+		float3 vnWorldTangentT = normalize( cross( vWorldNormal, vnWorldTangentS ) );
+
+		float cr, sr;
+		sincos( fAnisotropyAngle, cr, sr );
+		vTangent = normalize( cr * vnWorldTangentT + sr * vnWorldTangentS );
+
+		float3 rvec = cross( vTangent, vWorldNormal.xyz );
+		float3 uvec = cross( vEyeDir, rvec );
+		float3 evec = normalize( cross( rvec, vTangent ) );
+		vReflectionEyeVec = lerp( vEyeDir, evec, fAnisotropyAmount );
+	#endif
+
+	#if ( PHONG )
+		CharacterDoSpecularLighting( i.vWorldPos_projZ.xyz, vWorldNormal, fCharacterPhongExponent, vEyeDir,
+										i.lightAtten, NUM_LIGHTS, g_cLightInfo,
+										( PHONGWARPTEXTURE == 1 ), PhongWarpSampler,
+										( RIMLIGHT == 1 ), g_fRimLightExponent, fCSMShadow, fWarpIndex,
+										( ANISOTROPY == 1 ), fAnisotropyAmount, fAnisotropyAngle,
+										vTangent, 
+										( ( MASKS2 == 1 ) && ( fRetroReflectivityMask > 0 ) ), fRetroReflectivityMask, i.cAmbient_fRimBoost.xyz,
+									 
+										// Outputs
+										cSpecularLight, cRimLight, fRimHalo ); 
+		#if ( FLASHLIGHT )
+			cSpecularLight += cSpecularFlashlight;
+		#endif
+		#if ( RIMLIGHT )
+			float fRimModulation = g_fRimLightBoost * fRimMask;
+			float fRimBoost = i.cAmbient_fRimBoost.w * g_fShadowRimBoost;
+			fRimBoost += 1.0f;
+			fRimModulation *= fRimBoost;
+			cRimLight *=  fRimModulation;
+		#endif
+		float fPhongBoost = g_fPhongBoost;
+		// A water film can reflect even where the dry material's spec mask is dark.
+		fSpecMask = lerp( fSpecMask, 1.0f, fWetSpecular * 0.5f );
+		cSpecularLight *= fSpecMask;
+
+		#if ( MASKS1 )
+			fPhongBoost = lerp( g_fPhongBoost, g_fPhongAlbedoBoost, fPhongAlbedoMask );
+		#endif
+
+		cSpecularLight *= fPhongBoost;
+#if defined( SHADER_MODEL_PS_3_0 ) && ( DOPREVIEW == 0 )
+		if ( g_vWetControl.x > 0.0f )
+			cSpecularLight *= lerp( 1.0f, g_vWetResponse.y, fWetSpecular );
+#endif
+	#endif
+
+	#if ( AMBIENTREFLECTION || ENVMAP )
+		float3 vReflection = CalcReflectionVectorUnnormalized( vWorldNormal, vReflectionEyeVec );
+	#endif
+
+	#if ( ENVMAP )
+		float3 cEnvmap = ENV_MAP_SCALE * texCUBE( EnvmapSampler, vReflection ).rgb;
+
+		cEnvmap = saturateColor( cEnvmap, g_fEnvmapSaturation );
+
+		float3 cEnvmapLight = saturate( ( ( linearLightColor + i.cAmbient_fRimBoost.xyz ) - g_vEnvmapLightScaleMin ) * g_vEnvmapLightScaleMax );
+		cEnvmap = lerp( cEnvmap, cEnvmap * cEnvmapLight, fEnvmapLightScale );
+
+		cEnvmap = lerp( cEnvmap, cEnvmap * cEnvmap, g_fEnvmapContrast );
+
+		cEnvmap *= fEnvMask * g_cEnvmapTint;
+		cEnvmap *= fWetEnv;
+
+		cSpecularLight += cEnvmap;
+	#endif
+
+	#if ( PHONG || ENVMAP )
+		#if ( MASKS2 )
+			fFresnel = lerp( fFresnel, 1.0f, fRetroReflectivityMask );
+		#endif
+		cSpecularLight *= fFresnel;
+	#endif
+
+	#if ( AMBIENTREFLECTION )
+		float3 cAmbientReflection = AmbientLight( vReflection, g_cAmbientCube );
+
+		float3 cAmbientLightColor = PixelShaderDoLighting( i.vWorldPos_projZ.xyz, float3( 0.0f, 0.0f, 1.0f ), 
+				float3( 0.0f, 0.0f, 0.0f), false,
+				false, i.lightAtten, g_cAmbientCube, 
+				NormalizeSampler, min( NUM_LIGHTS, 1 ), g_cLightInfo, false,
+				false, NULL, 1.0f );
+
+		cAmbientReflection *= cAmbientLightColor;	
+												 
+		#if ( USEBOUNCECOLOR )
+			float3 vBounceCenter = float3( i.vWorldTangentS_vBounceCenterx.w, i.vWorldTangentT_vBounceCentery.w, i.vBounceCenterDir_vBounceCenterz.w );
+
+			float3 linearLightBounceModulate = PixelShaderDoLighting( vBounceCenter, -i.vBounceCenterDir_vBounceCenterz.xyz, 
+				float3( 0.0f, 0.0f, 0.0f), false,
+				false, i.lightAtten, g_cAmbientCube, 
+				NormalizeSampler, min( NUM_LIGHTS, 1 ), g_cLightInfo, false,
+				false, NULL, 1.0f );
+
+			float fBounceTerm = saturate( dot( vWorldNormal, i.vBounceCenterDir_vBounceCenterz.xyz ) );
+			float3 cBounce = g_cBounce * i.cAmbient_fRimBoost.xyz * linearLightBounceModulate;
+
+			cAmbientReflection = lerp( cAmbientReflection, cBounce, fBounceTerm );
+		#endif
+
+		cAmbientReflection *= g_fAmbientBounceBoost * fAmbientReflectionMask;
+		
+		cSpecularLight += cAmbientReflection;
+	#endif
+
+	float fRimLightAlbedo = g_fRimLightAlbedo;
+	#if ( MASKS1 )
+		cSpecularLight *= lerp( float3( 1.0f, 1.0f, 1.0f ), cBase, fPhongAlbedoMask );
+		fRimLightAlbedo = g_fRimLightAlbedo * fPhongAlbedoMask;
+	#endif
+	cRimLight *= lerp( g_cRimLightTint, cBase * fRimLightAlbedo, saturate( fRimLightAlbedo ) );
+
+	float fShadowScale = saturate( g_fShadowScale + i.cAmbient_fRimBoost.w ); // If we darken shadows to increase contrast, don't do it in very dark areas
+
+	float lightIntensity = desaturateColor( linearLightColor + cRimLight );
+	float fShadeLevels = smoothstep( 0.3, 0.0, lightIntensity );
+
+	#if ( SHADOWSATURATION )
+		lightIntensity = desaturateColor( linearLightColor ).g;
+		// dark-to-mid blend
+		float fShadeLevelsDark = smoothstep( g_vShadowSaturationBounds.x, g_vShadowSaturationBounds.y, lightIntensity );
+		// mid-to-light blend
+		float fShadeLevelsLight = smoothstep( g_vShadowSaturationBounds.w, g_vShadowSaturationBounds.z, lightIntensity );
+		#if ( RIMLIGHT )
+			// don't just use linear lighting, make a nice saturated halo on the rimlight too  
+			float rimHalo = smoothstep( g_vRimHaloBounds.x, g_vRimHaloBounds.y, fRimHalo );
+			rimHalo *= smoothstep( g_vRimHaloBounds.w, g_vRimHaloBounds.z, fRimHalo );
+			rimHalo *= desaturateColor( cRimLight ).g;
+			rimHalo *= g_fRimHaloBoost;
+			lightIntensity += rimHalo;
+			fShadeLevelsLight = fShadeLevelsLight +  rimHalo;
+		#endif
+		
+		cBase = lerp( cBase, saturateColor( cBase, g_fShadowSaturation ), fShadeLevelsDark * fShadeLevelsLight * fShadowSaturationMask );
+		cBase = lerp( cBase, tintColor( cBase, g_cShadowTint.rgb, g_cShadowTint.a ) * fShadowScale, fShadeLevels );
+	#else
+		cBase = lerp( cBase, tintColor( cBase, g_cShadowTint.rgb, g_cShadowTint.a ) * fShadowScale, fShadeLevels );
+	#endif
+
+	linearLightColor += i.cAmbient_fRimBoost.xyz;
+
+	cBase *= fMetalnessMask;
+
+	// Character v3: soaked fibres must not retain the full dry highlight underneath
+	// the water lobe. Darkening alone would make that highlight look like plastic.
+	cSpecularLight *= 1.0f - 0.55f * fWetFabric;
+	cRimLight *= 1.0f - 0.35f * fWetFabric;
+	cAdditiveRimlight *= 1.0f - 0.35f * fWetFabric;
+	// Soot absorbs specular light as well as diffuse, preserving a matte scorch.
+	cSpecularLight *= 1.0f - fScorchCoverage * 0.8f;
+	cRimLight *= 1.0f - fScorchCoverage * 0.6f;
+#if defined( SHADER_MODEL_PS_3_0 ) && ( DOPREVIEW == 0 )
+	// Derivatives need quad-wide evaluation. DX9 rejects fwidth of lighting
+	// inside a forced branch (X3528), even when its selector is a draw constant.
+	float3 comicLighting = CharacterComicLighting( linearLightColor );
+	[branch] if ( g_vCharacterComic.x > 0 && g_vCharacterComic.w == 35360 )
+	{
+		linearLightColor = lerp( linearLightColor, comicLighting, g_vCharacterComic.x );
+		// Broad painted highlights replace the plastic Phong/rim appearance.
+		cSpecularLight *= 1-g_vCharacterComic.x*.72;
+		cRimLight *= 1-g_vCharacterComic.x*.55;
+		cAdditiveRimlight *= 1-g_vCharacterComic.x*.55;
+	}
+	[branch] if ( tf2Amount > 0 )
+	{
+		cSpecularLight *= 1-tf2Amount*.38;
+		// TF2's ambient rim is limited to upward-facing surfaces and available
+		// light. It cannot produce a glowing outline in an entirely unlit room.
+		float facing = 1-saturate( dot( vWorldNormal, vEyeDir ) );
+		float rim = facing*facing*facing*facing * saturate( vWorldNormal.z );
+		cAdditiveRimlight += AmbientLight( vEyeDir, g_cAmbientCube ) * rim * tf2Amount*.35;
+	}
+#endif
+	float3 finalColor = ( cBase * linearLightColor ) + cSpecularLight + cRimLight + cAdditiveRimlight;
+
+	#if ( BASEALPHASELFILLUMMASK )
+		finalColor = lerp( finalColor, vBaseTextureSample.rgb * ( 1.0f + g_fSelfIllumBoost ), fSelfIllumMask );
+	#endif
+
+#if defined( SHADER_MODEL_PS_3_0 ) && ( DOPREVIEW == 0 )
+	// Character v3: water reflects white light independently of the substrate.
+	[branch] if ( g_vWetControl.x > 0 && g_vWetCoat.x > 0 && fWaterFilm > 0 )
+	{
+		float3 coatNormal = normalize( mul( mTangentSpaceTranspose, vCoatTangentNormal ) );
+		float3 filmLight = float3( 0, 0, 0 );
+		[unroll] for ( int light = 0; light < NUM_LIGHTS; ++light )
+		{
+			float3 direction = PixelShaderGetLightVector( i.vWorldPos_projZ.xyz, g_cLightInfo, light );
+			float specular = CharacterFilmSpecular( coatNormal, vEyeDir, direction, fWaterFilmExponent, g_vWetCoat.z );
+			filmLight += PixelShaderGetLightColor( g_cLightInfo, light ) * i.lightAtten[light] * specular * ( light == 0 ? fCSMShadow : 1.0f );
+		}
+#if ( FLASHLIGHT )
+		filmLight += flashlightColor * CharacterFilmSpecular( coatNormal, vEyeDir, vFlashlightDir, fWaterFilmExponent, g_vWetCoat.z );
+#endif
+		float filmFresnel = CharacterFilmFresnel( dot( coatNormal, vEyeDir ), g_vWetCoat.z );
+		// Rough fabric breaks up the grazing reflection instead of forming a white rim.
+		filmFresnel = lerp( g_vWetCoat.z, filmFresnel, 1.0f - fWaterFilmRoughness );
+#if ( ENVMAP )
+		float3 filmReflection = CalcReflectionVectorUnnormalized( coatNormal, vEyeDir );
+		filmLight += ENV_MAP_SCALE * texCUBElod( EnvmapSampler, float4( filmReflection, fWaterFilmMip ) ).rgb * filmFresnel * g_vWetControl.w;
+#else
+		// Character v3: ambient-lit maps still show a water sheen without a cubemap.
+		float3 filmReflection = CalcReflectionVectorUnnormalized( coatNormal, vEyeDir );
+		filmLight += AmbientLight( filmReflection, g_cAmbientCube ) * filmFresnel * g_vWetControl.w;
+#endif
+		finalColor = finalColor * ( 1.0f - fWaterFilm * filmFresnel ) + filmLight * fWaterFilm * g_vWetCoat.y * ( 1.0f - fScorchCoverage * 0.7f );
+	}
+#endif
+
+#if defined( SHADER_MODEL_PS_3_0 ) && ( DOPREVIEW == 0 )
+	float3 comicGeometricNormal = normalize( float3( mTangentSpaceTranspose[0].z,
+	    mTangentSpaceTranspose[1].z, mTangentSpaceTranspose[2].z ) );
+	float comicInk = CharacterComicInk( vWorldNormal, comicGeometricNormal, vEyeDir,
+	    i.vWorldPos_projZ.xyz, g_vCharacterComic.y );
+	[branch] if ( g_vCharacterComic.x > 0 && g_vCharacterComic.w == 35360 )
+	{
+		// Multiply lit color so ink cannot glow in an unlit room. Fog still runs
+		// afterward, keeping distant silhouettes integrated with the environment.
+		finalColor *= 1-comicInk*g_vCharacterComic.x;
+	}
+#endif
+
+	float flVertexFogFactor = 0.0f;
+	#if ( !HARDWAREFOGBLEND && !DOPIXELFOG )
+		flVertexFogFactor = i.worldPos_vertexFogFactor.w;
+	#endif
+
+	fAlpha *= g_vDiffuseModulation.a;
+	finalColor *= g_vDiffuseModulation.rgb;
+
+	float fogFactor = CalcPixelFogFactorSupportsVertexFog( PIXELFOGTYPE, g_FogParams, g_vEyePos.xyz, i.vWorldPos_projZ.xyz, i.vWorldPos_projZ.w, flVertexFogFactor );
+
+	#if ( WRITEWATERFOGTODESTALPHA && ( PIXELFOGTYPE == PIXEL_FOG_TYPE_HEIGHT ) )
+		fAlpha = fogFactor;
+	#endif
+
+	return FinalOutput( float4( finalColor, fAlpha ), fogFactor, PIXELFOGTYPE, TONEMAP_SCALE_LINEAR, false, i.vWorldPos_projZ.w );
+
+
+}

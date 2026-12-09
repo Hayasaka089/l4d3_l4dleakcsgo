@@ -1,0 +1,21 @@
+LightmappedGeneric
+{
+$basetexture "Concrete/road05a"
+$surfaceprop concrete
+$ssbump 1
+$bumpmap "Concrete/road05a_height-ssbump"
+$detail "detail\dt_conc"
+$detailscale 10
+$detailblendfactor ".7"
+$detailblendmode 0
+$envmap env_cubemap
+
+$normalmapalphaenvmapmask 1
+$envmaptint "[ .12 .12 .14 ]"
+"%keywords" "c17sewers,wasteland"
+
+	// L4D3: conservative surface controls; Valve parameters retained.
+	"$detailcontrast" "1.04"
+	"$detailfadestart" "2048"
+	"$detailfadeend" "4096"
+}

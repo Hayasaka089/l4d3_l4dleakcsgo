@@ -1,0 +1,54 @@
+//-----------------------------------------------------------------------------
+//	GC_TF.VPC
+//
+//	Project Script
+//-----------------------------------------------------------------------------
+
+$Macro SRCDIR		"..\.."
+$Macro GAMENAME 	"left4dead2"
+
+$Include "$SRCDIR\game\gc\gc_base.vpc"
+
+$Configuration
+{
+	$Compiler
+	{
+		$AdditionalIncludeDirectories	".\hl2;.\hl2\elements;.\terror;..\statemachine;$SRCDIR\game\shared\multiplayer;$SRCDIR\game\shared\terror;$SRCDIR\gcsdk;$SRCDIR\gcsdk\steamextra;$BASE"
+		$PreprocessorDefinitions		"$BASE;TERROR_GC_DLL;TERROR"
+	}
+}
+
+$Project "GC (Left 4 Dead 2)"
+{
+	$Folder	"Source Files"
+	{
+		$Folder	"Left 4 Dead 2"
+		{
+			$File	"terror\gcterror.cpp"
+		}
+	}
+
+	$Folder	"Header Files"
+	{
+		$Folder	"Left 4 Dead 2"
+		{
+			$File	"terror\gcterror.h"
+			$File	"$SRCDIR\game\shared\terror\terror_gcmessages.h"
+		}
+	}
+	
+	$Folder	"Shared Files"
+	{
+		$Folder	"Left 4 Dead 2"
+		{
+			$File	"$SRCDIR\game\shared\terror\terror_gcmessages.cpp"
+		}
+	}
+	
+	$Folder	"Link Libraries" [$WIN32]
+	{
+		$Lib	"$SRCDIR\lib\public\appframework"
+		$Lib	"$SRCDIR\lib\public\mathlib"
+		$Lib	"$SRCDIR\lib\public\tier2"
+	}
+}

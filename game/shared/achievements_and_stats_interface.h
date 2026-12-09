@@ -1,0 +1,49 @@
+//====== Copyright © 1996-2005, Valve Corporation, All rights reserved. =======
+//
+// Purpose:
+//
+//=============================================================================
+
+#ifndef ACHIEVEMENTSANDSTATSINTERFACE_H
+#define ACHIEVEMENTSANDSTATSINTERFACE_H
+
+#ifdef _WIN32
+#pragma once
+#endif
+
+#include "vgui_controls/panel.h"
+#include "vgui_controls/phandle.h"
+#include "vgui_controls/menuitem.h"
+#include "vgui_controls/messagedialog.h"
+#include "vgui/isurface.h"
+
+class AchievementsAndStatsInterface
+{
+public:
+    AchievementsAndStatsInterface() { }
+
+    virtual void CreatePanel( vgui::Panel* pParent ) {}
+    virtual void DisplayPanel() {}
+    virtual void ReleasePanel() {}
+	virtual int GetAchievementsPanelMinWidth( void ) const { return 0; }
+
+protected:
+    //-----------------------------------------------------------------------------
+    // Purpose: Positions a dialog on screen.
+    //-----------------------------------------------------------------------------
+    void PositionDialog(vgui::PHandle dlg)
+    {
+        if (!dlg.Get())
+            return;
+
+        int x, y, ww, wt, wide, tall;
+        vgui::surface()->GetWorkspaceBounds( x, y, ww, wt );
+        dlg->GetSize(wide, tall);
+
+        // Center it, keeping requested size
+        dlg->SetPos(x + ((ww - wide) / 2), y + ((wt - tall) / 2));
+    }
+};
+
+
+#endif // ACHIEVEMENTSANDSTATSINTERFACE_H

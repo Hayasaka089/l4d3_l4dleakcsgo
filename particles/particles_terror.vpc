@@ -1,0 +1,5 @@
+$Macro OUTLIBNAME "particles"
+$Macro OUTLIBDIR "$SRCDIR/runtime/lib"
+$Macro EXTRADEFINES "TERROR"
+$Include "particles.vpc"
+

@@ -1,0 +1,135 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003" DefaultTargets="Build" ToolsVersion="Current">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{752D1D1C-9BD4-5CAE-96E6-742273EC72AB}</ProjectGuid>
+    <WindowsTargetPlatformVersion>10.0.26100.0</WindowsTargetPlatformVersion>
+    <ProjectName>gcsdk (Terror)</ProjectName>
+    <TerrorUnifiedProject>true</TerrorUnifiedProject>
+    <VCProjectVersion>17.0</VCProjectVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)'=='Debug'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <PlatformToolset>v143</PlatformToolset>
+    <UseDebugLibraries>true</UseDebugLibraries>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)'=='Release'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <PlatformToolset>v143</PlatformToolset>
+    <UseDebugLibraries>false</UseDebugLibraries>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)'=='Debug'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <PlatformToolset>v143</PlatformToolset>
+    <UseDebugLibraries>true</UseDebugLibraries>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)'=='Release'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <PlatformToolset>v143</PlatformToolset>
+    <UseDebugLibraries>false</UseDebugLibraries>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)Microsoft.Cpp.props" />
+  <PropertyGroup Condition="'$(Platform)'=='Win32'">
+    <OutDir>$(ProjectDir)build_terror\$(Platform)\$(Configuration)\</OutDir>
+    <IntDir>$(ProjectDir)build_terror\$(Platform)\$(Configuration)\</IntDir>
+    <TargetName>gcsdk</TargetName>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="('$(Configuration)'=='Debug') And ('$(Platform)'=='Win32')">
+    <ClCompile>
+      <AdditionalIncludeDirectories>$(TerrorSourceRoot)public;$(TerrorSourceRoot)public\tier0;$(TerrorSourceRoot)public\tier1;$(TerrorSourceRoot)common;$(TerrorSourceRoot)game\server\generated_proto_terror;$(TerrorSourceRoot)thirdparty\protobuf-2.5.0\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>TERROR;WIN32;_CRT_SECURE_NO_WARNINGS;COMPILER_MSVC;_DEBUG;%(PreprocessorDefinitions);COMPILER_MSVC32</PreprocessorDefinitions>
+      <CompileAs>CompileAsCpp</CompileAs>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
+      <Optimization>Disabled</Optimization>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <RuntimeTypeInfo>true</RuntimeTypeInfo>
+      <ExceptionHandling>Sync</ExceptionHandling>
+      <ProgramDataBaseFileName>$(OutDir)$(TargetName).pdb</ProgramDataBaseFileName>
+      <ForceSynchronousPDBWrites>true</ForceSynchronousPDBWrites>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="('$(Configuration)'=='Release') And ('$(Platform)'=='Win32')">
+    <ClCompile>
+      <AdditionalIncludeDirectories>$(TerrorSourceRoot)public;$(TerrorSourceRoot)public\tier0;$(TerrorSourceRoot)public\tier1;$(TerrorSourceRoot)common;$(TerrorSourceRoot)game\server\generated_proto_terror;$(TerrorSourceRoot)thirdparty\protobuf-2.5.0\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>TERROR;WIN32;_CRT_SECURE_NO_WARNINGS;COMPILER_MSVC;NDEBUG;%(PreprocessorDefinitions);COMPILER_MSVC32</PreprocessorDefinitions>
+      <CompileAs>CompileAsCpp</CompileAs>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <Optimization>MaxSpeed</Optimization>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <RuntimeTypeInfo>true</RuntimeTypeInfo>
+      <ExceptionHandling>Sync</ExceptionHandling>
+      <ProgramDataBaseFileName>$(OutDir)$(TargetName).pdb</ProgramDataBaseFileName>
+      <ForceSynchronousPDBWrites>true</ForceSynchronousPDBWrites>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <PropertyGroup Condition="'$(Platform)'=='x64'">
+    <OutDir>$(ProjectDir)build_terror\$(Platform)\$(Configuration)\</OutDir>
+    <IntDir>$(ProjectDir)build_terror\$(Platform)\$(Configuration)\</IntDir>
+    <TargetName>gcsdk</TargetName>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="('$(Configuration)'=='Debug') And ('$(Platform)'=='x64')">
+    <ClCompile>
+      <AdditionalIncludeDirectories>$(TerrorSourceRoot)public;$(TerrorSourceRoot)public\tier0;$(TerrorSourceRoot)public\tier1;$(TerrorSourceRoot)common;$(TerrorSourceRoot)game\server\generated_proto_terror;$(TerrorSourceRoot)thirdparty\protobuf-2.5.0\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>TERROR;WIN32;_WIN64;_CRT_SECURE_NO_WARNINGS;COMPILER_MSVC;COMPILER_MSVC64;PLATFORM_64BITS;WIN64;_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <CompileAs>CompileAsCpp</CompileAs>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
+      <Optimization>Disabled</Optimization>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <RuntimeTypeInfo>true</RuntimeTypeInfo>
+      <ExceptionHandling>Sync</ExceptionHandling>
+      <ProgramDataBaseFileName>$(OutDir)$(TargetName).pdb</ProgramDataBaseFileName>
+      <ForceSynchronousPDBWrites>true</ForceSynchronousPDBWrites>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="('$(Configuration)'=='Release') And ('$(Platform)'=='x64')">
+    <ClCompile>
+      <AdditionalIncludeDirectories>$(TerrorSourceRoot)public;$(TerrorSourceRoot)public\tier0;$(TerrorSourceRoot)public\tier1;$(TerrorSourceRoot)common;$(TerrorSourceRoot)game\server\generated_proto_terror;$(TerrorSourceRoot)thirdparty\protobuf-2.5.0\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>TERROR;WIN32;_WIN64;_CRT_SECURE_NO_WARNINGS;COMPILER_MSVC;COMPILER_MSVC64;PLATFORM_64BITS;WIN64;NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <CompileAs>CompileAsCpp</CompileAs>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <Optimization>MaxSpeed</Optimization>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <RuntimeTypeInfo>true</RuntimeTypeInfo>
+      <ExceptionHandling>Sync</ExceptionHandling>
+      <ProgramDataBaseFileName>$(OutDir)$(TargetName).pdb</ProgramDataBaseFileName>
+      <ForceSynchronousPDBWrites>true</ForceSynchronousPDBWrites>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="protobufsharedobject_terror.cpp" />
+    <ClCompile Include="sharedobject_terror.cpp" />
+    <ClCompile Include="steamid_terror.cpp" />
+    <ClCompile Include="gclogger_terror.cpp" />
+    <ClCompile Include="time_terror.cpp" />
+  </ItemGroup>
+  <PropertyGroup Label="TerrorLibraryOutput">
+    <OutDir>$(TerrorSourceRoot)runtime\lib\$(Platform)\$(Configuration)\</OutDir>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)Microsoft.Cpp.targets" />
+</Project>

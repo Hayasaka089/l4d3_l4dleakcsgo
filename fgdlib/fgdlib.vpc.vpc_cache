@@ -1,0 +1,22 @@
+"vpc_cache"
+{
+	"CacheVersion"		"1"
+	"win32"
+	{
+		"CRCFile"		"fgdlib.vcxproj.vpc_crc"
+		"OutputFiles"
+		{
+			"0"		"fgdlib.vcxproj"
+			"1"		"fgdlib.vcxproj.filters"
+		}
+	}
+	"win64"
+	{
+		"CRCFile"		"fgdlib_win64__maptools_terror.vcxproj.vpc_crc"
+		"OutputFiles"
+		{
+			"0"		"fgdlib_win64__maptools_terror.vcxproj"
+			"1"		"fgdlib_win64__maptools_terror.vcxproj.filters"
+		}
+	}
+}

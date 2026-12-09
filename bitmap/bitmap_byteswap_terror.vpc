@@ -1,0 +1,10 @@
+$Macro OUTLIBNAME "bitmap_byteswap"
+$Macro OUTLIBDIR "$SRCDIR/runtime/lib"
+$Include "bitmap_byteswap.vpc"
+$Configuration
+{
+ $Compiler
+ {
+  $PreprocessorDefinitions "$BASE;TERROR"
+ }
+}

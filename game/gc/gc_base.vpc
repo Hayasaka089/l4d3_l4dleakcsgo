@@ -1,0 +1,90 @@
+//-----------------------------------------------------------------------------
+//	GC_BASE.VPC
+//
+//	Project Script
+//-----------------------------------------------------------------------------
+
+$Macro OUTBINNAME	"gc"
+$Macro OUTBINDIR	"$SRCDIR\..\game\$GAMENAME\bin"
+
+$MacroRequired "GAMENAME"
+
+$Include "$SRCDIR\vpc_scripts\source_dll_win32_base.vpc"	[$WIN32||$LINUXALL]
+
+$Configuration	"Debug"
+{
+	$General
+	{
+		$OutputDirectory			".\Debug_$GAMENAME"			[$WIN32]
+		$IntermediateDirectory		".\Debug_$GAMENAME"			[$WIN32]
+	}
+}
+
+$Configuration	"Release"
+{
+	$General
+	{
+		$OutputDirectory			".\Release_$GAMENAME"		[$WIN32]
+		$IntermediateDirectory		".\Release_$GAMENAME"		[$WIN32]
+	}
+}
+
+$Configuration
+{
+	$Compiler
+	{
+		$AdditionalIncludeDirectories	".\;$BASE;$SRCDIR\game\shared;$SRCDIR\game\shared\items;.\game_controls;$SRCDIR"
+		$PreprocessorDefinitions		"$BASE;NO_STRING_T;GC_DLL;VECTOR;VERSION_SAFE_STEAM_API_INTERFACES;PROTECTED_THINGS_ENABLE;fopen=dont_use_fopen;strncpy=use_Q_strncpy_instead;_snprintf=use_Q_snprintf_instead" 
+		$Create/UsePrecompiledHeader	"Use Precompiled Header (/Yu)"
+		$Create/UsePCHThroughFile		"cbase.h"
+		$PrecompiledHeaderFile			"$(IntDir)/gc.pch"
+	}
+
+	$Linker
+	{
+		$IgnoreImportLibrary			"TRUE"
+	}
+}
+
+$Project
+{
+	$Folder	"Source Files"
+	{
+
+		$Folder	"Precompiled Header"
+		{
+			$File "stdafx.cpp"
+			{
+				$Configuration
+				{
+					$Compiler
+					{
+						$Create/UsePrecompiledHeader	"Create Precompiled Header (/Yc)"
+					}
+				}
+			}
+		}
+
+	}
+
+	$Folder	"Header Files"
+	{
+		$File	"cbase.h"
+	}
+
+	$Folder	"Public Header Files"
+	{
+	}
+
+	$Folder	"Game Shared Header Files"
+	{
+	}
+
+	$Folder	"Link Libraries" [$WIN32]
+	{
+		$Lib	"$SRCDIR\lib\public\mathlib"
+		$Lib	"$SRCDIR\lib\public\tier2"
+		$Lib	"$SRCDIR\lib\public\tier3"
+		$Lib	"$SRCDIR\lib\public\gcsdk"
+	}
+}

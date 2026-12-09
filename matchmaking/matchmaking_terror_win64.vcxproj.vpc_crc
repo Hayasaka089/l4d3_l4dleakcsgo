@@ -1,0 +1,16 @@
+[vpc crc file version 2]
+d6ef7c39 C:\Users\jeffe\Downloads\l4d3-csgo\l4d3-csgobranch\devtools\bin\vpc.exe
+_Nc_/define:terror/vpcgame:terror_
+b91fdc45 matchmaking_terror.vpc
+1f04e75b ..\vpc_scripts\source_dll_base.vpc
+61c7a4fb ..\vpc_scripts\platform_dirs.vpc
+4326249d ..\vpc_scripts\source_base.vpc
+61a5ee99 ..\vpc_scripts\source_dll_win32_base.vpc
+486b766d ..\vpc_scripts\version.vpc
+6e18c910 ..\vpc_scripts\loadaddress.vpc
+007a1a20 ..\vpc_scripts\source_dll_win32_debug.vpc
+07a017f2 ..\vpc_scripts\source_dll_win32_release.vpc
+b505e4a8 ..\vpc_scripts\source_win32_base.vpc
+db5d3258 ..\vpc_scripts\source_lowest_base.vpc
+b0830d48 ..\vpc_scripts\source_video_base.vpc
+b1335fe7 ..\vpc_scripts\definitions\win32_2010.def

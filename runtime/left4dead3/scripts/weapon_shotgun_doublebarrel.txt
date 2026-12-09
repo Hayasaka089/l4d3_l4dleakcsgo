@@ -1,0 +1,14 @@
+#base "weapon_pumpshotgun.txt"
+
+WeaponData
+{
+	"printname"		"Double-Barrel Shotgun"
+	"DisplayName"		"Double-Barrel Shotgun"
+	"DisplayNameAllCaps"	"DOUBLE-BARREL SHOTGUN"
+	"clip_size"		"2"
+	"default_clip"		"2"
+	"Damage"		"28"
+	"Bullets"		"12"
+	"PelletScatterPitch"	"5.5"
+	"PelletScatterYaw"	"8.0"
+}

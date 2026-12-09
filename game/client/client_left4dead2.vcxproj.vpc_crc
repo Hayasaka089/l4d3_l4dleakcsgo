@@ -1,0 +1,15 @@
+[vpc crc file version 2]
+d6ef7c39 C:\Users\GUSTAVO POLONIO\Downloads\l4d2\devtools\bin\vpc.exe
+_Nc_/define:terror/vpcgame:left4dead2_
+31d53fca client_left4dead2.vpc
+ed1a235b client_base.vpc
+e97706fe ..\..\vpc_scripts\source_dll_base.vpc
+74121dee ..\..\vpc_scripts\source_dll_win32_base.vpc
+019c7000 ..\..\vpc_scripts\version.vpc
+a8070a9b ..\..\vpc_scripts\loadaddress.vpc
+e5d43a9f ..\..\vpc_scripts\source_dll_win32_debug.vpc
+1b99cb50 ..\..\vpc_scripts\source_dll_win32_release.vpc
+e5b3bbd2 ..\..\vpc_scripts\source_win32_base.vpc
+3ae8e40b ..\..\vpc_scripts\source_video_base.vpc
+d14b774f ..\..\game\protobuf_include.vpc
+b1335fe7 ..\..\vpc_scripts\definitions\win32_2010.def

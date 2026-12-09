@@ -1,0 +1,31 @@
+// Add alongside the game's base FGD in Hammer.
+@PointClass base(Targetname, Parentname, Angles) size(-8 -8 -8, 8 8 8) = vgui_movie_display : "FFmpeg world movie display"
+[
+ displaytext(string) : "Display text" : ""
+ moviefilename(string) : "Movie filename" : "media/l4d2_intro.bik" : "Local video readable by the installed FFmpeg build: BIK, MP4, MKV, WebM, AVI and other supported containers/codecs."
+ groupname(string) : "Group name" : "" : "Screens in a group share playback and one audio source."
+ looping(boolean) : "Loop movie" : 0
+ mute(boolean) : "Mute movie" : 0
+ volume(integer) : "Audio volume (0-10)" : 10 : "Distance attenuated to silence at 1024 units; walls attenuate further."
+ stretch(boolean) : "Stretch to fill" : 0
+ forcedslave(boolean) : "Forced slave" : 0
+ forceprecache(boolean) : "Force precache" : 0 : "Open the decoder before Enable; playback stays paused."
+ width(integer) : "Panel width" : 128
+ height(integer) : "Panel height" : 72
+ noscanline(boolean) : "Disable scanline overlay" : 0
+ custom_uv(boolean) : "Use custom UVs" : 0
+ u_min(float) : "U minimum" : 0
+ u_max(float) : "U maximum" : 1
+ v_min(float) : "V minimum" : 0
+ v_max(float) : "V maximum" : 1
+ input Enable(void) : "Show and resume the movie."
+ input Disable(void) : "Hide and pause the movie if no other group screen is enabled."
+ input SetMovie(string) : "Change the master's movie."
+ input SetDisplayText(string) : "Set display text."
+ input SetUseCustomUVs(boolean) : "Enable custom UVs."
+ input TakeOverAsMaster(void) : "Restart the group using this screen's movie."
+ input SetUMin(float) : "Set minimum U."
+ input SetUMax(float) : "Set maximum U."
+ input SetVMin(float) : "Set minimum V."
+ input SetVMax(float) : "Set maximum V."
+]

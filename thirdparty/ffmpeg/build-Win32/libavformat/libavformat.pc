@@ -1,0 +1,14 @@
+prefix=
+exec_prefix=${prefix}
+libdir=/lib
+includedir=/include
+
+Name: libavformat
+Description: FFmpeg container format library
+Version: 63.15.100
+Requires: 
+Requires.private: libavcodec >= 63.23.102, libswresample >= 7.5.100, libavutil >= 61.18.100
+Conflicts:
+Libs: -L${libdir}  -lavformat 
+Libs.private: 
+Cflags: -I${includedir}

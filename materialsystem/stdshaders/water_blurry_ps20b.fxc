@@ -1,0 +1,2 @@
+#define WATER_BLUR_REFRACTION 1
+#include "water_ps2x.fxc"

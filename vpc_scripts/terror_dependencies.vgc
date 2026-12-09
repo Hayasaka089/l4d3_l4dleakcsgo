@@ -1,0 +1,36 @@
+$Project "zlib_terror" { "thirdparty/zlib-1.2.5/zlib_terror.vpc" [$WINDOWS] }
+$Project "bitmap_byteswap_terror" { "bitmap/bitmap_byteswap_terror.vpc" [$WINDOWS] }
+// Rebuild native libraries separately for the Terror x64 runtime.
+$Project "bitmap_terror" { "bitmap/bitmap_terror.vpc" [$WINDOWS] }
+$Project "bonesetup_terror" { "bonesetup/bonesetup_terror.vpc" [$WINDOWS] }
+$Project "choreoobjects_terror" { "choreoobjects/choreoobjects_terror.vpc" [$WINDOWS] }
+$Project "dmxloader_terror" { "dmxloader/dmxloader_terror.vpc" [$WINDOWS] }
+$Project "mathlib_extended_terror" { "mathlib/mathlib_extended_terror.vpc" [$WINDOWS] }
+$Project "particles_terror" { "particles/particles_terror.vpc" [$WINDOWS] }
+$Project "raytrace_terror" { "raytrace/raytrace_terror.vpc" [$WINDOWS] }
+$Project "resourcefile_terror" { "resourcefile/resourcefile_terror.vpc" [$WINDOWS] }
+$Project "meshutils_terror" { "meshutils/meshutils_terror.vpc" [$WINDOWS] }
+$Project "responserules_runtime_terror" { "responserules/runtime/responserules_runtime_terror.vpc" [$WINDOWS] }
+$Project "matsys_controls_terror" { "vgui2/matsys_controls/matsys_controls_terror.vpc" [$WINDOWS] }
+$Project "vgui_controls_terror" { "vgui2/vgui_controls/vgui_controls_terror.vpc" [$WINDOWS] }
+$Project "videocfg_terror" { "videocfg/videocfg_terror.vpc" [$WINDOWS] }
+$Project "vtf_terror" { "vtf/vtf_terror.vpc" [$WINDOWS] }
+$Project "bzip2_terror" { "utils/bzip2/bzip2_terror.vpc" [$WINDOWS] }
+$Group "terror_dependencies"
+{
+ "bitmap_terror"
+ "bonesetup_terror"
+ "choreoobjects_terror"
+ "dmxloader_terror"
+ "mathlib_extended_terror"
+ "particles_terror"
+ "raytrace_terror"
+ "resourcefile_terror"
+ "meshutils_terror"
+ "responserules_runtime_terror"
+ "matsys_controls_terror"
+ "vgui_controls_terror"
+ "videocfg_terror"
+ "vtf_terror"
+ "bzip2_terror"
+}

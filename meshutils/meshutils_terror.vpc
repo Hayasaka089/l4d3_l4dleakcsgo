@@ -1,0 +1,11 @@
+$Macro OUTLIBNAME "meshutils"
+$Macro OUTLIBDIR "$SRCDIR/runtime/lib"
+$Include "meshutils.vpc"
+$Configuration
+{
+ $Compiler
+ {
+  $PreprocessorDefinitions "$BASE;TERROR"
+ }
+}
+

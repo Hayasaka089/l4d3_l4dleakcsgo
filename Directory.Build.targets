@@ -1,0 +1,199 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Project>
+ <ItemGroup Condition="$([System.String]::Copy('$(MSBuildProjectName)').StartsWith('engine_terror'))">
+  <ClCompile Include="$(ProjectDir)workshop.cpp;$(ProjectDir)ugc_file_info_manager.cpp;$(ProjectDir)ugc_request_manager.cpp;$(ProjectDir)ugc_utils.cpp;$(ProjectDir)ugc_workshop_manager.cpp">
+   <PrecompiledHeader>NotUsing</PrecompiledHeader>
+  </ClCompile>
+ </ItemGroup>
+ <ItemGroup Condition="'$(MSBuildProjectName)' == 'gameui_terror' And '$(Platform)' == 'x64'">
+  <ClCompile Include="$(TerrorSourceRoot)game/client/terror/gameui/video_services/ffmpeg_video_services.cpp">
+   <PrecompiledHeader>NotUsing</PrecompiledHeader>
+  </ClCompile>
+ </ItemGroup>
+ <ItemDefinitionGroup Condition="'$(MSBuildProjectName)' == 'gameui_terror' And '$(Platform)' == 'x64'">
+  <ClCompile>
+   <AdditionalIncludeDirectories>$(TerrorSourceRoot)thirdparty/ffmpeg/include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+   <PreprocessorDefinitions>TERROR_FFMPEG_GAMEUI;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+  </ClCompile>
+  <Link>
+   <AdditionalDependencies>$(TerrorFFmpegLibDir)avformat.lib;$(TerrorFFmpegLibDir)avcodec.lib;$(TerrorFFmpegLibDir)avutil.lib;$(TerrorFFmpegLibDir)swscale.lib;$(TerrorFFmpegLibDir)swresample.lib;%(AdditionalDependencies)</AdditionalDependencies>
+  </Link>
+ </ItemDefinitionGroup>
+ <ItemDefinitionGroup Condition="'$(BuildingInsideVisualStudio)' == 'true' And $([System.String]::Copy('$(MSBuildProjectName)').Contains('_terror'))">
+  <ClCompile>
+   <MultiProcessorCompilation>false</MultiProcessorCompilation>
+   <AdditionalOptions>$([System.Text.RegularExpressions.Regex]::Replace('%(AdditionalOptions)', '(?i)(?&lt;!\S)/MP[0-9]*(?!\S)', '')) /MP2</AdditionalOptions>
+  </ClCompile>
+ </ItemDefinitionGroup>
+ <ItemDefinitionGroup Condition="$([System.String]::Copy('$(MSBuildProjectName)').StartsWith('client_terror'))">
+  <Link>
+   <AdditionalDependencies>$(TerrorFFmpegLibDir)swresample.lib;winmm.lib;ws2_32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+  </Link>
+ </ItemDefinitionGroup>
+ <ItemDefinitionGroup Condition="$([System.String]::Copy('$(MSBuildProjectName)').StartsWith('engine_terror'))">
+  <ClCompile>
+   <AdditionalIncludeDirectories>$(TerrorSourceRoot)thirdparty/ffmpeg/include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+  </ClCompile>
+  <Link>
+   <AdditionalDependencies>$(TerrorFFmpegLibDir)avformat.lib;$(TerrorFFmpegLibDir)avcodec.lib;$(TerrorFFmpegLibDir)avutil.lib;$(TerrorFFmpegLibDir)swscale.lib;$(TerrorFFmpegLibDir)swresample.lib;winmm.lib;%(AdditionalDependencies)</AdditionalDependencies>
+  </Link>
+ </ItemDefinitionGroup>
+ <ItemDefinitionGroup Condition="'$(MSBuildProjectName)' == 'server_terror' And '$(Platform)' == 'x64'">
+  <ClCompile>
+   <PreprocessorDefinitions>NO_VCR;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+  </ClCompile>
+  <Link>
+   <AdditionalDependencies>$(TerrorSourceRoot)runtime/lib/$(Platform)/$(Configuration)/gcsdk.lib;ws2_32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+  </Link>
+ </ItemDefinitionGroup>
+ <ItemGroup Condition="'$(MSBuildProjectName)' == 'server_terror' And '$(Platform)' == 'x64'">
+  <ClCompile Include="$(TerrorSourceRoot)public/vgui_controls/vgui_controls.cpp">
+   <PrecompiledHeader>NotUsing</PrecompiledHeader>
+  </ClCompile>
+  <ProjectReference Include="$(TerrorSourceRoot)gcsdk/terror/gcsdk_terror.vcxproj">
+   <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+   <LinkLibraryDependencies>false</LinkLibraryDependencies>
+  </ProjectReference>
+ </ItemGroup>
+ <Target Name="InvalidateTerrorSharedLayoutCache" BeforeTargets="PrepareForBuild" Condition="$([System.String]::Copy('$(MSBuildProjectName)').Contains('_terror')) And '$(IntDir)' != '' And $([System.String]::Copy('$(IntDir)').StartsWith('$(ProjectDir)build_terror\'))" Inputs="$(TerrorSourceRoot)public/tier0/basetypes.h;$(TerrorSourceRoot)public/networkvar.h;$(TerrorSourceRoot)public/tier1/utlvector.h;$(TerrorSourceRoot)public/iclientrenderable.h;$(TerrorSourceRoot)public/iclientnetworkable.h;$(TerrorSourceRoot)public/vphysics_interface.h;$(TerrorSourceRoot)public/engine/ivmodelinfo.h;$(TerrorSourceRoot)public/ivrenderview.h;$(TerrorSourceRoot)public/datamap.h;$(TerrorSourceRoot)public/bspflags.h" Outputs="$(IntDir)terror_shared_layout.stamp">
+  <MakeDir Directories="$(IntDir)" />
+  <ItemGroup>
+   <_TerrorStaleLayoutObjects Include="$(IntDir)*.obj;$(IntDir)*.pch" />
+  </ItemGroup>
+  <Delete Files="@(_TerrorStaleLayoutObjects)" />
+  <WriteLinesToFile File="$(IntDir)terror_shared_layout.stamp" Lines="Shared Terror layout cache initialized from basetypes.h" Overwrite="true" />
+  <Message Importance="high" Text="Terror shared layout changed: rebuilding objects and precompiled headers for $(MSBuildProjectName), $(Platform), $(Configuration)." />
+ </Target>
+ <PropertyGroup Condition="$([System.String]::Copy('$(MSBuildProjectName)').StartsWith('client_terror'))">
+  <LinkIncremental>false</LinkIncremental>
+ </PropertyGroup>
+ <PropertyGroup Condition="($([System.String]::Copy('$(MSBuildProjectName)').Contains('_terror')) Or '$(MSBuildProjectFile)' == 'matchmaking_terror.vcxproj')">
+  <PlatformToolset>v143</PlatformToolset>
+  <WindowsTargetPlatformVersion>10.0.26100.0</WindowsTargetPlatformVersion>
+ </PropertyGroup>
+ <ItemDefinitionGroup Condition="($([System.String]::Copy('$(MSBuildProjectName)').Contains('_terror')) Or '$(MSBuildProjectFile)' == 'matchmaking_terror.vcxproj')">
+  <PreLinkEvent>
+   <Command>echo Linking native Terror target</Command>
+  </PreLinkEvent>
+  <PreBuildEvent>
+   <Command>echo Building staged Terror project; see porting/STATUS.md</Command>
+  </PreBuildEvent>
+  <ClCompile>
+   <AdditionalIncludeDirectories>$(MSBuildThisFileDirectory)public/terror_compat;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+   <PreprocessorDefinitions>TERROR;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+   <ForcedIncludeFiles>$(MSBuildThisFileDirectory)public/terror_compiler_compat.h;%(ForcedIncludeFiles)</ForcedIncludeFiles>
+  </ClCompile>
+ </ItemDefinitionGroup>
+ <ItemGroup Condition="($([System.String]::Copy('$(MSBuildProjectName)').Contains('_terror')) Or '$(MSBuildProjectFile)' == 'matchmaking_terror.vcxproj')">
+  <ClCompile Update="..\public\tier0\memoverride_terror.cpp;..\..\public\tier0\memoverride_terror.cpp">
+   <ForcedIncludeFiles />
+  </ClCompile>
+ </ItemGroup>
+ <Target Name="GenerateTerrorProtocols" BeforeTargets="PrepareForBuild" Condition="($([System.String]::Copy('$(MSBuildProjectName)').StartsWith('client_terror')) Or $([System.String]::Copy('$(MSBuildProjectName)').StartsWith('server_terror'))) And '$(TerrorSkipProtocolGeneration)' != 'true' And Exists('$(MSBuildThisFileDirectory)game/shared/terror/terror_usermessages.proto')" Inputs="$(MSBuildThisFileDirectory)common/netmessages.proto;$(MSBuildThisFileDirectory)common/network_connection.proto;$(MSBuildThisFileDirectory)game/shared/terror/terror_usermessages.proto;$(MSBuildThisFileDirectory)gcsdk/steammessages.proto" Outputs="$(ProjectDir)generated_proto_terror/netmessages.pb.h;$(ProjectDir)generated_proto_terror/network_connection.pb.h;$(ProjectDir)generated_proto_terror/terror_usermessages.pb.h;$(ProjectDir)generated_proto_terror/terror_usermessages.pb.cc;$(ProjectDir)generated_proto_terror/netmessages.pb.cc;$(ProjectDir)generated_proto_terror/network_connection.pb.cc;$(ProjectDir)generated_proto_terror/steammessages.pb.h;$(ProjectDir)generated_proto_terror/steammessages.pb.cc">
+  <MakeDir Directories="$(ProjectDir)generated_proto_terror" />
+  <Exec Command="&quot;$(MSBuildThisFileDirectory)devtools/bin/protoc_terror.exe&quot; &quot;--proto_path=$(MSBuildThisFileDirectory)common&quot; &quot;--proto_path=$(MSBuildThisFileDirectory)thirdparty/protobuf-2.5.0/src&quot; &quot;--cpp_out=$(ProjectDir)generated_proto_terror&quot; &quot;$(MSBuildThisFileDirectory)common/netmessages.proto&quot; &quot;$(MSBuildThisFileDirectory)common/network_connection.proto&quot;" />
+  <Exec Command="&quot;$(MSBuildThisFileDirectory)devtools/bin/protoc_terror.exe&quot; &quot;--proto_path=$(MSBuildThisFileDirectory)game/shared/terror&quot; &quot;--cpp_out=$(ProjectDir)generated_proto_terror&quot; &quot;$(MSBuildThisFileDirectory)game/shared/terror/terror_usermessages.proto&quot;" />
+  <Exec Command="&quot;$(MSBuildThisFileDirectory)devtools/bin/protoc_terror.exe&quot; &quot;--proto_path=$(MSBuildThisFileDirectory)gcsdk&quot; &quot;--proto_path=$(MSBuildThisFileDirectory)thirdparty/protobuf-2.5.0/src&quot; &quot;--cpp_out=$(ProjectDir)generated_proto_terror&quot; &quot;$(MSBuildThisFileDirectory)gcsdk/steammessages.proto&quot;" />
+ </Target>
+ <Target Name="ValidateTerrorProtocolArtifacts" BeforeTargets="PrepareForBuild" Condition="($([System.String]::Copy('$(MSBuildProjectName)').StartsWith('client_terror')) Or $([System.String]::Copy('$(MSBuildProjectName)').StartsWith('server_terror'))) And !Exists('$(MSBuildThisFileDirectory)game/shared/terror/terror_usermessages.proto')">
+  <Error Condition="!Exists('$(ProjectDir)generated_proto_terror/netmessages.pb.h') Or !Exists('$(ProjectDir)generated_proto_terror/network_connection.pb.h') Or !Exists('$(ProjectDir)generated_proto_terror/terror_usermessages.pb.h') Or !Exists('$(ProjectDir)generated_proto_terror/terror_usermessages.pb.cc') Or !Exists('$(ProjectDir)generated_proto_terror/steammessages.pb.cc') Or !Exists('$(ProjectDir)generated_proto_terror/steammessages.pb.h')" Text="Terror protocol source is absent and generated protocol artifacts are incomplete for $(MSBuildProjectName)." />
+  <Message Importance="high" Text="Using verified generated Terror protocol artifacts for $(MSBuildProjectName); source proto is not present." />
+ </Target>
+ <ItemDefinitionGroup Condition="$([System.String]::Copy('$(MSBuildProjectName)').Contains('_terror')) And '$(ConfigurationType)' == 'StaticLibrary'">
+  <PostBuildEvent>
+   <Command>echo Native Terror library built at $(TargetPath)</Command>
+  </PostBuildEvent>
+ </ItemDefinitionGroup>
+ <ItemDefinitionGroup Condition="$([System.String]::Copy('$(MSBuildProjectName)').StartsWith('client_terror')) Or $([System.String]::Copy('$(MSBuildProjectName)').StartsWith('server_terror'))">
+  <ClCompile>
+   <AdditionalIncludeDirectories>$(ProjectDir)generated_proto_terror;$(TerrorSourceRoot)game/server/terror/SurvivorBot;$(TerrorSourceRoot)game/server/terror/SurvivorBot/behavior;$(TerrorSourceRoot)game/server/terror/InfectedBot;$(TerrorSourceRoot)game/server/terror/InfectedBot/behavior;$(TerrorSourceRoot)game/server/NextBot;$(TerrorSourceRoot)game/server/NextBot/Path;$(TerrorSourceRoot)game/server/NextBot/Player;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+  </ClCompile>
+ </ItemDefinitionGroup>
+ <ItemDefinitionGroup Condition="'$(TerrorAuditMissingLibraries)' == 'true'">
+  <PostBuildEvent>
+   <Command>echo Diagnostic build: runtime deployment disabled</Command>
+  </PostBuildEvent>
+ </ItemDefinitionGroup>
+ <Target Name="AuditTerrorMissingLinkLibraries" BeforeTargets="ComputeLinkInputsFromProject" Condition="'$(TerrorAuditMissingLibraries)' == 'true' And $([System.String]::Copy('$(MSBuildProjectName)').Contains('_terror'))">
+  <ItemGroup>
+   <Library Remove="@(Library)" Condition="'%(Library.Filename)' == 'gcsdk'" />
+  </ItemGroup>
+  <Warning Text="Diagnostic link only: unavailable gcsdk is omitted to enumerate real unresolved dependencies. This is not a functional game build." />
+ </Target>
+ <PropertyGroup Condition="$([System.String]::Copy('$(MSBuildProjectName)').Contains('_terror'))">
+  <PostBuildEventUseInBuild>false</PostBuildEventUseInBuild>
+ </PropertyGroup>
+ <PropertyGroup Condition="$([System.String]::Copy('$(MSBuildProjectName)').Contains('_terror')) And ('$(ConfigurationType)' == 'DynamicLibrary' Or '$(ConfigurationType)' == 'Application') And '$(Platform)' == 'x64' And '$(TerrorAuditMissingLibraries)' != 'true' And '$(TerrorNoDeploy)' != 'true'">
+  <TerrorDirectOutputDir>$(TerrorGameRoot)bin\</TerrorDirectOutputDir>
+  <TerrorDirectOutputDir Condition="'$(Platform)' == 'x64'">$(TerrorGameRoot)bin\x64\</TerrorDirectOutputDir>
+  <TerrorDirectOutputDir Condition="$([System.String]::Copy('$(MSBuildProjectName)').StartsWith('client_terror')) Or $([System.String]::Copy('$(MSBuildProjectName)').StartsWith('server_terror')) Or $([System.String]::Copy('$(MSBuildProjectName)').StartsWith('matchmaking_terror')) Or '$(MSBuildProjectName)' == 'gameui_terror'">$(TerrorGameRoot)left4dead3\bin\</TerrorDirectOutputDir>
+  <TerrorDirectOutputDir Condition="($([System.String]::Copy('$(MSBuildProjectName)').StartsWith('client_terror')) Or $([System.String]::Copy('$(MSBuildProjectName)').StartsWith('server_terror')) Or $([System.String]::Copy('$(MSBuildProjectName)').StartsWith('matchmaking_terror')) Or '$(MSBuildProjectName)' == 'gameui_terror') And '$(Platform)' == 'x64'">$(TerrorGameRoot)left4dead3\bin\x64\</TerrorDirectOutputDir>
+  <TerrorDirectOutputDir Condition="'$(MSBuildProjectName)' == 'gameuieditor_terror' Or '$(MSBuildProjectName)' == 'pet_terror' Or '$(MSBuildProjectName)' == 'commedit_terror' Or '$(MSBuildProjectName)' == 'vmt_terror'">$(TerrorGameRoot)bin\tools\</TerrorDirectOutputDir>
+  <TerrorDirectOutputDir Condition="('$(MSBuildProjectName)' == 'gameuieditor_terror' Or '$(MSBuildProjectName)' == 'pet_terror' Or '$(MSBuildProjectName)' == 'commedit_terror' Or '$(MSBuildProjectName)' == 'vmt_terror') And '$(Platform)' == 'x64'">$(TerrorGameRoot)bin\x64\tools\</TerrorDirectOutputDir>
+  <TerrorDirectOutputDir Condition="'$(ConfigurationType)' == 'Application'">$(TerrorGameRoot)</TerrorDirectOutputDir>
+  <OutDir>$(TerrorDirectOutputDir)</OutDir>
+  <TargetDir>$(TerrorDirectOutputDir)</TargetDir>
+  <TargetPath>$(TerrorDirectOutputDir)$(TargetFileName)</TargetPath>
+ </PropertyGroup>
+ <Target Name="PrepareTerrorDirectOutputDirectory" BeforeTargets="PrepareForBuild" Condition="'$(TerrorDirectOutputDir)' != ''">
+  <MakeDir Directories="$(TerrorDirectOutputDir)" />
+ </Target>
+
+ <ItemDefinitionGroup Condition="$([System.String]::Copy('$(MSBuildProjectName)').StartsWith('client_terror')) Or $([System.String]::Copy('$(MSBuildProjectName)').StartsWith('server_terror'))">
+  <Link>
+   <AdditionalDependencies>$(TerrorSourceRoot)runtime\lib\$(Platform)\$(Configuration)\matchmaking.lib;%(AdditionalDependencies)</AdditionalDependencies>
+  </Link>
+ </ItemDefinitionGroup>
+ <PropertyGroup Condition="'$(Platform)' == 'x64'">
+  <TerrorLibArch>x64\</TerrorLibArch>
+ </PropertyGroup>
+ <ItemGroup Condition="$([System.String]::Copy('$(MSBuildProjectName)').StartsWith('client_terror')) Or $([System.String]::Copy('$(MSBuildProjectName)').StartsWith('server_terror'))">
+  <ClCompile Include="$(ProjectDir)generated_proto_terror/steammessages.pb.cc">
+   <PrecompiledHeader>NotUsing</PrecompiledHeader>
+  </ClCompile>
+ </ItemGroup>
+ <ItemDefinitionGroup Condition="'$(MSBuildProjectFile)' == 'matchmaking_terror.vcxproj'">
+  <Link>
+   <ImportLibrary>$(TerrorSourceRoot)runtime\lib\$(Platform)\$(Configuration)\matchmaking.lib</ImportLibrary>
+  </Link>
+ </ItemDefinitionGroup>
+ <ItemDefinitionGroup Condition="($([System.String]::Copy('$(MSBuildProjectName)').Contains('_terror')) Or '$(MSBuildProjectFile)' == 'matchmaking_terror.vcxproj')">
+  <ClCompile>
+   <PreprocessorDefinitions>_ITERATOR_DEBUG_LEVEL=0;_HAS_ITERATOR_DEBUGGING=0;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+  </ClCompile>
+ </ItemDefinitionGroup>
+
+ <ItemGroup Condition="$([System.String]::Copy('$(MSBuildProjectName)').StartsWith('server_terror'))">
+  <Library Remove="@(Library-&gt;WithMetadataValue('Filename', 'responserules_runtime'))" />
+  <Library Include="$(TerrorSourceRoot)runtime/lib/$(Platform)/$(Configuration)/responserules_runtime.lib" />
+ </ItemGroup>
+ <ItemDefinitionGroup Label="TerrorL4D2MissingIncludePaths" Condition="($([System.String]::Copy('$(MSBuildProjectName)').Contains('_terror')) Or '$(MSBuildProjectFile)' == 'matchmaking_terror.vcxproj')">
+  <ClCompile Condition="'$(MSBuildProjectFile)' == 'matchmaking_terror.vcxproj'">
+   <AdditionalIncludeDirectories>$(MSBuildThisFileDirectory)public;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+  </ClCompile>
+  <ClCompile Condition="'$(MSBuildProjectName)' == 'vphysics_terror'">
+   <AdditionalIncludeDirectories>$(TerrorSourceRoot)game/shared/terror;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+  </ClCompile>
+ </ItemDefinitionGroup>
+ <ItemDefinitionGroup Label="TerrorProtobufPublicHeaders" Condition="$([System.String]::Copy('$(MSBuildProjectName)').StartsWith('client_terror')) Or $([System.String]::Copy('$(MSBuildProjectName)').StartsWith('server_terror'))">
+  <ClCompile>
+   <AdditionalIncludeDirectories>$(TerrorSourceRoot)thirdparty/protobuf-2.5.0/src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+  </ClCompile>
+ </ItemDefinitionGroup>
+ <ItemDefinitionGroup Label="TerrorNativeIteratorABI" Condition="$([System.String]::Copy('$(MSBuildProjectName)').Contains('_terror'))">
+  <ClCompile>
+   <PreprocessorDefinitions>_ITERATOR_DEBUG_LEVEL=0;_HAS_ITERATOR_DEBUGGING=0;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+  </ClCompile>
+ </ItemDefinitionGroup>
+ <ItemDefinitionGroup Label="TerrorNoScaleform" Condition="$([System.String]::Copy('$(MSBuildProjectName)').Contains('_terror'))">
+  <ClCompile>
+   <UndefinePreprocessorDefinitions>INCLUDE_SCALEFORM;%(UndefinePreprocessorDefinitions)</UndefinePreprocessorDefinitions>
+  </ClCompile>
+ </ItemDefinitionGroup>
+ <!-- Opt-in isolated builds: keep intermediates separate from an open Visual Studio build and do not recursively rebuild project references. -->
+ <PropertyGroup Condition="'$(TerrorIsolatedIntDirRoot)' != '' And $([System.String]::Copy('$(MSBuildProjectName)').Contains('_terror'))">
+  <IntDir>$(TerrorIsolatedIntDirRoot)$(MSBuildProjectName)\</IntDir>
+  <BuildProjectReferences>false</BuildProjectReferences>
+  <BuildPassReferences>false</BuildPassReferences>
+ </PropertyGroup>
+</Project>

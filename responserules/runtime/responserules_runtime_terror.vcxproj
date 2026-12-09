@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" ToolsVersion="Current" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{26681F39-1EAA-4317-BFC8-5517D1D041C0}</ProjectGuid>
+    <TerrorUnifiedProject>true</TerrorUnifiedProject>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <UseDebugLibraries Condition="'$(Configuration)'=='Debug'">true</UseDebugLibraries>
+    <UseDebugLibraries Condition="'$(Configuration)'=='Release'">false</UseDebugLibraries>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <PropertyGroup>
+    <TargetName>responserules_runtime</TargetName>
+    <OutDir>$(ProjectDir)build_terror\$(Platform)\$(Configuration)\</OutDir>
+    <IntDir>$(OutDir)</IntDir>
+    <ResponseRulesLibraryDirectory>$(TerrorSourceRoot)runtime\lib\$(Platform)\$(Configuration)\</ResponseRulesLibraryDirectory>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <AdditionalIncludeDirectories>$(TerrorSourceRoot)public;$(TerrorSourceRoot)public/tier0;$(TerrorSourceRoot)public/tier1;$(TerrorSourceRoot)common;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>WIN32;_WIN32;COMPILER_MSVC;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <RuntimeLibrary Condition="'$(Configuration)'=='Debug'">MultiThreadedDebug</RuntimeLibrary>
+      <RuntimeLibrary Condition="'$(Configuration)'=='Release'">MultiThreaded</RuntimeLibrary>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <Optimization Condition="'$(Configuration)'=='Release'">MaxSpeed</Optimization>
+    </ClCompile>
+    <Lib>
+      <OutputFile>$(ResponseRulesLibraryDirectory)$(TargetName).lib</OutputFile>
+    </Lib>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Platform)'=='x64'">
+    <ClCompile>
+      <PreprocessorDefinitions>WIN64;_WIN64;PLATFORM_64BITS;COMPILER_MSVC64;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Platform)'=='Win32'">
+    <ClCompile>
+      <PreprocessorDefinitions>COMPILER_MSVC32;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClInclude Include="..\..\public\responserules\response_types.h" />
+    <ClInclude Include="..\..\public\responserules\response_host_interface.h" />
+    <ClInclude Include="..\..\public\responserules\rr_speechconcept.h" />
+    <ClInclude Include="..\..\common\responserules\response_types_internal.h" />
+    <ClInclude Include="..\..\responserules\responserules_cli\response_system.h" />
+    <ClInclude Include="rrbase.h" />
+    <ClCompile Include="rrrlib.cpp" />
+    <ClCompile Include="response_types.cpp" />
+    <ClCompile Include="response_types_internal.cpp" />
+    <ClCompile Include="response_system.cpp" />
+    <ClCompile Include="rr_speechconcept.cpp" />
+    <ClCompile Include="rr_response.cpp" />
+    <ClCompile Include="criteriaset.cpp" />
+    <ClInclude Include="..\..\public\tier2\interval.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="responserules_runtime.vpc" />
+    <None Include="responserules_runtime_terror.vpc" />
+  </ItemGroup>
+  <Target Name="PrepareResponseRulesLibraryDirectory" BeforeTargets="Lib">
+    <MakeDir Directories="$(ResponseRulesLibraryDirectory)" />
+  </Target>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

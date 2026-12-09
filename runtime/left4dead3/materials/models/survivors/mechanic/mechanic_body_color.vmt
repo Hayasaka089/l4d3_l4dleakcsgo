@@ -1,0 +1,64 @@
+vertexlitgeneric
+{
+    "$wetness" "1"
+    "$wetdrytime" "30"
+    "$wetheight" "0"
+    "$wetrainrate" "0.2"
+    "$wetstate" "[0 0 0 0]"
+    "$wetbands0" "[0 0 0 0]"
+    "$wetbands1" "[0 0 0 0]"
+    "$wetbonecount" "0"
+    "$wetbone0" "[0 0 0 0]"
+    "$wetbone1" "[0 0 0 0]"
+    "$wetbone2" "[0 0 0 0]"
+    "$wetbone3" "[0 0 0 0]"
+    "$wetbone4" "[0 0 0 0]"
+    "$wetbone5" "[0 0 0 0]"
+    "$wetbone6" "[0 0 0 0]"
+    "$wetbone7" "[0 0 0 0]"
+    "$wetbone8" "[0 0 0 0]"
+    "$wetbone9" "[0 0 0 0]"
+    "$wetbone10" "[0 0 0 0]"
+    "$wetbone11" "[0 0 0 0]"
+    "$wetbone12" "[0 0 0 0]"
+    "$wetbone13" "[0 0 0 0]"
+    "$wetbone14" "[0 0 0 0]"
+    "$wetbone15" "[0 0 0 0]"
+    "$wetbone16" "[0 0 0 0]"
+    "$wetbone17" "[0 0 0 0]"
+    "$wetbone18" "[0 0 0 0]"
+    "$wetbone19" "[0 0 0 0]"
+    "$wetbone20" "[0 0 0 0]"
+    "$wetbone21" "[0 0 0 0]"
+    "$wetbone22" "[0 0 0 0]"
+    "$wetbone23" "[0 0 0 0]"
+    "$wetbone24" "[0 0 0 0]"
+    "$wetbone25" "[0 0 0 0]"
+    "$wetbone26" "[0 0 0 0]"
+    "$wetbone27" "[0 0 0 0]"
+    "$wetbone28" "[0 0 0 0]"
+    "$wetbone29" "[0 0 0 0]"
+    "$wetbone30" "[0 0 0 0]"
+    "$wetbone31" "[0 0 0 0]"
+    "$wetmask" "models/survivors/mechanic/mechanic_body_color_water_mask"
+    "$wetmaterialmask" "models/survivors/mechanic/mechanic_body_color_water_material_mask"
+
+$baseTexture "models\survivors\mechanic\mechanic_body_color"
+$bumpmap "models\survivors\mechanic\mechanic_body_normal"
+$phong 1
+$phongboost "2.5"
+$phongexponent 5
+$phongtint "[.85 .85 1]"
+$halflambert 0
+$phongfresnelranges "[.3 .65 30]"
+$ambientocclusion 1
+
+
+
+$diffuseexp "1.5"
+
+    Proxies
+    {
+        CharacterWetness {}
+    }
+}

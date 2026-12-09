@@ -1,0 +1,11 @@
+"AdvancedCategories"
+{
+ "PnlBackground" { "ControlName" "Panel" "fieldName" "PnlBackground" "wide" "310" "tall" "145" "paintbackground" "1" "paintborder" "1" }
+ "Btn0" { "ControlName" "L4D360HybridButton" "fieldName" "Btn0" "xpos" "0" "ypos" "0" "wide" "305" "tall" "20" "visible" "1" "enabled" "1" "labelText" "#L4D360UI_AdvancedCategory_Combat" "style" "FlyoutMenuButton" "AllCaps" "1" "command" "Category0" "navUp" "Btn6" "navDown" "Btn1" "OnlyActiveUser" "1" }
+ "Btn1" { "ControlName" "L4D360HybridButton" "fieldName" "Btn1" "xpos" "0" "ypos" "20" "wide" "305" "tall" "20" "visible" "1" "enabled" "1" "labelText" "#L4D360UI_AdvancedCategory_Health" "style" "FlyoutMenuButton" "AllCaps" "1" "command" "Category1" "navUp" "Btn0" "navDown" "Btn2" "OnlyActiveUser" "1" }
+ "Btn2" { "ControlName" "L4D360HybridButton" "fieldName" "Btn2" "xpos" "0" "ypos" "40" "wide" "305" "tall" "20" "visible" "1" "enabled" "1" "labelText" "#L4D360UI_AdvancedCategory_World" "style" "FlyoutMenuButton" "AllCaps" "1" "command" "Category2" "navUp" "Btn1" "navDown" "Btn3" "OnlyActiveUser" "1" }
+ "Btn3" { "ControlName" "L4D360HybridButton" "fieldName" "Btn3" "xpos" "0" "ypos" "60" "wide" "305" "tall" "20" "visible" "1" "enabled" "1" "labelText" "#L4D360UI_AdvancedCategory_Voice" "style" "FlyoutMenuButton" "AllCaps" "1" "command" "Category3" "navUp" "Btn2" "navDown" "Btn4" "OnlyActiveUser" "1" }
+ "Btn4" { "ControlName" "L4D360HybridButton" "fieldName" "Btn4" "xpos" "0" "ypos" "80" "wide" "305" "tall" "20" "visible" "1" "enabled" "1" "labelText" "#L4D360UI_AdvancedCategory_Lobby" "style" "FlyoutMenuButton" "AllCaps" "1" "command" "Category4" "navUp" "Btn3" "navDown" "Btn5" "OnlyActiveUser" "1" }
+ "Btn5" { "ControlName" "L4D360HybridButton" "fieldName" "Btn5" "xpos" "0" "ypos" "100" "wide" "305" "tall" "20" "visible" "1" "enabled" "1" "labelText" "#L4D360UI_AdvancedCategory_InGame" "style" "FlyoutMenuButton" "AllCaps" "1" "command" "Category5" "navUp" "Btn4" "navDown" "Btn6" "OnlyActiveUser" "1" }
+ "Btn6" { "ControlName" "L4D360HybridButton" "fieldName" "Btn6" "xpos" "0" "ypos" "120" "wide" "305" "tall" "20" "visible" "1" "enabled" "1" "labelText" "#L4D360UI_AdvancedCategory_SlotsLobby" "style" "FlyoutMenuButton" "AllCaps" "1" "command" "Category6" "navUp" "Btn5" "navDown" "Btn0" "OnlyActiveUser" "1" }
+}

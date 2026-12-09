@@ -1,0 +1,8 @@
+"gfs"
+{
+    "base" "coop"
+    "maxplayers" "1"
+    "playercontrolledzombies" "0"
+    "singlechapter" "1"
+    "hasdifficulty" "1"
+}

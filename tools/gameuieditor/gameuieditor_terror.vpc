@@ -1,0 +1,34 @@
+$Macro SRCDIR "../.."
+$Macro OUTBINNAME "gameuieditor"
+$Macro OUTBINDIR "$SRCDIR/../game/bin/tools"
+$Include "$SRCDIR/vpc_scripts/source_dll_win32_base.vpc"
+$Configuration
+{
+ $Compiler
+ {
+  $PreprocessorDefinitions "$BASE;TERROR;TERROR_DLL;MEMOVERRIDE_MODULE=gameuieditor_terror"
+  $AdditionalIncludeDirectories "$BASE;$SRCDIR/common"
+ }
+}
+$Project "gameuieditor_terror"
+{
+ -$File "$SRCDIR/public/tier0/memoverride.cpp"
+ $File_NoPCH "$SRCDIR/public/tier0/memoverride_terror.cpp"
+
+ $File "GameUIEditorTool.cpp"
+ $File "$SRCDIR/public/vgui_controls/vgui_controls.cpp"
+ $File "$SRCDIR/public/toolframework/igameuieditor.h"
+ $Folder "Link Libraries"
+ {
+  $File "$LIBPUBLIC/tier1.lib"
+  $File "$LIBPUBLIC/tier2.lib"
+  $File "$LIBPUBLIC/tier3.lib"
+  $File "$LIBPUBLIC/interfaces.lib"
+  $File "$LIBPUBLIC/mathlib.lib"
+  $File "$LIBPUBLIC/vgui_controls.lib"
+  $File "$LIBPUBLIC/dmxloader.lib"
+  $File "$LIBPUBLIC/vgui_surfacelib.lib"
+  $File "$LIBPUBLIC/bitmap.lib"
+  $File "$LIBPUBLIC/vtf.lib"
+ }
+}

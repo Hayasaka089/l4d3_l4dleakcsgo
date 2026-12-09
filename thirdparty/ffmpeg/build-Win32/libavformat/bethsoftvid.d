@@ -1,0 +1,1 @@
+libavformat/bethsoftvid.o:

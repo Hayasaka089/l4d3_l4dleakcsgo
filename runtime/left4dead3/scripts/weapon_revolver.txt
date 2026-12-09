@@ -1,0 +1,13 @@
+#base "weapon_pistol_magnum.txt"
+
+WeaponData
+{
+	"printname"		"Revolver"
+	"DisplayName"		"Revolver"
+	"DisplayNameAllCaps"	"REVOLVER"
+	"clip_size"		"6"
+	"default_clip"		"6"
+	"Damage"		"95"
+	"CycleTime"		"0.46"
+	"VerticalPunch"		"5"
+}

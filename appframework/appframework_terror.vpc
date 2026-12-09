@@ -1,0 +1,10 @@
+$Macro OUTLIBNAME "appframework"
+$Macro OUTLIBDIR "$SRCDIR/runtime/lib"
+$Include "appframework.vpc"
+$Configuration
+{
+ $Compiler
+ {
+  $PreprocessorDefinitions "$BASE;TERROR"
+ }
+}

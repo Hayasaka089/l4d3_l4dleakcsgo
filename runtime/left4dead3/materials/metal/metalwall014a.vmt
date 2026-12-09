@@ -1,0 +1,15 @@
+LightmappedGeneric
+{
+$basetexture "Metal/metalwall014a"
+$surfaceprop metalvent
+$detail "detail\dt_metal2"
+$detailscale 8
+$detailblendfactor .7
+$detailblendmode 0
+$bumpmap "Metal/metalwall001a_normal"
+
+	// L4D3: conservative surface controls; Valve parameters retained.
+	"$detailcontrast" "1.02"
+	"$detailfadestart" "2048"
+	"$detailfadeend" "4096"
+}

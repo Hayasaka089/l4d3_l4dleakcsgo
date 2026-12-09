@@ -1,0 +1,14 @@
+LightmappedGeneric
+{
+$baseTexture "wood/plywood01"
+$surfaceprop wood
+$detail "detail\dt_wood1"
+$detailscale "[ 8 10 ]"
+$detailblendfactor ".3"
+$detailblendmode 0
+
+	// L4D3: conservative surface controls; Valve parameters retained.
+	"$detailcontrast" "1.03"
+	"$detailfadestart" "2048"
+	"$detailfadeend" "4096"
+}

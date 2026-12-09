@@ -1,0 +1,39 @@
+$Macro SRCDIR ".."
+$Macro GAMENAME "terror"
+$Macro OUTBINNAME "matchmaking"
+$Macro OUTBINDIR "$SRCDIR\runtime\left4dead3\bin"
+$Include "$SRCDIR\vpc_scripts\source_dll_base.vpc"
+$Configuration
+{
+
+ $Compiler
+ {
+  $AdditionalIncludeDirectories "$BASE;$SRCDIR;$SRCDIR\public\tier1"
+  $PreprocessorDefinitions "$BASE;TERROR;MATCHMAKING_DLL;NO_STEAM_GAMECOORDINATOR"
+  $Create/UsePrecompiledHeader "Not Using Precompiled Headers"
+ }
+}
+$Project "Matchmaking (Terror)"
+{
+ $File "terror\mm_framework.cpp"
+ $File "terror\mm_interface.cpp"
+ $File "terror\matchext_terror.cpp"
+ $File "terror\matchext_terror.h"
+ $File "terror\mm_title_gamesettingsmgr.cpp"
+ $File "terror\mm_title_gamesettingsmgr.h"
+ $Folder "Link Libraries"
+ {
+  $Lib tier1
+  $Lib tier2
+  $Lib mathlib
+  $ImpLib steam_api64 [$WIN64]
+  $ImpLib steam_api [!$WIN64]
+ }
+
+
+ $Folder "Source Files"
+ {
+  -$File "$SRCDIR/public/tier0/memoverride.cpp"
+  $File "$SRCDIR/public/tier0/memoverride_terror.cpp"
+ }
+}

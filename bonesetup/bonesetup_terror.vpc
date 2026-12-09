@@ -1,0 +1,11 @@
+$Macro OUTLIBNAME "bonesetup"
+$Macro OUTLIBDIR "$SRCDIR/runtime/lib"
+$Include "bonesetup.vpc"
+$Configuration
+{
+ $Compiler
+ {
+  $PreprocessorDefinitions "$BASE;TERROR"
+ }
+}
+

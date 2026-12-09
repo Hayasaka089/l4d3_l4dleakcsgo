@@ -1,0 +1,102 @@
+VertexLitGeneric
+{
+    "$wetness" "1"
+    "$wetdrytime" "30"
+    "$wetheight" "0"
+    "$wetrainrate" "0.2"
+    "$wetstate" "[0 0 0 0]"
+    "$wetbands0" "[0 0 0 0]"
+    "$wetbands1" "[0 0 0 0]"
+    "$wetbonecount" "0"
+    "$wetbone0" "[0 0 0 0]"
+    "$wetbone1" "[0 0 0 0]"
+    "$wetbone2" "[0 0 0 0]"
+    "$wetbone3" "[0 0 0 0]"
+    "$wetbone4" "[0 0 0 0]"
+    "$wetbone5" "[0 0 0 0]"
+    "$wetbone6" "[0 0 0 0]"
+    "$wetbone7" "[0 0 0 0]"
+    "$wetbone8" "[0 0 0 0]"
+    "$wetbone9" "[0 0 0 0]"
+    "$wetbone10" "[0 0 0 0]"
+    "$wetbone11" "[0 0 0 0]"
+    "$wetbone12" "[0 0 0 0]"
+    "$wetbone13" "[0 0 0 0]"
+    "$wetbone14" "[0 0 0 0]"
+    "$wetbone15" "[0 0 0 0]"
+    "$wetbone16" "[0 0 0 0]"
+    "$wetbone17" "[0 0 0 0]"
+    "$wetbone18" "[0 0 0 0]"
+    "$wetbone19" "[0 0 0 0]"
+    "$wetbone20" "[0 0 0 0]"
+    "$wetbone21" "[0 0 0 0]"
+    "$wetbone22" "[0 0 0 0]"
+    "$wetbone23" "[0 0 0 0]"
+    "$wetbone24" "[0 0 0 0]"
+    "$wetbone25" "[0 0 0 0]"
+    "$wetbone26" "[0 0 0 0]"
+    "$wetbone27" "[0 0 0 0]"
+    "$wetbone28" "[0 0 0 0]"
+    "$wetbone29" "[0 0 0 0]"
+    "$wetbone30" "[0 0 0 0]"
+    "$wetbone31" "[0 0 0 0]"
+    "$wetmask" "models/infected/hulk/hulk_traincar_01_water_mask"
+    "$wetmaterialmask" "models/infected/hulk/hulk_traincar_01_water_material_mask"
+
+$baseTexture "models\infected\hulk/Hulk_Traincar_01"
+$bumpmap "models\infected\hulk\Hulk_traincar_01_normal"
+$phong 1
+$phongfresnelrange_0 ".01"
+$phongfresnelrange_1 ".15"
+$phongfresnelrange_2 1
+$phongfresnelranges "[.5 .15 1]"
+$phongtint "[.8 .8 1]"
+$phongboost 8
+$phongexponent 6
+$ambientocclusion 1
+$detail "effects/burned.vtf"
+$seamless_detail 1
+$seamless_scale ".005"
+$detailblendfactor .001
+$detailblendmode 2
+$bbqamount 1
+$BurnLevel 0
+Proxies
+{
+    CharacterWetness
+    {
+    }
+
+BBQLevel
+{
+resultVar $bbqamount
+}
+BurnLevel
+{
+resultVar $burnlevel
+}
+Multiply
+{
+srcVar1 $phongfresnelrange_0
+srcVar2 $bbqamount
+resultVar "$phongfresnelranges[0]"
+}
+Multiply
+{
+srcVar1 $phongfresnelrange_1
+srcVar2 $bbqamount
+resultVar "$phongfresnelranges[1]"
+}
+Multiply
+{
+srcVar1 $phongfresnelrange_2
+srcVar2 $bbqamount
+resultVar "$phongfresnelranges[2]"
+}
+Equals
+{
+srcVar1 $BurnLevel
+resultVar $detailblendfactor
+}
+}
+}

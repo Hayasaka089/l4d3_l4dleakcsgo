@@ -1,0 +1,11 @@
+$Macro OUTLIBNAME "bzip2"
+$Macro OUTLIBDIR "$SRCDIR/runtime/lib"
+$Include "bzip2.vpc"
+$Configuration
+{
+ $Compiler
+ {
+  $PreprocessorDefinitions "$BASE;TERROR"
+ }
+}
+

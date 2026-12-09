@@ -1,0 +1,50 @@
+﻿[
+    {
+        "Path":  "gameui/rungameengine.cpp",
+        "Backup":  "gameui\\.backup_api_20261206\\rungameengine.cpp",
+        "SHA256":  "4225C867F4CD51BD75EA95430633C26832016F70DDDD75216C7072B72CDE6CD1",
+        "BackupSHA256":  "4225C867F4CD51BD75EA95430633C26832016F70DDDD75216C7072B72CDE6CD1"
+    },
+    {
+        "Path":  "gameui/l4d360ui/uigamedata_storage.cpp",
+        "Backup":  "gameui\\.backup_api_20261206\\l4d360ui\\uigamedata_storage.cpp",
+        "SHA256":  "00649C7A1AD64577BE72457B4F58E32E71ED120601971D71383B4E753E591152",
+        "BackupSHA256":  "00649C7A1AD64577BE72457B4F58E32E71ED120601971D71383B4E753E591152"
+    },
+    {
+        "Path":  "gameui/l4d360ui/vvideo.cpp",
+        "Backup":  "gameui\\.backup_api_20261206\\l4d360ui\\vvideo.cpp",
+        "SHA256":  "C9BE0298D5D18DFF1DA97048A02E9E97B76DAD92D1B04314D34AFA5ADE5299D6",
+        "BackupSHA256":  "C9BE0298D5D18DFF1DA97048A02E9E97B76DAD92D1B04314D34AFA5ADE5299D6"
+    },
+    {
+        "Path":  "gameui/l4d360ui/vaudio.cpp",
+        "Backup":  "gameui\\.backup_api_20261206\\l4d360ui\\vaudio.cpp",
+        "SHA256":  "75438A2265856F7904510210B8E407706463D7AA1F6A20BDFBEB280889CB9E05",
+        "BackupSHA256":  "75438A2265856F7904510210B8E407706463D7AA1F6A20BDFBEB280889CB9E05"
+    },
+    {
+        "Path":  "gameui/l4d360ui/vattractscreen.cpp",
+        "Backup":  "gameui\\.backup_api_20261206\\l4d360ui\\vattractscreen.cpp",
+        "SHA256":  "A9583859257B7DF750CAF5F3617D4D7BCA3D223756C9A814A12BC8AC933149D3",
+        "BackupSHA256":  "A9583859257B7DF750CAF5F3617D4D7BCA3D223756C9A814A12BC8AC933149D3"
+    },
+    {
+        "Path":  "gameui/l4d360ui/l4dframe.h",
+        "Backup":  "gameui\\.backup_api_20261206\\l4d360ui\\l4dframe.h",
+        "SHA256":  "BBD4BE69AA07CBCD9D4D2476028110D72B76FF1DC948B779AE6AAFE2813E85A8",
+        "BackupSHA256":  "BBD4BE69AA07CBCD9D4D2476028110D72B76FF1DC948B779AE6AAFE2813E85A8"
+    },
+    {
+        "Path":  "gameui/l4d360ui/l4dframe.cpp",
+        "Backup":  "gameui\\.backup_api_20261206\\l4d360ui\\l4dframe.cpp",
+        "SHA256":  "EB3A37D4D35DBC2C722799BBDBA6EB0A8E831187ABD460FDC429703DD67361FD",
+        "BackupSHA256":  "EB3A37D4D35DBC2C722799BBDBA6EB0A8E831187ABD460FDC429703DD67361FD"
+    },
+    {
+        "Path":  "gameui/l4d360ui/vflyoutmenu.cpp",
+        "Backup":  "gameui\\.backup_api_20261206\\l4d360ui\\vflyoutmenu.cpp",
+        "SHA256":  "85BF948ABB15DDC20EBE686D10949AE33B837D936486BB4CD0F97765580B2ACD",
+        "BackupSHA256":  "85BF948ABB15DDC20EBE686D10949AE33B837D936486BB4CD0F97765580B2ACD"
+    }
+]

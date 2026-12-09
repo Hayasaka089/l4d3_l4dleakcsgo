@@ -1,0 +1,13 @@
+"Patch"
+{
+	"include" "materials/nature/grasslawn_dry01_nosprites.vmt"
+	"replace"
+	{
+		"$basetexture" "nature/grasswithered00"
+	}
+	"insert"
+	{
+		"$grassmaterial" "vehicle_baldio/field_blades"
+		"$basetexturetransform" "center 0 0 scale 0.60 0.60 rotate 0 translate 0 0"
+	}
+}

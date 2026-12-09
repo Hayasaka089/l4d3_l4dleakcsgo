@@ -1,0 +1,3 @@
+// PBR Shader Model 3.0. Separate from the stock shader lists.
+pbr_vs30.fxc
+pbr_ps30.fxc

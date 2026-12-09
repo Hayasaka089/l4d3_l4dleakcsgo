@@ -1,0 +1,55 @@
+// GFSMission: native mission metadata plus all per-chapter Escape rules.
+// Edit modes/coop/1/Map to choose the BSP (no maps/ prefix or .bsp extension).
+// Evacuation is permanently based on campaign/coop and supports ONE human player.
+// The protagonist is an original stranded survivor, never a campaign cast member.
+// Reach the CEDA rescue vehicle before the announced CEDA bombardment.
+// GFS/Survivor binds this story to one original character from the script.
+// Location is a localization token for this story's specific setting.
+// TimeLimit and all scene timeouts are in seconds. Encounters fire once per zone.
+// BSP/model paths are examples until compatible assets and the map adapter exist.
+"GFSMission"
+{
+    "Name" "GFSBetrayed"
+    "Version" "1"
+
+    "DisplayTitle" "#L4D360UI_GFS_Mission_GFSBetrayed_Title"
+    "Description" "#L4D360UI_GFS_Mission_GFSBetrayed_Description"
+    "Image" "maps/unknown"
+    "OuttroImage" "vgui/outroTitle_DeadCenter"
+
+    "meleeweapons" "fireaxe"
+    "no_wpn_restore" "1"
+    "modes"
+    {
+        "coop"
+        {
+            "1"
+            {
+                "Map" "gfs_betrayed"
+                "DisplayName" "#L4D360UI_GFS_Mission_GFSBetrayed_Title"
+                "Image" "maps/unknown"
+                "GFS"
+                {
+                    "Id" "betrayed"
+                    "Survivor" "3"
+                    "Location" "#L4D360UI_GFS_Mission_GFSBetrayed_Location"
+                    "TimeLimit" "420"
+                    "BriefingTimeout" "30"
+                    "DepartureTimeout" "25"
+                    "BombardmentTimeout" "30"
+                    // Native Director chooses safe THREAT regions on the route.
+                    "TankCount" "2"
+                    // Chance for optional native weapon/ammo/melee spawns to remain.
+                    // Must Exist map entities bypass scarcity.
+                    "Supplies"
+                    {
+                        "Easy" "1.0"
+                        "Normal" "0.75"
+                        "Hard" "0.45"
+                        "Impossible" "0.25"
+                    }
+                }
+            }
+        }
+    }
+}

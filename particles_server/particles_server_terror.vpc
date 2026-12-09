@@ -1,0 +1,7 @@
+// Dedicated Terror server particle library. Uses the common particle sources.
+// The retail variant defines SERVER_PARTICLE_LIB=1.
+$Macro PROJNAME "particles_server"
+$Macro OUTLIBNAME "particles_server"
+$Macro EXTRADEFINES "SERVER_PARTICLE_LIB=1;TERROR"
+
+$Include "../particles/particles_inc.vpc"

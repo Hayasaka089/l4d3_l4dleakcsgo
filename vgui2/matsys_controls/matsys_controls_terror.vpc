@@ -1,0 +1,11 @@
+$Macro OUTLIBNAME "matsys_controls"
+$Macro OUTLIBDIR "$SRCDIR/runtime/lib"
+$Include "matsys_controls.vpc"
+$Configuration
+{
+ $Compiler
+ {
+  $PreprocessorDefinitions "$BASE;TERROR"
+ }
+}
+

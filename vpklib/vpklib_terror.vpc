@@ -1,0 +1,3 @@
+$Macro OUTLIBNAME "vpklib"
+$Macro OUTLIBDIR "$SRCDIR/runtime/lib"
+$Include "vpklib.vpc"

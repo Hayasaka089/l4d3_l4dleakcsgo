@@ -1,0 +1,10 @@
+$Macro OUTLIBNAME "mathlib"
+$Macro OUTLIBDIR "$SRCDIR/runtime/lib"
+$Include "mathlib.vpc"
+$Configuration
+{
+ $Compiler
+ {
+  $PreprocessorDefinitions "$BASE;TERROR"
+ }
+}

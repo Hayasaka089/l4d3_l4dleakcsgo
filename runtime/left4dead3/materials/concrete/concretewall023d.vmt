@@ -1,0 +1,16 @@
+LightmappedGeneric
+{
+
+$basetexture "Concrete/concretewall023d"
+$surfaceprop concrete
+$detail "detail\noise_detail_01"
+$detailscale "7.345"
+$detailblendfactor .6
+$detailblendmode 0
+"%keywords" c17industrial
+
+	// L4D3: conservative surface controls; Valve parameters retained.
+	"$detailcontrast" "1.02"
+	"$detailfadestart" "2048"
+	"$detailfadeend" "4096"
+}

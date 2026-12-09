@@ -1,0 +1,9 @@
+"UnlitGeneric"
+{
+    "$basetexture" "particle/terror_world_rain"
+    "$additive" "1"
+    "$translucent" "1"
+    "$vertexalpha" "1"
+    "$vertexcolor" "1"
+    "$nocull" "1"
+}

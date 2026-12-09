@@ -1,0 +1,12 @@
+"LightmappedGeneric"
+{
+    "$basetexture" "Brick/brickwall001a"
+    "$surfaceprop" "brick"
+    "$detail" "detail/noise_detail_01"
+    "$detailscale" "7.740"
+    "$detailblendmode" "0"
+    "$detailblendfactor" "0.8"
+    "$detailcontrast" "1.15"
+    "$detailfadestart" "256"
+    "$detailfadeend" "1024"
+}

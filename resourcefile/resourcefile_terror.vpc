@@ -1,0 +1,11 @@
+$Macro OUTLIBNAME "resourcefile"
+$Macro OUTLIBDIR "$SRCDIR/runtime/lib"
+$Include "resourcefile.vpc"
+$Configuration
+{
+ $Compiler
+ {
+  $PreprocessorDefinitions "$BASE;TERROR"
+ }
+}
+

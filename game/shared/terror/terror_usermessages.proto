@@ -1,0 +1,9 @@
+option optimize_for = SPEED;
+option cc_generic_services = false;
+// Dedicated game-specific envelope. Native CS:GO user-message IDs remain unchanged.
+enum TerrorUserMessageType { TERROR_UM_LEGACY = 200; }
+message CTerrorLegacyUserMessage {
+ optional string name = 1;
+ optional bytes payload = 2;
+ optional uint32 payload_bits = 3;
+}

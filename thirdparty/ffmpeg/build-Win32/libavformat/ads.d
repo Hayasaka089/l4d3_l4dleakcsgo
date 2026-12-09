@@ -1,0 +1,1 @@
+libavformat/ads.o:

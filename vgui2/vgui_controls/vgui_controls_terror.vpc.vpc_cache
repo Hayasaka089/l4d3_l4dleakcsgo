@@ -1,0 +1,13 @@
+"vpc_cache"
+{
+	"CacheVersion"		"1"
+	"win64"
+	{
+		"CRCFile"		"vgui_controls_terror_win64_x64.vcxproj.vpc_crc"
+		"OutputFiles"
+		{
+			"0"		"vgui_controls_terror_win64_x64.vcxproj"
+			"1"		"vgui_controls_terror_win64_x64.vcxproj.filters"
+		}
+	}
+}

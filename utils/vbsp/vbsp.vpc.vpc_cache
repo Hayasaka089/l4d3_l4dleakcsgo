@@ -1,0 +1,22 @@
+"vpc_cache"
+{
+	"CacheVersion"		"1"
+	"win32"
+	{
+		"CRCFile"		"vbsp.vcxproj.vpc_crc"
+		"OutputFiles"
+		{
+			"0"		"vbsp.vcxproj"
+			"1"		"vbsp.vcxproj.filters"
+		}
+	}
+	"win64"
+	{
+		"CRCFile"		"vbsp_win64__maptools_terror.vcxproj.vpc_crc"
+		"OutputFiles"
+		{
+			"0"		"vbsp_win64__maptools_terror.vcxproj"
+			"1"		"vbsp_win64__maptools_terror.vcxproj.filters"
+		}
+	}
+}

@@ -1,0 +1,34 @@
+"GameInfo"
+{
+ game "Left 4 Dead 3"
+ title "Left 4 Dead 3"
+ type multiplayer_only
+ GameData "left4dead2.fgd"
+ FileSystem
+ {
+  SteamAppId 480 // Development profile inherited from previous project.
+  SearchPaths
+  {
+   game "|gameinfo_path|."
+   mod "|gameinfo_path|."
+   mod_write "|gameinfo_path|."
+   default_write_path "|gameinfo_path|."
+   gamebin "|gameinfo_path|bin"
+   platform "|gameinfo_path|."
+   platform "|gameinfo_path|../platform"
+   platform "@L4D2@/platform"
+   platform "@L4D2@/hl2"
+   game "@L4D2@/update/pak01_dir.vpk"
+   game "@L4D2@/update"
+   game "@L4D2@/left4dead2_dlc3/pak01_dir.vpk"
+   game "@L4D2@/left4dead2_dlc3"
+   game "@L4D2@/left4dead2_dlc2/pak01_dir.vpk"
+   game "@L4D2@/left4dead2_dlc2"
+   game "@L4D2@/left4dead2_dlc1/pak01_dir.vpk"
+   game "@L4D2@/left4dead2_dlc1"
+   game "@L4D2@/left4dead2/pak01_dir.vpk"
+   game "@L4D2@/left4dead2"
+  }
+ }
+}
+

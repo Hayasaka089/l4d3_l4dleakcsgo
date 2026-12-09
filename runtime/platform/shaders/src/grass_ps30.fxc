@@ -1,0 +1,75 @@
+// STATIC: "CSM_MODE" "0..3"
+
+#include "common_ps_fxc.h"
+#include "shader_constant_register_map.h"
+
+// Two cascades cover the foreground grass. The standard sampler uses the
+// renderer's shadow format and filter mode on each GPU.
+#define CASCADE_SIZE 2
+sampler CSMDepthAtlasSampler : register( s15 );
+#include "csm_common_fxc.h"
+
+sampler LightmapSampler : register( s0 );
+sampler BladeSampler : register( s1 );
+const float4 g_Root : register( c0 );
+const float4 g_Tip : register( c1 );
+const float4 g_Controls : register( c2 ); // Alpha threshold, albedo, water fog, depth output
+const float4 g_SunControl : register( c3 );
+const float4 g_EnvironmentSun : register( c90 );
+const float4 g_EnvironmentBakedLight : register( c91 );
+const float4 g_Eye : register( PSREG_EYEPOS_SPEC_EXPONENT );
+const float4 g_Fog : register( PSREG_FOG_PARAMS );
+
+float3 GrassIrradiance( float4 baked, float3 position, float sideShade )
+{
+	float3 diffuse = baked.rgb;
+	float3 direct = 0.0;
+	if ( g_SunControl.x > 0.5 )
+	{
+		const float3 luminance = float3( 0.2125, 0.7154, 0.0721 );
+		const bool accurate = g_SunControl.y > 0.5;
+		const bool dynamicSun = g_EnvironmentSun.w > 0.0;
+		const float3 bakedDirect = accurate ? min( diffuse, g_vCSMLightColor.rgb * baked.a )
+			: diffuse * saturate( baked.a / max( dot( diffuse, luminance ), 0.001 ) );
+		if ( dynamicSun )
+		{
+			diffuse = max( diffuse - bakedDirect, 0.0 );
+			if ( any( g_EnvironmentSun.rgb > 0.0 ) && g_vCSMLightDir.z > 0.0 )
+			{
+				const float bakedVisibility = accurate ? baked.a : baked.a / max( dot( g_vCSMLightColor.rgb, luminance ), 0.001 );
+				const float shadow = saturate( bakedVisibility * 3.0 ) * CSMComputeShadowing( position );
+				const float facing = saturate( g_vCSMLightDir.z * 0.65 + ( 1.0 - g_vCSMLightDir.z ) * sideShade * 0.62 );
+				direct = g_EnvironmentSun.rgb * ( facing * shadow );
+			}
+		}
+		else if ( baked.a > 0.0 )
+		{
+			diffuse = max( diffuse - bakedDirect * ( 1.0 - CSMComputeShadowing( position ) ), 0.0 );
+		}
+	}
+	return diffuse * g_EnvironmentBakedLight.rgb * LIGHT_MAP_SCALE + direct;
+}
+
+float4 main( float4 blade : TEXCOORD0, float4 worldPosition : TEXCOORD1, float2 lightmap : TEXCOORD2 ) : COLOR
+{
+	float3 albedo = 1.0;
+	if ( g_Controls.y > 0.5 )
+	{
+		const float4 textureColor = tex2D( BladeSampler, blade.xy );
+		clip( textureColor.a - g_Controls.x );
+		albedo = textureColor.rgb;
+	}
+
+	const float height = 1.0 - blade.y;
+	const float3 tint = lerp( g_Root.rgb, g_Tip.rgb, height );
+	const float shade = ( 0.72 + 0.42 * blade.z ) * ( 0.75 + 0.25 * blade.w );
+	const float3 irradiance = GrassIrradiance( tex2D( LightmapSampler, lightmap ), worldPosition.xyz, blade.w );
+	const float3 color = albedo * tint * irradiance * shade * LINEAR_LIGHT_SCALE;
+	const bool underwater = g_Controls.z > 0.5;
+	const float fog = underwater
+		? CalcWaterFogAlpha( g_Fog.y, g_Eye.z, worldPosition.z, worldPosition.w, g_Fog.w )
+		: CalcRangeFogFactorNonFixedFunction( worldPosition.xyz, g_Eye.xyz, g_Fog.z, g_Fog.x, g_Fog.w );
+	const float3 finalColor = lerp( color, g_LinearFogColor.rgb, underwater ? fog : fog * fog );
+	const float alpha = underwater ? fog : ( g_Controls.w > 0.5 ? DepthToDestAlpha( worldPosition.w ) : 1.0 );
+	return float4( finalColor, alpha );
+}

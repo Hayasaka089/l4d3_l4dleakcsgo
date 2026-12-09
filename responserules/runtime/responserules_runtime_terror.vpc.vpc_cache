@@ -1,0 +1,13 @@
+"vpc_cache"
+{
+	"CacheVersion"		"1"
+	"win64"
+	{
+		"CRCFile"		"responserules_runtime_terror_win64_x64.vcxproj.vpc_crc"
+		"OutputFiles"
+		{
+			"0"		"responserules_runtime_terror_win64_x64.vcxproj"
+			"1"		"responserules_runtime_terror_win64_x64.vcxproj.filters"
+		}
+	}
+}

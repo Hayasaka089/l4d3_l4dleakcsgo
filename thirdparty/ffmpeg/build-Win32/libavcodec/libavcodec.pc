@@ -1,0 +1,14 @@
+prefix=
+exec_prefix=${prefix}
+libdir=/lib
+includedir=/include
+
+Name: libavcodec
+Description: FFmpeg codec library
+Version: 63.23.102
+Requires: 
+Requires.private: libswresample >= 7.5.100, libavutil >= 61.18.100
+Conflicts:
+Libs: -L${libdir}  -lavcodec 
+Libs.private: mfuuid.lib ole32.lib strmiids.lib ole32.lib user32.lib
+Cflags: -I${includedir}

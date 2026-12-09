@@ -1,0 +1,3 @@
+// PBR Vertex Shader 2.0 / Pixel Shader 2.b fallback.
+pbr_vs20b.fxc
+pbr_ps20b.fxc

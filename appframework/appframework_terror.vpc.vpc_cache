@@ -1,0 +1,22 @@
+"vpc_cache"
+{
+	"CacheVersion"		"1"
+	"win32"
+	{
+		"CRCFile"		"appframework_terror.vcxproj.vpc_crc"
+		"OutputFiles"
+		{
+			"0"		"appframework_terror.vcxproj"
+			"1"		"appframework_terror.vcxproj.filters"
+		}
+	}
+	"win64"
+	{
+		"CRCFile"		"appframework_terror_win64_x64.vcxproj.vpc_crc"
+		"OutputFiles"
+		{
+			"0"		"appframework_terror_win64_x64.vcxproj"
+			"1"		"appframework_terror_win64_x64.vcxproj.filters"
+		}
+	}
+}

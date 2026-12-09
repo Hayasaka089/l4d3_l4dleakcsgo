@@ -1,0 +1,343 @@
+//========= Copyright (c) 1996-2008, Valve Corporation, All rights reserved. ============//
+
+// STATIC: "FLASHLIGHT"					"0..1"
+
+// STATIC: "FLASHLIGHTDEPTHFILTERMODE"	"0..0"	[ps20]
+// STATIC: "FLASHLIGHTDEPTHFILTERMODE"	"0..2"	[ps20b] [PC]
+// STATIC: "FLASHLIGHTDEPTHFILTERMODE"	"0..0"	[ps20b] [XBOX]
+// STATIC: "FLASHLIGHTDEPTHFILTERMODE"	"0..2"	[ps30]  [PC]
+// STATIC: "DETAILTEXTURE"				"0..1"
+// STATIC: "WORLD_NORMAL"				"0..0"	[ps20b] [PC]
+// STATIC: "WORLD_NORMAL"				"0..1"	[ps30]	[PC]
+// STATIC: "WORLD_NORMAL"				"0..0"	[XBOX]
+// STATIC: "WOUNDED"					"0..1"
+// STATIC: "DEPTHONLY"					"0..1"
+// STATIC: "BURNDETAILTEXTURE"			"0..1"
+// STATIC: "EYEGLOW"					"0..0" [ = 0; ] [ps20]
+// STATIC: "EYEGLOW"					"0..1" [ps20b]
+// STATIC: "EYEGLOW"					"0..1" [ps30]
+// STATIC: "TRANSLUCENT"				"0..1"
+
+#include "common_fog_ps_forcevertexfog_fxc.h"
+// DYNAMIC: "NUM_LIGHTS"				"0..4"
+// DYNAMIC: "FLASHLIGHTSHADOWS"			"0..0"	[ps20]
+// DYNAMIC: "FLASHLIGHTSHADOWS"			"0..1"	[ps20b]
+// DYNAMIC: "FLASHLIGHTSHADOWS"			"0..1"	[ps30]
+
+// We don't care about flashlight depth unless the flashlight is on
+// SKIP: ( $FLASHLIGHT == 0 ) && ( $FLASHLIGHTSHADOWS == 1 )
+
+// We don't care about uberlight unless the flashlight is on
+// SKIP: ( $FLASHLIGHT == 0 ) && ( $UBERLIGHT == 1 )	[ps30]
+
+// SKIP: ( $DEPTHONLY == 1 ) && ( $NUM_LIGHTS > 0 )
+// SKIP: ( $DEPTHONLY == 1 ) && ( $FLASHLIGHTSHADOWS == 1 )
+
+// Flashlight pass doesn't need different numbers of lights:
+// SKIP: ( $FLASHLIGHT == 1 ) && ( $NUM_LIGHTS > 0 )	[PC]
+
+#include "common_flashlight_fxc.h"
+#include "shader_constant_register_map.h"
+#include "common_shinyblood_fxc.h"
+#define PIXELSHADER
+#include "common_infected_fxc.h"
+#include "common_vertexlitgeneric_dx9.h"
+
+#ifdef _X360
+	#define SINGLE_PASS_FLASHLIGHT 1
+#else
+	#define SINGLE_PASS_FLASHLIGHT 0
+#endif
+
+const float4 g_DiffuseModulation					: register( PSREG_DIFFUSE_MODULATION );
+const float4 g_EnvmapTint_ShadowTweaks				: register( PSREG_ENVMAP_TINT__SHADOW_TWEAKS );		// w controls spec mask
+//const float3 cAmbientCube[6]						: register( PSREG_AMBIENT_CUBE );
+float4 g_cBloodColor_WaterFogOORange				: register( PSREG_AMBIENT_CUBE );
+float4 g_vShaderParams								: register( c5 );
+#define g_flBurnStrength g_vShaderParams.x
+float4 g_vShaderParams2								: register( c6 );
+#define g_flEyeGlowFlashlightBoost g_vShaderParams2.x
+float4 g_vWoundUVScaleBias1							: register( c7 );
+float4 g_vWoundUVScaleBias2							: register( c8 );
+
+const float4 g_FogParams							: register( PSREG_FOG_PARAMS );
+const float4 g_FlashlightAttenuationFactors			: register( PSREG_FLASHLIGHT_ATTENUATION );			// On non-flashlight pass, x has rim mask control
+const float3 g_FlashlightPos						: register( PSREG_FLASHLIGHT_POSITION_RIM_BOOST );
+const float4x4 g_FlashlightWorldToTexture			: register( PSREG_FLASHLIGHT_TO_WORLD_TEXTURE );
+const float4 g_FresnelSpecParams					: register( PSREG_FRESNEL_SPEC_PARAMS );			// xyz are fresnel, w is specular boost
+#define g_vFresnelRanges				g_FresnelSpecParams.xyz
+#define g_fSpecularBoost				g_FresnelSpecParams.w
+
+const float4 g_SpecularRimParams					: register( PSREG_SPEC_RIM_PARAMS );				// xyz are specular tint color, w is rim power
+#define g_cSpecularTint					g_SpecularRimParams.xyz
+
+PixelShaderLightInfo cLightInfo[3]					: register( PSREG_LIGHT_INFO_ARRAY );				// 2 registers each - 6 registers total (4th light spread across w's)
+
+float3 g_vEyePos									: register( PSREG_EYEPOS_SPEC_EXPONENT );
+float4 g_vUVTransform								: register( PSREG_SHADER_CONTROLS_2 );
+#define g_flGradSelectSkin g_vUVTransform.z
+#define g_flGradSelectTint g_vUVTransform.w
+
+float4 g_vGradSelect								: register( PSREG_SELFILLUM_SCALE_BIAS_EXP );
+#define g_vMaskRange_x g_vGradSelect.x
+#define g_vMaskRange_y g_vGradSelect.y
+#define g_flCutoutTextureBias g_vGradSelect.z
+#define g_fAmbientOcclusionStrength g_vGradSelect.w
+
+float4 g_cEyeGlowColor								: register( PSREG_SELFILLUMTINT );
+#define g_fBloodSpecBoost	g_cEyeGlowColor.a
+float4 g_vSpecPowers								: register( PSREG_SHADER_CONTROLS );
+#define g_fDetailSpecPower	g_vSpecPowers.x
+#define g_fSkinSpecPower	g_vSpecPowers.y
+#define g_fGenSpecPower		g_vSpecPowers.z
+#define g_fBloodSpecPower	g_vSpecPowers.w
+
+sampler BaseTextureSampler		: register( s0 );	// Collection of channels
+sampler ShadowDepthSampler		: register( s1 );	// Flashlight shadow depth map sampler
+sampler NormalizeRandRotSampler	: register( s2 );	// Normalization / RandomRotation samplers
+sampler FlashlightSampler		: register( s3 );	// Flashlight cookie
+#if ( DETAILTEXTURE )
+	sampler DetailSampler		: register( s4 );	// detail texture
+#endif
+sampler ColorLookupSampler		: register( s5 );	// Color lookup into gradients
+sampler g_tCutOutDecalMap		: register( s6 );	// Cutout texture
+sampler BurnSampler				: register( s8 );
+
+#if !defined( _X360 ) && defined( SHADER_MODEL_PS_3_0 )
+sampler AmbientOcclusionSampler	: register( s7 );	// screen space ambient occlusion sampler on PC
+#endif
+
+
+#define FLASHLIGHT_ONLY ( FLASHLIGHT && !SINGLE_PASS_FLASHLIGHT )
+
+float4 main( PS_INPUT i ) : COLOR
+{
+	float flSplatterMask = 0.0f;
+	#if ( WOUNDED )
+	{
+		flSplatterMask = tex2D( g_tCutOutDecalMap, g_vWoundUVScaleBias1.xy * saturate( i.vWoundUvs.xy ) + g_vWoundUVScaleBias1.zw );
+		flSplatterMask = max( flSplatterMask, tex2D( g_tCutOutDecalMap, g_vWoundUVScaleBias2.xy * saturate( i.vWoundUvs.zw ) + g_vWoundUVScaleBias2.zw ) );
+		clip( min( g_flCutoutTextureBias - flSplatterMask, i.vProjPos_flCullDist.w - 1.0 ) );
+	}
+	#endif
+
+	#if ( DEPTHONLY )
+		return float4( 1, 1, 1, g_DiffuseModulation.a );
+	#else
+
+	// base texture B and A stores channels for (skin tint mask, color tint mask), luminosity
+	float4 vMasks = tex2D( BaseTextureSampler, i.baseTexCoord_detailTexCoord.xy );
+	// base texture R and G stores multiple charts of (detail blend mask, spec mask), (blood mask, eye mask)
+	vMasks.rg = tex2D( BaseTextureSampler, i.baseTexCoord_detailTexCoord.xy * 0.5 + g_vUVTransform.xy ).rg;
+	vMasks.rgb = vMasks.rgb * 2.0f - 1.0f;
+	#if ( DETAILTEXTURE == 1 )
+		float fDetailMask = saturate( vMasks.r );
+	#else
+		float fDetailMask = 0.0f;
+	#endif
+	float fBloodMask = smoothstep( g_vMaskRange_x, g_vMaskRange_y, saturate( vMasks.g ) + flSplatterMask );
+	float fSkinColorMask = saturate( vMasks.b );
+	float fSpecMask = saturate( -vMasks.r );
+	float fColorTintMask = saturate( -vMasks.b );
+	float fLuminosityGamma = vMasks.a;
+	float fLuminosityLinear = fLuminosityGamma * fLuminosityGamma;	// Squaring fLuminosityGamma to get it into linear color space. Alpha channel isn't affected by srgb-ness of the texture fetch so we have to do this manually no matter what.
+
+	// combine layers for final base color
+	// TODO: Does skin color really need a texture lookup or is a constant color enough?
+	// TODO: Precompute exact y coord for color lookup texture and stuff them into constants
+	float3 cSkinColor = tex2D( ColorLookupSampler, float2( fLuminosityGamma, g_flGradSelectSkin ) );
+	cSkinColor = lerp( fLuminosityLinear, cSkinColor, fSkinColorMask );
+	float3 cTintColor = tex2D( ColorLookupSampler, float2( fLuminosityGamma, g_flGradSelectTint ) );
+	cTintColor = lerp( cSkinColor, cTintColor, fColorTintMask );
+
+	float4 cDetailColor_DetailSpecMask = float4( 0.5, 0.5, 0.5, 0.0 );
+	#if ( DETAILTEXTURE == 1 )
+		cDetailColor_DetailSpecMask = tex2D( DetailSampler, i.baseTexCoord_detailTexCoord.wz );
+	#endif
+	float3 cBloodColor = lerp( 1.0f, g_cBloodColor_WaterFogOORange.xyz, fBloodMask );
+	// TODO: Do we want to apply the detail texture after tinting?
+	float3 cBaseColor = cBloodColor * lerp( cTintColor, fLuminosityLinear * cDetailColor_DetailSpecMask.rgb * 2.0, fDetailMask );	// detail tex is mod2x, blood is modulate
+
+	#if ( BURNDETAILTEXTURE )
+		float4 cBurnColor = tex2D( BurnSampler, i.baseTexCoord_detailTexCoord.zw );
+		// skin burns half as fast as clothing
+		cBaseColor.rgb = lerp( cBaseColor.rgb, cBurnColor.rgb, saturate( ( 2.0 * g_flBurnStrength + cBurnColor.a ) - ( fSkinColorMask * g_flBurnStrength + 1.0 ) ) );
+	#endif
+
+	// specular params
+	/*	TODO: Deal with rim
+	float fFresnel = 1.0f - saturate( dot( fvNormal, fvViewDirection ) );
+	float fMappedFresnel = lerp(lerp( fvFresnelCurve.x, fvFresnelCurve.y, min( 1.0f, fFresnel*2.0f ) ), fvFresnelCurve.z, max( 0.0f, fFresnel*2.0f - 1.0f ) );
+	float fRimFresnel = pow( fFresnel, fRimPower );
+	*/
+	
+	#if ( !SHADER_MODEL_PS_2_0 )
+		fSpecMask = saturate( lerp ( fSpecMask /* * fFresnel */, cDetailColor_DetailSpecMask.a, fDetailMask ) );
+		fSpecMask = lerp( fSpecMask, g_fBloodSpecBoost, fBloodMask * cDetailColor_DetailSpecMask.a );
+
+		// the pow thing is broken (never gets over 1.0)
+		float fDetailGloss = g_fDetailSpecPower;	// * max( 1.0f, pow( cDetailColor_DetailSpecMask.a, 12.0 ) );	// detail spec mask does double-duty as exponent scale
+	
+		float fSpecExp = lerp( g_fSkinSpecPower, fDetailGloss, fDetailMask );	// blend skin spec and detail spec
+		fSpecExp = lerp( lerp( g_fGenSpecPower, fSpecExp, fSkinColorMask ), g_fBloodSpecPower, fBloodMask );	// blend generic and skin and blood spec
+		//float4 fvTotalSpecular  = fvAmbientColor * fvSpecColor * fSpecIntensity * fNDotL * fvLightColor;
+	#endif
+	
+	// Unpacking for convenience
+	float3 vProjPos = i.vProjPos_flCullDist.xyz;
+	float3 vWorldPos = i.worldPos;
+	float4 vLightAtten = i.lightAtten;
+
+	// We need a normal if we're doing any lighting
+	float3 worldSpaceNormal = normalize( i.worldSpaceNormal_AODepth.xyz );
+
+	float3 vEyeDir = normalize( g_vEyePos.xyz - i.worldPos.xyz );
+
+	#if ( !SHADER_MODEL_PS_2_0 )
+		float fFresnelRanges = FresnelHack( worldSpaceNormal, vEyeDir, g_vFresnelRanges, fSpecMask );
+	#endif
+
+	float3 diffuseLighting = float3( 0.0f, 0.0f, 0.0f );
+	#if ( !FLASHLIGHT_ONLY )
+	{
+		// Doing all diffuse lighting in the vertex shader.
+		diffuseLighting = i.diffuseLighting;
+
+		// IRRADIANCE CUBE LIGHTING TEST CODE
+		//diffuseLighting = AmbientLight( worldSpaceNormal, cAmbientCube );
+	}
+	#endif	
+
+	float3 specularLighting = float3( 0.0f, 0.0f, 0.0f );
+	#if ( !FLASHLIGHT_ONLY && !SHADER_MODEL_PS_2_0 )
+	{
+		float3 dummyRimLighting;
+		// Summation of specular from all local lights besides the flashlight
+		PixelShaderDoSpecularLighting( vWorldPos, worldSpaceNormal,
+			fSpecExp, vEyeDir, vLightAtten,
+			NUM_LIGHTS, cLightInfo, false, BaseTextureSampler /*unused*/, fFresnelRanges, false, 0.0f, 1.0f,
+
+			// Outputs
+			specularLighting, dummyRimLighting );
+	}
+	#endif
+	#if ( FLASHLIGHT )
+	{
+		float4 flashlightSpacePosition = mul( float4( vWorldPos, 1.0f ), g_FlashlightWorldToTexture );
+
+		#if ( SHADER_MODEL_PS_2_0 )
+		{
+			diffuseLighting.xyz += DoFlashlight( g_FlashlightPos, vWorldPos, flashlightSpacePosition, worldSpaceNormal, 
+								g_FlashlightAttenuationFactors.xyz, g_FlashlightAttenuationFactors.w, FlashlightSampler, ShadowDepthSampler,
+								NormalizeRandRotSampler, FLASHLIGHTDEPTHFILTERMODE, FLASHLIGHTSHADOWS, true,
+								vProjPos.xy / vProjPos.z, true );
+		}
+		#else
+		{
+			float3 diffuseLightingFromFlashlight;
+			float3 specularLightingFromFlashlight = float3( 0.0f, 0.0f, 0.0f );
+
+			DoSpecularFlashlight( g_FlashlightPos, vWorldPos, flashlightSpacePosition, worldSpaceNormal, 
+							g_FlashlightAttenuationFactors.xyz, g_FlashlightAttenuationFactors.w,
+							FlashlightSampler, ShadowDepthSampler, NormalizeRandRotSampler, FLASHLIGHTDEPTHFILTERMODE, FLASHLIGHTSHADOWS, vProjPos.xy / vProjPos.z,
+							fSpecExp, vEyeDir, false, /*DiffuseWarpSampler*/ BaseTextureSampler /*unused*/, false, /*SpecularWarpSampler*/ BaseTextureSampler /*unused*/, fFresnelRanges, g_EnvmapTint_ShadowTweaks,
+
+							// These two values are output
+							diffuseLightingFromFlashlight, specularLightingFromFlashlight );
+
+			specularLighting += specularLightingFromFlashlight;
+			diffuseLighting += diffuseLightingFromFlashlight;
+		}
+		#endif
+	}
+	#endif	
+
+	/*	TEST CODE FOR IRRADIANCE CUBE REFLECTION
+	float3 vReflect = -vEyeDir + 2.0 * dot( worldSpaceNormal, vEyeDir ) * worldSpaceNormal;
+	specularLighting = AmbientLight( vReflect, cAmbientCube ); 
+	*/
+
+	#if ( !SHADER_MODEL_PS_2_0 )
+		// Modulate with spec mask, boost and tint
+		specularLighting *= g_cSpecularTint * g_fSpecularBoost * fSpecMask;
+
+		// TODO: Deal with rim?
+		// From Brownen's prototype: float fSpecIntensity   = lerp( pow( fRDotV, fGlossMask ) * fSpecBoost * fSpecMask, fRDotV * fRimSpecBoost, fRimFresnel );
+
+		specularLighting *= fFresnelRanges;
+	#endif
+
+	// Eye glow
+	#if ( EYEGLOW && !SHADER_MODEL_PS_2_0 )
+	{
+		float fEyeGlowMask = saturate( 1.1 * (-vMasks.g) - 0.1 );	// Condition mask to make sure most of it is pure black
+		float flEnvironmentEyeGlowScale = 2.0 * dot( i.diffuseLighting.xyz, float3( 0.33, 0.33, 0.33 ) );
+		float3 cEyeGlowColor = g_cEyeGlowColor * lerp( flEnvironmentEyeGlowScale, g_flEyeGlowFlashlightBoost, FLASHLIGHT );
+		float flEyeGlowSpec = saturate( dot( worldSpaceNormal.xyz, vEyeDir.xyz ) );
+		flEyeGlowSpec = pow( flEyeGlowSpec, 30.0 );
+		specularLighting += fEyeGlowMask * cEyeGlowColor * flEyeGlowSpec;
+	}
+	#endif
+
+	// Screen-space dynamic ambient occlusion on PC, ps_3_0 only
+	float fAmbientOcclusion = 1.0f;
+	#if ( !defined( _X360 ) && defined( SHADER_MODEL_PS_3_0 ) )
+	{
+		fAmbientOcclusion = lerp( 1.0f, tex2D( AmbientOcclusionSampler, ComputeScreenPos( i.vPos ) ).r, g_fAmbientOcclusionStrength );
+	}
+	#endif
+
+	float3 result = ( specularLighting + cBaseColor.rgb * diffuseLighting.rgb ) * fAmbientOcclusion;
+	//float3 result = diffuseLighting;
+	//float3 result = specularLighting;
+
+	float fogFactor;
+	float flVertexFogFactor = 0.0f;
+	#if ( !HARDWAREFOGBLEND && !DOPIXELFOG )
+	{
+		flVertexFogFactor = i.vTexKillPos_fog.w;
+	}
+	#endif
+
+	float4 fogParamsModified = g_FogParams.xyzw;
+//	fogParamsModified.z *= g_flFogMaxDensityScalar;
+
+	fogFactor = flVertexFogFactor;
+
+	#if ( ( HEIGHT_FOG ) && ( PIXELFOGTYPE == PIXEL_FOG_TYPE_RANGE ) )
+	{
+		float flHeightFogFactor = pow( saturate( ( i.worldPos_projPosZ.z * g_flHeightFogPositionScale ) + g_flHeightFogPositionBias ), g_flHeightFogExp );
+		fogFactor = saturate( fogFactor + flHeightFogFactor );
+	}
+	#endif
+
+	float alpha = g_DiffuseModulation.a;
+
+	#if ( TRANSLUCENT == 0 )
+	{
+		// Calculate the value to write to dest alpha for water fog.
+		float waterZ = g_FogParams.y;
+		float flOORange = g_cBloodColor_WaterFogOORange.w;
+		float worldPosZ = vWorldPos.z;
+		alpha = CalcWaterFogAlpha( waterZ, 0.0f, worldPosZ, 0.0f, flOORange );
+	}
+	#endif
+
+	#if ( ( TRANSLUCENT == 1 ) && FLASHLIGHT_ONLY )
+	{
+		// fade out additive flashlight with alpha
+		result.rgb *= g_DiffuseModulation.a;
+	}
+	#endif
+
+	#if ( WORLD_NORMAL )
+	{
+		return float4( worldSpaceNormal, i.worldSpaceNormal_AODepth.w );
+	}
+	#else
+	{
+		return FinalOutput( float4( result.rgb, alpha ), fogFactor, PIXELFOGTYPE, TONEMAP_SCALE_LINEAR );
+	}
+	#endif
+#endif // ( DEPTHONLY )
+}

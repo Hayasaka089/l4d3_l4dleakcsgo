@@ -1,0 +1,1 @@
+libavformat/rso.o:

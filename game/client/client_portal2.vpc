@@ -1,0 +1,42 @@
+//-----------------------------------------------------------------------------
+//	CLIENT_PORTAL2.VPC
+//
+//	Project Script
+//-----------------------------------------------------------------------------
+
+$Macro GAMENAME 	"portal2"
+
+$Include "client_portal_base.vpc"
+
+$Configuration
+{
+	$Compiler
+	{
+		$AdditionalIncludeDirectories	".\hl2;.\hl2\elements;$SRCDIR\game\shared\hl2;$SRCDIR\game\shared\episodic;..\..\public;;$SRCDIR\game\shared\multiplayer;$SRCDIR\game\shared\portal;;.\portal;$BASE"
+		$PreprocessorDefinitions		"$BASE;HL2_CLIENT_DLL;PORTAL2;PORTAL"
+	}
+}
+
+$Project "Client (Portal 2)"
+{
+	$Folder	"Source Files"
+	{
+		$Folder	"Portal"
+		{
+			
+			$Folder "Portal 2"
+			{
+				$File	"portal2\hud_viewfinder.cpp"
+				$File	"portal2\hud_photo_inventory.cpp"
+				$File	"portal2\hud_indicator.cpp"
+				$File	"portal2\hud_flash.cpp"
+				$File	"portal2\c_item_photo.cpp"
+				$File	"portal2\aperture_render_targets.cpp"
+				$File	"portal2\aperture_render_targets.h"
+				$File	"portal2\c_npc_hover_turret.cpp"
+			}
+			$File	"$SRCDIR\game\shared\portal\portal_gamerules.cpp"
+			$File	"$SRCDIR\game\shared\portal\portal_gamerules.h"
+		}
+	}
+}

@@ -1,0 +1,41 @@
+//===== Copyright © 1996-2005, Valve Corporation, All rights reserved. ======//
+//
+// Purpose: 
+//
+// $NoKeywords: $
+//===========================================================================//
+
+#ifndef FILESYSTEM_ENGINE_H
+#define FILESYSTEM_ENGINE_H
+#ifdef _WIN32
+#pragma once
+#endif
+
+
+//-----------------------------------------------------------------------------
+// Forward declarations
+//-----------------------------------------------------------------------------
+class IFileSystem;
+class CSysModule;
+
+
+//-----------------------------------------------------------------------------
+// Filesystem interface
+//-----------------------------------------------------------------------------
+extern IFileSystem *g_pFileSystem;
+
+
+//-----------------------------------------------------------------------------
+// Loads DLLs through the file system (used by steam)
+//-----------------------------------------------------------------------------
+CSysModule *FileSystem_LoadModule(const char *path);
+void FileSystem_UnloadModule(CSysModule *pModule);
+
+void FileSystem_SetWhitelistSpewFlags();
+#ifdef TERROR
+void FileSystem_UpdateAddonSearchPaths(IFileSystem *fileSystem);
+void FileSystem_UpdateAddonSearchPaths(IFileSystem *fileSystem, bool reloadResources);
+void FileSystem_ManageAddonsForActiveSession( bool bIsVanilla, const char *pMissionName, const char *pGameMode );
+#endif
+
+#endif // FILESYSTEM_ENGINE_H

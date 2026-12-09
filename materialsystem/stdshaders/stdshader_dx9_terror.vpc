@@ -1,0 +1,19 @@
+$Include "stdshader_dx9.vpc"
+$Project
+{
+ $Folder "Terror"
+ {
+  $File "TerrorSkyLDR.cpp"
+  $File "grass.cpp" [$WINDOWS]
+  $File "grass_vs30.fxc" [$WINDOWS]
+  $File "grass_ps30.fxc" [$WINDOWS]
+  $File "terror_vertexlit_and_unlit_generic_vs20.fxc"
+  $File "terror_vertexlit_and_unlit_generic_ps2x.fxc"
+  $File "infected.cpp"
+ }
+ $Folder "Infected Shaders" [$WINDOWS]
+ {
+  $Shaders "infected_dx9_20b.txt"
+  $Shaders "infected_dx9_30.txt"
+ }
+}

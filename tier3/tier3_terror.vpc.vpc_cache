@@ -1,0 +1,22 @@
+"vpc_cache"
+{
+	"CacheVersion"		"1"
+	"win32"
+	{
+		"CRCFile"		"tier3_terror.vcxproj.vpc_crc"
+		"OutputFiles"
+		{
+			"0"		"tier3_terror.vcxproj"
+			"1"		"tier3_terror.vcxproj.filters"
+		}
+	}
+	"win64"
+	{
+		"CRCFile"		"tier3_terror_win64_x64.vcxproj.vpc_crc"
+		"OutputFiles"
+		{
+			"0"		"tier3_terror_win64_x64.vcxproj"
+			"1"		"tier3_terror_win64_x64.vcxproj.filters"
+		}
+	}
+}

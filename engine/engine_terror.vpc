@@ -1,0 +1,13 @@
+$Macro OUTBINNAME "engine"
+//-----------------------------------------------------------------------------
+//	ENGINE.VPC
+//
+//	Project Script
+//-----------------------------------------------------------------------------
+
+$macro EPROJ "engine"
+$macro ESRCDIR "."
+$macro EXTRADEFINES "TERROR"
+$Macro TERROR "1"
+
+$include "engine_inc_terror.vpc"
