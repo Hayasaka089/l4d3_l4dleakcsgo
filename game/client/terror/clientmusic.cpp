@@ -32,6 +32,12 @@ ConVar MusicMasterDebug( "music_master_debug", "0", FCVAR_CHEAT );
 
 
 #define SURVIVOR_DEATH_SOUND  "Event.SurvivorDeath"
+#define SURVIVOR_DEATH_SOUND_L4D1 "Event.SurvivorDeath_L4D1"
+
+static bool IsSurvivorDeathCue( const char *sound )
+{
+	return !Q_strcmp( sound, SURVIVOR_DEATH_SOUND ) || !Q_strcmp( sound, SURVIVOR_DEATH_SOUND_L4D1 );
+}
 
 void DEBUG_DrawScalarMeter( float fvalue, const char *title, int entryIndex , int totalEntries)
 {
@@ -318,16 +324,8 @@ Music::Music( C_TerrorPlayer *me )
 		m_masterMultiTrack->SetAllEngagement(false);
 		m_masterMultiTrack->SetAllSplitEngagement(false);
 	}
-	char trackStr[ 128 ];
-	int dummy = 0;
-	if ( MusicMasterMultiTrack::GetSoundTrackName( SURVIVOR_DEATH_SOUND, trackStr, sizeof( trackStr ), dummy ) )
-	{
-		m_sSurvivorDeathTrackName = trackStr;
-	}
-	else
-	{
-		Assert( !"Unable to find track name for survivor death sound!!!" );
-	}
+	// The actual death cue and its track are selected by the server and
+	// resolved from the sound script in PlayCommand, not at construction.
 }
 void Music::Init( void )
 {
@@ -640,6 +638,11 @@ void Music::PlayCommand(const char *sound, float fadeTime, int emitIndex, Vector
 	// NOTE: this could be problematic as it checks for Entry name and not wave file!! But it's probably fine
 	if(!m_masterMultiTrack->QueueClip(mTrack, sound, fadeTime, emitIndex, pPlayPos))
 		MusicMsg("PlayCommand: %s : %s already queued.\n",  m_me->GetPlayerName(), sound);
+
+	// Remember the actual authored track only if the personal death cue
+	// was accepted by the queue. DeathHit is a different, broadcast cue.
+	if ( IsSurvivorDeathCue( sound ) && m_masterMultiTrack->HasClipOnTrack( sound, mTrack ) )
+		m_sSurvivorDeathTrackName = mTrack;
 	
 }
 void TestPlay( const CCommand &args )
@@ -792,7 +795,12 @@ void Music::Update( void )
  */
 bool Music::HasDeathMusicPendingOrPlaying() const
 {
-	return m_masterMultiTrack && m_masterMultiTrack->HasClipOnTrack( SURVIVOR_DEATH_SOUND, m_sSurvivorDeathTrackName.String() );
+	if ( !m_masterMultiTrack || m_sSurvivorDeathTrackName.IsEmpty() )
+		return false;
+
+	const char *track = m_sSurvivorDeathTrackName.String();
+	return m_masterMultiTrack->HasClipOnTrack( SURVIVOR_DEATH_SOUND, track ) ||
+		m_masterMultiTrack->HasClipOnTrack( SURVIVOR_DEATH_SOUND_L4D1, track );
 }
 
 void UpdateMusic()

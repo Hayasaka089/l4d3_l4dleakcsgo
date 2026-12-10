@@ -34,6 +34,7 @@ public:
 	virtual void ApplySettings( KeyValues *pInResourceData );
 	virtual void NavigateTo();
 	virtual void NavigateFrom();
+	virtual void OnThink();
 	virtual void ApplySchemeSettings( vgui::IScheme *pScheme );
 	virtual void OnCommand( const char *command );
 	virtual void OnMousePressed( vgui::MouseCode code );
@@ -45,6 +46,8 @@ public:
 	bool	SetActive( const char *pNameId, bool bForce );	
 	bool	GetLastActiveNameId( char *pOutBuffer, int nOutBufferSize );
 	bool	IsScrollBusy();
+	bool IsVerticalLayout() const { return m_bVerticalLayout; }
+	vgui::Panel *NavigateVertical( vgui::Panel *pFrom, int nDirection );
 
 	int		GetNumGameInfos();
 	GameModeInfo_t const * GetGameInfo( int nIndex );
@@ -52,6 +55,14 @@ public:
 
 private:
 	void	SetActiveGameMode( int nActive, bool bKeepFocus );
+	void UpdateVerticalWindow();
+	void ScrollVertical( int nDirection );
+	int VerticalArrowBand() const;
+	int VerticalVisibleCount() const;
+	int VerticalFirstSlot() const;
+	int VerticalLastSlot() const;
+	void GetVerticalCardRect( int nSlot, int &x, int &y, int &w, int &h ) const;
+	void PaintVerticalCarousel();
 	int		NameIdToModeInfo( const char *pNameId );
 	int		DrawColoredText( vgui::HFont hFont, int x, int y, Color color, const char *pAnsiText, float alphaScale = 1.0f );
 	int		DrawSmearBackgroundFade( int x, int y, int wide, int tall );
@@ -90,7 +101,17 @@ private:
 	int			m_nRightArrowY;
 	int			m_nRightArrowOffsetX;
 
-	int			m_nActive;
+	// Opt-in resource layout; absent in retail/Workshop resources.
+	bool m_bVerticalLayout;
+	int m_nVerticalPicX;
+	int m_nVerticalTitleGap;
+	int m_nVerticalPreviewWide;
+	int m_nVerticalPreviewTall;
+	int m_nVerticalVisible;
+	int m_nVerticalArrowGap;
+	float m_flVerticalScrollStart;
+	int m_nVerticalScrollDirection;
+	int m_nActive;
 
 	float		m_startScrollTime;
 	bool		m_bLeftScroll;

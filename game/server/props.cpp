@@ -5300,19 +5300,8 @@ void CBasePropDoor::CalcDoorSounds()
 		VPhysicsGetObject()->SetMaterialIndex( physprops->GetSurfaceIndex("wood") );
 	}
 
-#ifdef TERROR
-	// We're ignoring sounds placed in the map.
-	m_SoundOpen = strSoundOpen;
-	m_SoundClose = strSoundClose;
-	m_SoundMoving = strSoundMoving;
-	m_ls.sLockedSound = strSoundLocked;
-	m_ls.sUnlockedSound = strSoundUnlocked;
-	m_SoundLock = strSoundLock;
-	m_SoundUnlock = strSoundUnlock;
-	m_SoundPound = strSoundPound;
-#else
-	// Any sound data members that are already filled out were specified as level designer overrides,
-	// so they should not be overwritten.
+	// Honor level designer overrides; the model supplies only missing sounds.
+	// Community issue #565: TERROR previously discarded these map keyfields.
 	ASSIGN_STRING_IF_NULL( m_SoundOpen, strSoundOpen );
 	ASSIGN_STRING_IF_NULL( m_SoundClose, strSoundClose );
 	ASSIGN_STRING_IF_NULL( m_SoundMoving, strSoundMoving );
@@ -5321,7 +5310,6 @@ void CBasePropDoor::CalcDoorSounds()
 	ASSIGN_STRING_IF_NULL( m_SoundLock, strSoundLock );
 	ASSIGN_STRING_IF_NULL( m_SoundUnlock, strSoundUnlock );
 	ASSIGN_STRING_IF_NULL( m_SoundPound, strSoundPound );
-#endif
 
 	// Make sure we have real, precachable sound names in all cases.
 	UTIL_ValidateSoundName( m_SoundMoving, "DoorSound.Null" );

@@ -51,7 +51,7 @@ void CHudAbilityTimer::Paint( void )
 		return;
 
 	float progress = ability->GetTimerPercent();
-	progress = clamp( progress, 0.0f, 1.0f );
+	progress = IsFinite( progress ) ? clamp( progress, 0.0f, 1.0f ) : 0.0f;
 
 	m_abilityProgress->SetProgress( progress );
 	if ( ability->IsBeingSuppressed() )
@@ -87,6 +87,8 @@ void CHudAbilityTimer::ApplySchemeSettings( vgui::IScheme *pScheme )
 
 	m_abilityProgress->SetProgressDirection( CircularProgressBar::PROGRESS_CCW );
 	m_abilityProgress->SetFgColor( m_abilityCharging );
+	// Resource reload clears dynamic images. Rebind them on the next draw.
+	Deactivate();
 }
 
 
@@ -95,12 +97,18 @@ bool CHudAbilityTimer::ShouldDraw( void )
 {
 	C_TerrorPlayer *pPlayer = C_TerrorPlayer::GetLocalTerrorPlayer();
 	if( pPlayer == NULL )
+	{
+		Deactivate();
 		return false;
+	}
 	const C_BaseAbility *ability = pPlayer->GetCustomAbility();
 	if( ability == NULL )
+	{
+		Deactivate();
 		return false;
+	}
 
-    bool shouldBeOn = pPlayer->IsAlive();
+	    bool shouldBeOn = pPlayer->IsAlive() && pPlayer->GetTeamNumber() == TEAM_ZOMBIE;
 	if ( shouldBeOn && pPlayer->IsGhost() )
 		shouldBeOn = false;
 

@@ -12,6 +12,9 @@
 #include "materialsystem/imaterialvar.h"
 #include "view_shared.h"
 #include "iviewrender.h"
+#ifdef TERROR
+#include "viewrender.h"
+#endif
 #include "c_world.h"
 #include "materialsystem/materialsystem_config.h"
 
@@ -27,13 +30,16 @@
 
 #define MAX_CSM_CASCADES 3
 
-ConVar cl_csm_enabled( "cl_csm_enabled", "1", FCVAR_DEVELOPMENTONLY, "" );
-ConVar cl_csm_max_shadow_dist("cl_csm_max_shadow_dist", ( IsX360() ) ? "350" : IsPS3() ? "250" : "-1", FCVAR_DEVELOPMENTONLY, "" );
+ConVar cl_csm_enabled( "cl_csm_enabled", "1", FCVAR_RELEASE, "" );
+#ifdef TERROR
+static ConVar cl_csm_allow_legacy_maps( "cl_csm_allow_legacy_maps", "0", FCVAR_CHEAT, "Experimental CSM on BSPs without sunlight lightmap alpha data." );
+#endif
+ConVar cl_csm_max_shadow_dist("cl_csm_max_shadow_dist", ( IsX360() ) ? "350" : IsPS3() ? "250" : "-1", FCVAR_RELEASE, "" );
 
 ConVar cl_csm_capture_state( "cl_csm_capture_state", "0", FCVAR_DEVELOPMENTONLY, "" );
 ConVar cl_csm_clear_captured_state( "cl_csm_clear_captured_state", "0", FCVAR_DEVELOPMENTONLY, "" );
 ConVar cl_csm_debug_render_ztest( "cl_csm_debug_render_ztest", "1", FCVAR_DEVELOPMENTONLY, "" );
-ConVar cl_csm_max_visible_dist("cl_csm_max_visible_dist", "5000", FCVAR_DEVELOPMENTONLY, "" );
+ConVar cl_csm_max_visible_dist("cl_csm_max_visible_dist", "5000", FCVAR_RELEASE, "" );
 ConVar cl_csm_debug_vis_lo_range("cl_csm_debug_vis_lo_range", ".35", FCVAR_DEVELOPMENTONLY, "" );
 ConVar cl_csm_debug_vis_hi_range("cl_csm_debug_vis_hi_range", "1.0", FCVAR_DEVELOPMENTONLY, "" );
 ConVar cl_csm_use_forced_view_matrices("cl_csm_use_forced_view_matrices", "1", FCVAR_DEVELOPMENTONLY, "" );
@@ -55,22 +61,22 @@ ConVar cl_csm_rot_z( "cl_csm_rot_z", "0", FCVAR_DEVELOPMENTONLY );
 
 ConVar cl_csm_disable_culling( "cl_csm_disable_culling", "0", FCVAR_DEVELOPMENTONLY );
 
-ConVar cl_csm_shadows( "cl_csm_shadows", "1", FCVAR_DEVELOPMENTONLY );
-ConVar cl_csm_entity_shadows( "cl_csm_entity_shadows", "1", FCVAR_DEVELOPMENTONLY );
-ConVar cl_csm_static_prop_shadows( "cl_csm_static_prop_shadows", "1", FCVAR_DEVELOPMENTONLY );
-ConVar cl_csm_world_shadows( "cl_csm_world_shadows", "1", FCVAR_DEVELOPMENTONLY );
-ConVar cl_csm_world_shadows_in_viewmodelcascade( "cl_csm_world_shadows_in_viewmodelcascade", ( IsGameConsole() || IsPlatformOSX() ) ? "0" : "1", FCVAR_DEVELOPMENTONLY );
-ConVar cl_csm_sprite_shadows( "cl_csm_sprite_shadows", "1", FCVAR_DEVELOPMENTONLY );
-ConVar cl_csm_rope_shadows( "cl_csm_rope_shadows", "1", FCVAR_DEVELOPMENTONLY );
-ConVar cl_csm_translucent_shadows( "cl_csm_translucent_shadows", ( IsGameConsole() || IsPlatformOSX()  )? "0" : "1", FCVAR_DEVELOPMENTONLY );
-ConVar cl_csm_translucent_shadows_using_opaque_path( "cl_csm_translucent_shadows_using_opaque_path", "1", FCVAR_DEVELOPMENTONLY );
+ConVar cl_csm_shadows( "cl_csm_shadows", "1", FCVAR_RELEASE );
+ConVar cl_csm_entity_shadows( "cl_csm_entity_shadows", "1", FCVAR_RELEASE );
+ConVar cl_csm_static_prop_shadows( "cl_csm_static_prop_shadows", "1", FCVAR_RELEASE );
+ConVar cl_csm_world_shadows( "cl_csm_world_shadows", "1", FCVAR_RELEASE );
+ConVar cl_csm_world_shadows_in_viewmodelcascade( "cl_csm_world_shadows_in_viewmodelcascade", ( IsGameConsole() || IsPlatformOSX() ) ? "0" : "1", FCVAR_RELEASE );
+ConVar cl_csm_sprite_shadows( "cl_csm_sprite_shadows", "1", FCVAR_RELEASE );
+ConVar cl_csm_rope_shadows( "cl_csm_rope_shadows", "1", FCVAR_RELEASE );
+ConVar cl_csm_translucent_shadows( "cl_csm_translucent_shadows", ( IsGameConsole() || IsPlatformOSX()  )? "0" : "1", FCVAR_RELEASE );
+ConVar cl_csm_translucent_shadows_using_opaque_path( "cl_csm_translucent_shadows_using_opaque_path", "1", FCVAR_RELEASE );
 ConVar cl_csm_ignore_disable_shadow_depth_rendering( "cl_csm_ignore_disable_shadow_depth_rendering", "0", FCVAR_DEVELOPMENTONLY );
-ConVar cl_csm_optimize_static_props( "cl_csm_optimize_static_props", "1", FCVAR_DEVELOPMENTONLY, "Enable/Disable optimal static prop rendering into CSM's (cull static props that make no visual contribution to shadows)" );
+ConVar cl_csm_optimize_static_props( "cl_csm_optimize_static_props", "1", FCVAR_RELEASE, "Enable/Disable optimal static prop rendering into CSM's (cull static props that make no visual contribution to shadows)" );
 
-ConVar cl_csm_viewmodel_shadows( "cl_csm_viewmodel_shadows", "1", FCVAR_DEVELOPMENTONLY );
-ConVar cl_csm_viewmodel_max_shadow_dist( "cl_csm_viewmodel_max_shadow_dist", "21", FCVAR_DEVELOPMENTONLY );
-ConVar cl_csm_viewmodel_farz( "cl_csm_viewmodel_farz", ( IsGameConsole() || IsPlatformOSX() ) ? "15" : "30", FCVAR_DEVELOPMENTONLY );
-ConVar cl_csm_viewmodel_max_visible_dist( "cl_csm_viewmodel_max_visible_dist", "1000", FCVAR_DEVELOPMENTONLY );
+ConVar cl_csm_viewmodel_shadows( "cl_csm_viewmodel_shadows", "1", FCVAR_RELEASE );
+ConVar cl_csm_viewmodel_max_shadow_dist( "cl_csm_viewmodel_max_shadow_dist", "21", FCVAR_RELEASE );
+ConVar cl_csm_viewmodel_farz( "cl_csm_viewmodel_farz", ( IsGameConsole() || IsPlatformOSX() ) ? "15" : "30", FCVAR_RELEASE );
+ConVar cl_csm_viewmodel_max_visible_dist( "cl_csm_viewmodel_max_visible_dist", "1000", FCVAR_RELEASE );
 
 ConVar cl_csm_slopescaledepthbias_c0( "cl_csm_slopescaledepthbias_c0", ( IsGameConsole() || IsPlatformOSX() ) ? "2" : "1.3", FCVAR_DEVELOPMENTONLY );
 ConVar cl_csm_slopescaledepthbias_c1( "cl_csm_slopescaledepthbias_c1", IsPlatformOSX() ? "4" : "2", FCVAR_DEVELOPMENTONLY );
@@ -89,12 +95,12 @@ ConVar cl_csm_hack_proj_matrices_for_cull_debugging( "cl_csm_hack_proj_matrices_
 
 ConVar cl_csm_xlat_continuity( "cl_csm_xlat_continuity", "1", FCVAR_DEVELOPMENTONLY );
 
-ConVar cl_csm_force_no_csm_in_reflections( "cl_csm_force_no_csm_in_reflections", "0", FCVAR_DEVELOPMENTONLY );
+ConVar cl_csm_force_no_csm_in_reflections( "cl_csm_force_no_csm_in_reflections", "0", FCVAR_RELEASE );
 
 ConVar cl_csm_cull_small_prop_threshold_volume( "cl_csm_cull_small_prop_threshold_volume", "2000.0f ", FCVAR_DEVELOPMENTONLY );
 
 void CC_CSM_Status( const CCommand& args );
-static ConCommand cl_csm_status("cl_csm_status", CC_CSM_Status, "Usage:\n   cl_csm_status\n", 0);
+static ConCommand cl_csm_status("cl_csm_status", CC_CSM_Status, "Usage:\n   cl_csm_status\n", FCVAR_RELEASE);
 
 CCascadeLightManager g_CascadeLightManager;
 
@@ -105,12 +111,56 @@ IMPLEMENT_CLIENTCLASS_DT(C_CascadeLight, DT_CascadeLight, CCascadeLight)
 	RecvPropBool(RECVINFO(m_bUseLightEnvAngles)),
 	RecvPropInt(RECVINFO(m_LightColor), 0, RecvProxy_Int32ToColor32),
 	RecvPropInt(RECVINFO(m_LightColorScale), 0, RecvProxy_Int32ToInt32 ),
-	RecvPropFloat(RECVINFO(m_flMaxShadowDist) )
+	RecvPropFloat(RECVINFO(m_flMaxShadowDist) ),
+#ifdef TERROR
+	RecvPropBool( RECVINFO( m_bDynamicEnvironment ) ),
+	RecvPropInt( RECVINFO( m_DynamicSunColor ), 0, RecvProxy_Int32ToColor32 ),
+	RecvPropFloat( RECVINFO( m_flDynamicSunBrightness ) ),
+#endif
 END_RECV_TABLE()
 
 LINK_ENTITY_TO_CLASS(env_cascade_light, C_CascadeLight);
 
 C_CascadeLight *C_CascadeLight::m_pCascadeLight;
+#ifdef TERROR
+CHandle<C_CascadeLight> C_CascadeLight::m_hEnvironmentSun;
+// Render modules consume this client-local snapshot even when shadow maps
+// are disabled. The authoritative values arrive through the entity recvtable.
+static ConVar cl_environment_sun_state( "cl_environment_sun_state", "", FCVAR_HIDDEN | FCVAR_CLIENTDLL, "Linear RGB and direction of the active dynamic environment sun." );
+C_CascadeLight *C_CascadeLight::Get()
+{
+	C_CascadeLight *sun = m_hEnvironmentSun.Get();
+	return sun ? sun : m_pCascadeLight;
+}
+
+void C_CascadeLight::OnDataChanged( DataUpdateType_t updateType )
+{
+	BaseClass::OnDataChanged( updateType );
+	if ( m_bDynamicEnvironment )
+	{
+		m_hEnvironmentSun = this;
+		const float intensity = m_flDynamicSunBrightness / 255.0f;
+		m_vEnvironmentSun.Init( GammaToLinearFullRange( m_DynamicSunColor.r / 255.0f ) * intensity,
+		                        GammaToLinearFullRange( m_DynamicSunColor.g / 255.0f ) * intensity,
+		                        GammaToLinearFullRange( m_DynamicSunColor.b / 255.0f ) * intensity, 1.0f );
+		char state[192];
+		Q_snprintf( state, sizeof( state ), "%.9g %.9g %.9g %.9g %.9g %.9g",
+			m_vEnvironmentSun.x, m_vEnvironmentSun.y, m_vEnvironmentSun.z,
+			m_shadowDirection.x, m_shadowDirection.y, m_shadowDirection.z );
+		cl_environment_sun_state.SetValue( state );
+	}
+	else
+	{
+		if ( m_hEnvironmentSun.Get() == this )
+		{
+			m_hEnvironmentSun = NULL;
+			cl_environment_sun_state.SetValue( "" );
+		}
+		m_pCascadeLight = this;
+		m_vEnvironmentSun.Init();
+	}
+}
+#endif
 
 C_CascadeLight::C_CascadeLight() : 
 	C_BaseEntity(),
@@ -127,6 +177,12 @@ C_CascadeLight::C_CascadeLight() :
 	m_LightColor.b = 255;
 	m_LightColor.a = 255;
 	m_LightColorScale = 255;
+#ifdef TERROR
+	m_bDynamicEnvironment = false;
+	m_DynamicSunColor = m_LightColor;
+	m_flDynamicSunBrightness = 0.0f;
+	m_vEnvironmentSun.Init();
+#endif
 }
 
 C_CascadeLight::~C_CascadeLight()
@@ -149,8 +205,15 @@ void C_CascadeLight::Release()
 {
 	CsmDbgMsg( "C_CascadeLight::Release\n" );
 
-	m_pCascadeLight = NULL;
-
+#ifdef TERROR
+	if ( m_hEnvironmentSun.Get() == this )
+	{
+		m_hEnvironmentSun = NULL;
+		cl_environment_sun_state.SetValue( "" );
+	}
+#endif
+	if ( m_pCascadeLight == this )
+		m_pCascadeLight = NULL;
 	BaseClass::Release();
 }
 
@@ -804,7 +867,7 @@ bool CCascadeLightManager::InitRenderTargets()
 
 	materials->EndRenderTargetAllocation();
 
-	if ( ( !m_DummyColorTexture.IsValid() ) && ( !m_ShadowDepthTexture.IsValid() ) )
+	if ( ( !m_DummyColorTexture.IsValid() ) || ( !m_ShadowDepthTexture.IsValid() ) )
 	{
 		DeinitRenderTargets();
 
@@ -1454,7 +1517,11 @@ void CCascadeLightManager::RenderViews( CCascadeLightManager::CFullCSMState &sta
 		
 		// Render to the shadow depth texture with appropriate view
 		
+#ifdef TERROR
+		static_cast<CViewRender *>( view )->UpdateCSMShadowDepthTexture( m_DummyColorTexture, m_ShadowDepthTexture, shadowView, bIncludeViewModels );
+#else
 		view->UpdateShadowDepthTexture( m_DummyColorTexture, m_ShadowDepthTexture, shadowView );
+#endif
 	}
 
 	pRenderContext->CullMode( MATERIAL_CULLMODE_CCW );
@@ -1513,8 +1580,15 @@ Vector CCascadeLightManager::GetShadowDirection()
 // bSetup = true otherwise
 void CCascadeLightManager::ComputeShadowDepthTextures( const CViewSetup &viewSetup, bool bSetup )
 {
+	UnlockAllShadowDepthTextures();
 	m_bStateIsValid = false;
 	m_bCSMIsActive = false;
+#ifdef TERROR
+	// Legacy lightmaps have baked sun and lack the original CSM blending mask.
+	// Keep their default appearance, but allow controlled testing of the legacy path.
+	if ( !engine->MapHasLightMapAlphaData() && !cl_csm_allow_legacy_maps.GetBool() )
+		return;
+#endif
 	
 	if (
 #ifdef OSX
@@ -1612,6 +1686,11 @@ void CCascadeLightManager::ComputeShadowDepthTextures( const CViewSetup &viewSet
 		viewModelViewSetup.zFar = cl_csm_viewmodel_farz.GetFloat();
 		m_curViewModelState.Update( viewModelViewSetup, vShadowDir, lightColor, lightColorScale, cl_csm_viewmodel_max_shadow_dist.GetFloat(), cl_csm_viewmodel_max_visible_dist.GetFloat(), 1, 3, GetCSMQualityMode(), true );
 							
+#ifdef TERROR
+		const Vector4D sun = C_CascadeLight::Get()->GetEnvironmentSun();
+		m_curState.m_CSMParallelSplit.GetLightState().m_SunLightShaderParams.m_vEnvironmentSun = sun;
+		m_curViewModelState.m_CSMParallelSplit.GetLightState().m_SunLightShaderParams.m_vEnvironmentSun = sun;
+#endif
 		if ( cl_csm_capture_state.GetInt() )
 		{
 			cl_csm_capture_state.SetValue( 0 );
@@ -1630,6 +1709,11 @@ void CCascadeLightManager::ComputeShadowDepthTextures( const CViewSetup &viewSet
 			pRenderContext->BeginGeneratingCSMs();
 
 			RenderViews( GetActiveState(), false );
+#ifdef TERROR
+			if ( cl_csm_viewmodel_shadows.GetBool() && m_curViewModelState.IsValid() &&
+				( IsGameConsole() || GetCSMQualityMode() != CSMQUALITY_VERY_LOW ) )
+				RenderViews( m_curViewModelState, true );
+#endif
 			
 			pRenderContext->EndGeneratingCSMs();
 			m_bCSMIsActive = true;
@@ -1666,6 +1750,10 @@ void CCascadeLightManager::BeginViewModelRendering()
 {
 	if ( !IsEnabledAndActive() || !m_bStateIsValid || !cl_csm_viewmodel_shadows.GetBool() )
 		return;
+#ifdef TERROR
+	if ( !m_curViewModelState.IsValid() )
+		return;
+#endif
 
 	if ( ( !IsGameConsole() ) &&
 		 ( GetCSMQualityMode() == CSMQUALITY_VERY_LOW ) )
@@ -1727,6 +1815,10 @@ void CCascadeLightManager::EndReflectionView()
 
 void CCascadeLightManager::DumpStatus()
 {
+#ifdef TERROR
+	Msg( "BSP CSM lightmap alpha: %i; accurate blending: %i; state valid: %i; active: %i\n",
+		engine->MapHasLightMapAlphaData(), g_pMaterialSystemHardwareConfig->GetCSMAccurateBlending(), m_bStateIsValid, m_bCSMIsActive );
+#endif
 	Msg( "CSM enabled: %i\n", cl_csm_enabled.GetBool() );
 	Msg( "Render targets allocated: %i\n", m_bRenderTargetsAllocated );
 	Msg( "Depth texture resolution: %i\n", m_nDepthTextureResolution );

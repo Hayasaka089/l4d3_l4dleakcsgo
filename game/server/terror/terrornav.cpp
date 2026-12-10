@@ -36,6 +36,8 @@
 #include "fogcontroller.h"
 #include "terrorgamerules.h"
 
+void InvalidateSurvivorBotReachabilityCache();
+
 // memdbgon must be the last include file in a .cpp file!!!
 #ifdef TERROR
 #include "tier1/utlmap.h"
@@ -3409,6 +3411,8 @@ CNavArea *TerrorNavMesh::CreateArea( void ) const
 //--------------------------------------------------------------------------------------------------------
 void TerrorNavMesh::DestroyArea( CNavArea *pArea ) const
 {
+	// DestroyArea is virtual and also used by CNavMesh::Reset/nav_delete.
+	InvalidateSurvivorBotReachabilityCache();
 	TerrorNavArea::gm_wanderingPopulationRequests.RemoveAll();
 
 	int index = pArea->GetIndex();
@@ -4753,6 +4757,7 @@ void TerrorNavMesh::FindBreakables( Extent &areaExtent, bool *pbTankWall, bool *
 void TerrorNavMesh::OnAreaBlocked( CNavArea *area, bool bRecomputeFlow )
 {
 	CNavMesh::OnAreaBlocked( area, bRecomputeFlow );
+	InvalidateSurvivorBotReachabilityCache();
 
 	if ( !bRecomputeFlow && nav_recompute_flow_optimization.GetBool() ) 
 	{
@@ -4778,6 +4783,7 @@ void TerrorNavMesh::OnAreaBlocked( CNavArea *area, bool bRecomputeFlow )
 void TerrorNavMesh::OnAreaUnblocked( CNavArea *area, bool bRecomputeFlow )
 {
 	CNavMesh::OnAreaUnblocked( area, bRecomputeFlow );
+	InvalidateSurvivorBotReachabilityCache();
 
 	if ( !bRecomputeFlow && nav_recompute_flow_optimization.GetBool() ) 
 	{

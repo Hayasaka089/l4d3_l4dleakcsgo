@@ -141,7 +141,7 @@ mat_fullbright 1 doesn't work properly on alpha materials in testroom_standards
 ConVar mat_vtxlit_new_path( "mat_vtxlit_new_path", "1", FCVAR_DEVELOPMENTONLY );
 ConVar mat_unlit_new_path( "mat_unlit_new_path", "1", FCVAR_DEVELOPMENTONLY );
 ConVar mat_lmap_new_path( "mat_lmap_new_path", "1", FCVAR_DEVELOPMENTONLY );
-ConVar mat_depthwrite_new_path( "mat_depthwrite_new_path", "1", FCVAR_DEVELOPMENTONLY );
+ConVar mat_depthwrite_new_path( "mat_depthwrite_new_path", "1", FCVAR_RELEASE );
 
 
 CON_COMMAND( toggleVtxLitPath, "toggleVtxLitPath" )
@@ -173,7 +173,7 @@ CON_COMMAND( toggleShadowPath, "Toggles CSM generation method" )
 ConVar mat_vtxlit_new_path( "mat_vtxlit_new_path", "0", FCVAR_DEVELOPMENTONLY );
 ConVar mat_unlit_new_path( "mat_unlit_new_path", "0", FCVAR_DEVELOPMENTONLY );
 ConVar mat_lmap_new_path( "mat_lmap_new_path", "0", FCVAR_DEVELOPMENTONLY );
-ConVar mat_depthwrite_new_path( "mat_depthwrite_new_path", "0", FCVAR_DEVELOPMENTONLY );
+ConVar mat_depthwrite_new_path( "mat_depthwrite_new_path", "0", FCVAR_RELEASE );
 
 #endif
 
@@ -6662,7 +6662,7 @@ void CShaderAPIDx8::FlipCullMode( void )
 	SetCullModeState( m_DynamicState.m_bCullEnabled, m_DynamicState.m_DesiredCullMode );	
 }
 
-static ConVar mat_alphacoverage( "mat_alphacoverage", IsX360() ? "0" : "1", FCVAR_DEVELOPMENTONLY );
+static ConVar mat_alphacoverage( "mat_alphacoverage", IsX360() ? "0" : "1", FCVAR_RELEASE );
 void CShaderAPIDx8::ApplyAlphaToCoverage( bool bEnable )
 {
 	if ( mat_alphacoverage.GetBool() )

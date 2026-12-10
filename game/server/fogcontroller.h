@@ -96,12 +96,27 @@ public:
 	virtual void LevelInitPreEntity();
 	virtual void LevelInitPostEntity();
 	virtual void FireGameEvent( IGameEvent *pEvent );
-	CFogController *GetMasterFogController( void )			{ return m_hMasterController; }
+	CFogController *GetMasterFogController( void )
+	{
+#ifdef TERROR
+		if ( m_hEnvironmentController.Get() )
+			return m_hEnvironmentController.Get();
+#endif
+		return m_hMasterController.Get();
+	}
+#ifdef TERROR
+	void SetEnvironmentController( CFogController *pFogController );
+	CFogController *GetMapFogController() const { return m_hMasterController.Get(); }
+	CFogController *GetEnvironmentController() const { return m_hEnvironmentController.Get(); }
+#endif
 
 private:
 
 	void InitMasterController( void );
 	CHandle< CFogController > m_hMasterController;
+#ifdef TERROR
+	CHandle< CFogController > m_hEnvironmentController;
+#endif
 };
 
 CFogSystem *FogSystem( void );

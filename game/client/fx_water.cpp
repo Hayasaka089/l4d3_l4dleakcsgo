@@ -33,7 +33,7 @@ PRECACHE_REGISTER_END()
 #define	SPLASH_MIN_SPEED	50.0f
 #define	SPLASH_MAX_SPEED	100.0f
 
-ConVar	cl_show_splashes( "cl_show_splashes", "1" );
+ConVar	cl_show_splashes( "cl_show_splashes", "1" , FCVAR_RELEASE);
 
 static Vector s_vecSlimeColor( 46.0f/255.0f, 90.0f/255.0f, 36.0f/255.0f );
 
@@ -414,6 +414,33 @@ DECLARE_CLIENT_EFFECT_BEGIN( gunshotsplash, GunshotSplashCallback )
 	PRECACHE( SHARED, "FX_GunshotSlimeSplash" )
 	PRECACHE( SHARED, "FX_GunshotSplash" )
 DECLARE_CLIENT_EFFECT_END()
+
+#ifdef TERROR
+// Unlike the bullet callback, keep the transmitted direction of the swing.
+// Use L4D2's existing impact_water PCF and surface splash, not new assets.
+static void MeleeWaterSplashCallback( const CEffectData &data )
+{
+	if ( !cl_show_splashes.GetBool() )
+		return;
+
+	Vector spray = data.m_vNormal;
+	if ( spray.LengthSqr() < 0.001f || spray.z <= 0.0f )
+		spray.Init( 0, 0, 1 );
+	else
+		VectorNormalize( spray );
+
+	FX_GunshotSplashVisuals( data.m_vOrigin, spray, data.m_flScale );
+	FX_WaterRipple( data.m_vOrigin, 1.0f, NULL, 1.5f, 1.0f );
+	if ( data.m_fFlags & 1 )
+		FX_GunshotSplashSound( data.m_vOrigin, spray, data.m_flScale );
+}
+
+DECLARE_CLIENT_EFFECT_BEGIN( melee_water_splash, MeleeWaterSplashCallback )
+	PRECACHE( SHARED, "FX_GunshotSplash" )
+	PRECACHE( PARTICLE_SYSTEM, "impact_water" )
+	PRECACHE( PARTICLE_SYSTEM, "water_splash" )
+DECLARE_CLIENT_EFFECT_END()
+#endif
 
 
 //-----------------------------------------------------------------------------

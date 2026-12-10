@@ -50,6 +50,17 @@ SurvivorEventDesiredResult SurvivorCollectObject::OnMoveToFailure( SurvivorBot *
 		return TryDone( RESULT_CRITICAL, "Stuck trying to collect unavailable item" );
 	}
 
+	// A failed path is not permission to use an item remotely or through a wall.
+	const Vector usePoint = GetUsePoint( me, object );
+	const float useRange = GetUseRange( me, object );
+	if ( !me->IsRangeLessThan( usePoint, useRange ) &&
+		 ( me->EyePosition() - usePoint ).IsLengthGreaterThan( useRange ) )
+		return TryDone( RESULT_CRITICAL, "Failed path and item is out of reach" );
+	trace_t useTrace;
+	UTIL_TraceLine( me->EyePosition(), usePoint, MASK_SOLID, me, COLLISION_GROUP_NONE, &useTrace );
+	if ( useTrace.DidHit() && useTrace.m_pEnt != object )
+		return TryDone( RESULT_CRITICAL, "Failed path and item is obstructed" );
+
 	// Hayasaka890: the failed-path pickup has the same callback lifetime hazard.
 	EHANDLE actor = me;
 	EHANDLE usedObject = object;
@@ -145,7 +156,7 @@ bool SurvivorDislodgeVictim::ShouldGiveUp( SurvivorBot *me ) const
 	// give up if friend has somehow become dislodged
 	CTerrorPlayer *victim = (CTerrorPlayer *)m_object.Get();
 
-	if ( victim == NULL || ( !victim->IsTongueVictim() && !victim->IsPounceVictim() && !victim->IsJockeyVictim() ) || IsUseStarted( me ) )	// should be IsDominatedBySpecialInfected ?
+	if ( victim == NULL || !victim->IsAlive() || ( !victim->IsTongueVictim() && !victim->IsPounceVictim() && !victim->IsJockeyVictim() ) || IsUseStarted( me ) )	// should be IsDominatedBySpecialInfected ?
 	{
 		return true;
 	}
@@ -279,7 +290,7 @@ bool SurvivorAmbushBoomer::ShouldGiveUp( SurvivorBot *me ) const
 // 	}
 
 	CTerrorPlayer *boomer = (CTerrorPlayer *)m_object.Get();
-	if ( boomer == NULL )
+	if ( boomer == NULL || !boomer->IsAlive() || !boomer->IsA( ZOMBIE_BOOMER ) )
 	{
 		return true;
 	}

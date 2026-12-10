@@ -3,7 +3,7 @@
  game "Left 4 Dead 3"
  title "Left 4 Dead 3"
  type multiplayer_only
- GameData "left4dead2.fgd"
+ GameData "procedural_sky.fgd"
  FileSystem
  {
   SteamAppId 480 // Development profile inherited from previous project.

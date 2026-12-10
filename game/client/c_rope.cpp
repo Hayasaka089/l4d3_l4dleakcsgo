@@ -78,27 +78,27 @@ END_RECV_TABLE()
 #define ROPE_IMPULSE_DECAY	0.95
 
 static ConVar rope_shake( "rope_shake", "0" );
-static ConVar rope_subdiv( "rope_subdiv", "2", FCVAR_MATERIAL_SYSTEM_THREAD, "Rope subdivision amount", true, 0, true, MAX_ROPE_SUBDIVS );
-static ConVar rope_collide( "rope_collide", "1", 0, "Collide rope with the world" );
+static ConVar rope_subdiv( "rope_subdiv", "2", FCVAR_MATERIAL_SYSTEM_THREAD | FCVAR_RELEASE, "Rope subdivision amount", true, 0, true, MAX_ROPE_SUBDIVS );
+static ConVar rope_collide( "rope_collide", "1", FCVAR_RELEASE, "Collide rope with the world" );
 
-static ConVar rope_smooth( "rope_smooth", "1", 0, "Do an antialiasing effect on ropes" );
+static ConVar rope_smooth( "rope_smooth", "1", FCVAR_RELEASE, "Do an antialiasing effect on ropes" );
 static ConVar rope_smooth_enlarge( "rope_smooth_enlarge", "1.4", 0, "How much to enlarge ropes in screen space for antialiasing effect" );
 
-static ConVar rope_smooth_minwidth( "rope_smooth_minwidth", "0.3", 0, "When using smoothing, this is the min screenspace width it lets a rope shrink to" );
-static ConVar rope_smooth_minalpha( "rope_smooth_minalpha", "0.2", 0, "Alpha for rope antialiasing effect" );
+static ConVar rope_smooth_minwidth( "rope_smooth_minwidth", "0.3", FCVAR_RELEASE, "When using smoothing, this is the min screenspace width it lets a rope shrink to" );
+static ConVar rope_smooth_minalpha( "rope_smooth_minalpha", "0.2", FCVAR_RELEASE, "Alpha for rope antialiasing effect" );
 
-static ConVar rope_smooth_maxalphawidth( "rope_smooth_maxalphawidth", "1.75" );
-static ConVar rope_smooth_maxalpha( "rope_smooth_maxalpha", "0.5", 0, "Alpha for rope antialiasing effect" );
+static ConVar rope_smooth_maxalphawidth( "rope_smooth_maxalphawidth", "1.75" , FCVAR_RELEASE);
+static ConVar rope_smooth_maxalpha( "rope_smooth_maxalpha", "0.5", FCVAR_RELEASE, "Alpha for rope antialiasing effect" );
 
 static ConVar mat_fullbright( "mat_fullbright", "0", FCVAR_CHEAT ); // get it from the engine
 static ConVar r_drawropes( "r_drawropes", "1", FCVAR_CHEAT );
-static ConVar r_ropetranslucent( "r_ropetranslucent", "1");
+static ConVar r_ropetranslucent( "r_ropetranslucent", "1", FCVAR_RELEASE);
 
-static ConVar rope_wind_dist( "rope_wind_dist", "1000", 0, "Don't use CPU applying small wind gusts to ropes when they're past this distance." );
-static ConVar rope_averagelight( "rope_averagelight", "1", 0, "Makes ropes use average of cubemap lighting instead of max intensity." );
+static ConVar rope_wind_dist( "rope_wind_dist", "1000", FCVAR_RELEASE, "Don't use CPU applying small wind gusts to ropes when they're past this distance." );
+static ConVar rope_averagelight( "rope_averagelight", "1", FCVAR_RELEASE, "Makes ropes use average of cubemap lighting instead of max intensity." );
 
 
-static ConVar rope_rendersolid( "rope_rendersolid", "1" );
+static ConVar rope_rendersolid( "rope_rendersolid", "1" , FCVAR_RELEASE);
 
 static ConVar rope_solid_minwidth( "rope_solid_minwidth", "0.3" );
 static ConVar rope_solid_maxwidth( "rope_solid_maxwidth", "1" );
@@ -526,7 +526,7 @@ void CRopeManager::DrawRenderCache_NonQueued( bool bShadowDepth, RopeRenderData_
 	m_RopeQueuedRenderCaches_Mutex.Unlock();
 }
 
-ConVar r_queued_ropes( "r_queued_ropes", "1" );
+ConVar r_queued_ropes( "r_queued_ropes", "1" , FCVAR_RELEASE);
 
 //-----------------------------------------------------------------------------
 // Purpose:

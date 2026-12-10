@@ -194,6 +194,8 @@ BaseClass( parent, panelName )
 	vgui::ivgui()->AddTickSignal( GetVPanel(), 1000 );	// used to bring us back from invisible
 
 	m_iPrevWrap = 0;
+	m_nResourceMaxItems = 0;
+	m_bFixedPosition = false;
 	m_flScrollSpeed = 0.0f;
 	m_flScrollAccum = 0.0f;
 
@@ -283,9 +285,14 @@ int QuickJoinPanel::GetSmoothPanelY( int iCurrentY, int iDesiredY )
 	return iDesiredY;
 }
 
+int QuickJoinPanel::GetMaxItems() const
+{
+	return m_nResourceMaxItems > 0 ? m_nResourceMaxItems : cl_quick_join_scroll_max.GetInt();
+}
+
 void QuickJoinPanel::OnThink()
 {
-	int iNumItems = MIN( m_FriendInfo.Count(), cl_quick_join_scroll_max.GetInt() );
+	int iNumItems = MIN( m_FriendInfo.Count(), GetMaxItems() );
 
 	const int iItemTallMin = 2;
 	int iItemTall = iItemTallMin;
@@ -311,7 +318,7 @@ void QuickJoinPanel::OnThink()
 	iItemTall = MAX( iItemTall, iItemTallMin );
 
 	long lRateValue = ( system()->GetTimeMillis() / cl_quick_join_scroll_rate.GetInt() );
-	int iWrap = ( lRateValue / iItemTall ) + cl_quick_join_scroll_max.GetInt();
+	int iWrap = ( lRateValue / iItemTall ) + GetMaxItems();
 
 	if ( iWrap != m_iPrevWrap )
 	{
@@ -342,10 +349,13 @@ void QuickJoinPanel::OnThink()
 
 	int iCurrentX, iCurrentY;
 	GetPos( iCurrentX, iCurrentY );
-	iCurrentY = GetSmoothPanelY( iCurrentY, screenTall
-								 - vgui::scheme()->GetProportionalScaledValue( iYOffset )
-								 - MAX( iNumItems, ( bScrolling ) ? ( 2 ) : ( 1 ) ) * iItemTall );
-	SetPos( iCurrentX, iCurrentY );
+	if ( !m_bFixedPosition )
+	{
+		iCurrentY = GetSmoothPanelY( iCurrentY, screenTall
+									 - vgui::scheme()->GetProportionalScaledValue( iYOffset )
+									 - MAX( iNumItems, ( bScrolling ) ? ( 2 ) : ( 1 ) ) * iItemTall );
+		SetPos( iCurrentX, iCurrentY );
+	}
 
 	if ( iNumItems > cl_quick_join_scroll_start.GetInt() - 1 )
 	{
@@ -425,7 +435,7 @@ void QuickJoinPanel::RefreshContents( int iWrap )
 	m_FriendInfo.Sort( QuickJoinNameAlphaSort );
 	RemoveDuplicateEntries( m_FriendInfo );
 
-	int iNumItems = MIN( m_FriendInfo.Count(), cl_quick_join_scroll_max.GetInt() );
+	int iNumItems = MIN( m_FriendInfo.Count(), GetMaxItems() );
 
 	ClearGames();
 
@@ -590,6 +600,9 @@ void QuickJoinPanel::OnMousePressed( vgui::MouseCode code )
 void QuickJoinPanel::ApplySettings( KeyValues *inResourceData )
 {
 	BaseClass::ApplySettings( inResourceData );
+	const bool bHadOverride = m_bFixedPosition || m_nResourceMaxItems > 0;
+	m_bFixedPosition = IsPC() && inResourceData->GetBool( "fixedposition", false );
+	m_nResourceMaxItems = IsPC() ? clamp( inResourceData->GetInt( "maxitems", 0 ), 0, 32 ) : 0;
 	const char* resFile = inResourceData->GetString( "ResourceFile", NULL );
 	if( resFile )
 	{
@@ -599,7 +612,16 @@ void QuickJoinPanel::ApplySettings( KeyValues *inResourceData )
 		LoadControlSettings( resFile );
 	}
 
-	for ( int i = 0; i < cl_quick_join_scroll_max.GetInt(); ++i )
+	int nStart = 0;
+	if ( bHadOverride || m_bFixedPosition || m_nResourceMaxItems > 0 )
+	{
+		const int nMax = MAX( 2, GetMaxItems() );
+		while ( m_GplQuickJoinList->GetPanelItemCount() > nMax )
+			m_GplQuickJoinList->RemovePanelItem( m_GplQuickJoinList->GetPanelItemCount() - 1 );
+		nStart = m_GplQuickJoinList->GetPanelItemCount();
+		m_iPrevWrap = -1;
+	}
+	for ( int i = nStart; i < GetMaxItems(); ++i )
 	{
 		QuickJoinPanelItem* result = m_GplQuickJoinList->AddPanelItem< QuickJoinPanelItem >( "QuickJoinPanelItem" );
 		if ( result )

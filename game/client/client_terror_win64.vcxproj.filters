@@ -2135,6 +2135,9 @@
     <ClInclude Include="terror\terrorclientmode.h">
       <Filter>Source Files\Left 4 Dead</Filter>
     </ClInclude>
+    <ClInclude Include="terror\UiStyleManager.h">
+      <Filter>Source Files\Left 4 Dead</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\game\shared\terror\terrorgamemovement.h">
       <Filter>Source Files\Left 4 Dead</Filter>
     </ClInclude>
@@ -4148,6 +4151,9 @@
       <Filter>Source Files\Left 4 Dead</Filter>
     </ClCompile>
     <ClCompile Include="terror\terrorclientmode.cpp">
+      <Filter>Source Files\Left 4 Dead</Filter>
+    </ClCompile>
+    <ClCompile Include="terror\UiStyleManager.cpp">
       <Filter>Source Files\Left 4 Dead</Filter>
     </ClCompile>
     <ClCompile Include="..\..\game\shared\terror\terrorgamemovement.cpp">

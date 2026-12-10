@@ -482,6 +482,7 @@ exit 1
     <Library Include="$(TerrorSourceRoot)runtime\lib\$(Platform)\$(Configuration)\matsys_controls.lib" />
     <Library Include="$(TerrorSourceRoot)runtime\lib\$(Platform)\$(Configuration)\tier0.lib" />
     <Library Include="$(TerrorSourceRoot)runtime\lib\$(Platform)\$(Configuration)\tier1.lib" />
+    <Library Include="$(TerrorSourceRoot)runtime\lib\$(Platform)\$(Configuration)\matchmaking.lib" />
     <Library Include="$(TerrorSourceRoot)runtime\lib\$(Platform)\$(Configuration)\tier2.lib" />
     <Library Include="$(TerrorSourceRoot)runtime\lib\$(Platform)\$(Configuration)\tier3.lib" />
     <Library Include="$(TerrorSourceRoot)runtime\lib\$(Platform)\$(Configuration)\vgui_controls.lib" />
@@ -555,6 +556,7 @@ exit 1
     <ClInclude Include="l4d360ui\vgamelobbychat.h" />
     <ClInclude Include="l4d360ui\vgameoptions.h" />
     <ClInclude Include="l4d360ui\vgamesettings.h" />
+    <ClInclude Include="l4d360ui\vadvancedgamesettings.h" />
     <ClInclude Include="l4d360ui\vgenericconfirmation.h" />
     <ClInclude Include="l4d360ui\vgenericpanellist.h" />
     <ClInclude Include="l4d360ui\vgenericwaitscreen.h" />
@@ -662,6 +664,7 @@ exit 1
     <ClCompile Include="l4d360ui\vgamelobbychat.cpp" />
     <ClCompile Include="l4d360ui\vgameoptions.cpp" />
     <ClCompile Include="l4d360ui\vgamesettings.cpp" />
+    <ClCompile Include="l4d360ui\vadvancedgamesettings.cpp" />
     <ClCompile Include="l4d360ui\vgenericconfirmation.cpp" />
     <ClCompile Include="l4d360ui\vgenericpanellist.cpp" />
     <ClCompile Include="l4d360ui\vgenericwaitscreen.cpp" />

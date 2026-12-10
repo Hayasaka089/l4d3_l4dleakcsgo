@@ -25,6 +25,7 @@ public:
 	virtual void Update( void );							// (EXTEND) update internal state
 
 	virtual void Approach( const Vector &goalPos, float goalWeight = 1.0f );	// (EXTEND) move directly towards the given position
+	virtual bool IsGap( const Vector &pos, const Vector &forward ) const; // respect NAV_MESH_NO_JUMP
 	virtual bool IsAreaTraversable( const CNavArea *baseArea ) const;	// return true if given area can be used for navigation	
 	virtual bool IsEntityTraversable( CBaseEntity *obstacle, TraverseWhenType when = EVENTUALLY ) const; 	/// return true if the given entity can be ignored during locomotion
 

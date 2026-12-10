@@ -1,0 +1,24 @@
+// DX9 ps_2_0 low-end sky gradient and cloud composite.
+#include "common_fxc.h"
+sampler2D CloudSampler:register(s0);
+float4 Atmosphere:register(c9);float4 Night:register(c10);float4 SunMoonSizeUV:register(c11);float4 ViewForward:register(c12);float4 ViewRight:register(c13);float4 ViewUp:register(c14);float4 SunDirection:register(c15);float4 SunColor:register(c16);float4 AmbientColor:register(c17);float4 MoonDirection:register(c18);float4 SkyFog:register(c19);float4 EyePosition:register(c20);float4 MoonColor:register(c21);float4 MieDirection:register(c23);
+struct PS_INPUT{float3 worldPos:TEXCOORD0;};
+float4 main(PS_INPUT i):COLOR
+{
+    float3 ray = normalize(i.worldPos-EyePosition.xyz);
+    float day = saturate(SunDirection.z*4.0f+0.08f);
+    float3 gradient = lerp(float3(0.45f,0.58f,0.72f),float3(0.08f,0.24f,0.48f),saturate(ray.z));
+    float3 sky = lerp(AmbientColor.rgb*0.12f, gradient*Atmosphere.x*Atmosphere.z, day);
+    float warm = saturate(1.0f - abs(SunDirection.z - 0.045f) * 7.0f);
+    sky = lerp(sky, SunColor.rgb * 0.50f, warm * saturate(1.0f - ray.z));
+    float moonGlow = saturate(dot(ray,MoonDirection.xyz) * 4.0f - 3.0f);
+    sky += MoonColor.rgb * (moonGlow * Night.w * 2.0f);
+    sky += float3(SunColor.a, AmbientColor.a, MoonColor.a);
+    float2 uv=float2(dot(ray,ViewRight.xyz)/max(0.001f,dot(ray,ViewForward.xyz)*ViewForward.w),dot(ray,ViewUp.xyz)/max(0.001f,dot(ray,ViewForward.xyz)*ViewRight.w));
+    uv=uv*0.5f+0.5f;
+    float4 cloud=float4(0,0,0,0);
+    if(all(uv>=0.0f)&&all(uv<=1.0f))cloud=tex2D(CloudSampler,uv*SunMoonSizeUV.zw);
+    float3 result=sky * (1.0f - saturate(cloud.a)) + cloud.rgb;
+    result=lerp(result,SkyFog.rgb,saturate(SkyFog.a));
+    return float4(result,1.0f);
+}

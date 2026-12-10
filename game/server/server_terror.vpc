@@ -30,41 +30,25 @@ $Project "server (Terror)"
 		$Folder "Weapons"
 		{
 			$File "$SRCDIR\game\shared\terror\weapons\flare.cpp"
-			{
-				$Configuration "Debug" { $ExcludedFromBuild "Yes" }
-				$Configuration "Release" { $ExcludedFromBuild "Yes" }
-			}
+
 			$File "$SRCDIR\game\shared\terror\weapons\flare.h"
 			$File "$SRCDIR\game\shared\terror\weapons\flash.cpp"
-			{
-				$Configuration "Debug" { $ExcludedFromBuild "Yes" }
-				$Configuration "Release" { $ExcludedFromBuild "Yes" }
-			}
+
 			$File "$SRCDIR\game\shared\terror\weapons\flash.h"
 			$File "$SRCDIR\game\shared\terror\weapons\lawrocket.cpp"
-			{
-				$Configuration "Debug" { $ExcludedFromBuild "Yes" }
-				$Configuration "Release" { $ExcludedFromBuild "Yes" }
-			}
+
 			$File "$SRCDIR\game\shared\terror\weapons\lawrocket.h"
 			$File "$SRCDIR\game\shared\terror\weapons\lawrocketlauncher.cpp"
-			{
-				$Configuration "Debug" { $ExcludedFromBuild "Yes" }
-				$Configuration "Release" { $ExcludedFromBuild "Yes" }
-			}
+
 			$File "$SRCDIR\game\shared\terror\weapons\lawrocketlauncher.h"
 			$File "$SRCDIR\game\shared\terror\weapons\machinegun.cpp"
-			{
-				$Configuration "Debug" { $ExcludedFromBuild "Yes" }
-				$Configuration "Release" { $ExcludedFromBuild "Yes" }
-			}
+
 			$File "$SRCDIR\game\shared\terror\weapons\machinegun.h"
 			$File "$SRCDIR\game\shared\terror\weapons\survivorfist.cpp"
-			{
-				$Configuration "Debug" { $ExcludedFromBuild "Yes" }
-				$Configuration "Release" { $ExcludedFromBuild "Yes" }
-			}
+
 			$File "$SRCDIR\game\shared\terror\weapons\survivorfist.h"
+			// CFlare projectile dependency for the restored flare weapon.
+			$File "hl2\weapon_flaregun.cpp"
 		}
 	}
 
@@ -80,6 +64,12 @@ $Project "server (Terror)"
     $File "env_ambient_light.h"
     $File "spatialentity.h"
   }
+	$Folder "Procedural Sky"
+	{
+		$File "terror\env_procedural_sky.cpp"
+		$File "terror\env_procedural_sky.h"
+		$File "$SRCDIR\game\shared\terror\procedural_sky_shared.h"
+	}
 	$Folder "Cascaded Shadows"
 	{
 		$File "env_cascade_light.cpp"
@@ -255,6 +245,8 @@ $Project "server (Terror)"
 			$File	"terror\ledgegrab.h"
 			$File	"terror\mapinfo.cpp"
 			$File	"terror\mapinfo.h"
+			$File	"terror\LogicDayNightCycleManager.cpp"
+			$File	"terror\LogicDayNightCycleManager.h"
 			$File	"terror\music.cpp"
 			$File	"terror\music.h"
 			$File	"$SRCDIR\game\shared\terror\pickupcontroller.cpp"

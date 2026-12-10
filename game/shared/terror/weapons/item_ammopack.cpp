@@ -42,8 +42,8 @@ BEGIN_PREDICTION_DATA( CItemAmmoPack )
 END_PREDICTION_DATA()
 #endif
 
-//LINK_ENTITY_TO_CLASS( weapon_ammo_pack, CItemAmmoPack );
-//PRECACHE_WEAPON_REGISTER( weapon_ammo_pack );
+LINK_ENTITY_TO_CLASS( weapon_ammo_pack, CItemAmmoPack );
+PRECACHE_WEAPON_REGISTER( weapon_ammo_pack );
 
 #ifndef CLIENT_DLL
 BEGIN_DATADESC( CItemAmmoPack )

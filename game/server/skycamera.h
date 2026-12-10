@@ -35,6 +35,11 @@ public:
 public:
 	sky3dparams_t	m_skyboxData;
 	bool			m_bUseAngles;
+#ifdef TERROR
+	bool m_bEnvironmentOnly;
+	bool m_bClipNearSpecified;
+	bool KeyValue( const char *key, const char *value ) override;
+#endif
 	CSkyCamera		*m_pNext;
 };
 
@@ -44,6 +49,11 @@ public:
 //-----------------------------------------------------------------------------
 CSkyCamera*		GetCurrentSkyCamera();
 CSkyCamera*		GetSkyCameraList();
+#ifdef TERROR
+CSkyCamera *GetMapSkyCamera();
+CSkyCamera *GetEnvironmentSkyCamera();
+void SetEnvironmentSkyCamera( CSkyCamera *camera );
+#endif
 
 
 #endif // SKYCAMERA_H

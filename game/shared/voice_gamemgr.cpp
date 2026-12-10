@@ -200,6 +200,12 @@ void CVoiceGameMgr::UpdateMasks()
 	m_UpdateInterval = 0;
 
 	bool bAllTalk = sv_alltalk.GetBool();
+#ifdef TERROR
+	// Explicit proximity mode takes precedence over alltalk; normal mode is unchanged.
+	ConVarRef proximity( "sv_voice_proximity", true );
+	if ( proximity.IsValid() && proximity.GetInt() != 0 )
+		bAllTalk = false;
+#endif
 
 	for(int iClient=0; iClient < m_nMaxPlayers; iClient++)
 	{

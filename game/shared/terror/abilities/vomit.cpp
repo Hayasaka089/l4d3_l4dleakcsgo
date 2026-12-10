@@ -43,10 +43,11 @@ ConVar ZombieVomitTargetRange( "z_vomit_target_range", "280", FCVAR_CHEAT );
 ConVar ZombieVomitTargetDot( "z_vomit_target_dot", "0.6", FCVAR_CHEAT );
 #endif
 
-ConVar ZombieVomitSlideRate( "z_vomit_slide_rate", "0.1", FCVAR_CHEAT | FCVAR_REPLICATED, "Percentage of screen height per second" );
-ConVar ZombieVomitSlideMult( "z_vomit_slide_mult", "0.5", FCVAR_CHEAT | FCVAR_REPLICATED, "Multiplier for second texture slide rate" );
-ConVar ZombieVomitFadeStart( "z_vomit_fade_start", "5", FCVAR_CHEAT | FCVAR_REPLICATED, "When the vomit starts to fade away" );
-ConVar ZombieVomitFadeDuration( "z_vomit_fade_duration", "5", FCVAR_CHEAT | FCVAR_REPLICATED, "How long the fade takes" );
+ConVar z_vomit_legacy_overlay( "z_vomit_legacy_overlay", "0", FCVAR_REPLICATED | FCVAR_RELEASE, "Use legacy dual-rate sliding/fading screen bile on PS30." );
+ConVar ZombieVomitSlideRate( "z_vomit_slide_rate", "0.1", FCVAR_CHEAT | FCVAR_REPLICATED | FCVAR_RELEASE, "Percentage of screen height per second" );
+ConVar ZombieVomitSlideMult( "z_vomit_slide_mult", "0.5", FCVAR_CHEAT | FCVAR_REPLICATED | FCVAR_RELEASE, "Multiplier for second texture slide rate" );
+ConVar ZombieVomitFadeStart( "z_vomit_fade_start", "5", FCVAR_CHEAT | FCVAR_REPLICATED | FCVAR_RELEASE, "When the vomit starts to fade away" );
+ConVar ZombieVomitFadeDuration( "z_vomit_fade_duration", "5", FCVAR_CHEAT | FCVAR_REPLICATED | FCVAR_RELEASE, "How long the fade takes" );
 
 ConVar	z_vomit_debug("z_vomit_debug", "0", FCVAR_CHEAT | FCVAR_REPLICATED, "Visualize the vomit damage." );
 
@@ -61,6 +62,9 @@ ConVar  z_vomit_maxdamagedist("z_vomit_maxdamagedist", "350.0", FCVAR_CHEAT, "Ma
 ConVar  z_vomit_velocityfadestart("z_vomit_velocityfadestart", ".3", FCVAR_CHEAT, "Time at which attacker's velocity contribution starts to fade." );
 ConVar  z_vomit_velocityfadeend("z_vomit_velocityfadeend", ".5", FCVAR_CHEAT, "Time at which attacker's velocity contribution finishes fading." );
 
+static ConVar director_cinematic_boomer_vomit( "director_cinematic_boomer_vomit", "1", FCVAR_RELEASE,
+    "Show a cinematic after a Boomer has vomited on every living survivor." );
+
 #define VERSUS_VOMIT_VELOCITY 2100
 #define VERSUS_VOMIT_FLOAT	-110
 #define VERSUS_VOMIT_LIFETIME 0.5
@@ -74,7 +78,7 @@ public:
 	virtual void Spawn( void );
 
 public:
-	static CVomitParticle *Create( const Vector &vecOrigin, const QAngle &vecAngles, CBaseEntity *ability, CTerrorPlayer *boomer );
+	static CVomitParticle *Create( const Vector &vecOrigin, const QAngle &vecAngles, CVomit *ability, CTerrorPlayer *boomer, int attack );
 
 	void FlyThink( void );
 	void OnCollide( CBaseEntity *pOther );
@@ -87,11 +91,16 @@ protected:
 	float					m_flTimeRemove;			// time at which the vomit should be removed
 	CUtlVector<EHANDLE>		m_hITPlayers;			// list of entities this vomit has burnt
 	EHANDLE					m_hAttacker;			// attacking player
+	EHANDLE					m_hVomitAbility;
+	int						m_nVomitAttack;
 	Vector					m_previousPosition;
+	CVomit *GetVomitAbility() const { return static_cast<CVomit *>( m_hVomitAbility.Get() ); }
+	int GetVomitAttack() const { return m_nVomitAttack; }
 private:
 };
 
-void OnVomitCollide( CTerrorPlayer *pAttacker, CBaseEntity *pOther, CBaseEntity *pVomit, int iTeamNumber, Vector vVelocity, Vector vOrigin );
+void OnVomitCollide( CTerrorPlayer *pAttacker, CBaseEntity *pOther, CBaseEntity *pVomit, int iTeamNumber,
+	                 Vector vVelocity, Vector vOrigin, CVomit *ability, int attack );
 
 #endif
 
@@ -119,6 +128,8 @@ LINK_ENTITY_TO_CLASS( ability_vomit, CVomit );
 #ifndef CLIENT_DLL
 PRECACHE_REGISTER( ability_vomit );
 BEGIN_DATADESC( CVomit )
+DEFINE_FIELD( m_nVomitAttack, FIELD_INTEGER ),
+DEFINE_FIELD( m_bVomitCinematicSubmitted, FIELD_BOOLEAN ),
 END_DATADESC()
 #endif
 
@@ -128,6 +139,8 @@ CVomit::CVomit()
 	m_isSpraying = false;
 
 #ifdef GAME_DLL
+	m_nVomitAttack = 0;
+	m_bVomitCinematicSubmitted = false;
 	ChangeTeam( TEAM_ZOMBIE );
 #endif
 }
@@ -205,6 +218,11 @@ void CVomit::ActivateAbility()
 		return;
 
 	m_isSpraying = true;
+#ifdef GAME_DLL
+	++m_nVomitAttack;
+	m_bVomitCinematicSubmitted = false;
+	m_cinematicVomitVictims.RemoveAll();
+#endif
 	StartVomitEffect();
 	m_attackDuration.Start( ZombieVomitDuration.GetFloat() );
 	m_nextSpray.Start( 0.25f );
@@ -411,7 +429,8 @@ void CVomit::UpdateAbility()
 						NDebugOverlay::Line( vOldOrigin, vOrigin, 255, 100, 0, true, 10 );
 					}
 
-					OnVomitCollide( owner, trace.m_pEnt, NULL, owner->GetTeamNumber(), vVelocity, vOrigin );
+					OnVomitCollide( owner, trace.m_pEnt, NULL, owner->GetTeamNumber(), vVelocity, vOrigin,
+					                this, m_nVomitAttack );
 					break;
 				}
 			}
@@ -425,12 +444,49 @@ void CVomit::UpdateAbility()
 		if ( m_nextSpray.IsElapsed() )
 		{
 			// create the vomit entity
-			CVomitParticle::Create( owner->EyePosition(), owner->EyeAngles(), this, owner );
+			CVomitParticle::Create( owner->EyePosition(), owner->EyeAngles(), this, owner, m_nVomitAttack );
 		}
 	}
 
 #endif
 }
+
+#ifdef GAME_DLL
+void CVomit::RecordCinematicVomitHit( CTerrorPlayer *victim, int attack )
+{
+	CTerrorPlayer *owner = GetOwner();
+	CTerrorGameRules *rules = TerrorGameRules();
+	if ( !director_cinematic_boomer_vomit.GetBool() || !victim || !victim->IsAlive() ||
+	     !victim->IsOnASurvivorTeam() || !owner || !rules ||
+	     !rules->IsCinematicCameraEnabled() || attack != m_nVomitAttack || m_bVomitCinematicSubmitted )
+		return;
+
+	const EHANDLE hit( victim );
+	if ( m_cinematicVomitVictims.Find( hit ) == m_cinematicVomitVictims.InvalidIndex() )
+		m_cinematicVomitVictims.AddToTail( hit );
+
+	Vector center = vec3_origin;
+	int survivors = 0;
+	for ( int i = 1; i <= gpGlobals->maxClients; ++i )
+	{
+		CTerrorPlayer *player = ToTerrorPlayer( UTIL_PlayerByIndex( i ) );
+		if ( !player || !player->IsOnASurvivorTeam() || !player->IsAlive() )
+			continue;
+		if ( m_cinematicVomitVictims.Find( EHANDLE( player ) ) == m_cinematicVomitVictims.InvalidIndex() )
+			return;
+		center += player->WorldSpaceCenter();
+		++survivors;
+	}
+
+	if ( survivors < 2 )
+		return;
+	m_bVomitCinematicSubmitted = true;
+	center /= float( survivors );
+	rules->QueueCinematicCamera( CTerrorGameRules::CINEMATIC_HIGHEST, CTerrorGameRules::CINEMATIC_SHOT_BOOMER,
+	                              ( owner->WorldSpaceCenter() + center ) * 0.5f,
+	                              center - owner->WorldSpaceCenter(), owner );
+}
+#endif
 
 CTerrorPlayer *CVomit::FindVomitTarget( void ) const
 {
@@ -695,6 +751,8 @@ void CVomitParticle::Spawn( void )
 	m_takedamage = DAMAGE_NO;
 	m_previousPosition = GetAbsOrigin();
 	m_flTimeRemove = gpGlobals->curtime + ( z_vomit_lifetime.GetFloat() * random->RandomFloat( 0.9, 1.1 ) );
+	m_hVomitAbility = NULL;
+	m_nVomitAttack = 0;
 	
 	// Setup the think function.
 	SetThink( &CVomitParticle::FlyThink );
@@ -703,7 +761,8 @@ void CVomitParticle::Spawn( void )
 
 
 //--------------------------------------------------------------------------------------------------------
-CVomitParticle *CVomitParticle::Create( const Vector &vecOrigin, const QAngle &vecAngles, CBaseEntity *ability, CTerrorPlayer *boomer )
+CVomitParticle *CVomitParticle::Create( const Vector &vecOrigin, const QAngle &vecAngles, CVomit *ability,
+	                                    CTerrorPlayer *boomer, int attack )
 {
 	if ( !ability || !boomer )
 		return NULL;
@@ -715,6 +774,8 @@ CVomitParticle *CVomitParticle::Create( const Vector &vecOrigin, const QAngle &v
 	// Initialize the owner.
 	vomitParticle->SetOwnerEntity( ability );
 	vomitParticle->m_hAttacker = boomer;
+	vomitParticle->m_hVomitAbility = ability;
+	vomitParticle->m_nVomitAttack = attack;
 
 	// Set team.
 	vomitParticle->ChangeTeam( ability->GetTeamNumber() );
@@ -820,7 +881,8 @@ void CVomitParticle::FlyThink( void )
 
 	SetNextThink( gpGlobals->curtime );
 }
-void OnVomitCollide( CTerrorPlayer *pAttacker, CBaseEntity *pOther, CBaseEntity *pVomit, int iTeamNumber, Vector vVelocity, Vector vOrigin )
+void OnVomitCollide( CTerrorPlayer *pAttacker, CBaseEntity *pOther, CBaseEntity *pVomit, int iTeamNumber,
+	                 Vector vVelocity, Vector vOrigin, CVomit *ability, int attack )
 {
 	// We collided with pOther, so try to find a place on their surface to show blood
 	trace_t tr;
@@ -865,12 +927,16 @@ void OnVomitCollide( CTerrorPlayer *pAttacker, CBaseEntity *pOther, CBaseEntity 
 	CTerrorPlayer *target = ToTerrorPlayer( pOther );
 	if ( target )
 	{
+		const bool survivor = target->IsOnASurvivorTeam();
+		const bool firstHit = !target->IsIT();
 		// inform the target they were hit
-		if ( target->IsOnASurvivorTeam() && !target->IsIT() )
+		if ( survivor && firstHit )
 		{
 			pAttacker->OnHitSurvivorWithVomit( target->GetCharacter() );
 		}
 		target->OnVomitedUpon( ToTerrorPlayer( pAttacker ), false );
+		if ( survivor && ability && attack > 0 )
+			ability->RecordCinematicVomitHit( target, attack );
 	}
 }
 
@@ -881,7 +947,8 @@ void CVomitParticle::OnCollide( CBaseEntity *pOther )
 	if ( !pAttacker )
 		return;
 
-	OnVomitCollide( pAttacker, pOther, this, GetTeamNumber(), GetAbsVelocity(), WorldSpaceCenter() );
+	OnVomitCollide( pAttacker, pOther, this, GetTeamNumber(), GetAbsVelocity(), WorldSpaceCenter(),
+	                GetVomitAbility(), GetVomitAttack() );
 
 	UTIL_Remove( this );
 }

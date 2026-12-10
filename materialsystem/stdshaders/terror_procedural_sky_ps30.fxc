@@ -1,0 +1,63 @@
+// DX9 ps_3_0 Hosek-Wilkie atmospheric sky and volumetric cloud composite.
+#include "common_fxc.h"
+sampler2D CloudSampler : register(s0);
+float4 R0:register(c0); float4 R1:register(c1); float4 R2:register(c2);
+float4 G0:register(c3); float4 G1:register(c4); float4 G2:register(c5);
+float4 B0:register(c6); float4 B1:register(c7); float4 B2:register(c8);
+float4 Atmosphere:register(c9); float4 Night:register(c10); float4 SunMoonSizeUV:register(c11);
+float4 ViewForward:register(c12); float4 ViewRight:register(c13); float4 ViewUp:register(c14);
+float4 SunDirection:register(c15); float4 SunColor:register(c16); float4 AmbientColor:register(c17);
+float4 MoonDirection:register(c18); float4 SkyFog:register(c19); float4 EyePosition:register(c20);
+float4 MoonColor:register(c21); float4 MieDirection:register(c23);
+struct PS_INPUT { float3 worldPos:TEXCOORD0; };
+float HosekChannel(float3 v,float3 s,float4 a,float4 b,float4 c)
+{
+ float ct=max(0.01f,saturate(v.z));float cg=clamp(dot(v,s),-1.0f,1.0f);float gamma=acos(cg);
+ float denom=max(0.001f,1.0f+b.w*b.w-2.0f*b.w*cg);float chi=(1.0f+cg*cg)/pow(denom,1.5f);
+ float d=(1.0f+a.x*exp(a.y/ct))*(a.z+a.w*exp(b.x*gamma)+b.y*cg*cg+b.z*chi+c.x*sqrt(ct));return max(0.0f,d*c.y);
+}
+float3 HosekSky(float3 ray){float3 sun=normalize(SunDirection.xyz);return float3(HosekChannel(ray,sun,R0,R1,R2),HosekChannel(ray,sun,G0,G1,G2),HosekChannel(ray,sun,B0,B1,B2))*Atmosphere.x*Atmosphere.z;}
+// Bounded Henyey-Greenstein phase (1 / 4pi normalization).
+// Clamp anisotropy and denominator to avoid a singular solar halo.
+float MieHalo(float mu)
+{
+    float g = clamp(Night.x, -0.95f, 0.95f);
+    float invD = rsqrt(max(0.01f, 1.0f + g*g - 2.0f*g*clamp(mu, -1.0f, 1.0f)));
+    float phase = saturate(0.07957747f * (1.0f - g*g) * invD * invD * invD);
+    return phase * clamp(Atmosphere.w, 0.0f, 4.0f);
+}
+float HashStar(float3 p){return frac(sin(dot(p,float3(12.9898f,78.233f,37.719f)))*43758.5453f);}
+float4 main(PS_INPUT i):COLOR
+{
+ float3 ray=normalize(i.worldPos-EyePosition.xyz);float3 sun=normalize(SunDirection.xyz);float3 sky=HosekSky(ray);
+ float day=saturate(sun.z*4.0f+0.08f);sky=lerp(AmbientColor.rgb*0.12f,sky,day);
+    // Daylight haze brings the zenith and the horizon into the same color palette.
+    float daylight = smoothstep(0.08f, 0.46f, sun.z);
+    float haze = daylight * lerp(0.26f, 0.49f, saturate(1.0f - ray.z));
+    float luminance = dot(sky, float3(0.2126f, 0.7152f, 0.0722f));
+    sky = lerp(sky, luminance * float3(0.92f, 0.99f, 1.05f), haze);
+    // Preserve the color of bright sky instead of driving all three channels into clipping.
+    float peak = max(sky.r, max(sky.g, sky.b));
+    sky /= 1.0f + max(peak - 0.36f, 0.0f) * 1.60f;
+    // Humid air adds a neutral blue-grey band near the horizon.
+    float horizon = pow(1.0f - saturate(abs(ray.z)), 5.0f);
+    float3 coastalAir = float3(0.28f, 0.40f, 0.50f);
+    sky = lerp(sky, coastalAir, daylight * horizon * 0.24f);
+    float muSun = dot(ray, sun);
+    float warm = saturate(1.0f - abs(sun.z - 0.045f) * 7.0f);
+    float nearHorizon = 1.0f - saturate(abs(ray.z) * 2.8f);
+    float sunriseGlow = warm * nearHorizon * (0.28f + 0.72f * saturate(muSun * 0.5f + 0.5f));
+    sky = lerp(sky, float3(0.72f, 0.24f, 0.085f), sunriseGlow * 0.74f);
+    float halo = MieHalo(dot(ray, normalize(MieDirection.xyz))) * saturate(sun.z * 4.0f) * 0.13f;
+    float sunRadius = max(0.0001f, SunMoonSizeUV.y);
+    float sunDisk = smoothstep(cos(sunRadius * 1.35f), cos(sunRadius * 0.80f), muSun);
+    sky += SunColor.rgb * (halo + sunDisk * 1.22f * step(0.0f, sun.z));
+ float3 moon=normalize(MoonDirection.xyz);if(dot(ray,moon)>cos(max(0.0001f,SunMoonSizeUV.x)))sky+=MoonColor.rgb*saturate(Night.w)*2.0f;
+ sky += float3(SunColor.a, AmbientColor.a, MoonColor.a);
+ float star=HashStar(floor(ray*2048.0f));if(star>0.9985f)sky+=AmbientColor.rgb*Night.z*(star-0.9985f)*600.0f;
+ float viewZ=dot(ray,ViewForward.xyz);float2 uv=float2(dot(ray,ViewRight.xyz)/max(0.001f,viewZ*ViewForward.w),dot(ray,ViewUp.xyz)/max(0.001f,viewZ*ViewRight.w));uv=uv*0.5f+0.5f;
+ float4 cloud=float4(0,0,0,0);if(viewZ>0.001f&&all(uv>=0.0f)&&all(uv<=1.0f))cloud=tex2D(CloudSampler,uv*SunMoonSizeUV.zw);
+ float3 result=sky * (1.0f - saturate(cloud.a)) + cloud.rgb;
+ result=lerp(result,SkyFog.rgb,saturate(SkyFog.a));
+ return float4(result,1.0f);
+}

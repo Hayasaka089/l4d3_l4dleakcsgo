@@ -181,6 +181,11 @@ private:
 	Vector m_accumulatedMotion;
 
 	Vector2D m_vJockeyCurrentPoseParams;
+	Vector m_vecLeanPreviousVelocity;
+	Vector m_vecLeanAcceleration;
+	float m_flLeanSampleTime;
+	float m_flLeanPitch;
+	float m_flLeanRoll;
 
 	float m_flLastTurnTime;
 

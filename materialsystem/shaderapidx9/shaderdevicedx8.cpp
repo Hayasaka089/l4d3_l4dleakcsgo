@@ -615,7 +615,7 @@ void CShaderDeviceMgrDx8::CheckVendorDependentDepthResolveSupport( HardwareCaps_
 	Msg( "INTZ %sSUPPORTED!\n", pCaps->m_bSupportsINTZ ? "" : "NOT " );
 }
 
-ConVar mat_hdr_level( "mat_hdr_level", "2" );
+ConVar mat_hdr_level( "mat_hdr_level", "2" , FCVAR_RELEASE);
 
 #if defined( _PS3 )
 #define SHADOWMAP_SLOPESCALEDEPTHBIAS_D24	"5"

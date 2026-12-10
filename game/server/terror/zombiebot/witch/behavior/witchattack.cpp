@@ -16,6 +16,7 @@
 #include "ai_speechqueue.h"
 
 #include "zombiebot/infected/infectedstandingactivity.h"
+#include "zombiebot/infected/infectedshoved.h"
 #include "zombiebot/witch/witch.h"
 #include "zombiebot/witch/behavior/witchattack.h"
 #include "zombiebot/witch/behavior/witchretreat.h"
@@ -269,6 +270,26 @@ ZombieEventDesiredResult WitchAttack::OnAnimationEvent( Infected *me, animevent_
 //----------------------------------------------------------------------------------------------
 ZombieEventDesiredResult WitchAttack::OnInjured( Infected *me, const CTakeDamageInfo &info )
 {
+	// WitchAttack consumes child-action damage events before WitchBehavior can
+	// apply its explosive-stumble response.
+	const float damageRatio = info.GetDamage() / ( info.GetMaxDamage() + 0.001f );
+	if ( ( info.GetDamageType() & DMG_BLAST ) && damageRatio > 0.5f )
+	{
+		WitchLocomotion *mover = static_cast< WitchLocomotion * >( me->GetLocomotionInterface() );
+		if ( mover )
+		{
+			mover->SetSpeedLimit( ZombieWitchSpeedInjured.GetFloat() );
+		}
+
+		if ( info.GetInflictor() )
+		{
+			me->GetBodyInterface()->AimHeadTowards( info.GetInflictor(), IBody::IMPORTANT );
+		}
+
+		me->EmitSound( "WitchZombie.Rage" );
+		return TrySuspendFor( new InfectedShoved( info.GetInflictor() ) );
+	}
+
 	// keep on attacking
 	return TryToSustain();
 }

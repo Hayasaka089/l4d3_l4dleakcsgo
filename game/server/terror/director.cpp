@@ -2464,6 +2464,11 @@ void CDirector::AddSurvivorBot( SurvivorCharacterType character ) const
 
 	if ( character == INVALID_SURVIVOR_CHARACTER )
 	{
+		// Only automatic team fillers are limited here; authored support actors
+		// retain their native explicit-character spawn path.
+		CTeam *survivors = GetGlobalTeam( TEAM_SURVIVOR );
+		if ( survivors && survivors->GetNumPlayers() >= ZombieSurvivorLimit.GetInt() )
+			return;
 		CUtlVector< SurvivorCharacterType > characters;
 		for ( int i=0; i<NUM_SURVIVOR_CHARACTERS; ++i )
 		{
@@ -4874,10 +4879,11 @@ void CDirector::SwapTeams()
 	if ( !NoSurvivorBots() )
 	{
 		CTeam *survivors = GetGlobalTeam( TEAM_SURVIVOR );
-		if ( survivors && survivors->GetNumPlayers() < NUM_SURVIVOR_CHARACTERS )
+		const int slots = clamp( ZombieSurvivorLimit.GetInt(), 1, (int)NUM_SURVIVOR_CHARACTERS );
+		if ( survivors && survivors->GetNumPlayers() < slots )
 		{
 			// add extra bots
-			int botsToAdd = NUM_SURVIVOR_CHARACTERS - survivors->GetNumPlayers();
+			int botsToAdd = slots - survivors->GetNumPlayers();
 			for ( int i=0; i<botsToAdd; ++i )
 			{
 				AddSurvivorBot( INVALID_SURVIVOR_CHARACTER );

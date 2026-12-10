@@ -411,7 +411,10 @@ void GameSettings::Activate()
  	if ( m_drpCharacter )
 	{
 		m_drpCharacter->SetFlyout( "FlmCharacterFlyout" );
-		m_drpCharacter->SetCurrentSelection( "character_" );
+		// Refresh presentation without issuing a new Game::Avatar command.
+		const char *selection = m_drpCharacter->GetCurrentSelection();
+		if ( !selection || !StringHasPrefix( selection, "character_" ) )
+			m_drpCharacter->SetCurrentSelection( "character_", false );
 
 		FlyoutMenu* flyout = m_drpCharacter->GetCurrentFlyout();
 		if( flyout )
@@ -595,6 +598,7 @@ void GameSettings::Activate()
 		m_drpServerType->SetCurrentSelection( chServerType );
 	}
 
+	UpdateCharacterList();
 	m_bPreventActiveControlUpdate = 1;
 }
 
@@ -635,6 +639,11 @@ void GameSettings::OnThink()
 
 void GameSettings::OnKeyCodePressed(KeyCode code)
 {
+	if ( GetBaseButtonCode( code ) == KEY_XBUTTON_Y )
+	{
+		OnCommand( "AdvancedSettings" );
+		return;
+	}
 	int iUserSlot = GetJoystickForCode( code );
 	L4D360UI::CL4DBasePanel::GetSingleton().SetLastActiveUserId( iUserSlot );
 	
@@ -843,6 +852,12 @@ void GameSettings::SwitchToGameMode( char const *szNewGameMode, bool bConfirmed 
 //=============================================================================
 void GameSettings::OnCommand(const char *command)
 {
+    if ( !Q_stricmp( command, "AdvancedSettings" ) )
+    {
+        if ( m_pSettings && !IsCustomMatchSearchCriteria() && Q_stricmp( m_pSettings->GetString( "Options/play", "" ), "commentary" ) )
+            CL4DBasePanel::GetSingleton().OpenWindow( WT_ADVANCEDGAMESETTINGS, this );
+        return;
+    }
 	if( V_strcmp( command, "JoinAny" ) == 0 )	// Join game in progress
 	{
 		DoCustomMatch( "game" );
@@ -1476,6 +1491,13 @@ void GameSettings::ApplySchemeSettings( vgui::IScheme *pScheme )
 	
 	LoadControlSettings( szPath, NULL, NULL, pConditions );
 
+	if ( vgui::Panel *advanced = FindChildByName( "BtnAdvancedSettings" ) )
+	{
+		const bool available = !IsCustomMatchSearchCriteria() && Q_stricmp( szPlayOptions, "commentary" );
+		advanced->SetVisible( available );
+		advanced->SetEnabled( available );
+	}
+
 	if ( pConditions )
 		pConditions->deleteThis();
 
@@ -1688,7 +1710,7 @@ void GameSettings::OnNotifyChildFocus( vgui::Panel* child )
 			}
 			else if ( char const *pszCharacter = StringAfterPrefix( commandValue, "character_" ) )
 			{
-				const char *pszPortrait = GetCharacterPortrait( pszCharacter );
+				const char *pszPortrait = GetCharacterPortrait( pszCharacter, m_pSettings );
 				if ( pszPortrait )
 				{
 					vgui::ImagePanel *pPanel = dynamic_cast< vgui::ImagePanel* >( child->FindSiblingByName( "HeroPortrait" ) );
@@ -1720,7 +1742,10 @@ void GameSettings::UpdateCharacterList( void )
 	}
 
 	// For each button child of this flyout, see if it has a key in our pSelectedAvatars and set the enabled state
-	const char *pszPortrait = "random";
+	const char *currentSelection = pDropDown->GetCurrentSelection();
+	const char *pszPortrait = currentSelection ? StringAfterPrefix( currentSelection, "character_" ) : NULL;
+	if ( !pszPortrait )
+		pszPortrait = "random";
 	for( int i = 0; i < pFlyout->GetChildCount(); ++i )
 	{
 		if ( L4D360HybridButton *pButton = dynamic_cast< L4D360HybridButton* >( pFlyout->GetChild(i) ) )
@@ -1731,7 +1756,9 @@ void GameSettings::UpdateCharacterList( void )
 			{
 				const char *pszCommand = pCommand->GetString( "command", NULL );
 				const char *pszCharacter = StringAfterPrefix( pszCommand, "character_" );
-				pButton->SetText( GetCharacterLocalizedName( pszCharacter ) );
+				if ( !pszCharacter )
+					continue;
+				pButton->SetText( GetCharacterLocalizedName( pszCharacter, m_pSettings ) );
 
 				if ( pButton->HasFocus() )
 				{
@@ -1743,12 +1770,14 @@ void GameSettings::UpdateCharacterList( void )
 
 	// This will force the dropdown to refresh the selected item's text
 	const char *pSelection = pDropDown->GetCurrentSelection();
-	pDropDown->SetCurrentSelection( pSelection );
+	char selection[MAX_PATH];
+	V_strncpy( selection, pSelection ? pSelection : "character_", sizeof( selection ) );
+	pDropDown->SetCurrentSelection( selection, false );
 
 	vgui::ImagePanel *pPanel = dynamic_cast< vgui::ImagePanel* >( pFlyout->FindChildByName( "HeroPortrait" ) );
 	if ( pPanel )
 	{
-		pPanel->SetImage( GetCharacterPortrait( pszPortrait ) );
+		pPanel->SetImage( GetCharacterPortrait( pszPortrait, m_pSettings ) );
 	}
 }
 

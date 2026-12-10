@@ -163,7 +163,13 @@ void CBaseCombatCharacter::RemoveAmmo( int iCount, int iAmmoIndex )
 
 	// Infinite ammo?
 	if ( GetAmmoDef()->CanCarryInfiniteAmmo( iAmmoIndex ) )
-		return;
+	{
+#ifdef TERROR
+		ConVarRef magazineSystem( "ammo_magazine_system", true );
+		if ( GetTeamNumber() != 2 || !magazineSystem.IsValid() || !magazineSystem.GetBool() )
+#endif
+			return;
+	}
 
 	// Ammo pickup sound
 	m_iAmmo.Set( iAmmoIndex, MAX( m_iAmmo[iAmmoIndex] - iCount, 0 ) );
@@ -208,7 +214,13 @@ int CBaseCombatCharacter::GetAmmoCount( int iAmmoIndex ) const
 
 	// Infinite ammo?
 	if ( GetAmmoDef()->CanCarryInfiniteAmmo( iAmmoIndex ) )
-		return 999;
+	{
+#ifdef TERROR
+		ConVarRef magazineSystem( "ammo_magazine_system", true );
+		if ( GetTeamNumber() != 2 || !magazineSystem.IsValid() || !magazineSystem.GetBool() )
+#endif
+			return 999;
+	}
 
 	return m_iAmmo[ iAmmoIndex ];
 }

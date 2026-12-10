@@ -109,6 +109,9 @@ float4	g_vVomitColor[2]				: register( c11 );
 
 float4	g_vViewportTransform			: register( c13 );
 float4	g_vInvViewportTransform			: register( c14 );
+#if defined( SHADER_MODEL_PS_3_0 )
+float4 g_vLegacyVomit : register( c24 );
+#endif
 
 float4  g_vViewFadeColor				: register( c15 );
 
@@ -269,6 +272,22 @@ float4_color_return_type main( PS_INPUT i ) : COLOR
 	{
 		// perturb texture coordinate
 		vVomitRefractParams = tex2D( ScreenEffectSampler, i.bloombaseCoords.zw );
+#if defined( SHADER_MODEL_PS_3_0 )
+		// Optional reconstruction using the original particle mask at two slide rates.
+		// Samples outside the current split-screen viewport become neutral refraction.
+		if ( g_vLegacyVomit.w > 0.5 )
+		{
+			float2 uv = i.bloombaseCoords.zw * g_vViewportTransform.xy + g_vViewportTransform.zw;
+			float2 uvA = uv - float2( 0, g_vLegacyVomit.x );
+			float2 uvB = uv - float2( 0, g_vLegacyVomit.y );
+			float4 neutral = float4( 0.5, 0.5, 0, 0 );
+			float4 layerA = tex2D( ScreenEffectSampler, saturate( uvA ) * g_vInvViewportTransform.xy + g_vInvViewportTransform.zw );
+			float4 layerB = tex2D( ScreenEffectSampler, saturate( uvB ) * g_vInvViewportTransform.xy + g_vInvViewportTransform.zw );
+			layerA = lerp( neutral, layerA, step( 0.0, uvA.y ) * step( uvA.y, 1.0 ) );
+			layerB = lerp( neutral, layerB, step( 0.0, uvB.y ) * step( uvB.y, 1.0 ) );
+			vVomitRefractParams = lerp( neutral, lerp( layerA, layerB, 0.5 ), saturate( g_vLegacyVomit.z ) );
+		}
+#endif
 		fbTexCoord = fbTexCoord + g_flVomitRefractStrength * ( vVomitRefractParams.xyxy - 0.5 );
 
 		#if !defined( SHADER_MODEL_PS_2_0 )

@@ -118,7 +118,7 @@ void WorldStaticMeshDestroy( void );
 int GetScreenAspectMode( int width, int height );
 
 ConVar	r_norefresh( "r_norefresh","0");
-ConVar	r_decals( "r_decals", "2048" );
+ConVar	r_decals( "r_decals", "2048" , FCVAR_RELEASE);
 
 ConVar	r_lightmap( "r_lightmap", "-1", FCVAR_CHEAT | FCVAR_MATERIAL_SYSTEM_THREAD );
 ConVar	r_lightstyle( "r_lightstyle","-1", FCVAR_CHEAT | FCVAR_MATERIAL_SYSTEM_THREAD );
@@ -224,7 +224,7 @@ void mat_hdr_level_Callback( IConVar *var, const char *pOldString, float flOldVa
 }
 
 // Convar range change to [2,2] since CS:GO does not support any other setting.
-ConVar mat_hdr_level( "mat_hdr_level", "2", FCVAR_DEVELOPMENTONLY, 
+ConVar mat_hdr_level( "mat_hdr_level", "2", FCVAR_RELEASE,
 					  "Set to 0 for no HDR, 1 for LDR+bloom on HDR maps, and 2 for full HDR on HDR maps.",
 					  mat_hdr_level_Callback );
 

@@ -77,7 +77,7 @@ bool CFirstAidKit::ShouldStartAction( BackpackItemActionType actionType, CTerror
 	if ( !target || !ToTerrorPlayer( target ) ) // Hayasaka890
 		return false;
 
-	if ( target->GetHealth() >= FirstAidKitMaxHeal.GetInt() - 1 )
+	if ( target->GetHealth() >= FirstAidKitMaxHeal.GetInt() - 1 && !ToTerrorPlayer( target )->HasTreatableInjury() )
 	{
 		// don't heal if they are already fully healthy
 		return false;
@@ -170,6 +170,7 @@ void CFirstAidKit::OnActionComplete( CTerrorPlayer *player, CBaseEntity *target 
 	CTerrorPlayer *pTargetPlayer = ToTerrorPlayer( target );
 	Assert( pTargetPlayer );
 
+	pTargetPlayer->TreatRealisticInjuries();
 	float restored = GetProposedHealAmount( player, pTargetPlayer );
 
 	pTargetPlayer->TakeHealth( restored, DMG_GENERIC );
@@ -206,7 +207,9 @@ void CFirstAidKit::OnActionComplete( CTerrorPlayer *player, CBaseEntity *target 
 */
 float CFirstAidKit::GetProposedHealAmount( CTerrorPlayer *player, CTerrorPlayer *patient )
 {
-	float injury = FirstAidKitMaxHeal.GetFloat() - (float)patient->GetHealth();
+	ConVarRef realisticInjuries( "survivor_realistic_injuries" );
+	const float ceiling = realisticInjuries.GetBool() ? MIN( FirstAidKitMaxHeal.GetFloat(), (float)patient->GetMaxHealth() ) : FirstAidKitMaxHeal.GetFloat();
+	float injury = ceiling - (float)patient->GetHealth();
 
 	if ( injury <= 0.0 )
 	{

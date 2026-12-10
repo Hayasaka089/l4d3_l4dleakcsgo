@@ -44,6 +44,12 @@ public:
 	static void SetEnvLightShadowAngles( const QAngle &angles );
 	static void SetLightColor( int r, int g, int b, int a );
 	void SetEnabled( bool bEnable );
+#ifdef TERROR
+	void SetEnvironmentSun( const QAngle &angles, color32 color, float brightness, float distance, bool enabled );
+	void UseBakedEnvironmentSun( float distance, bool enabled );
+	bool IsDynamicEnvironment() const { return m_bDynamicEnvironment; }
+	static bool HasBakedEnvironment() { return m_bEnvLightShadowValid; }
+#endif
 
 private:
 	CNetworkVector( m_shadowDirection );
@@ -56,6 +62,11 @@ private:
 	CNetworkColor32( m_LightColor );
 	CNetworkVar( int, m_LightColorScale );
 	CNetworkVar( float, m_flMaxShadowDist );
+#ifdef TERROR
+	CNetworkVar( bool, m_bDynamicEnvironment );
+	CNetworkColor32( m_DynamicSunColor );
+	CNetworkVar( float, m_flDynamicSunBrightness );
+#endif
 
 	void UpdateEnvLight();
 

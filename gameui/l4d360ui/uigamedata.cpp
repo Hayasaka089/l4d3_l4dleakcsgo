@@ -143,23 +143,38 @@ static tokenset_t< const char * > s_L4D2CharacterLocalizedNames[] =
 };
 
 //--------------------------------------------------------------------------------------------------------
-static int GetSurvivorSet( void )
+static int GetSurvivorSet( KeyValues *pGameSettings )
 {
-	int iSurvivorSet = 2;
-	IMatchSession *pIMatchSession = g_pMatchFramework->GetMatchSession();
-	KeyValues *pGameSettings = pIMatchSession ? pIMatchSession->GetSessionSettings() : NULL;
-	if ( pGameSettings )
+	if ( !pGameSettings && g_pMatchFramework )
 	{
-		iSurvivorSet = pGameSettings->GetInt( "Game/MissionInfo/SurvivorSet" );
+		IMatchSession *pSession = g_pMatchFramework->GetMatchSession();
+		pGameSettings = pSession ? pSession->GetSessionSettings() : NULL;
 	}
+	if ( !pGameSettings )
+		return 2;
 
-	return iSurvivorSet;
+	const int selected = pGameSettings->GetInt( "game/advanced/survivor_set", 0 );
+	if ( selected == 1 || selected == 2 )
+		return selected;
+
+	// Local settings may not yet have published MissionInfo.
+	const char *campaign = pGameSettings->GetString( "game/campaign", "" );
+	if ( !*campaign || !Q_stricmp( campaign, "any" ) )
+		return 2;
+	if ( g_pIMatchExtL4D )
+	{
+		KeyValues *missions = g_pIMatchExtL4D->GetAllMissions();
+		KeyValues *mission = missions ? missions->FindKey( campaign, false ) : NULL;
+		if ( mission )
+			return mission->GetInt( "survivor_set", 2 ) == 1 ? 1 : 2;
+	}
+	return pGameSettings->GetInt( "game/missioninfo/survivorset", 2 ) == 1 ? 1 : 2;
 }
 
 //--------------------------------------------------------------------------------------------------------
-const char *L4D360UI::GetCharacterPortrait( const char *pAvatar )
+const char *L4D360UI::GetCharacterPortrait( const char *pAvatar, KeyValues *pGameSettings )
 {
-	if ( GetSurvivorSet() == 1 )
+	if ( GetSurvivorSet( pGameSettings ) == 1 )
 	{
 		return s_L4D1CharacterPortraits->GetTokenI( pAvatar );
 	}
@@ -170,9 +185,9 @@ const char *L4D360UI::GetCharacterPortrait( const char *pAvatar )
 }
 
 //--------------------------------------------------------------------------------------------------------
-const char *L4D360UI::GetCharacterLocalizedName( const char *pCharacterName )
+const char *L4D360UI::GetCharacterLocalizedName( const char *pCharacterName, KeyValues *pGameSettings )
 {
-	if ( GetSurvivorSet() == 1 )
+	if ( GetSurvivorSet( pGameSettings ) == 1 )
 	{
 		return s_L4D1CharacterLocalizedNames->GetTokenI( pCharacterName );
 	}
@@ -549,6 +564,17 @@ void CUIGameData::ExecuteOverlayCommand( char const *szCommand )
 	if ( steamapicontext && steamapicontext->SteamFriends() &&
 		 steamapicontext->SteamUtils() && steamapicontext->SteamUtils()->IsOverlayEnabled() )
 	{
+		if ( !Q_stricmp( szCommand, "LobbyInvite" ) )
+		{
+			IMatchSession *session = g_pMatchFramework ? g_pMatchFramework->GetMatchSession() : NULL;
+			KeyValues *settings = session ? session->GetSessionSettings() : NULL;
+			CSteamID lobby( settings ? settings->GetUint64( "system/lobby", 0 ) : 0 );
+			if ( lobby.IsValid() && lobby.IsLobby() )
+				steamapicontext->SteamFriends()->ActivateGameOverlayInviteDialog( lobby );
+			else
+				steamapicontext->SteamFriends()->ActivateGameOverlay( "Friends" );
+			return;
+		}
 		steamapicontext->SteamFriends()->ActivateGameOverlay( szCommand );
 	}
 	else

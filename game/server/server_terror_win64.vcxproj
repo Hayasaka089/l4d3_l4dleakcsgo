@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Debug|x64">
@@ -719,6 +719,7 @@
     <ClInclude Include="terror\l4d_gamestats.h" />
     <ClInclude Include="terror\ledgegrab.h" />
     <ClInclude Include="terror\mapinfo.h" />
+    <ClInclude Include="terror\LogicDayNightCycleManager.h" />
     <ClInclude Include="terror\music.h" />
     <ClInclude Include="..\..\game\shared\terror\pickupcontroller.h" />
     <ClInclude Include="..\..\game\shared\terror\playercollector.h" />
@@ -1604,6 +1605,7 @@
     <ClCompile Include="terror\l4d_gamestats.cpp" />
     <ClCompile Include="terror\ledgegrab.cpp" />
     <ClCompile Include="terror\mapinfo.cpp" />
+    <ClCompile Include="terror\LogicDayNightCycleManager.cpp" />
     <ClCompile Include="terror\music.cpp" />
     <ClCompile Include="..\..\game\shared\terror\pickupcontroller.cpp" />
     <ClCompile Include="terror\playerchangelevel.cpp" />
@@ -2036,6 +2038,9 @@
     <ClCompile Include="toolframework_server.cpp" />
   </ItemGroup>
   <ItemGroup>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="..\..\game\shared\terror\weapons\flare.cpp" /> <ClInclude Include="..\..\game\shared\terror\weapons\flare.h" /> <ClCompile Include="..\..\game\shared\terror\weapons\flash.cpp" /> <ClInclude Include="..\..\game\shared\terror\weapons\flash.h" /> <ClCompile Include="..\..\game\shared\terror\weapons\lawrocket.cpp" /> <ClInclude Include="..\..\game\shared\terror\weapons\lawrocket.h" /> <ClCompile Include="..\..\game\shared\terror\weapons\lawrocketlauncher.cpp" /> <ClInclude Include="..\..\game\shared\terror\weapons\lawrocketlauncher.h" /> <ClCompile Include="..\..\game\shared\terror\weapons\machinegun.cpp" /> <ClInclude Include="..\..\game\shared\terror\weapons\machinegun.h" /> <ClCompile Include="..\..\game\shared\terror\weapons\survivorfist.cpp" /> <ClInclude Include="..\..\game\shared\terror\weapons\survivorfist.h" /> <ClCompile Include="hl2\weapon_flaregun.cpp" />
   </ItemGroup>
   <ItemGroup>
     <CustomBuild Include="..\..\common\netmessages.proto">

@@ -17,7 +17,12 @@ $Project "Matchmaking (Terror)"
 {
  $File "terror\mm_framework.cpp"
  $File "terror\mm_interface.cpp"
- $File "terror\matchext_terror.cpp"
+ $File "terror\matchext_terror.cpp"
+
+ $File "left4dead2\matchext_l4d.cpp"
+
+ $File "left4dead2\mm_title_gamesettingsmgr_port.cpp"
+ $File "mm_session_offline_custom.cpp"
  $File "terror\matchext_terror.h"
  $File "terror\mm_title_gamesettingsmgr.cpp"
  $File "terror\mm_title_gamesettingsmgr.h"

@@ -83,7 +83,8 @@ ConVar SurvivorHangingFromTongueEyeHeight( "survivor_hanging_from_tongue_eye_hei
 
 ConVar ZombieMinLadderMountDot( "z_min_ladder_mount_dot", "0.5", FCVAR_REPLICATED | FCVAR_CHEAT, "Minimum 2D dot product from player's view to a ladder to be able to grab it" );
 
-ConVar SurvivorSprintMultiplier( "survivor_sprint_multiplier", "1.5", FCVAR_CHEAT | FCVAR_REPLICATED );
+ConVar survivor_allow_sprint( "survivor_allow_sprint", "0", FCVAR_REPLICATED | FCVAR_NOTIFY | FCVAR_RELEASE, "Enable sprint with +speed for human survivors; +walk keeps walking." );
+ConVar SurvivorSprintMultiplier( "survivor_sprint_multiplier", "1.5", FCVAR_CHEAT | FCVAR_REPLICATED | FCVAR_RELEASE, "Multiplier to normal survivor run speed while sprinting.", true, 1.0f, true, 2.0f );
 
 
 #ifdef GAME_DLL
@@ -461,6 +462,25 @@ void CTerrorGameMovement::CheckParameters( void )
 			mv->m_flClientMaxSpeed = maxCrouchSpeed;
 		}
 	}
+	else if ( survivor_allow_sprint.GetBool() && m_terrorPlayer->IsOnASurvivorTeam() && !m_terrorPlayer->IsBot() &&
+		( mv->m_nButtons & ( IN_SPEED | IN_WALK ) ) )
+	{
+		// Preserve a separate walk bind and never boost restricted movement.
+		if ( mv->m_nButtons & IN_WALK )
+			mv->m_flClientMaxSpeed = m_terrorPlayer->GetWalkTopSpeed();
+		else if ( player->GetMoveType() == MOVETYPE_WALK && player->GetGroundEntity() &&
+			player->GetWaterLevel() < WL_Feet && m_terrorPlayer->IsAlive() &&
+			!m_terrorPlayer->IsImmobilized() && m_terrorPlayer->IsAbleToMove() &&
+			!m_terrorPlayer->IsDominatedBySpecialInfected() && !m_terrorPlayer->IsDraggingSomeone() &&
+			!m_terrorPlayer->IsGettingUp() && m_terrorPlayer->GetFOV() >= m_terrorPlayer->GetDefaultFOV() &&
+			m_terrorPlayer->GetRunTopSpeed() >= SURVIVOR_RUN_SPEED )
+		{
+			const float multiplier = SurvivorSprintMultiplier.GetFloat();
+			mv->m_flClientMaxSpeed = m_terrorPlayer->GetRunTopSpeed() * multiplier;
+			// ComputeSpeeds also clamps against the global movement limit (320 by default).
+			mv->m_flMaxSpeed *= multiplier;
+		}
+	}
 	else if ( mv->m_nButtons & IN_SPEED )
 	{
 		// set walking speed
@@ -475,6 +495,23 @@ void CTerrorGameMovement::CheckParameters( void )
 		}
 	}
 
+	// Toxic smoke uses a server-authoritative expiry and the same movement cap on both sides.
+	extern ConVar z_smoker_has_poisonsmoke;
+	extern ConVar ZombieCoughFatigue;
+	if ( z_smoker_has_poisonsmoke.GetBool() && m_terrorPlayer->IsOnASurvivorTeam() &&
+		m_terrorPlayer->GetPoisonSmokeEndTime() > gpGlobals->curtime &&
+		!m_terrorPlayer->IsIncapacitated() && !m_terrorPlayer->IsDominatedBySpecialInfected() &&
+		player->GetMoveType() == MOVETYPE_WALK )
+	{
+		const float factor = clamp( 1.0f - ZombieCoughFatigue.GetFloat() / 3000.0f, 0.0f, 1.0f );
+		const float base = mv->m_flClientMaxSpeed > 0.0f ? mv->m_flClientMaxSpeed : m_terrorPlayer->GetRunTopSpeed();
+		mv->m_flClientMaxSpeed = MAX( 1.0f, base * factor );
+		if ( factor <= 0.05f )
+			mv->m_nButtons &= ~IN_JUMP;
+	}
+	// Both prediction and server must apply the same drag cap, including walk/crouch.
+	if ( m_terrorPlayer->IsDraggingSomeone() )
+		mv->m_flClientMaxSpeed = MIN( mv->m_flClientMaxSpeed, m_terrorPlayer->GetRunTopSpeed() );
 	ComputeSpeeds();
 	ComputeAngles();
 	CheckStacking();

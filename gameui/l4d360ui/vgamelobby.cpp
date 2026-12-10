@@ -2528,7 +2528,7 @@ void GameLobby::ApplyUpdatedSettings( KeyValues *kvUpdate )
 		return;
 	}
 
-	if ( kvUpdate->GetInt( "Game/MissionInfo/SurvivorSet" ) )
+	if ( kvUpdate->FindKey( "Game/MissionInfo/SurvivorSet", false ) || kvUpdate->FindKey( "game/advanced/survivor_set", false ) )
 	{
 		// Update avatars if the survivor set has changed
 		RefreshPlayerInfo();

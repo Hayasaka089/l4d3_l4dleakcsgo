@@ -108,7 +108,10 @@ public:
 protected:
 	void StartMeleeSwing( CTerrorPlayer *pPlayer, bool bIsPrimaryAttack );
 	void DoMeleeSwing( void );
-	bool TestMeleeSwingCollision( const Vector &swingVector );
+	bool TestMeleeSwingCollision( const Vector &swingVector, const Vector &sweepTangent );
+#if defined( GAME_DLL )
+	void TestMeleeWaterSplash( CTerrorPlayer *pAttacker, const Vector &start, const Vector &end, const Vector &sweepTangent );
+#endif
 
 	float GetSwingYawForDirection( MeleeSwingDirection direction );
 	float GetSwingPitchForDirection( MeleeSwingDirection direction );
@@ -139,6 +142,10 @@ private:
 	CNetworkVarEmbedded( CountdownTimer, m_meleeSwingTimer );
 
 	Vector m_vecLastSwing;
+#if defined( GAME_DLL )
+	int m_nWaterSplashesThisSwing;
+	Vector m_vecLastWaterSplash;
+#endif
 
 	melee_anim_t	*m_pCurrentAttackAnim;
 

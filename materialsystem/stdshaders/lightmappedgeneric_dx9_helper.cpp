@@ -39,7 +39,7 @@ void GetEnvironmentBakedLight( float (&out)[4], bool enabled )
 }
 #endif
 
-ConVar mat_disable_fancy_blending( "mat_disable_fancy_blending", "0" );
+ConVar mat_disable_fancy_blending( "mat_disable_fancy_blending", "0" , FCVAR_RELEASE);
 
 ConVar mat_ambient_light_r( "mat_ambient_light_r", "0.0", FCVAR_CHEAT );
 ConVar mat_ambient_light_g( "mat_ambient_light_g", "0.0", FCVAR_CHEAT );
@@ -57,7 +57,7 @@ static ConVar r_shader_srgbread( "r_shader_srgbread", "1", 0, "1 = use shader sr
 static ConVar r_shader_srgbread( "r_shader_srgbread", "0", 0, "1 = use shader srgb texture reads, 0 = use HW" );
 #endif
 
-static ConVar mat_force_vertexfog( "mat_force_vertexfog", "0", FCVAR_DEVELOPMENTONLY );
+static ConVar mat_force_vertexfog( "mat_force_vertexfog", "0", FCVAR_RELEASE );
 
 void InitParamsLightmappedGeneric_DX9( CBaseVSShader *pShader, IMaterialVar** params, const char *pMaterialName, LightmappedGeneric_DX9_Vars_t &info )
 {

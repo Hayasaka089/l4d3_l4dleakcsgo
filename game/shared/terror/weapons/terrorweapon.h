@@ -44,6 +44,8 @@ public:
 	float GetVerticalPunch( void ) const;
 	float GetHorizontalPunch( void ) const;
 	float GetHorizontalPunchDirChance( void ) const;
+	void GetRecoilOffsets( int mode, int index, bool fullAuto, float &angle, float &magnitude ) const;
+	float GetRecoilScale( bool inAir, bool ducked, bool moving, bool incapacitated, bool zoomed ) const;
 	float GetSpreadPerShot( void ) const;
 	float GetMaxSpread( void ) const;
 	float GetSpreadDecay( void ) const;
@@ -86,6 +88,14 @@ private:
 	float m_verticalPunch;
 	float m_horizontalPunch;
 	float m_horizontalPunchDirChance;
+	int m_iRecoilSeed;
+	float m_fRecoilAngle[2];
+	float m_fRecoilAngleVariance[2];
+	float m_fRecoilMagnitude[2];
+	float m_fRecoilMagnitudeVariance[2];
+	float m_flRecoilScale, m_flRecoilAirScale, m_flRecoilMoveScale;
+	float m_flRecoilCrouchScale, m_flRecoilCrouchMoveScale;
+	float m_flRecoilIncapacitatedScale, m_flRecoilZoomScale;
 	float m_spreadPerShot;
 	float m_maxSpread;
 	float m_spreadDecay;

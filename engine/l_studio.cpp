@@ -77,14 +77,14 @@ ConVar r_drawmodellightorigin( "r_DrawModelLightOrigin", "0", FCVAR_CHEAT );
 extern ConVar r_worldlights;
 ConVar r_lod( "r_lod", "-1", FCVAR_RELEASE, "", r_lod_f );
 static ConVar r_entity( "r_entity", "-1", FCVAR_CHEAT | FCVAR_DEVELOPMENTONLY );
-static ConVar r_lightaverage( "r_lightaverage", "1", 0, "Activates/deactivate light averaging" );
+static ConVar r_lightaverage( "r_lightaverage", "1", FCVAR_RELEASE, "Activates/deactivate light averaging" );
 static ConVar r_lightinterp( "r_lightinterp", "5", FCVAR_CHEAT, "Controls the speed of light interpolation, 0 turns off interpolation" );
-static ConVar r_eyeglintlodpixels( "r_eyeglintlodpixels", "20.0", 0, "The number of pixels wide an eyeball has to be before rendering an eyeglint.  Is a floating point value." );
+static ConVar r_eyeglintlodpixels( "r_eyeglintlodpixels", "20.0", FCVAR_RELEASE, "The number of pixels wide an eyeball has to be before rendering an eyeglint.  Is a floating point value." );
 ConVar r_rootlod( "r_rootlod", "0", FCVAR_MATERIAL_SYSTEM_THREAD | FCVAR_RELEASE, "Root LOD", true, 0, true, MAX_NUM_LODS-1, SetRootLOD_f );
 #ifndef _PS3
-static ConVar r_decalstaticprops( "r_decalstaticprops", "1", 0, "Decal static props test" );
+static ConVar r_decalstaticprops( "r_decalstaticprops", "1", FCVAR_RELEASE, "Decal static props test" );
 #else
-static ConVar r_decalstaticprops( "r_decalstaticprops", "0", 0, "Decal static props test" );
+static ConVar r_decalstaticprops( "r_decalstaticprops", "0", FCVAR_RELEASE, "Decal static props test" );
 #endif
 static ConCommand r_flushlod( "r_flushlod", FlushLOD_f, "Flush and reload LODs." );
 ConVar r_debugrandomstaticlighting( "r_debugrandomstaticlighting", "0", FCVAR_CHEAT, "Set to 1 to randomize static lighting for debugging.  Must restart for change to take affect." );
@@ -105,13 +105,13 @@ static ConVar	r_eyesize		( "r_eyesize", "0", FCVAR_ARCHIVE ); // adjustment to i
 static ConVar	mat_softwareskin( "mat_softwareskin", "0", FCVAR_CHEAT );
 static ConVar	r_nohw			( "r_nohw", "0", FCVAR_CHEAT );
 static ConVar	r_nosw			( "r_nosw", "0", FCVAR_CHEAT );
-static ConVar	r_teeth			( "r_teeth", "1" );
+static ConVar	r_teeth			( "r_teeth", "1" , FCVAR_RELEASE);
 static ConVar	r_drawentities	( "r_drawentities", "1", FCVAR_CHEAT );
-static ConVar	r_flex			( "r_flex", "1" );
-static ConVar	r_eyes			( "r_eyes", "1" );
+static ConVar	r_flex			( "r_flex", "1" , FCVAR_RELEASE);
+static ConVar	r_eyes			( "r_eyes", "1" , FCVAR_RELEASE);
 static ConVar	r_skin			( "r_skin", "0", FCVAR_CHEAT );
 static ConVar	r_modelwireframedecal ( "r_modelwireframedecal", "0", FCVAR_CHEAT );
-static ConVar	r_maxmodeldecal ( "r_maxmodeldecal", "50" );
+static ConVar	r_maxmodeldecal ( "r_maxmodeldecal", "50" , FCVAR_RELEASE);
 ConVar			r_slowpathwireframe( "r_slowpathwireframe", "0", FCVAR_CHEAT );
 
 static ConVar r_ignoreStaticColorChecksum( "r_ignoreStaticColorChecksum", "1", FCVAR_CHEAT | FCVAR_DEVELOPMENTONLY, "0 - validate vhvhdr and studiohdr checksum, 1 - default, ignore checksum (useful if iterating physics model only for example)" );
@@ -1358,10 +1358,10 @@ LightingState_t *CModelRender::TimeAverageLightingState( ModelInstanceHandle_t h
 }
 
 // Ambient boost settings
-static ConVar r_ambientboost( "r_ambientboost", "1", 0, "Set to boost ambient term if it is totally swamped by local lights" );
-static ConVar r_ambientmin( "r_ambientmin", "0.3", 0, "Threshold above which ambient cube will not boost (i.e. it's already sufficiently bright" );
+static ConVar r_ambientboost( "r_ambientboost", "1", FCVAR_RELEASE, "Set to boost ambient term if it is totally swamped by local lights" );
+static ConVar r_ambientmin( "r_ambientmin", "0.3", FCVAR_RELEASE, "Threshold above which ambient cube will not boost (i.e. it's already sufficiently bright" );
 static ConVar r_ambientfraction( "r_ambientfraction", "0.2", FCVAR_CHEAT, "Fraction of direct lighting used to boost lighting when model requests" );
-static ConVar r_ambientfactor( "r_ambientfactor", "5", 0, "Boost ambient cube by no more than this factor" );
+static ConVar r_ambientfactor( "r_ambientfactor", "5", FCVAR_RELEASE, "Boost ambient cube by no more than this factor" );
 static ConVar r_lightcachemodel ( "r_lightcachemodel", "-1", FCVAR_CHEAT, "" );
 static ConVar r_drawlightcache ("r_drawlightcache", "0", FCVAR_CHEAT, "0: off\n1: draw light cache entries\n2: draw rays\n");
 
@@ -3257,7 +3257,7 @@ inline int FindModel( const rmodel_t *pList, int listCount, const model_t *pMode
 // UNDONE: Expose drawing commands from studiorender and draw here
 // UNDONE: Build a similar pipeline for non-static prop models
 // UNDONE: Split this into several functions in a sub-object
-ConVar r_staticprop_lod( "r_staticprop_lod", "-1", FCVAR_DEVELOPMENTONLY );
+ConVar r_staticprop_lod( "r_staticprop_lod", "-1", FCVAR_RELEASE );
 int CModelRender::DrawStaticPropArrayFast( StaticPropRenderInfo_t *pProps, int count, bool bShadowDepth )
 {
 #ifndef DEDICATED
@@ -3727,8 +3727,8 @@ matrix3x4a_t* CModelRender::DrawModelShadowSetup( IClientRenderable *pRenderable
 {
 #ifndef DEDICATED
 	DrawModelInfo_t &info = *pInfo;
-	static ConVar r_shadowlod("r_shadowlod", "-1");
-	static ConVar r_shadowlodbias("r_shadowlodbias", "2");
+	static ConVar r_shadowlod("r_shadowlod", "-1", FCVAR_RELEASE);
+	static ConVar r_shadowlodbias("r_shadowlodbias", "2", FCVAR_RELEASE);
 
 	model_t const* pModel = pRenderable->GetModel();
 	if ( !pModel )

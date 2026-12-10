@@ -152,6 +152,16 @@ private:
 };
 
 CBaseEntity *CreateServerRagdoll( CBaseAnimating *pAnimating, int forceBone, const CTakeDamageInfo &info, int collisionGroup, bool bUseLRURetirement = false );
+#ifdef TERROR
+// Physical representation only. The survivor_death_model retains defibrillator ownership.
+CRagdollProp *CreateSurvivorCorpseRagdoll( CBaseAnimating *pAnimating, int forceBone, const CTakeDamageInfo &info, bool bRealistic );
+CBaseEntity *CreateSurvivorFallRagdoll( CBaseAnimating *player );
+bool UpdateSurvivorFallRagdoll( CBaseEntity *entity, float &impactSpeed, float &contactDamage, bool &pendingDamage );
+bool UpdateSurvivorFallLedgeGrip( CBaseEntity *entity, Vector &hangPos, Vector &standPos, Vector &normal, Vector &gripPos, CBaseEntity *&support );
+bool IsSurvivorFallRagdoll( const CBaseEntity *entity );
+CBaseEntity *GetSurvivorFallRagdollOwner( CBaseEntity *entity );
+void LaunchSurvivorFallRagdoll( CBaseEntity *entity, const Vector &velocity );
+#endif
 CRagdollProp *CreateServerRagdollAttached( CBaseAnimating *pAnimating, const Vector &vecForce, int forceBone, int collisionGroup, IPhysicsObject *pAttached, CBaseAnimating *pParentEntity, int boneAttach, const Vector &originAttached, int parentBoneAttach, const Vector &boneOrigin );
 void DetachAttachedRagdoll( CBaseEntity *pRagdollIn );
 void DetachAttachedRagdollsForEntity( CBaseEntity *pRagdollParent );

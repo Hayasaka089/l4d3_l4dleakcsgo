@@ -60,7 +60,7 @@ bool SurvivorReviveFriend::IsUseFinished( SurvivorBot *me ) const
 {
 	CTerrorPlayer *victim = (CTerrorPlayer *)m_object.Get();
 
-	return ( victim && victim->IsAlive() && !victim->IsIncapacitated() );
+	return ( victim && victim->IsAlive() && !victim->IsIncapacitated() && !victim->IsHangingFromLedge() );
 }
 
 
@@ -179,7 +179,7 @@ bool SurvivorReviveFriend::ShouldGiveUp( SurvivorBot *me ) const
 		return true;
 	}
 
-	if ( IsUseStarted( me ) && !victim->IsBeingRevived() )
+	if ( IsUseStarted( me ) && !me->IsRevivingSpecificFriend( victim ) )
 	{
 		// we missed the use
 		return true;
@@ -225,27 +225,27 @@ SurvivorActionResult SurvivorReviveFriend::Update( SurvivorBot *me, float interv
 //-----------------------------------------------------------------------------------------------------------------
 SurvivorEventDesiredResult SurvivorReviveFriend::OnInjured( SurvivorBot *me, const CTakeDamageInfo &info )
 {
+	CTerrorPlayer *victim = ToTerrorPlayer( m_object );
+	if ( !victim || !victim->IsAlive() )
+		return TryDone( RESULT_IMPORTANT, "Revive target no longer available" );
+	if ( me->IsIncapacitated() || me->IsDominatedBySpecialInfected() )
+		return TryDone( RESULT_CRITICAL, "No longer able to revive" );
+	if ( info.GetAttacker() && IsASurvivorTeam( info.GetAttacker()->GetTeamNumber() ) )
+		return TryToSustain();
+
+	// The generic UseObject handler aborts on every injury. Keep an actual
+	// revive going through light damage, especially if the patient is dying.
+	if ( me->IsRevivingSpecificFriend( victim ) &&
+		 me->GetHealth() + me->GetHealthBuffer() > 25.0f &&
+		 !me->IsReviveTooDangerous( victim ) &&
+		 ( info.GetDamage() < 15.0f || me->GetProgressBarPercent() >= 0.5f || victim->GetHealth() < 50.0f ) )
+		return TryToSustain( RESULT_IMPORTANT );
+
 	if ( info.GetAttacker() && info.GetAttacker()->GetTeamNumber() == TEAM_ZOMBIE )
 	{
-		// don't give up if we're healing a human who is near death
-		CTerrorPlayer *victim = ToTerrorPlayer( m_object );
-		if ( !victim || ( !victim->IsBot() && victim->GetHealth() < 50.0f ) )
-		{
-			return BaseClass::OnInjured( me, info );
-		}
-
-		// an infected hurt me
-		if ( me->GetProgressBarPercent() < 0.5f )
-		{
-			// just started reviving - give up to deal with the attacker
-			CFmtStr modifiers( "Subject:%s", DescribeSubject( m_object ) );
-			me->SpeakIfAllowed( "SurvivorBotAbandonedReviveDueToAttack", SPEECH_PRIORITY_NORMAL, modifiers );
-
-			return TryDone( RESULT_IMPORTANT, "Attacked while reviving friend" );
-		}
+		CFmtStr modifiers( "Subject:%s", DescribeSubject( m_object ) );
+		me->SpeakIfAllowed( "SurvivorBotAbandonedReviveDueToAttack", SPEECH_PRIORITY_NORMAL, modifiers );
 	}
-
-	// we are extending a simpler behavior
 	return BaseClass::OnInjured( me, info );
 }
 

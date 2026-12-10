@@ -137,8 +137,8 @@ ConVar r_PS3_SPU_buildindices( "r_PS3_SPU_buildindices", "1", 0, "0: PPU, 1: SPU
 ConVar r_PS3_SPU_buildworldlists( "r_PS3_SPU_buildworldlists", "1", 0, "0: PPU, 1: SPU" );
 #endif
 
-ConVar r_csm_static_vb("r_csm_static_vb","1", 0, "Use a precomputed static VB for CSM rendering");
-ConVar r_csm_fast_path("r_csm_fast_path","1", FCVAR_DEVELOPMENTONLY, "Use shadow fast path for CSM rendering - minimize number of draw call");
+	ConVar r_csm_static_vb("r_csm_static_vb","1", FCVAR_RELEASE, "Use a precomputed static VB for CSM rendering");
+ConVar r_csm_fast_path("r_csm_fast_path","1", FCVAR_RELEASE, "Use shadow fast path for CSM rendering - minimize number of draw call");
 
 //-----------------------------------------------------------------------------
 // Installs a client-side renderer for brush models
@@ -2290,13 +2290,13 @@ static void Shader_DrawDepthFillChainsStatic( IMatRenderContext *pRenderContext,
 		SurfaceHandle_t surfID = sortList.GetSurfaceAtHead(group);
 		int sortID = MSurf_MaterialSortID( surfID );
 		IMaterial *pMaterial = MSurf_TexInfo( surfID )->material;
-		if ( (MSurf_Flags(surfID) & SURFDRAW_WATERSURFACE) || !g_DepthMeshForSortID[sortID] || pMaterial->IsTranslucent() )
+		if ( (MSurf_Flags(surfID) & SURFDRAW_WATERSURFACE) || ( pMaterial->IsTranslucent() && !pMaterial->IsAlphaTested() ) )
 		{
 			listIndex++;
 			continue;
 		}
 
-		if ( pMaterial->IsAlphaTested() )
+		if ( pMaterial->IsAlphaTested() || !g_DepthMeshForSortID[sortID] )
 		{
 			listIndex++;
 			dynamicGroups.AddToTail( &group );
@@ -2318,12 +2318,12 @@ static void Shader_DrawDepthFillChainsStatic( IMatRenderContext *pRenderContext,
 			sortID = MSurf_MaterialSortID( surfID );
 			pMaterial = MSurf_TexInfo( surfID )->material;
 			if ( ( MSurf_Flags( surfID ) & SURFDRAW_WATERSURFACE ) ||
-			     !g_DepthMeshForSortID[sortID] || pMaterial->IsTranslucent() )
+			     ( pMaterial->IsTranslucent() && !pMaterial->IsAlphaTested() ) )
 				continue;
 
 			Assert( group.triangleCount > 0 );
 			int numIndex = group.triangleCount * 3;
-			if ( pMaterial->IsAlphaTested() || numIndex > nMaxIndices )
+			if ( pMaterial->IsAlphaTested() || !g_DepthMeshForSortID[sortID] || numIndex > nMaxIndices )
 			{
 				dynamicGroups.AddToTail( &group );
 				continue;
@@ -2506,7 +2506,7 @@ static void Shader_WorldShadowDepthFill( IMatRenderContext *pRenderContext, CWor
 				continue;
 			IMaterial *pMaterial = MSurf_TexInfo( surfID )->material;
 
-			if( pMaterial->IsTranslucent() )
+			if( pMaterial->IsTranslucent() && !pMaterial->IsAlphaTested() )
 				continue;
 
 			if ( pMaterial->IsAlphaTested() )
@@ -2527,7 +2527,12 @@ static void Shader_WorldShadowDepthFill( IMatRenderContext *pRenderContext, CWor
 		}
 	}
 	if ( nVertexCount == 0 )
+	{
+		// Alpha-tested-only groups still need their material-aware depth pass.
+		FOR_EACH_VEC( alphatestedGroups, i )
+			Shader_DrawDynamicChain( pRenderContext, sortList, *alphatestedGroups[i], DepthMode );
 		return;
+	}
  
 	//this bind needs to be before the GetDynamic Mesh call, changes the vertex size. tmauer.
 	IMaterial *pDrawMaterial;
@@ -2688,12 +2693,12 @@ static void Shader_WorldShadowDepthFillFast( IMatRenderContext *pRenderContext, 
 			IMaterial *pMaterial = MSurf_TexInfo( surfID )->material;
 			int sortID = MSurf_MaterialSortID( surfID );
 			IMesh* pMesh = g_DepthMeshForSortID[sortID];
-			if ( ( nFlags & SURFDRAW_WATERSURFACE ) || !pMesh || pMaterial->IsTranslucent() )
+			if ( ( nFlags & SURFDRAW_WATERSURFACE ) || ( pMaterial->IsTranslucent() && !pMaterial->IsAlphaTested() ) )
 			{
 				continue;
 			}
 
-			if ( pMaterial->IsAlphaTested() )
+			if ( pMaterial->IsAlphaTested() || !pMesh )
 			{
 				alphatestedGroups.AddToTail( &group );
 				continue;

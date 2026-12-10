@@ -52,8 +52,8 @@
 
 // this is hooked into the engines convar
 ConVar mat_debugalttab( "mat_debugalttab", "0", FCVAR_CHEAT );
-ConVar gpu_level( "gpu_level", "3", 0, "GPU Level - Default: High" );
-ConVar mat_force_vertexfog( "mat_force_vertexfog", "0", FCVAR_DEVELOPMENTONLY );
+ConVar gpu_level( "gpu_level", "3", FCVAR_RELEASE, "GPU Level - Default: High" );
+ConVar mat_force_vertexfog( "mat_force_vertexfog", "0", FCVAR_RELEASE );
 static ConVar mat_forcemanagedtextureintohardware( "mat_forcemanagedtextureintohardware", "1", FCVAR_CHEAT | FCVAR_DEVELOPMENTONLY );
 ConVar mat_supportflashlight( "mat_supportflashlight", "-1", FCVAR_CHEAT | FCVAR_DEVELOPMENTONLY, "0 - do not support flashlight (don't load flashlight shader combos), 1 - flashlight is supported" );
 // Default this to zero for the press playtest!
@@ -77,23 +77,23 @@ ConVar mat_queue_priority("mat_queue_priority", "1", FCVAR_RELEASE);
 
 // FIXME: Would like to remove these, but what the hey.
 #if defined( DX_TO_GL_ABSTRACTION )
-static ConVar cpu_level( "cpu_level", "3", 0, "CPU Level - Default: High" );
-static ConVar gpu_mem_level( "gpu_mem_level", "3", 0, "Memory Level - Default: High" );
+static ConVar cpu_level( "cpu_level", "3", FCVAR_RELEASE, "CPU Level - Default: High" );
+static ConVar gpu_mem_level( "gpu_mem_level", "3", FCVAR_RELEASE, "Memory Level - Default: High" );
 #else
-static ConVar cpu_level( "cpu_level", "2", 0, "CPU Level - Default: High" );
-static ConVar mem_level( "mem_level", "2", 0, "Memory Level - Default: High" );
-static ConVar gpu_mem_level( "gpu_mem_level", "2", 0, "Memory Level - Default: High" );
+static ConVar cpu_level( "cpu_level", "2", FCVAR_RELEASE, "CPU Level - Default: High" );
+static ConVar mem_level( "mem_level", "2", FCVAR_RELEASE, "Memory Level - Default: High" );
+static ConVar gpu_mem_level( "gpu_mem_level", "2", FCVAR_RELEASE, "Memory Level - Default: High" );
 #endif
 
 static ConVar mat_picmip( "mat_picmip", "0", FCVAR_RELEASE, "", true, -10, true, 4 );
 
-ConVar csm_quality_level( "csm_quality_level", "0", 0, "Cascaded shadow map quality level, [0,3], 0=VERY_LOW, 3=HIGHEST" );
+ConVar csm_quality_level( "csm_quality_level", "0", FCVAR_RELEASE, "Cascaded shadow map quality level, [0,3], 0=VERY_LOW, 3=HIGHEST" );
 
 // Moving this here (instead of in viewpostprocess.cpp) so videocfg.cpp can modify its value early during init based off whatever setting is in video.txt
 #if defined( CSTRIKE15 )
-ConVar mat_software_aa_strength( "mat_software_aa_strength", "-1.0", 0, "Software AA - perform a software anti-aliasing post-process (an alternative/supplement to MSAA). This value sets the strength of the effect: (0.0 - off), (1.0 - full)" );
+ConVar mat_software_aa_strength( "mat_software_aa_strength", "-1.0", FCVAR_RELEASE, "Software AA - perform a software anti-aliasing post-process (an alternative/supplement to MSAA). This value sets the strength of the effect: (0.0 - off), (1.0 - full)" );
 #else
-ConVar mat_software_aa_strength( "mat_software_aa_strength", IsPS3()? "0" : "-1.0", 0, "Software AA - perform a software anti-aliasing post-process (an alternative/supplement to MSAA). This value sets the strength of the effect: (0.0 - off), (1.0 - full)" );
+ConVar mat_software_aa_strength( "mat_software_aa_strength", IsPS3()? "0" : "-1.0", FCVAR_RELEASE, "Software AA - perform a software anti-aliasing post-process (an alternative/supplement to MSAA). This value sets the strength of the effect: (0.0 - off), (1.0 - full)" );
 #endif
 
 ConVar mat_async_tex_maxtime_ms( "mat_async_tex_maxtime_ms", "0.5", FCVAR_DEVELOPMENTONLY, "Cutoff time (in ms) spent in ServiceAsyncTextureLoads" );
@@ -2149,7 +2149,26 @@ static void MatProxyCallback( IConVar *pConVar, const char *old, float flOldValu
 ConVar mat_vsync( "mat_vsync", IsGameConsole() ? "1" : "0", FCVAR_RELEASE, "Force sync to vertical retrace", true, 0.0, true, 1.0 );
 
 // Texture-related
-static ConVar mat_forceaniso( "mat_forceaniso", "1", FCVAR_RELEASE); // 0 = Bilinear, 1 = Trilinear, 2+ = Aniso
+static void OnLegacyTrilinearChanged( IConVar *var, const char *oldValue, float oldFloat );
+static void OnForceAnisoChanged( IConVar *var, const char *oldValue, float oldFloat );
+static ConVar mat_forceaniso( "mat_forceaniso", "1", FCVAR_RELEASE, "0=bilinear, 1=trilinear, 2+=anisotropic", true, 0.0f, true, 16.0f, OnForceAnisoChanged );
+static ConVar mat_trilinear( "mat_trilinear", "1", FCVAR_RELEASE, "Legacy texture filter control; applies when anisotropic filtering is off.", true, 0.0f, true, 1.0f, OnLegacyTrilinearChanged );
+
+static void OnLegacyTrilinearChanged( IConVar *var, const char *oldValue, float oldFloat )
+{
+	ConVarRef aniso( "mat_forceaniso", true );
+	ConVarRef tri( "mat_trilinear", true );
+	if ( aniso.IsValid() && tri.IsValid() && aniso.GetInt() <= 1 && aniso.GetInt() != tri.GetInt() )
+		aniso.SetValue( tri.GetInt() );
+}
+
+static void OnForceAnisoChanged( IConVar *var, const char *oldValue, float oldFloat )
+{
+	ConVarRef aniso( "mat_forceaniso", true );
+	ConVarRef tri( "mat_trilinear", true );
+	if ( aniso.IsValid() && tri.IsValid() && aniso.GetInt() <= 1 && tri.GetInt() != aniso.GetInt() )
+		tri.SetValue( aniso.GetInt() );
+}
 static ConVar mat_filterlightmaps(	"mat_filterlightmaps", "1", FCVAR_RELEASE);
 static ConVar mat_filtertextures(	"mat_filtertextures", "1", FCVAR_RELEASE);
 static ConVar mat_mipmaptextures(	"mat_mipmaptextures", "1", FCVAR_RELEASE);
@@ -2164,7 +2183,7 @@ static ConVar mat_showmiplevels(	"mat_showmiplevels", "0", FCVAR_CHEAT, "color-c
 
 static ConVar mat_specular(			"mat_specular", "1", FCVAR_RELEASE, "Enable/Disable specularity for perf testing.  Will cause a material reload upon change." );
 static ConVar mat_bumpmap(			"mat_bumpmap", "1", FCVAR_RELEASE);
-static ConVar mat_detail_tex(		"mat_detail_tex", "1" );
+static ConVar mat_detail_tex(		"mat_detail_tex", "1" , FCVAR_RELEASE);
 static ConVar mat_phong(			"mat_phong", "1", FCVAR_RELEASE);
 static ConVar mat_parallaxmap(		"mat_parallaxmap", "1", FCVAR_RELEASE);
 static ConVar mat_reducefillrate(	"mat_reducefillrate", "0", FCVAR_RELEASE);
@@ -2234,7 +2253,7 @@ void CMaterialSystem::ReadConfigFromConVars( MaterialSystem_Config_t *pConfig )
 	pConfig->SetFlag( MATSYS_VIDCFG_FLAGS_DISABLE_DETAIL, !mat_detail_tex.GetBool() );
 	pConfig->SetFlag( MATSYS_VIDCFG_FLAGS_DISABLE_PHONG, !mat_phong.GetBool() );
 	pConfig->SetFlag( MATSYS_VIDCFG_FLAGS_ENABLE_PARALLAX_MAPPING, mat_parallaxmap.GetBool() );
-	pConfig->m_nForceAnisotropicLevel = MAX( mat_forceaniso.GetInt(), 1 );
+	pConfig->m_nForceAnisotropicLevel = clamp( mat_forceaniso.GetInt(), 0, 16 );
 
 	// special handling for mat_dxlevel since it must be clamped to allowable values
 	int nDxLevel = clamp( mat_dxlevel.GetInt(), g_pMaterialSystemHardwareConfig->GetMinDXSupportLevel(), g_pMaterialSystemHardwareConfig->GetMaxDXSupportLevel() );

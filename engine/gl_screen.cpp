@@ -82,6 +82,11 @@ void SCR_Shutdown( void )
 //-----------------------------------------------------------------------------
 void SCR_BeginLoadingPlaque( const char *levelName /*= NULL*/ )
 {
+	// Always serialize material rendering during loading, including re-entrant
+	// BeginLoading calls while a previous loading plaque is still visible.
+	// Otherwise the already-loading guard can leave QMS enabled for map reload.
+	Host_AllowQueuedMaterialSystem( false );
+
 	if ( !scr_drawloading )
 	{
 		MEM_ALLOC_CREDIT();
@@ -95,9 +100,6 @@ void SCR_BeginLoadingPlaque( const char *levelName /*= NULL*/ )
 
 		// make sure game UI is allowed to show (gets disabled if chat window is up)
 		EngineVGui()->SetNotAllowedToShowGameUI( false );
-
-		// force QMS to serialize during loading
-		Host_AllowQueuedMaterialSystem( false );
 
 		scr_drawloading = true;
 

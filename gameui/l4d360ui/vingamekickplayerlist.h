@@ -25,6 +25,8 @@ namespace L4D360UI {
 		void OnCommand(const char *command);
 
 	private:
+		void UpdatePlayerPage();
+		int m_iPlayerPage;
 		CUtlVector<int> m_KickablePlayersUserIDs;
 	};
 

@@ -1,12 +1,12 @@
 #pragma once
 #include "filesystem.h"
 #include "KeyValues.h"
-#include "tier1/convar.h"
 #include "tier1/utlbuffer.h"
 #include "tier1/utlstring.h"
 #include <vgui_controls/EditablePanel.h>
 #include <vgui_controls/BuildGroup.h>
 #include "TerrorResourceCompatibility.h"
+#include "UiStyleManager.h"
 #include "vgui_controls/TerrorStyleResource.h"
 #include "cdll_client_int.h"
 #include <vgui/ISurface.h>
@@ -17,17 +17,8 @@
 #include "interfaces/interfaces.h"
 #include "materialsystem/imaterial.h"
 
-extern ConVar ui_style_l4d;
-bool TerrorClassicHudMaterialsActive();
-
 // L4D1 has a single authored survivor card with separate state images.
 // Keep the existing compact card adaptation for local split screen.
-inline bool UseTerrorClassicSurvivorCards()
-{
-	return ui_style_l4d.GetInt() == 1 && TerrorClassicHudMaterialsActive() &&
-	       ( !engine || !engine->IsSplitScreenActive() );
-}
-
 // The addon manager mounts enabled loose directories and VPKs in GAME.
 // Detect a canonical override there, then let the normal filesystem choose
 // the winning file. Opening a resolved absolute path would bypass that order.
@@ -91,10 +82,11 @@ inline bool ReadTerrorControlResource( const char *file, KeyValues *data )
 			file = "resource/UI/HUD/teammatepanel.res";
 	}
 	CUtlBuffer buffer;
-	const int style = ui_style_l4d.GetInt();
+	const CUiStyleManager::UIStyle_t style = CUiStyleManager::Get().GetStyle();
 	char overridePath[MAX_PATH];
 	bool loaded = false;
-	const bool classicRootLayout = ( style == 1 || style == 2 ) && !Q_stricmp( file, "scripts/HudLayout.res" );
+	const bool classicRootLayout = ( style == CUiStyleManager::UI_L4D1 || style == CUiStyleManager::UI_L4D2 ) &&
+	                               !Q_stricmp( file, "scripts/HudLayout.res" );
 	if ( !classicRootLayout && ResolveTerrorStyleResource( filesystem, file, "GAME", overridePath, sizeof( overridePath ) ) )
 		loaded = filesystem->ReadFile( overridePath, "GAME", buffer );
 	if ( !loaded && !filesystem->ReadFile( file, "GAME", buffer ) )
@@ -135,10 +127,26 @@ inline bool ReadTerrorControlResource( const char *file, KeyValues *data )
 					{
 						KeyValues *replacement = block->MakeCopy();
 						// Keep port-only parameters that the original owner never declared.
-						if ( style == 2 )
+							if ( style == CUiStyleManager::UI_L4D2 ||
+							     !Q_stricmp( block->GetName(), "HudWeaponSelection" ) )
 							for ( KeyValues *field = existing->GetFirstSubKey(); field; field = field->GetNextKey() )
 								if ( !replacement->FindKey( field->GetName() ) )
 									replacement->AddSubKey( field->MakeCopy() );
+							if ( style == CUiStyleManager::UI_L4D1 &&
+							     !Q_stricmp( block->GetName(), "HudWeaponSelection" ) )
+							{
+								// The sequel uses two reserve colors and a green active tint.
+								// L4D1 authored a single reserve color and separate background art.
+								replacement->SetString( "SelectedItemColor", "White" );
+								replacement->SetString( "UnselectedItemColor", "White" );
+								const char *reserve = block->GetString( "ReserveAmmoColor", "128 128 128 255" );
+								replacement->SetString( "SelectedReserveAmmoColor", reserve );
+								replacement->SetString( "UnselectedReserveAmmoColor", reserve );
+								replacement->SetInt( "PrimaryAmmoXPos", block->GetInt( "PrimaryWeaponAmmoX", 38 ) );
+								replacement->SetInt( "PrimaryAmmoYPos", block->GetInt( "ReserveAmmoYPos", 5 ) );
+								replacement->SetInt( "ReserveAmmoXPos", block->GetInt( "PrimaryWeaponAmmoX", 38 ) );
+								replacement->SetString( "ReserveAmmoFont", "HudAmmo" );
+							}
 						data->RemoveSubKey( existing );
 						existing->deleteThis();
 						data->AddSubKey( replacement );
@@ -190,6 +198,18 @@ inline bool LoadTerrorControlResource( vgui::EditablePanel *panel, const char *f
 		data->ProcessResolutionKeys( "_minmode" );
 	if ( conditions && conditions->GetFirstSubKey() && panel->GetBuildGroup() )
 		panel->GetBuildGroup()->ProcessConditionalKeys( data, conditions );
+	// Retail L4D1's Voice block is a plain Panel; the current client needs
+	// the actual voice owner to render the authored speech indicator.
+	if ( UseTerrorClassicSurvivorCards() &&
+	     ( !Q_stricmp( file, "resource/UI/HUD/teammatepanel.res" ) ||
+	       !Q_stricmp( file, "resource/UI/HUD/teammatepanel_incap.res" ) ) )
+	{
+		if ( KeyValues *voice = data->FindKey( "Voice" ) )
+		{
+			voice->SetString( "ControlName", "TeamDisplayVoicePanel" );
+			voice->SetString( "voice_icon", "voice_player" );
+		}
+	}
 	// Nested panels receive their own bounds from the containing resource.
 	// TipPanel.res calls its standalone root "tips"; do not create an extra
 	// empty panel or overwrite the containing screen's footer position.
@@ -212,18 +232,26 @@ inline bool LoadTerrorControlResource( vgui::EditablePanel *panel, const char *f
 	}
 	ResolveTerrorControlColors( data, vgui::scheme()->GetIScheme( panel->GetScheme() ) );
 	// The two generations use different child sets. BuildGroup can retain
-	// pre-existing children when changing resources; hide only card controls
-	// absent from the selected layout, including the classic state overlays.
-	if ( !Q_stricmp( file, "resource/UI/HUD/localplayerpanel.res" ) ||
+	// pre-existing children when changing resources. Survivor-card children
+	// are resource-owned; detach absent controls before rebinding pointers.
+	const bool survivorCard = !Q_stricmp( file, "resource/UI/HUD/localplayerpanel.res" ) ||
 	     !Q_stricmp( file, "resource/UI/HUD/localplayerpanel_incap.res" ) ||
 	     !Q_stricmp( file, "resource/UI/HUD/teammatepanel.res" ) ||
-	     !Q_stricmp( file, "resource/UI/HUD/teammatepanel_incap.res" ) )
+	     !Q_stricmp( file, "resource/UI/HUD/teammatepanel_incap.res" );
+	if ( survivorCard || !Q_stricmp( file, "resource/UI/HUD/ProgressBar.res" ) )
 	{
-		for ( int i = 0; i < panel->GetChildCount(); ++i )
+		for ( int i = panel->GetChildCount() - 1; i >= 0; --i )
 		{
 			vgui::Panel *child = panel->GetChild( i );
 			if ( child && !data->FindKey( child->GetName() ) )
+			{
 				child->SetVisible( false );
+				if ( survivorCard )
+				{
+					child->SetParent( static_cast<vgui::Panel *>( NULL ) );
+					child->MarkForDeletion();
+				}
+			}
 		}
 	}
 	panel->LoadControlSettings( file, NULL, data, conditions );
@@ -299,7 +327,7 @@ inline const char *GetTerrorHudPortrait( const char *image )
 				return filesystem->FileExists( path, "GAME" ) ? adapted[i] : fallback[i];
 			}
 	}
-	if ( image && ui_style_l4d.GetInt() == 1 )
+	if ( image && CUiStyleManager::Get().IsStyle( CUiStyleManager::UI_L4D1 ) )
 	{
 		static const char *const portraits[] = {
 		    "s_panel_namvet", "s_panel_teenangst", "s_panel_biker", "s_panel_manager",
@@ -313,7 +341,8 @@ inline const char *GetTerrorHudPortrait( const char *image )
 			if ( !Q_stricmp( image, portraits[i] ) && ( i < 4 || UseTerrorClassicSurvivorCards() ) )
 				return classicPortraits[i];
 	}
-	if ( image && ( ui_style_l4d.GetInt() == 1 || ui_style_l4d.GetInt() == 2 ) )
+	if ( image && ( CUiStyleManager::Get().IsStyle( CUiStyleManager::UI_L4D1 ) ||
+	                CUiStyleManager::Get().IsStyle( CUiStyleManager::UI_L4D2 ) ) )
 	{
 		static const char *const modern[] = {
 			"hud/l4d2/s_panel_gambler", "hud/l4d2/s_panel_producer", "hud/l4d2/s_panel_coach", "hud/l4d2/s_panel_mechanic",
@@ -385,7 +414,7 @@ protected:
 		// The modern retail controls are 150x75 (local) and 160x80
 		// (teammate). Preserve their authored placement and clipping when
 		// the material and panel already have matching proportions.
-		if ( !authoredIncap && ui_style_l4d.GetInt() != 1 &&
+			if ( !authoredIncap && !CUiStyleManager::Get().IsStyle( CUiStyleManager::UI_L4D1 ) &&
 		     abs( GetWide() * height - GetTall() * width ) <= MAX( width, height ) )
 		{
 			BaseClass::PaintBackground();

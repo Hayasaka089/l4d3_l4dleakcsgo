@@ -48,6 +48,7 @@ public:
 	}
 
 	virtual void PrimaryAttack();
+	virtual void SecondaryAttack();
 	virtual Activity WeaponTranslateMainActivity( Activity actDesired );
 	virtual Activity GetGrenadePrimeActivity( Activity mainActivity );
 	virtual Activity GetGrenadeThrowActivity( Activity mainActivity );

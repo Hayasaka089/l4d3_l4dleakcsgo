@@ -30,7 +30,7 @@
 // Convars defined by other systems
 //-----------------------------------------------------------------------------
 ConVar r_lod( "r_lod","-1" );
-ConVar r_shadowlod( "r_shadowlod", IsX360() ? "-2" : "-1" );
+ConVar r_shadowlod( "r_shadowlod", IsX360() ? "-2" : "-1" , FCVAR_RELEASE);
 ConVar r_drawmodellightorigin( "r_DrawModelLightOrigin", "0", FCVAR_CHEAT );
 extern ConVar g_CV_FlexSmooth;
 extern ConVar r_fastzreject;
@@ -131,7 +131,7 @@ private:
 	void SetupFlexes( int nModelTypeCount, ModelListByType_t *pModelList );
 	void ComputeLightingOrigin( ModelListByType_t &list, LightingQuery_t *pLightingQuery, int nQueryStride );
 	int SetupLighting( LightingList_t *pLightingList, int nModelTypeCount, ModelListByType_t *pModelList, DataCacheHandle_t *pColorMeshHandles, ModelRenderMode_t renderMode );
-	void RenderModels( StudioModelArrayInfo2_t *pInfo, int nModelTypeCount, ModelListByType_t *pModelList, int nTotalModelCount, ModelRenderMode_t renderMode );
+	void RenderModels( StudioModelArrayInfo2_t *pInfo, int nModelTypeCount, ModelListByType_t *pModelList, int nTotalModelCount, ModelRenderMode_t renderMode, bool bIncludeTranslucentMaterials );
 	void SetupTranslucentData( int nModelTypeCount, ModelListByType_t *pModelList, int nTotalModelCount, TranslucentInstanceRenderData_t *pRenderData );
 	void SetupFlashlightsAndDecals( StudioModelArrayInfo2_t *pInfo, int nModelTypeCount, ModelListByType_t *pModelList, int nTotalModelCount, RenderModelInfo_t *pModelInfo, ModelRenderMode_t renderMode );
 	void SetupPerInstanceColorModulation( int nModelTypeCount, ModelListByType_t *pModelList );
@@ -1262,7 +1262,7 @@ void CModelRenderSystem::SetupInfectedWoundRenderData( int nModelTypeCount, Mode
 #endif
 
 ConVar cl_colorfastpath( "cl_colorfastpath", "0" );
-void CModelRenderSystem::RenderModels( StudioModelArrayInfo2_t *pInfo, int nModelTypeCount, ModelListByType_t *pModelList, int nTotalModelCount, ModelRenderMode_t renderMode )
+void CModelRenderSystem::RenderModels( StudioModelArrayInfo2_t *pInfo, int nModelTypeCount, ModelListByType_t *pModelList, int nTotalModelCount, ModelRenderMode_t renderMode, bool bIncludeTranslucentMaterials )
 {
 	if ( renderMode == MODEL_RENDER_MODE_NORMAL )
 	{
@@ -1330,7 +1330,7 @@ void CModelRenderSystem::RenderModels( StudioModelArrayInfo2_t *pInfo, int nMode
 
 		// NOTE: Use this path because we can aggregate draw calls across mdls
 
-		const int nFlags = STUDIORENDER_SHADOWDEPTHTEXTURE | STUDIORENDER_DRAW_OPAQUE_ONLY;
+		const int nFlags = STUDIORENDER_SHADOWDEPTHTEXTURE | ( bIncludeTranslucentMaterials ? STUDIORENDER_SHADOWDEPTHTEXTURE_INCLUDE_TRANSLUCENT_MATERIALS : STUDIORENDER_DRAW_OPAQUE_ONLY );
 		CMatRenderData< StudioArrayData_t > rdShadow( m_pRenderContext, nModelTypeCount );
 		for ( int i = 0; i < nModelTypeCount; ++i )
 		{
@@ -1503,6 +1503,9 @@ inline bool CModelRenderSystem::StencilSortLessFunc( const ModelListByType_t &le
 static ConVar cl_skipfastpath( "cl_skipfastpath", "0", FCVAR_CHEAT, "Set to 1 to stop all models that go through the model fast path from rendering" );
 void CModelRenderSystem::DrawModels( ModelRenderSystemData_t *pEntities, int nCount, ModelRenderMode_t renderMode )
 {
+	const bool bIncludeTranslucentMaterials = renderMode == MODEL_RENDER_MODE_CSM_TRANSLUCENT_DEPTH;
+	if ( bIncludeTranslucentMaterials )
+		renderMode = MODEL_RENDER_MODE_SHADOW_DEPTH;
 	if ( nCount == 0 || cl_skipfastpath.GetInt() )
 		return;
 
@@ -1571,7 +1574,7 @@ void CModelRenderSystem::DrawModels( ModelRenderSystemData_t *pEntities, int nCo
 	}
 
 	// Draw models
-	RenderModels( &info, nModelTypeCount, pModelList, nCount, renderMode );
+	RenderModels( &info, nModelTypeCount, pModelList, nCount, renderMode, bIncludeTranslucentMaterials );
 
 	rdLock.Release();
 	

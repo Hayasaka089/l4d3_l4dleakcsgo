@@ -199,7 +199,9 @@ void ParticleTracerCallback( const CEffectData &data )
 	{
 		Vector vecStart = GetTracerOrigin( data );  
 		vecEnd = data.m_vOrigin;
-		QAngle dummy;
+		// DispatchParticleEffect consumes these angles for its control point basis.
+		// Do not pass uninitialized stack data to the particle system.
+		QAngle dummy( 0.0f, 0.0f, 0.0f );
 		
 		if ( pViewModel )
 		{

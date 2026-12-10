@@ -41,6 +41,7 @@ private:
 	CountdownTimer m_timer;
 	SurvivorAction *m_postLiberationAction;		// what we should do once we liberate our friend
 	bool m_isMoving;
+	bool m_pushedLegs;
 };
 
 //----------------------------------------------------------------------------------------------

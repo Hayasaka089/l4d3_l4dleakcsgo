@@ -94,8 +94,12 @@ bool GetPlayerSpawnPosition( SurvivorCharacterType survivor, Vector *spawnPositi
 	CSurvivorPosition *pFinalPosition = NULL;
 
 	const bool bWantsSpawnCheckpoint = !CTerrorGameRules::IsSurvivalMode();
-	const bool bWantsL4D1Survivors = CTerrorGameRules::FastGetSurvivorSet() == L4D1_SURVIVORS;
-	const bool bWantsL4D2Survivors = CTerrorGameRules::FastGetSurvivorSet() == L4D2_SURVIVORS;
+	// A forced cast changes the playable models, not the map's authored positions.
+	int authoredSet = CTerrorGameRules::FastGetSurvivorSet();
+	if ( KeyValues *mission = CTerrorGameRules::GetMissionInfo() )
+		authoredSet = mission->GetInt( "survivor_set", authoredSet );
+	const bool bWantsL4D1Survivors = authoredSet == L4D1_SURVIVORS;
+	const bool bWantsL4D2Survivors = !bWantsL4D1Survivors;
 
 	CSurvivorPosition *pSurvivorPosition = NULL;
 	static CGameString survivorPositionStr( "info_survivor_position" );
@@ -143,6 +147,17 @@ bool GetPlayerSpawnPosition( SurvivorCharacterType survivor, Vector *spawnPositi
 	{
 		CSurvivorPosition *pTestPosition = vecSurvivorPositions[iter];
 		SurvivorCharacterType positionCharacter = ( pTestPosition->GetSurvivorName() ) ? GetCharacterFromName( pTestPosition->GetSurvivorName() ) : INVALID_SURVIVOR_CHARACTER;
+		if ( survivor >= FIRST_L4D2_SURVIVOR && survivor <= LAST_L4D2_SURVIVOR )
+		{
+			switch ( positionCharacter )
+			{
+			case SURVIVOR_NAMVET: positionCharacter = SURVIVOR_GAMBLER; break;
+			case SURVIVOR_TEENGIRL: positionCharacter = SURVIVOR_PRODUCER; break;
+			case SURVIVOR_MANAGER: positionCharacter = SURVIVOR_COACH; break;
+			case SURVIVOR_BIKER: positionCharacter = SURVIVOR_MECHANIC; break;
+			default: break;
+			}
+		}
 		if ( positionCharacter != INVALID_SURVIVOR_CHARACTER && survivor == positionCharacter )
 		{
 			pFinalPosition = pTestPosition;

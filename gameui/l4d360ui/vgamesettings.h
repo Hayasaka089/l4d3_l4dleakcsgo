@@ -28,6 +28,7 @@ public:
 	~GameSettings();
 
 	void Activate();
+	KeyValues *GetOfflineAdvancedSettings() const { return m_bEditingSession ? NULL : m_pSettings; }
 
 	virtual void OnThink();
 

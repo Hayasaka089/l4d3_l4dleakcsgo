@@ -1170,6 +1170,7 @@ exit 1
     <ClInclude Include="..\..\game\shared\terror\terrorammodef.h" />
     <ClInclude Include="terror\terrorclient.h" />
     <ClInclude Include="terror\terrorclientmode.h" />
+    <ClInclude Include="terror\UiStyleManager.h" />
     <ClInclude Include="..\..\game\shared\terror\terrorgamemovement.h" />
     <ClInclude Include="..\..\game\shared\terror\terrorgamerules.h" />
     <ClInclude Include="..\..\game\shared\terror\terrorpanels.h" />
@@ -2025,6 +2026,7 @@ exit 1
     <ClCompile Include="..\..\game\shared\terror\terrorammodef.cpp" />
     <ClCompile Include="terror\terrorclient.cpp" />
     <ClCompile Include="terror\terrorclientmode.cpp" />
+    <ClCompile Include="terror\UiStyleManager.cpp" />
     <ClCompile Include="..\..\game\shared\terror\terrorgamemovement.cpp" />
     <ClCompile Include="..\..\game\shared\terror\terrorgamerules.cpp" />
     <ClCompile Include="..\..\game\shared\terror\terrorplayeranimstate.cpp" />
@@ -3290,29 +3292,26 @@ echo crc_complete &gt; C:\Users\jeffe\Downloads\l4d3-csgo\l4d3-csgobranch\game\c
     <ClInclude Include="spatialentitymgr.h" />
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="..\..\game\shared\terror\weapons\flare.cpp">
-      <ExcludedFromBuild>true</ExcludedFromBuild>
-    </ClCompile>
+    <ClCompile Include="terror\c_env_procedural_sky.cpp" />
+    <ClCompile Include="terror\procedural_sky_hosek_wilkie.cpp" />
+    <ClInclude Include="terror\c_env_procedural_sky.h" />
+    <ClInclude Include="terror\procedural_sky_hosek_wilkie.h" />
+    <ClInclude Include="..\shared\terror\procedural_sky_shared.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="..\..\game\shared\terror\weapons\flare.cpp" />
     <ClInclude Include="..\..\game\shared\terror\weapons\flare.h" />
-    <ClCompile Include="..\..\game\shared\terror\weapons\flash.cpp">
-      <ExcludedFromBuild>true</ExcludedFromBuild>
-    </ClCompile>
+    <ClCompile Include="..\..\game\shared\terror\weapons\flash.cpp" />
     <ClInclude Include="..\..\game\shared\terror\weapons\flash.h" />
     <ClCompile Include="..\..\game\shared\terror\weapons\lawrocket.cpp">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </ClCompile>
     <ClInclude Include="..\..\game\shared\terror\weapons\lawrocket.h" />
-    <ClCompile Include="..\..\game\shared\terror\weapons\lawrocketlauncher.cpp">
-      <ExcludedFromBuild>true</ExcludedFromBuild>
-    </ClCompile>
+    <ClCompile Include="..\..\game\shared\terror\weapons\lawrocketlauncher.cpp" />
     <ClInclude Include="..\..\game\shared\terror\weapons\lawrocketlauncher.h" />
-    <ClCompile Include="..\..\game\shared\terror\weapons\machinegun.cpp">
-      <ExcludedFromBuild>true</ExcludedFromBuild>
-    </ClCompile>
+    <ClCompile Include="..\..\game\shared\terror\weapons\machinegun.cpp" />
     <ClInclude Include="..\..\game\shared\terror\weapons\machinegun.h" />
-    <ClCompile Include="..\..\game\shared\terror\weapons\survivorfist.cpp">
-      <ExcludedFromBuild>true</ExcludedFromBuild>
-    </ClCompile>
+    <ClCompile Include="..\..\game\shared\terror\weapons\survivorfist.cpp" />
     <ClInclude Include="..\..\game\shared\terror\weapons\survivorfist.h" />
   </ItemGroup>
 </Project>

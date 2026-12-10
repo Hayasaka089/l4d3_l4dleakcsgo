@@ -262,13 +262,13 @@ public:
 
 // NOTE!  Changed from 4 to 3 for L4D!  May or may not want to merge this to main.
 #ifdef POSIX
-ConVar r_worldlights	("r_worldlights", "2", 0, "number of world lights to use per vertex" );
+ConVar r_worldlights	("r_worldlights", "2", FCVAR_RELEASE, "number of world lights to use per vertex" );
 // JasonM GL - capping at 2 world lights at the moment
 #else
-ConVar r_worldlights	("r_worldlights", "3", 0, "number of world lights to use per vertex" );
+ConVar r_worldlights	("r_worldlights", "3", FCVAR_RELEASE, "number of world lights to use per vertex" );
 #endif
 ConVar r_radiosity		("r_radiosity", "4", FCVAR_CHEAT, "0: no radiosity\n1: radiosity with ambient cube (6 samples)\n2: radiosity with 162 samples\n3: 162 samples for static props, 6 samples for everything else" );
-ConVar r_worldlightmin	("r_worldlightmin", "0.0002" );
+ConVar r_worldlightmin	("r_worldlightmin", "0.0002" , FCVAR_RELEASE);
 ConVar r_avglight		("r_avglight", "1", FCVAR_CHEAT);
 static ConVar r_drawlightcache		("r_drawlightcache", "0", FCVAR_CHEAT, "0: off\n1: draw light cache entries\n2: draw rays\n");
 static ConVar r_minnewsamples		("r_minnewsamples", "3");

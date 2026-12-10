@@ -54,6 +54,7 @@
 
 #ifdef TERROR
 #include "terror/TerrorControlResource.h"
+#include "terror/UiStyleManager.h"
 #endif
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -786,6 +787,14 @@ void CBaseViewport::FireGameEvent( IGameEvent * event)
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
+#ifdef TERROR
+void CBaseViewport::ApplySchemeSettings( vgui::IScheme *pScheme )
+{
+	BaseClass::ApplySchemeSettings( pScheme );
+	CUiStyleManager::Get().ApplyHudFonts( pScheme );
+}
+#endif
+
 void CBaseViewport::ReloadScheme(const char *fromFile)
 {
 	// See if scheme should change
@@ -798,10 +807,11 @@ void CBaseViewport::ReloadScheme(const char *fromFile)
 #ifdef TERROR
 		// Keep the retail L4D HUD's authored fonts and colors isolated from
 		// the shared CS:GO scheme. Only UI resources are redirected by style.
+		CUiStyleManager::Get().RegisterHudFonts();
 		char alternateScheme[MAX_PATH];
 		if ( ResolveTerrorStyleResource( g_pFullFileSystem, fromFile, "GAME", alternateScheme, sizeof( alternateScheme ) ) )
 			scheme = vgui::scheme()->LoadSchemeFromFileEx( GetSchemeSizingVPanel(), alternateScheme,
-			    ui_style_l4d.GetInt() == 1 ? "TerrorClassicHudScheme" : ui_style_l4d.GetInt() == 2 ? "TerrorL4D2HudScheme" : "TerrorArcadeHudScheme" );
+			    CUiStyleManager::Get().GetSchemeName() );
 #endif
 		if ( !scheme )
 			scheme = vgui::scheme()->LoadSchemeFromFileEx( GetSchemeSizingVPanel(), fromFile, "HudScheme" );

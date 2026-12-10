@@ -4,6 +4,26 @@
 //
 //===========================================================================//
 
+#if defined( TERROR ) && defined( MATCHMAKING_DLL )
+#include "tier0/platform.h"
+#include "tier1/strtools.h"
+#include "tier1/KeyValues.h"
+#include "matchmaking/imatchevents.h"
+#include "tier0/memdbgon.h"
+
+// The native offline session starts in INIT and emits the ready notification
+// exactly once from Update, not from CreateSession. Adapt that transition to
+// the staged framework's existing ready flag and non-owning event broadcaster.
+void L4D2UpdateOfflineSession( KeyValues *settings, bool &ready, IMatchEventsSubscription *events )
+{
+	if ( ready || !settings || !events ||
+	     Q_stricmp( settings->GetString( "system/network", "offline" ), "offline" ) )
+		return;
+	ready = true;
+	KeyValues::AutoDelete event( new KeyValues( "OnMatchSessionUpdate", "state", "ready", "transition", "offlineinit" ) );
+	events->BroadcastEvent( event );
+}
+#else
 #include "mm_framework.h"
 
 #include "fmtstr.h"
@@ -330,3 +350,5 @@ void CMatchSessionOfflineCustom::OnGamePrepareLobbyForGame()
 	// Let the title prepare for connect
 	MatchSession_PrepareClientForConnect( m_pSettings );
 }
+
+#endif // staged L4D2 ABI

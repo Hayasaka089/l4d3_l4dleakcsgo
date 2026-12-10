@@ -1,0 +1,15 @@
+// Vertex shader for skybox face geometry; world position is passed for ray reconstruction.
+#include "common_vs_fxc.h"
+struct VS_INPUT { float4 vPos : POSITION; };
+struct VS_OUTPUT { float4 projPos : POSITION; float3 worldPos : TEXCOORD0; };
+VS_OUTPUT main(const VS_INPUT v)
+{
+    VS_OUTPUT o=(VS_OUTPUT)0;
+    o.projPos=mul(v.vPos,cModelViewProj);
+    o.worldPos=mul4x3(v.vPos,cModel[0]);
+#ifdef _PS3
+    o.projPos.y=-o.projPos.y;
+    o.projPos.z=2.0f*o.projPos.z-o.projPos.w;
+#endif
+    return o;
+}

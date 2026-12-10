@@ -44,6 +44,7 @@
 #include "vgamelobby.h"
 #include "vgameoptions.h"
 #include "vgamesettings.h"
+#include "vadvancedgamesettings.h"
 #include "vgenericconfirmation.h"
 #include "vgenericwaitscreen.h"
 #include "../l4d360ui/vgetlegacydata.h"
@@ -401,6 +402,9 @@ CL4DFrame* CL4DBasePanel::OpenWindow(const WINDOW_TYPE & wt, CL4DFrame * caller,
 			m_Frames[wt] = new GameOptions(this, "GameOptions");
 			break;
 
+		case WT_ADVANCEDGAMESETTINGS:
+			m_Frames[wt] = new AdvancedGameSettings( this, "AdvancedGameSettings" );
+			break;
 		case WT_GAMESETTINGS:
 			m_Frames[wt] = new GameSettings(this, "GameSettings");
 			break;

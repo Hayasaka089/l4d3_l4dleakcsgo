@@ -47,6 +47,17 @@ SurvivorActionResult SurvivorLegsApproach::OnStart( SurvivorBot *me, SurvivorAct
  */
 SurvivorActionResult SurvivorLegsApproach::Update( SurvivorBot *me, float interval )
 {
+	// NAV_MESH_STOP asks us to brake when entering the area, then resume the path.
+	// Do not apply this while climbing a ladder; retain the flag until dismount.
+	if ( me->IsStoppingOnNavArea() && !me->GetLocomotionInterface()->IsUsingLadder() )
+	{
+		me->GetLocomotionInterface()->Stop();
+		me->GetLocomotionInterface()->ClearStuckStatus();
+		if ( me->GetAbsVelocity().Length2DSqr() < 25.0f )
+			me->ClearNavAreaStop();
+		return Continue();
+	}
+
 	// pay attention to threat areas as we move
 	switch( me->GetPace() )
 	{

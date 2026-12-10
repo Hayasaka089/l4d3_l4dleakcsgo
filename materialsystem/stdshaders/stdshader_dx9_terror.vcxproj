@@ -514,6 +514,7 @@
     <ClCompile Include="sample4x4.cpp" />
     <ClCompile Include="sample4x4_blend.cpp" />
     <ClCompile Include="screenspace_general.cpp" />
+    <ClCompile Include="terror_procedural_sky.cpp" />
     <ClCompile Include="sfm_blurfilterx.cpp" />
     <ClCompile Include="sfm_blurfiltery.cpp" />
     <ClCompile Include="sfm_shape.cpp" />

@@ -41,8 +41,8 @@ namespace L4D360UI {
 
 class CAsyncCtxUIOnDeviceAttached;
 
-const char *GetCharacterPortrait( const char *pAvatar );
-const char *GetCharacterLocalizedName( const char *pCharacterName );
+const char *GetCharacterPortrait( const char *pAvatar, KeyValues *pGameSettings = NULL );
+const char *GetCharacterLocalizedName( const char *pCharacterName, KeyValues *pGameSettings = NULL );
 
 //=============================================================================
 //

@@ -86,6 +86,8 @@ class SurvivorBot : public NextBotPlayer< CTerrorPlayer >
 	bool IsReadyToLeaveCheckpoint( void ) const;								// return true if we have healed and rearmed and are ready to leave the checkpoint.
 	bool IsNearCheckpoint( void ) const;										// return true if we are very close to a Checkpoint (and should hurry up and get into it)
 	bool IsInNarrowCorridor( void ) const;										// return true if we're in a narrow corridor/hallway to tight for others to pass by
+	bool IsStoppingOnNavArea( void ) const;
+	void ClearNavAreaStop( void );
 	bool IsReviveTooDangerous( CTerrorPlayer *victim ) const;
 	// Hayasaka890
 	bool IsAvailable( void ) const;												// return true if we're not being immediately attacked and are available to do something
@@ -245,6 +247,7 @@ protected:
 
 	// shared LRU cache for all SurvivorBots
 	static IsReachableCacheInfo m_isReachableCache[ REACHABILITY_CACHE_SIZE ];
+	friend void InvalidateSurvivorBotReachabilityCache();
 
 	enum ReachableCacheResultType
 	{
@@ -260,6 +263,7 @@ protected:
 
 	bool m_isReadyToTaunt;
 	bool m_isInNarrowCorridor;
+	bool m_isStoppingOnNavArea;
 	bool m_isReadyToLeaveCheckpoint;
 
 	const char *m_vocalizeConcept;							// what we are saying
@@ -336,6 +340,16 @@ inline TerrorNavArea *SurvivorBot::GetVisibleFarBehindArea( void ) const
 inline bool SurvivorBot::IsInNarrowCorridor( void ) const
 {
 	return m_isInNarrowCorridor;
+}
+
+inline bool SurvivorBot::IsStoppingOnNavArea( void ) const
+{
+	return m_isStoppingOnNavArea;
+}
+
+inline void SurvivorBot::ClearNavAreaStop( void )
+{
+	m_isStoppingOnNavArea = false;
 }
 
 inline bool SurvivorBot::IsReadyToLeaveCheckpoint( void ) const
@@ -557,7 +571,9 @@ public:
 					sightFactor = strayDanger;
 				}
 
-				float penalty = MAX( sightFactor, MAX( damageFactor, MAX( obstacleAvoidanceFactor, darkFactor ) ) );
+				// Respect map-author AVOID hints without making these areas unreachable.
+				const float avoidFactor = area->HasAttributes( NAV_MESH_AVOID ) ? 4.0f : 1.0f;
+				float penalty = MAX( avoidFactor, MAX( sightFactor, MAX( damageFactor, MAX( obstacleAvoidanceFactor, darkFactor ) ) ) );
 
 				// add a random penalty unique to this character so they choose different routes to the same place
 				penalty += 10.0f * ( 1.0f + FastCos( (float)m_me->GetEntity()->entindex() * (float)(area->GetID()) ) );			

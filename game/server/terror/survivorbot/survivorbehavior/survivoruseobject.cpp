@@ -95,8 +95,14 @@ const Vector &SurvivorUseObject::GetUsePoint( SurvivorBot *me, CBaseEntity *obje
  */
 bool SurvivorUseObject::ShouldGiveUp( SurvivorBot *me ) const
 {
+	CBaseEntity *object = m_object.Get();
+	// This is also called before OnStart while evaluating a scavenge candidate.
+	if ( !me || !me->IsAlive() || !me->GetIntentionInterface() ||
+		 !object || object->IsMarkedForDeletion() )
+		return true;
+
 	const RecognizedActor *threat = me->GetIntentionInterface()->GetThreat();
-	if ( threat && me->GetIntentionInterface()->IsImmediatelyDangerousTo( me, threat->GetActor() ) )
+	if ( threat && threat->GetActor() && me->GetIntentionInterface()->IsImmediatelyDangerousTo( me, threat->GetActor() ) )
 	{
 		// we're under attack!
 		return true;
@@ -106,7 +112,7 @@ bool SurvivorUseObject::ShouldGiveUp( SurvivorBot *me ) const
 	{
 		m_unreachableTimer.Start( RandomFloat( 1.0f, 2.0f ) );
 
-		if ( !me->IsReachable( m_object ) )
+		if ( !me->IsReachable( object ) )
 		{
 			// loot is out of reach somehow - we fell, for example
 			if ( me->IsDebugging( NEXTBOT_BEHAVIOR | NEXTBOT_ERRORS ) )
@@ -210,6 +216,14 @@ SurvivorActionResult SurvivorUseObject::Update( SurvivorBot *me, float interval 
 		
 		if ( DotProduct( to, body->GetViewVector() ) > 0.7f )
 		{
+			// Match the failed-path pickup check: proximity and facing are not enough
+			// if solid geometry is between us and the intended use point.
+			trace_t useTrace;
+			UTIL_TraceLine( me->EyePosition(), usePoint, MASK_SOLID, me, COLLISION_GROUP_NONE, &useTrace );
+			if ( useTrace.startsolid || useTrace.allsolid ||
+				 ( useTrace.DidHit() && useTrace.m_pEnt != object ) )
+				return Continue();
+
 			// we are looking at it - use it directly to avoid complications
 			// Hayasaka890 #8331: Use and player_use listeners may remove the target.
 			EHANDLE actor = me;

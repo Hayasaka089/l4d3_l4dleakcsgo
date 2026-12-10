@@ -68,7 +68,7 @@ extern ConVar sv_showdamage;
 extern ConVar sv_showdebugtracers;
 
 #ifdef CLIENT_DLL
-ConVar cl_impacteffects( "cl_impacteffects", "1" );
+ConVar cl_impacteffects( "cl_impacteffects", "1" , FCVAR_RELEASE);
 ConVar cl_tracers( "cl_tracers", "1" );
 ConVar cl_ricochet_percent( "cl_ricochet_percent", "3", FCVAR_NONE, "Percent chance a bullet will create a ricochet tracer (0..10)" );
 ConVar cl_ricochet_percent_shotgun( "cl_ricochet_percent_shotgun", "0", FCVAR_NONE, "Percent chance a shotgun pellet will create a ricochet tracer (0..10)" );
@@ -292,7 +292,17 @@ void FireTerrorBullets(
 #endif
 
 #ifdef CLIENT_DLL
-	if ( !C_BasePlayer::IsLocalPlayer( pPlayer ) )
+	// Local first-person shotguns use the viewmodel muzzleflash event to
+	// synchronize the report with the animation. When the local worldmodel
+	// is drawn instead, use the same predicted bullet sound as remote guns.
+	bool bPlayBulletSound = !C_BasePlayer::IsLocalPlayer( pPlayer );
+	if ( !bPlayBulletSound && pWeaponInfo->m_WeaponType == WEAPONTYPE_SHOTGUN )
+	{
+		ACTIVE_SPLITSCREEN_PLAYER_GUARD_ENT( pPlayer );
+		bPlayBulletSound = pPlayer->ShouldDrawLocalPlayer();
+	}
+
+	if ( bPlayBulletSound )
 	{
 		WeaponSound_t soundType = SINGLE;
 
@@ -355,9 +365,9 @@ static bool TraceToExit(const Vector &start, const Vector &dir, Vector &end, flo
 //--------------------------------------------------------------------------------------------------------
 #ifdef CLIENT_DLL
 
-ConVar cl_impacteffects_limit_general( "cl_impacteffects_limit_general", "10", 0, "Limits the number of impact effects per frame" );
-ConVar cl_impacteffects_limit_exit( "cl_impacteffects_limit_exit", "3", 0, "Limits the number of exit impact effects per frame" );
-ConVar cl_impacteffects_limit_water( "cl_impacteffects_limit_water", "2", 0, "Limits the number of water impact effects per frame" );
+ConVar cl_impacteffects_limit_general( "cl_impacteffects_limit_general", "10", FCVAR_RELEASE, "Limits the number of impact effects per frame" );
+ConVar cl_impacteffects_limit_exit( "cl_impacteffects_limit_exit", "3", FCVAR_RELEASE, "Limits the number of exit impact effects per frame" );
+ConVar cl_impacteffects_limit_water( "cl_impacteffects_limit_water", "2", FCVAR_RELEASE, "Limits the number of water impact effects per frame" );
 
 enum ImpactEffect_t
 {

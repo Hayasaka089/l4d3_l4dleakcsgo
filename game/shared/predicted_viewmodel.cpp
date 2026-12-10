@@ -91,7 +91,8 @@ void CPredictedViewModel::AddViewModelBob( CBasePlayer *owner, Vector& eyePositi
 void CPredictedViewModel::CalcViewModelLag( Vector& origin, QAngle& angles, QAngle& original_angles )
 {
 #ifdef CLIENT_DLL
-// TERROR uses the retail viewmodel transform; CSGO sway is kept for non-TERROR.
+// L4D2 animates weapon motion through its authored pose parameters.
+// The original TERROR branch does not apply procedural viewmodel lag.
 #if !defined( TERROR )
 	float interp = cl_wpn_sway_interp.GetFloat();
 	if ( !interp || ViewModelIndex() == 1 )
@@ -131,8 +132,6 @@ void CPredictedViewModel::CalcViewModelLag( Vector& origin, QAngle& angles, QAng
 	float flMult = clamp( abs(DotProduct(up, Vector(0,0,1))) - 0.02f, 0, 1 );
 
 	origin += (m_vPredictedOffset * flMult);
-#else
-	BaseClass::CalcViewModelLag( origin, angles, original_angles );
 #endif // !defined( TERROR )
 #endif // CLIENT_DLL
 }

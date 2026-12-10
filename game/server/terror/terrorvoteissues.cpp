@@ -357,12 +357,24 @@ bool CKickIssue::CanCallVote(int entIndex, const char *details, char errorString
 		return false;
 	}
 
+#ifdef TERROR
+	if ( !details || !*details )
+		return false;
+	for ( const char *p = details; *p; ++p )
+		if ( !V_isdigit( (unsigned char)*p ) )
+			return false;
+#endif
 	CTerrorPlayer *subject = NULL;
 	FindPlayerFromDetails(details, &subject);
 
 	CBaseEntity *voteCaller = UTIL_EntityByIndex(entIndex);
 
-	if ( !subject )
+	if ( !subject
+#ifdef TERROR
+	     || subject == voteCaller || !subject->IsConnected() || subject->IsFakeClient() || subject->IsBot() || subject->IsHLTV() ||
+	        ( subject->GetTeamNumber() != TEAM_SURVIVOR && subject->GetTeamNumber() != TEAM_ZOMBIE )
+#endif
+	   )
 	{
 		Q_strncpy(errorString, "Requires valid player.", MAX_CREATE_ERROR_STRING);
 		return false;
@@ -407,6 +419,10 @@ bool CKickIssue::CanCallVote(int entIndex, const char *details, char errorString
 			}
 		}
 
+		#ifdef TERROR
+		ConVarRef globalVoting( "sv_vote_global" );
+		bCanKickVote = globalVoting.GetBool() || bCanKickVote;
+		#endif
 		if ( !bCanKickVote )
 		{
 			// Can't initiate a vote to kick a player on the other team

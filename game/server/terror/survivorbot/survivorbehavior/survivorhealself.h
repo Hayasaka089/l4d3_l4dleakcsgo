@@ -27,6 +27,7 @@ public:
 
 private:
 	CountdownTimer m_waitTimer;
+	bool m_pushedWaitLegs;
 };
 
 

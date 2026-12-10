@@ -273,3 +273,316 @@ void CEnvLight::Spawn( void )
 	CCascadeLight::SetEnvLightShadowAngles( GetAbsAngles() );
 #endif
 }
+
+#ifdef TERROR
+LINK_ENTITY_TO_CLASS( light_environment_dynamic, CLightEnvironmentDynamic );
+extern ConVar sv_environment_baked_light;
+static const int kNeutralBakedLight = 0x808080;
+
+static bool ParseBakedLight( const char *value, int &packed )
+{
+	int r, g, b;
+	float intensity;
+	char trailing;
+	if ( !value || sscanf( value, "%d %d %d %f %c", &r, &g, &b, &intensity, &trailing ) != 4 || !IsFinite( intensity ) )
+		return false;
+	const float scale = clamp( intensity, 0.0f, 510.0f ) * ( 128.0f / ( 255.0f * 255.0f ) );
+	const int red = clamp( (int)( clamp( r, 0, 255 ) * scale + 0.5f ), 0, 255 );
+	const int green = clamp( (int)( clamp( g, 0, 255 ) * scale + 0.5f ), 0, 255 );
+	const int blue = clamp( (int)( clamp( b, 0, 255 ) * scale + 0.5f ), 0, 255 );
+	packed = ( red << 16 ) | ( green << 8 ) | blue;
+	return true;
+}
+
+BEGIN_DATADESC( CLightEnvironmentDynamic )
+	DEFINE_KEYFIELD( m_startDisabled, FIELD_BOOLEAN, "StartDisabled" ),
+	DEFINE_FIELD( m_angles, FIELD_VECTOR ),
+	DEFINE_FIELD( m_color, FIELD_COLOR32 ),
+	DEFINE_FIELD( m_brightness, FIELD_FLOAT ),
+	DEFINE_FIELD( m_distance, FIELD_FLOAT ),
+	DEFINE_FIELD( m_enabled, FIELD_BOOLEAN ),
+	DEFINE_FIELD( m_hasPitch, FIELD_BOOLEAN ),
+	DEFINE_FIELD( m_initialAngles, FIELD_VECTOR ),
+	DEFINE_FIELD( m_initialColor, FIELD_COLOR32 ),
+	DEFINE_FIELD( m_initialBrightness, FIELD_FLOAT ),
+	DEFINE_FIELD( m_initialDistance, FIELD_FLOAT ),
+	DEFINE_FIELD( m_bakedLight, FIELD_INTEGER ),
+	DEFINE_FIELD( m_initialBakedLight, FIELD_INTEGER ),
+	DEFINE_OUTPUT( m_onBakedLightChanged, "OnBakedLightChanged" ),
+	DEFINE_INPUTFUNC( FIELD_STRING, "SetAngles", InputSetAngles ),
+	DEFINE_INPUTFUNC( FIELD_FLOAT, "SetPitch", InputSetPitch ),
+	DEFINE_INPUTFUNC( FIELD_STRING, "SetLight", InputSetLight ),
+	DEFINE_INPUTFUNC( FIELD_STRING, "SetBakedLight", InputSetBakedLight ),
+	DEFINE_INPUTFUNC( FIELD_VOID, "ResetBakedLight", InputResetBakedLight ),
+	DEFINE_INPUTFUNC( FIELD_COLOR32, "Color", InputSetColor ),
+	DEFINE_INPUTFUNC( FIELD_COLOR32, "LightColor", InputSetColor ),
+	DEFINE_INPUTFUNC( FIELD_FLOAT, "Brightness", InputSetBrightness ),
+	DEFINE_INPUTFUNC( FIELD_INTEGER, "LightColorScale", InputSetLightColorScale ),
+	DEFINE_INPUTFUNC( FIELD_FLOAT, "SetShadowDistance", InputSetShadowDistance ),
+	DEFINE_INPUTFUNC( FIELD_VOID, "Enable", InputTurnOn ),
+	DEFINE_INPUTFUNC( FIELD_VOID, "Disable", InputTurnOff ),
+	DEFINE_INPUTFUNC( FIELD_VOID, "TurnOn", InputTurnOn ),
+	DEFINE_INPUTFUNC( FIELD_VOID, "TurnOff", InputTurnOff ),
+	DEFINE_INPUTFUNC( FIELD_VOID, "Toggle", InputToggle ),
+END_DATADESC()
+
+CLightEnvironmentDynamic::CLightEnvironmentDynamic()
+	: m_angles( 45.0f, 0.0f, 0.0f ), m_brightness( 255.0f ), m_distance( 2000.0f ),
+	  m_startDisabled( false ), m_hasPitch( false ), m_enabled( true ),
+	  m_bakedLight( kNeutralBakedLight ), m_initialBakedLight( kNeutralBakedLight )
+{
+	m_color.r = m_color.g = m_color.b = m_color.a = 255;
+}
+
+bool CLightEnvironmentDynamic::ParseLight( const char *value, color32 &color, float &brightness )
+{
+	int r, g, b;
+	float intensity;
+	if ( sscanf( value, "%d %d %d %f", &r, &g, &b, &intensity ) != 4 || !IsFinite( intensity ) )
+		return false;
+	color.r = clamp( r, 0, 255 );
+	color.g = clamp( g, 0, 255 );
+	color.b = clamp( b, 0, 255 );
+	color.a = 255;
+	brightness = clamp( intensity, 0.0f, 4096.0f );
+	return true;
+}
+
+bool CLightEnvironmentDynamic::KeyValue( const char *key, const char *value )
+{
+	if ( FStrEq( key, "_bakedlight" ) )
+	{
+		ParseBakedLight( value, m_bakedLight );
+		return true;
+	}
+	if ( FStrEq( key, "_light" ) )
+	{
+		ParseLight( value, m_color, m_brightness );
+		return true;
+	}
+	if ( FStrEq( key, "angles" ) )
+	{
+		QAngle angles;
+		UTIL_StringToVector( angles.Base(), value );
+		m_angles.y = angles.y;
+		m_angles.z = angles.z;
+		if ( !m_hasPitch )
+			m_angles.x = angles.x;
+		return true;
+	}
+	if ( FStrEq( key, "pitch" ) )
+	{
+		const float pitch = atof( value );
+		if ( IsFinite( pitch ) )
+		{
+			m_hasPitch = true;
+			m_angles.x = clamp( -pitch, -90.0f, 90.0f );
+		}
+		return true;
+	}
+	if ( FStrEq( key, "maxshadowdistance" ) )
+	{
+		const float distance = atof( value );
+		if ( IsFinite( distance ) )
+			m_distance = clamp( distance, 128.0f, 10000.0f );
+		return true;
+	}
+	return BaseClass::KeyValue( key, value );
+}
+
+void CLightEnvironmentDynamic::Spawn()
+{
+	BaseClass::Spawn();
+	m_initialAngles = m_angles;
+	m_initialColor = m_color;
+	m_initialBrightness = m_brightness;
+	m_initialDistance = m_distance;
+	m_initialBakedLight = m_bakedLight;
+	ResetPreset();
+}
+
+void CLightEnvironmentDynamic::OnRestore()
+{
+	BaseClass::OnRestore();
+	sv_environment_baked_light.SetValue( m_bakedLight );
+	if ( IsDynamicEnvironment() )
+		UpdateSun();
+	else
+		UseBakedEnvironmentSun( m_distance, m_enabled );
+}
+
+void CLightEnvironmentDynamic::UpdateOnRemove()
+{
+	if ( g_pCascadeLight == this )
+		sv_environment_baked_light.SetValue( kNeutralBakedLight );
+	BaseClass::UpdateOnRemove();
+}
+
+CLightEnvironmentDynamic *CLightEnvironmentDynamic::FindForMap( string_t name )
+{
+	CLightEnvironmentDynamic *sun = NULL;
+	CBaseEntity *entity = NULL;
+	while ( ( entity = gEntList.FindEntityByClassname( entity, "light_environment_dynamic" ) ) != NULL )
+	{
+		if ( entity->IsMarkedForDeletion() )
+			continue;
+		if ( sun )
+			return NULL;
+		sun = static_cast<CLightEnvironmentDynamic *>( entity );
+	}
+	if ( sun && name != NULL_STRING && Q_stricmp( STRING( sun->GetEntityName() ), STRING( name ) ) )
+		return NULL;
+	return sun;
+}
+
+void CLightEnvironmentDynamic::ApplyPreset( string_t angles, string_t light, const char *bakedLight, CBaseEntity *activator )
+{
+	const int previousBakedLight = m_bakedLight;
+	m_angles = m_initialAngles;
+	m_color = m_initialColor;
+	m_brightness = m_initialBrightness;
+	if ( angles != NULL_STRING && *STRING( angles ) )
+		UTIL_StringToVector( m_angles.Base(), STRING( angles ) );
+	if ( light != NULL_STRING )
+		ParseLight( STRING( light ), m_color, m_brightness );
+	m_bakedLight = m_initialBakedLight;
+	if ( bakedLight && *bakedLight && !ParseBakedLight( bakedLight, m_bakedLight ) )
+		Warning( "light_environment_dynamic: invalid baked light '%s'\n", bakedLight );
+	sv_environment_baked_light.SetValue( m_bakedLight );
+	m_enabled = true;
+	UpdateSun();
+	if ( previousBakedLight != m_bakedLight )
+		m_onBakedLightChanged.FireOutput( activator, this );
+}
+
+void CLightEnvironmentDynamic::ResetPreset( bool useBakedSun, CBaseEntity *activator )
+{
+	const int previousBakedLight = m_bakedLight;
+	m_angles = m_initialAngles;
+	m_color = m_initialColor;
+	m_brightness = m_initialBrightness;
+	m_distance = m_initialDistance;
+	m_enabled = !m_startDisabled;
+	m_bakedLight = useBakedSun ? kNeutralBakedLight : m_initialBakedLight;
+	sv_environment_baked_light.SetValue( m_bakedLight );
+	if ( useBakedSun )
+		UseBakedEnvironmentSun( m_distance, m_enabled );
+	else
+		UpdateSun();
+	if ( previousBakedLight != m_bakedLight )
+		m_onBakedLightChanged.FireOutput( activator, this );
+}
+
+void CLightEnvironmentDynamic::UpdateSun()
+{
+	if ( !m_angles.IsValid() )
+		m_angles.Init( 45.0f, 0.0f, 0.0f );
+	SetEnvironmentSun( m_angles, m_color, m_brightness, m_distance, m_enabled );
+}
+
+void CLightEnvironmentDynamic::InputSetAngles( inputdata_t &input )
+{
+	QAngle angles;
+	UTIL_StringToVector( angles.Base(), input.value.String() );
+	if ( angles.IsValid() )
+	{
+		m_angles = angles;
+		UpdateSun();
+	}
+}
+
+void CLightEnvironmentDynamic::InputSetPitch( inputdata_t &input )
+{
+	const float pitch = input.value.Float();
+	if ( IsFinite( pitch ) )
+	{
+		m_angles.x = clamp( -pitch, -90.0f, 90.0f );
+		UpdateSun();
+	}
+}
+
+void CLightEnvironmentDynamic::InputSetLight( inputdata_t &input )
+{
+	if ( ParseLight( input.value.String(), m_color, m_brightness ) )
+		UpdateSun();
+}
+
+bool CLightEnvironmentDynamic::SetBakedLight( const char *value, CBaseEntity *activator )
+{
+	const int previousBakedLight = m_bakedLight;
+	if ( !ParseBakedLight( value, m_bakedLight ) )
+	{
+		Warning( "light_environment_dynamic: invalid baked light '%s'\n", value ? value : "" );
+		return false;
+	}
+	sv_environment_baked_light.SetValue( m_bakedLight );
+	if ( previousBakedLight != m_bakedLight )
+		m_onBakedLightChanged.FireOutput( activator, this );
+	return true;
+}
+
+void CLightEnvironmentDynamic::ResetBakedLight( CBaseEntity *activator )
+{
+	SetBakedLight( "255 255 255 255", activator );
+}
+
+void CLightEnvironmentDynamic::InputSetBakedLight( inputdata_t &input )
+{
+	SetBakedLight( input.value.String(), input.pActivator );
+}
+
+void CLightEnvironmentDynamic::InputResetBakedLight( inputdata_t &input )
+{
+	ResetBakedLight( input.pActivator );
+}
+
+void CLightEnvironmentDynamic::InputSetColor( inputdata_t &input )
+{
+	m_color = input.value.Color32();
+	UpdateSun();
+}
+
+void CLightEnvironmentDynamic::InputSetBrightness( inputdata_t &input )
+{
+	const float brightness = input.value.Float();
+	if ( IsFinite( brightness ) )
+	{
+		m_brightness = clamp( brightness, 0.0f, 4096.0f );
+		UpdateSun();
+	}
+}
+
+void CLightEnvironmentDynamic::InputSetLightColorScale( inputdata_t &input )
+{
+	m_brightness = clamp( input.value.Int(), 0, 4096 );
+	UpdateSun();
+}
+
+void CLightEnvironmentDynamic::InputSetShadowDistance( inputdata_t &input )
+{
+	const float distance = input.value.Float();
+	if ( IsFinite( distance ) )
+	{
+		m_distance = clamp( distance, 128.0f, 10000.0f );
+		UpdateSun();
+	}
+}
+
+void CLightEnvironmentDynamic::InputTurnOn( inputdata_t &input )
+{
+	m_enabled = true;
+	UpdateSun();
+}
+
+void CLightEnvironmentDynamic::InputTurnOff( inputdata_t &input )
+{
+	m_enabled = false;
+	UpdateSun();
+}
+
+void CLightEnvironmentDynamic::InputToggle( inputdata_t &input )
+{
+	m_enabled = !m_enabled;
+	UpdateSun();
+}
+#endif

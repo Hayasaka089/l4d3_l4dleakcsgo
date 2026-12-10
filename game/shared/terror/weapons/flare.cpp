@@ -54,8 +54,19 @@ void CFlareWeapon::EmitGrenade( Vector vecSrc, QAngle vecAngles, Vector vecVel, 
 
 
 //--------------------------------------------------------------------------------------------------
+#ifdef OLD_CODE
 void CFlareWeapon::SecondaryAttack( void )
 {
 }
+#else
+// Keep alternate-use and grenade handoff state in the shared grenade base.
+void CFlareWeapon::SecondaryAttack( void )
+{
+	if ( IsPinPulled() || IsBeingThrown() )
+		return;
+
+	BaseClass::SecondaryAttack();
+}
+#endif
 
 

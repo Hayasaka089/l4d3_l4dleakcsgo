@@ -45,14 +45,33 @@ ConVar sv_vote_creation_timer("sv_vote_creation_timer", "180", FCVAR_REPLICATED 
 ConVar sv_vote_show_caller("sv_vote_show_caller", "1", FCVAR_REPLICATED | FCVAR_CHEAT, "Show the name of the person that called the vote? (1: Yes, 0: No)");
 ConVar sv_vote_plr_map_limit("sv_vote_plr_map_limit", "3", FCVAR_REPLICATED | FCVAR_CHEAT, "Number of failed votes a user can call per map");
 
+#ifdef TERROR
+ConVar sv_vote_calls_before_cooldown( "sv_vote_calls_before_cooldown", "2", FCVAR_RELEASE, "Vote calls per player before the creation cooldown.", true, 1, true, 4 );
+ConVar sv_vote_global( "sv_vote_global", "0", FCVAR_REPLICATED | FCVAR_RELEASE, "Open team votes to both teams." );
+ConVar sv_vote_count_spectator_votes( "sv_vote_count_spectator_votes", "0", FCVAR_REPLICATED | FCVAR_RELEASE, "Let spectators cast ballots." );
+ConVar sv_vote_improved( "sv_vote_improved", "1", FCVAR_RELEASE, "Require a strict majority of eligible voters." );
+ConVar sv_vote_quorum_ratio( "sv_vote_quorum_ratio", "0.501", FCVAR_RELEASE, "The minimum ratio of players needed to vote on an issue to resolve it.", true, 0.01f, true, 1.0f );
+ConVar sv_vote_allow_spectators( "sv_vote_allow_spectators", "0", FCVAR_REPLICATED | FCVAR_RELEASE, "Allow spectators to initiate votes?" );
+
+static bool TerrorUsesLegacyVoteLockouts()
+{
+	return !sv_vote_improved.GetBool() && sv_vote_calls_before_cooldown.GetInt() == 1;
+}
+#endif
+
 extern ConVar sv_alltalk;
 
 void CommandListIssues( void )
 {
 	CBasePlayer *commandIssuer = UTIL_GetCommandClient();
-	g_voteController->ListIssues(commandIssuer);
+	if ( g_voteController && commandIssuer )
+		g_voteController->ListIssues(commandIssuer);
 }
+#ifdef TERROR
+ConCommand ListIssues("listissues", CommandListIssues, "List all the issues that can be voted on.", FCVAR_GAMEDLL_FOR_REMOTE_CLIENTS);
+#else
 ConCommand ListIssues("listissues", CommandListIssues, "List all the issues that can be voted on.", 0);
+#endif
 
 //-----------------------------------------------------------------------------
 // This should eventually ask the player what team they are voting on
@@ -67,6 +86,8 @@ int GetVoterTeam( CBaseEntity *pEntity )
 
 #if defined( TERROR )
 
+	// Preserve the native associated team for spectator callers.
+	// Ballot eligibility is evaluated separately using the actual team.
 	if ( iTeam == TEAM_SPECTATOR )
 		iTeam = TEAM_SURVIVOR;
 
@@ -75,8 +96,14 @@ int GetVoterTeam( CBaseEntity *pEntity )
 	return iTeam;
 }
 
+#ifdef TERROR
+CON_COMMAND_F( callvote, "Start a vote on an issue.", FCVAR_GAMEDLL_FOR_REMOTE_CLIENTS )
+#else
 CON_COMMAND( callvote, "Start a vote on an issue." )
+#endif
 {
+	if ( !g_voteController )
+		return;
 	Msg("Potential vote being called\n");
 	
 	if( args.ArgC() < 2 )
@@ -133,6 +160,12 @@ void CVoteController::ResetData()
 	m_entityHoldingVote = -1;
 	m_onlyTeamToVote = TEAM_INVALID;
 	m_voteCallerSteamAccount = 0;
+#ifdef TERROR
+	m_voteCallerUserID = 0;
+	Q_memset( m_EligibleUserIDs, 0, sizeof( m_EligibleUserIDs ) );
+	m_bTerrorMajorityVote = false;
+	m_nRequiredYesVotes = 1;
+#endif
 
 	for( int voteIndex = 0; voteIndex < MAX_PLAYERS; ++voteIndex )
 		m_votesCast[voteIndex] = VOTE_UNCAST;
@@ -163,6 +196,10 @@ int CVoteController::UpdateTransmitState()
 //-----------------------------------------------------------------------------
 bool CVoteController::CanTeamCastVote( int team ) const
 {
+#ifdef TERROR
+	if ( team == TEAM_SPECTATOR )
+		return sv_vote_count_spectator_votes.GetBool();
+#endif
 	if ( m_onlyTeamToVote == TEAM_INVALID )
 		return true;
 
@@ -200,6 +237,10 @@ bool CVoteController::TryCreateVote(int entIndex, const char *typeString, const 
 {
 	if( !sv_allow_votes.GetBool() )
 		return false;// Server disabled
+#ifdef TERROR
+	if ( !typeString || !detailString || Q_strlen( detailString ) >= MAX_VOTE_DETAILS_LENGTH )
+		return false;
+#endif
 
 	if( m_activeIssueIndex != INVALID_ISSUE )
 		return false;// already running a vote
@@ -207,6 +248,14 @@ bool CVoteController::TryCreateVote(int entIndex, const char *typeString, const 
 	CBasePlayer *voteTryer = UTIL_PlayerByIndex(entIndex);
 	if( voteTryer == NULL )
 		return false;// Wait, whosezwha?
+
+#ifdef TERROR
+	if ( !voteTryer->IsConnected() || voteTryer->IsFakeClient() || voteTryer->IsBot() || voteTryer->IsHLTV() ||
+	     ( voteTryer->GetTeamNumber() != TEAM_SURVIVOR && voteTryer->GetTeamNumber() != TEAM_ZOMBIE &&
+	       !( voteTryer->GetTeamNumber() == TEAM_SPECTATOR && sv_vote_allow_spectators.GetBool() && sv_vote_count_spectator_votes.GetBool() ) ) )
+		return false;
+	m_voteCallerUserID = voteTryer->GetUserID();
+#endif
 
 	if( m_voteBlockCounter )
 	{
@@ -232,16 +281,19 @@ bool CVoteController::TryCreateVote(int entIndex, const char *typeString, const 
 		}
 	}
 
+	// store it, we'll use it for tracking when the vote is completed
+	m_voteCallerSteamAccount = voteCallerSteamAccount;
+#endif
+
+#if defined( TERROR ) || !defined( NO_STEAM )
 	// see if s/he can vote
-	if ( !SteamUserCanCallVote(voteCallerSteamAccount) )
+	if ( !SteamUserCanCallVote(m_voteCallerSteamAccount) )
 	{
 		// user can't vote
 		SendVoteFailedMessage( voteTryer, VOTE_FAILED_RATE_EXCEEDED );
 		return false;
 	}
 
-	// store it, we'll use it for tracking when the vote is completed
-	m_voteCallerSteamAccount = voteCallerSteamAccount;
 
 #endif
 
@@ -280,12 +332,34 @@ bool CVoteController::TryCreateVote(int entIndex, const char *typeString, const 
 				m_activeIssueIndex = issueIndex;
 				currentIssue->SetIssueDetails(detailString);
 				m_entityHoldingVote = entIndex;
-				if( currentIssue->IsAllyRestrictedVote() )
+				if( currentIssue->IsAllyRestrictedVote()
+#ifdef TERROR
+				    && !sv_vote_global.GetBool()
+#endif
+				  )
 					m_onlyTeamToVote = GetVoterTeam( voteTryer );
 				else
 					m_onlyTeamToVote = TEAM_INVALID;
 
+#ifdef TERROR
+				Q_memset( m_EligibleUserIDs, 0, sizeof( m_EligibleUserIDs ) );
+				int voters = 0;
+				for ( int i = 1; i <= gpGlobals->maxClients && i <= ARRAYSIZE( m_EligibleUserIDs ); ++i )
+				{
+					CBasePlayer *player = UTIL_PlayerByIndex( i );
+					if ( IsValidVoter( player ) && CanTeamCastVote( player->GetTeamNumber() ) && player->GetUserID() > 0 )
+					{
+						m_EligibleUserIDs[i - 1] = player->GetUserID();
+						++voters;
+					}
+				}
+				m_potentialVotes = voters;
+				m_bTerrorMajorityVote = sv_vote_improved.GetBool();
+				m_nRequiredYesVotes = m_bTerrorMajorityVote ? voters / 2 + 1 : MAX( 1, (int)ceil( voters * sv_vote_quorum_ratio.GetFloat() ) );
+				RecordTerrorVoteCall();
+#else
 				m_potentialVotes = currentIssue->CountPotentialVoters();
+#endif
 
 				m_acceptingVotesTimer.Start( sv_vote_timer_duration.GetFloat() );
 
@@ -351,8 +425,13 @@ CVoteController::TryCastVoteResult CVoteController::TryCastVote(int entIndex, co
 	if( entIndex <= 0 || entIndex > MAX_PLAYERS || entIndex > gpGlobals->maxClients || !voteString )
 		return CAST_FAIL_SYSTEM_ERROR;
     CBasePlayer *pVoter = UTIL_PlayerByIndex( entIndex );
+#ifdef TERROR
+	if ( !pVoter || !pVoter->IsConnected() || pVoter->IsFakeClient() || pVoter->IsBot() || pVoter->IsHLTV() )
+		return CAST_FAIL_SYSTEM_ERROR;
+#else
     if ( !IsValidVoter( pVoter ) )
         return CAST_FAIL_SYSTEM_ERROR;
+#endif
 
 	if( m_activeIssueIndex == INVALID_ISSUE )
 		return CAST_FAIL_NO_ACTIVE_ISSUE;
@@ -360,6 +439,10 @@ CVoteController::TryCastVoteResult CVoteController::TryCastVote(int entIndex, co
 	if( m_executeCommandTimer.HasStarted() || !m_acceptingVotesTimer.HasStarted() || m_acceptingVotesTimer.IsElapsed() )
 		return CAST_FAIL_VOTE_CLOSED;
 
+#ifdef TERROR
+	if ( m_EligibleUserIDs[entIndex - 1] <= 0 || m_EligibleUserIDs[entIndex - 1] != pVoter->GetUserID() )
+		return CAST_FAIL_TEAM_RESTRICTED;
+#else
 	CBaseIssue *currentIssue = m_potentialIssues[m_activeIssueIndex];
 	if( currentIssue->IsAllyRestrictedVote() )
 	{
@@ -371,6 +454,7 @@ CVoteController::TryCastVoteResult CVoteController::TryCastVote(int entIndex, co
 		}
 	}
 
+#endif
 	CastVote oldVote = m_votesCast[entIndex - 1];
 
 	if( oldVote != VOTE_UNCAST )
@@ -449,71 +533,86 @@ void CVoteController::VoteControllerThink()
 		return;
 	}
 
-	if( m_acceptingVotesTimer.HasStarted() && m_acceptingVotesTimer.IsElapsed() )
+	const char *pszVoteType = m_potentialIssues[m_activeIssueIndex]->GetTypeString();
+	const int iVoteNameLen = Q_strlen( pszVoteType );
+	const bool bAllTalkVote = !Q_strncmp( pszVoteType, "ChangeAllTalk", iVoteNameLen );
+	const bool bVersusLevelRestartVote = ( TerrorGameRules()->IsVersusMode() && !Q_strncmp( pszVoteType, "RestartGame", iVoteNameLen ) );
+#ifdef TERROR
+	const bool bHasTeamSpecificVoteResult = bAllTalkVote || bVersusLevelRestartVote;
+#endif
+
+	if( m_acceptingVotesTimer.HasStarted() && ( m_acceptingVotesTimer.IsElapsed()
+#ifdef TERROR
+	    || ( !bHasTeamSpecificVoteResult && ( m_votesYes >= m_nRequiredYesVotes || ( m_bTerrorMajorityVote && m_potentialVotes - m_votesNo < m_nRequiredYesVotes ) ) )
+#endif
+	  ) )
 	{
 		m_acceptingVotesTimer.Invalidate();
-		const char *pszVoteType = m_potentialIssues[m_activeIssueIndex]->GetTypeString();
-		
 		bool bSpecialVotePass = false;
+#ifndef TERROR
 		bool bUseRawVoteCount = true;
+#endif
 
-		int iVoteNameLen = Q_strlen( pszVoteType );
-		bool bAllTalkVote = !Q_strncmp( pszVoteType, "ChangeAllTalk", iVoteNameLen );
-		bool bVersusLevelRestartVote = (TerrorGameRules()->IsVersusMode() && !Q_strncmp( pszVoteType, "RestartGame", iVoteNameLen ) );
-		
-		// Special vote handling for "ChangeAllTalk" since it has different voting criteria than other vote types and is also
-		// different if we're enabling/disabling the vote.
+		// Special vote handling for "ChangeAllTalk" and versus "RestartGame".
 		if ( bAllTalkVote || bVersusLevelRestartVote )
 		{
+#ifndef TERROR
 			bUseRawVoteCount = false;
-			// Determine the total number of possible votes per team and the number of yes votes per team.
-			// Uncast votes are considered "yes" to be consistent with other voting behaviour.
-
+#endif
+			// Uncast votes are considered yes for these team-specific issues.
 			float survivorMaxVotes = 0, survivorVoteYes = 0, infectedMaxVotes = 0, infectedVoteYes = 0;
 			int maxVotes = MIN( gpGlobals->maxClients, ARRAYSIZE(m_votesCast) );
 			for ( int hh = 0 ; hh < maxVotes ; ++hh )
 			{
 				CTerrorPlayer *player = ToTerrorPlayer( UTIL_PlayerByIndex( hh + 1 ) );
-
-				// Filter out any invalid non-human connected players
-				if ( !player || FNullEnt( player->edict() ) || !player->IsPlayer() || !player->IsConnected() || player->IsBot() )
+				if ( !player || FNullEnt( player->edict() ) || !player->IsPlayer() || !player->IsConnected() || player->IsBot()
+#ifdef TERROR
+				|| player->IsFakeClient() || player->IsHLTV()
+#endif
+			   )
 					continue;
-				
-				// Update the active player cnt and vote cnt for the respective teams
+
 				if ( player->GetTeamNumber() == TEAM_SURVIVOR )
 				{
 					++survivorMaxVotes;
 					if ( m_votesCast[hh] != VOTE_NO )
-					{
 						++survivorVoteYes;
-					}
 				}
 				else if ( player->GetTeamNumber() == TEAM_ZOMBIE )
 				{
 					++infectedMaxVotes;
 					if ( m_votesCast[hh] != VOTE_NO )
-					{
 						++infectedVoteYes;
-					}
 				}
 			}
 
-			// If we have a majority of votes
-			bool bHasSurvivorMajorityVoteYes = ( survivorVoteYes > (survivorMaxVotes *.5f) );
-			bool bHasInfectedMajorityVoteYes = ( infectedVoteYes > (infectedMaxVotes *.5f) );
-			
+#ifdef TERROR
+			const int survivorVotesRequired = m_bTerrorMajorityVote ? (int)survivorMaxVotes / 2 + 1 : MAX( 1, (int)ceil( survivorMaxVotes * sv_vote_quorum_ratio.GetFloat() ) );
+			const int infectedVotesRequired = m_bTerrorMajorityVote ? (int)infectedMaxVotes / 2 + 1 : MAX( 1, (int)ceil( infectedMaxVotes * sv_vote_quorum_ratio.GetFloat() ) );
+			const bool bHasSurvivorMajorityVoteYes = survivorVoteYes >= survivorVotesRequired;
+			const bool bHasInfectedMajorityVoteYes = infectedVoteYes >= infectedVotesRequired;
+#else
+			const bool bHasSurvivorMajorityVoteYes = survivorVoteYes > (survivorMaxVotes *.5f);
+			const bool bHasInfectedMajorityVoteYes = infectedVoteYes > (infectedMaxVotes *.5f);
+#endif
+
 			if ( bVersusLevelRestartVote )
 			{
-				bSpecialVotePass = (bHasSurvivorMajorityVoteYes && bHasInfectedMajorityVoteYes);
+				bSpecialVotePass = bHasSurvivorMajorityVoteYes && bHasInfectedMajorityVoteYes;
 			}
 			else if ( bAllTalkVote )
 			{
-				// If we are disabling sv_alltalk, then we need one team to have simple majority.
-				// If we are enabling sv_alltalk, then we need both teams to independently have simple majority.
+				// Disabling alltalk needs one team majority; enabling it needs both.
 				bSpecialVotePass = sv_alltalk.GetBool() ? (bHasSurvivorMajorityVoteYes || bHasInfectedMajorityVoteYes) : (bHasSurvivorMajorityVoteYes && bHasInfectedMajorityVoteYes);
 			}
 		}
-		if( (m_votesYes > m_votesNo && bUseRawVoteCount) || bSpecialVotePass )
+
+#ifdef TERROR
+		const bool bVotePassed = bHasTeamSpecificVoteResult ? bSpecialVotePass : ( m_votesYes >= m_nRequiredYesVotes );
+#else
+		const bool bVotePassed = (m_votesYes > m_votesNo && bUseRawVoteCount) || bSpecialVotePass;
+#endif
+		if ( bVotePassed )
 		{
 			RecordVoteCallerHistory( true );
 
@@ -534,6 +633,7 @@ void CVoteController::VoteControllerThink()
 				WRITE_STRING( m_potentialIssues[m_activeIssueIndex]->GetDetailsString() );
 			MessageEnd();
 
+#ifndef TERROR
 			CBaseEntity *voteHolder = UTIL_EntityByIndex(m_entityHoldingVote);
 			CBasePlayer *voteHolderPlayer = ( voteHolder && voteHolder->IsPlayer() ) ? (CBasePlayer *)(voteHolder) : NULL;
 			if( voteHolderPlayer )
@@ -541,6 +641,7 @@ void CVoteController::VoteControllerThink()
 				voteHolderPlayer->GetLastHeldVoteTimer().Invalidate();// You can go ahead and make a new vote since yours passed.
 			}
 
+#endif
 			m_resetVoteTimer.Start( 5.0 );
 
 			CL4D_GameStats.HandleVotePassed( m_potentialIssues[m_activeIssueIndex]->GetVotePassedString() );
@@ -576,6 +677,16 @@ void CVoteController::VoteControllerThink()
 //-----------------------------------------------------------------------------
 void CVoteController::RecordVoteCallerHistory(const bool voteResult)
 {
+#ifdef TERROR
+	CallerRecord *pRecord = FindTerrorCallerRecord( m_voteCallerSteamAccount, m_voteCallerUserID );
+	if ( pRecord )
+	{
+		pRecord->m_passedThisMap += voteResult ? 1 : 0;
+		pRecord->m_failedThisMap += ( !voteResult && TerrorUsesLegacyVoteLockouts() ) ? 1 : 0;
+		pRecord->m_lastIssueIndex = m_activeIssueIndex;
+		pRecord->m_lastVoteResult = voteResult;
+	}
+#else
 	if ( 0 == m_voteCallerSteamAccount )	// no steam ID? Nothing to do here. 
 		return;
 
@@ -606,12 +717,52 @@ void CVoteController::RecordVoteCallerHistory(const bool voteResult)
 	pRecord->m_failedThisMap += (voteResult == false);
 	pRecord->m_lastIssueIndex = m_activeIssueIndex;
 	pRecord->m_lastVoteResult = voteResult;
+#endif
 
 }
 
 //-----------------------------------------------------------------------------
+#ifdef TERROR
+CVoteController::CallerRecord *CVoteController::FindTerrorCallerRecord( int steamAccount, int userID )
+{
+	FOR_EACH_VEC( m_callerRecords, i )
+	{
+		CallerRecord &record = m_callerRecords[i];
+		if ( steamAccount ? record.m_voteCallerSteamAccount == steamAccount :
+		     ( userID > 0 && !record.m_voteCallerSteamAccount && record.m_voteCallerUserID == userID ) )
+			return &record;
+	}
+	return NULL;
+}
+
+void CVoteController::RecordTerrorVoteCall()
+{
+	CallerRecord *record = FindTerrorCallerRecord( m_voteCallerSteamAccount, m_voteCallerUserID );
+	if ( !record )
+	{
+		record = &m_callerRecords[m_callerRecords.AddToTail()];
+		Q_memset( record, 0, sizeof( *record ) );
+		record->m_voteCallerSteamAccount = m_voteCallerSteamAccount;
+		record->m_voteCallerUserID = m_voteCallerUserID;
+	}
+	if ( gpGlobals->realtime - record->m_lastCallTime >= sv_vote_creation_timer.GetFloat() )
+		record->m_callsInWindow = 0;
+	++record->m_callsInWindow;
+	record->m_lastCallTime = gpGlobals->realtime;
+}
+#endif
+
 bool CVoteController::SteamUserCanCallVote(const int voteCallerSteamAccount)
 {
+#ifdef TERROR
+	CallerRecord *record = FindTerrorCallerRecord( voteCallerSteamAccount, m_voteCallerUserID );
+	if ( !record )
+		return true;
+	if ( TerrorUsesLegacyVoteLockouts() && record->m_failedThisMap >= sv_vote_plr_map_limit.GetInt() )
+		return false;
+	return gpGlobals->realtime - record->m_lastCallTime >= sv_vote_creation_timer.GetFloat() ||
+	       record->m_callsInWindow < sv_vote_calls_before_cooldown.GetInt();
+#else
 	if ( 0 == voteCallerSteamAccount )	// no steam info?
 		return true;					// just allow for now... 
 
@@ -638,6 +789,7 @@ bool CVoteController::SteamUserCanCallVote(const int voteCallerSteamAccount)
 	}
 
 	return true;
+#endif
 }
 
 //-----------------------------------------------------------------------------
@@ -675,8 +827,15 @@ bool CVoteController::IsValidVoter( CBasePlayer *whom )
 		return false;
 	if( whom->IsBot() )
 		return false;
-
+#ifdef TERROR
+	if ( whom->IsFakeClient() || whom->IsHLTV() )
+		return false;
+	const int team = whom->GetTeamNumber();
+	return team == TEAM_SURVIVOR || team == TEAM_ZOMBIE ||
+	       ( team == TEAM_SPECTATOR && sv_vote_count_spectator_votes.GetBool() );
+#else
 	return true;
+#endif
 }
 
 //-----------------------------------------------------------------------------
@@ -755,6 +914,28 @@ void CBaseIssue::OnVotePassed()
 
 void CBaseIssue::OnVoteFailed()
 {
+#ifdef TERROR
+	if ( !TerrorUsesLegacyVoteLockouts() || sv_vote_failure_timer.GetFloat() <= 0.0f )
+		return;
+	const float now = gpGlobals->curtime;
+	for ( int i = m_failedVoteDetails.Count() - 1; i >= 0; --i )
+	{
+		if ( m_failedVoteDetails[i].m_surpressVotesUntilTime <= now )
+			m_failedVoteDetails.FastRemove( i );
+	}
+	for ( int i = 0; i < m_failedVoteDetails.Count(); ++i )
+	{
+		FailedVote &failure = m_failedVoteDetails[i];
+		if ( FStrEq( failure.m_failureDetails, m_detailsString ) )
+		{
+			failure.m_surpressVotesUntilTime = now + sv_vote_failure_timer.GetFloat();
+			return;
+		}
+	}
+	FailedVote &failure = m_failedVoteDetails[m_failedVoteDetails.AddToTail()];
+	Q_strncpy( failure.m_failureDetails, m_detailsString, sizeof( failure.m_failureDetails ) );
+	failure.m_surpressVotesUntilTime = now + sv_vote_failure_timer.GetFloat();
+#else
 	/*
 	const float now = gpGlobals->curtime;
 	
@@ -776,6 +957,7 @@ void CBaseIssue::OnVoteFailed()
 	newFailure->m_surpressVotesUntilTime = now + sv_vote_failure_timer.GetFloat();
 	Q_strcpy(newFailure->m_failureDetails, m_detailsString);
 	*/
+#endif
 }
 
 bool CBaseIssue::CanTeamCallVote( int team ) const
@@ -803,6 +985,21 @@ bool CBaseIssue::CanCallVote(int entIndex, const char *details, char errorString
 		return false;
 	}
 
+#ifdef TERROR
+	if ( TerrorUsesLegacyVoteLockouts() )
+	{
+		FOR_EACH_VEC( m_failedVoteDetails, i )
+		{
+			const FailedVote &failure = m_failedVoteDetails[i];
+			if ( failure.m_surpressVotesUntilTime > gpGlobals->curtime && FStrEq( failure.m_failureDetails, details ) )
+			{
+				Q_strncpy( errorString, "That vote has failed recently.", MAX_CREATE_ERROR_STRING );
+				g_voteController->SendVoteFailedMessage( UTIL_PlayerByIndex( entIndex ), VOTE_FAILED_RATE_EXCEEDED );
+				return false;
+			}
+		}
+	}
+#else
 //	float now = gpGlobals->curtime;
 	/*
 	for( int failedIndex = 0; failedIndex < m_failedVoteDetails.Count(); ++failedIndex )
@@ -814,11 +1011,7 @@ bool CBaseIssue::CanCallVote(int entIndex, const char *details, char errorString
 				return false;
 			}
 		}*/
-	
-
-
-
-
+#endif
 	return true;
 }
 

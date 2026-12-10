@@ -60,6 +60,7 @@ namespace L4D360UI
 
 		virtual void AddServersToList( void );
 		void RefreshContents( int iWrap );
+		int GetMaxItems() const;
 
 	protected:
 		char *m_resFile;
@@ -67,6 +68,8 @@ namespace L4D360UI
 
 		CUtlVector< QuickInfo > m_FriendInfo;
 		int m_iPrevWrap;
+		int m_nResourceMaxItems;
+		bool m_bFixedPosition;
 		float m_flScrollSpeed;
 		float m_flScrollAccum;
 

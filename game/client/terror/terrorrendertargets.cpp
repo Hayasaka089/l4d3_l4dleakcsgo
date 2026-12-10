@@ -21,6 +21,21 @@
 void CTerrorRenderTargets::InitClientRenderTargets( IMaterialSystem* pMaterialSystem, IMaterialSystemHardwareConfig* pHardwareConfig )
 {
 	// Water effects. No camera texture needed.
+	// The cloud pass selects a reduced viewport based on the quality setting.
+	// Keep the allocation tied to the backbuffer so high quality can exceed quarter resolution.
+	ImageFormat proceduralSkyCloudFormat = IMAGE_FORMAT_RGBA8888;
+	int proceduralSkyCloudFlags = 0;
+	if ( pHardwareConfig && pHardwareConfig->GetHDRType() == HDR_TYPE_FLOAT )
+	{
+		// Preserve cloud radiance above 1.0 until the sky composite/tone mapper.
+		proceduralSkyCloudFormat = IMAGE_FORMAT_RGBA16161616F;
+		proceduralSkyCloudFlags = CREATERENDERTARGETFLAGS_HDR;
+	}
+	m_ProceduralSkyCloudsTexture.Init( pMaterialSystem->CreateNamedRenderTargetTextureEx2(
+		"_rt_TerrorProceduralSkyClouds",
+		1, 1, RT_SIZE_FULL_FRAME_BUFFER,
+		proceduralSkyCloudFormat, MATERIAL_RT_DEPTH_NONE,
+		TEXTUREFLAGS_CLAMPS | TEXTUREFLAGS_CLAMPT, proceduralSkyCloudFlags ) );
 
 	SetupClientRenderTargets( pMaterialSystem, pHardwareConfig, 1024, 0 );
 }
@@ -34,6 +49,7 @@ void CTerrorRenderTargets::ShutdownClientRenderTargets()
 	// Water effects
 	m_WaterReflectionTexture.Shutdown();
 	m_WaterRefractionTexture.Shutdown();
+	 m_ProceduralSkyCloudsTexture.Shutdown();
 
 	// NOTE: Do not chain! we don't want the camera render target
 }

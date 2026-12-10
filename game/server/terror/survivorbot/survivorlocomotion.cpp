@@ -203,6 +203,18 @@ void SurvivorLocomotion::Approach( const Vector &goalPos, float goalWeight )
 
 
 //-----------------------------------------------------------------------------------------------------
+bool SurvivorLocomotion::IsGap( const Vector &pos, const Vector &forward ) const
+{
+	CTerrorPlayer *player = ToTerrorPlayer( GetBot()->GetEntity() );
+	CNavArea *area = player ? player->GetLastKnownArea() : NULL;
+	if ( area && !IsUsingLadder() && ( area->GetAttributes() & NAV_MESH_NO_JUMP ) )
+		return false;
+
+	return BaseClass::IsGap( pos, forward );
+}
+
+
+//-----------------------------------------------------------------------------------------------------
 bool SurvivorLocomotion::IsAreaTraversable( const CNavArea *baseArea ) const
 {
 	const TerrorNavArea *area = static_cast< const TerrorNavArea * >( baseArea );

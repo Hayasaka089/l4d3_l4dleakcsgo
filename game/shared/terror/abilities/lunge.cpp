@@ -53,6 +53,8 @@ BEGIN_DATADESC( CLunge )
 END_DATADESC()
 #endif
 
+ConVar z_lunge_release( "z_lunge_release", "0", FCVAR_REPLICATED | FCVAR_RELEASE, "Hunter can voluntarily release a pounced survivor with jump." );
+ConVar z_lunge_specials( "z_lunge_specials", "0", FCVAR_REPLICATED | FCVAR_RELEASE, "Allow Hunter pounce collision to shove other special infected." );
 ConVar ZombieLungeInterval( "z_lunge_interval", "0.1", FCVAR_CHEAT | FCVAR_REPLICATED );	// set this to 1 for PvP mode
 ConVar ZombiePounceCrouchDelay( "z_pounce_crouch_delay", "1", FCVAR_CHEAT | FCVAR_REPLICATED );
 ConVar ZombieLungePower( "z_lunge_power", "600", FCVAR_CHEAT | FCVAR_REPLICATED );
@@ -119,6 +121,7 @@ void CLunge::OnCreate( CTerrorPlayer *owner )
 	m_lungeAgainTimer.Invalidate();
 	m_didLungeIntoPlayer = false;
 	m_didLungeIntoDoor = false;
+	m_didLungeIntoSpecial = false;
 	m_interrupted = false;
 	m_lungeStartTime = 0.0f;
 
@@ -219,6 +222,16 @@ void CLunge::OnTouch( CBaseEntity *other )
 	{
 		// prevent re-lunging
 		m_didLungeIntoPlayer = true;
+#ifdef GAME_DLL
+		CTerrorPlayer *target = ToTerrorPlayer( other );
+		if ( z_lunge_specials.GetBool() && m_isLunging && owner->IsAttemptingToPounce() &&
+			!m_didLungeIntoSpecial && target && target != owner && target->IsAlive() &&
+			target->GetTeamNumber() == TEAM_ZOMBIE && !target->IsGhost() && !target->IsA( ZOMBIE_TANK ) )
+		{
+			m_didLungeIntoSpecial = true;
+			target->OnStaggered( owner );
+		}
+#endif
 	}
 }
 
@@ -362,6 +375,7 @@ void CLunge::ActivateAbility( void )
 	m_queuedLunge = forward;
 	m_didLungeIntoPlayer = false;
 	m_didLungeIntoDoor = false;
+	m_didLungeIntoSpecial = false;
 	m_interrupted = false;
 
 #ifndef CLIENT_DLL
@@ -408,6 +422,15 @@ bool CLunge::HandleCustomCollision( CBaseEntity *other, const Vector &impactPos,
 			mv->m_vecVelocity = otherPlayer->GetAbsVelocity();
 		}
 
+		return false;
+	}
+
+	if ( z_lunge_specials.GetBool() && otherPlayer && otherPlayer != owner &&
+		otherPlayer->IsAlive() && otherPlayer->GetTeamNumber() == TEAM_ZOMBIE &&
+		!otherPlayer->IsGhost() && !otherPlayer->IsA( ZOMBIE_TANK ) && !m_didLungeIntoSpecial )
+	{
+		m_didLungeIntoSpecial = true;
+		otherPlayer->OnStaggered( owner );
 		return false;
 	}
 

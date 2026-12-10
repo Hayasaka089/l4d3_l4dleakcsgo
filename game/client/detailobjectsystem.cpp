@@ -53,8 +53,8 @@ ConVar cl_detail_avoid_force( "cl_detail_avoid_force", "0", FCVAR_ARCHIVE, "forc
 ConVar cl_detail_avoid_recover_speed( "cl_detail_avoid_recover_speed", "0", FCVAR_ARCHIVE, "how fast to recover position after avoiding players" );
 #endif
 
-ConVar r_FlashlightDetailProps( "r_FlashlightDetailProps", "1", 0, "Enable a flashlight drawing pass on detail props. 0 = off, 1 = single pass, 2 = multipass (multipass is PC ONLY)" );
-ConVar r_ThreadedDetailProps( "r_threadeddetailprops", "1", 0, "enable threading of detail prop drawing" );
+ConVar r_FlashlightDetailProps( "r_FlashlightDetailProps", "1", FCVAR_RELEASE, "Enable a flashlight drawing pass on detail props. 0 = off, 1 = single pass, 2 = multipass (multipass is PC ONLY)" );
+ConVar r_ThreadedDetailProps( "r_threadeddetailprops", "1", FCVAR_RELEASE, "enable threading of detail prop drawing" );
 
 enum DetailPropFlashlightMode_t
 {
@@ -549,8 +549,8 @@ static void DetailFadeCallback( IConVar *var, const char *pOldValue, float flOld
 	s_DetailObjectSystem.UpdateDetailFadeValues();
 }
 								   
-ConVar cl_detaildist( "cl_detaildist", "1200", 0, "Distance at which detail props are no longer visible", DetailFadeCallback );
-ConVar cl_detailfade( "cl_detailfade", "400", 0, "Distance across which detail props fade in", DetailFadeCallback );
+ConVar cl_detaildist( "cl_detaildist", "1200", FCVAR_RELEASE, "Distance at which detail props are no longer visible", DetailFadeCallback );
+ConVar cl_detailfade( "cl_detailfade", "400", FCVAR_RELEASE, "Distance across which detail props fade in", DetailFadeCallback );
 
 
 //-----------------------------------------------------------------------------

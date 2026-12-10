@@ -17,15 +17,23 @@
 SurvivorHealFriend::SurvivorHealFriend( CTerrorPlayer *teammate )
 {
 	m_patient = teammate;
+	m_pushedHealLegs = false;
+	m_isMoving = false;
 }
 
 
 //----------------------------------------------------------------------------------------------
 SurvivorActionResult SurvivorHealFriend::OnStart( SurvivorBot *me, SurvivorAction *priorAction )
 {
+	if ( !m_patient.Get() || !m_patient->IsAlive() )
+		return Done( "Patient unavailable" );
+
 	// tell legs to approach our patient
-	me->GetIntentionInterface()->PushLegsStack( new SurvivorLegsApproach( m_patient ) );
+	m_pushedHealLegs = me->GetIntentionInterface()->PushLegsStack( new SurvivorLegsApproach( m_patient ) );
+	if ( !m_pushedHealLegs )
+		return Done( "Could not push heal approach" );
 	m_isMoving = true;
+	m_reachabilityTimer.Start( 2.0f );
 
 	CFmtStr modifiers( "Subject:%s", DescribeSubject( m_patient ) );
 	me->SpeakIfAllowed( "SurvivorBotMovingToHealFriend", SPEECH_PRIORITY_NORMAL, modifiers );
@@ -48,17 +56,30 @@ SurvivorActionResult SurvivorHealFriend::Update( SurvivorBot *me, float interval
 		return Done( "Patient is NULL" );
 	}
 
-	if ( !m_patient->IsAlive() || 
-		 m_patient->IsIncapacitated() || 
-		 m_patient->IsDominatedBySpecialInfected() || 
-		 // Hayasaka890
-		 m_patient->IsIT() ||
-		 m_patient->GetTimeSinceAttackedByEnemy() < 3.0f )
+	const bool finishingHeal = me->IsPerformingActionOnSomeoneElse( USE_ACTION_HEALING ) &&
+		m_patient->IsActionBeingPerformedOnMe( USE_ACTION_HEALING ) && me->GetProgressBarPercent() >= 0.25f &&
+		me->GetHealth() + me->GetHealthBuffer() > 25.0f;
+	if ( !me->IsAlive() || me->IsIncapacitated() || me->IsDominatedBySpecialInfected() ||
+		 !m_patient->IsAlive() || m_patient->IsIncapacitated() || m_patient->IsDominatedBySpecialInfected() ||
+		 ( !finishingHeal && ( m_patient->IsIT() || m_patient->GetTimeSinceAttackedByEnemy() < 3.0f ) ) )
 	{
 		CFmtStr modifiers( "Subject:%s", DescribeSubject( m_patient ) );
 		me->SpeakIfAllowed( "SurvivorBotGiveUpHealingFriendInTrouble", SPEECH_PRIORITY_NORMAL, modifiers );
 
 		return Done( "My patient is dead, dying, or at the mercy of the infected" );
+	}
+
+	// Stop chasing a patient who has moved beyond the original selection budget
+	// or whose route is no longer available. Never abort an ongoing valid heal on this basis.
+	if ( !finishingHeal && !me->IsPerformingActionOnSomeoneElse( USE_ACTION_HEALING ) &&
+		 !me->IsRangeLessThan( m_patient, 1000.0f ) )
+		return Done( "Patient moved too far away" );
+	if ( m_isMoving && !me->IsRangeLessThan( m_patient, PLAYER_USE_RADIUS ) &&
+		 m_reachabilityTimer.IsElapsed() )
+	{
+		m_reachabilityTimer.Start( 2.0f );
+		if ( !me->IsReachable( m_patient.Get() ) )
+			return Done( "Patient no longer reachable" );
 	}
 
 	// ignore temporary health since it goes away when healed by a kit
@@ -155,10 +176,15 @@ bool SurvivorHealFriend::IsLineOfSightClearToPatient( SurvivorBot *me )
 //-----------------------------------------------------------------------------------------------------------------
 void SurvivorHealFriend::OnEnd( SurvivorBot *me, SurvivorAction *nextAction )
 {
-	// return legs to their original behavior and delete approach behavior
+	// Do not pop another action's legs if OnStart failed.
+	if ( !m_pushedHealLegs )
+		return;
+	m_pushedHealLegs = false;
 	me->GetIntentionInterface()->PopLegsStack();
 
-	// take our weapon out again (in case we didn't use our kit)
+	// Release the heal input before restoring our combat weapon.
+	me->ReleaseMeleeButton();
+	me->ReleaseFireButton();
 	me->EquipWeapon();
 }
 
@@ -169,7 +195,9 @@ SurvivorEventDesiredResult SurvivorHealFriend::OnInjured( SurvivorBot *me, const
 	if ( info.GetAttacker() && info.GetAttacker()->GetTeamNumber() == TEAM_ZOMBIE )
 	{
 		// an infected hurt me
-		if ( me->GetProgressBarPercent() < 0.5f )
+		if ( me->IsIncapacitated() || me->GetHealth() + me->GetHealthBuffer() <= 25.0f ||
+			 ( me->GetProgressBarPercent() < 0.5f &&
+			   ( !me->IsPerformingActionOnSomeoneElse( USE_ACTION_HEALING ) || info.GetDamage() >= 15.0f ) ) )
 		{
 			// just started healing - give up to deal with the attacker
 			CFmtStr modifiers( "Subject:%s", DescribeSubject( m_patient ) );

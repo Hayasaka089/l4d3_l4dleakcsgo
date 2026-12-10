@@ -41,6 +41,10 @@ public:
 	// SHOTGUN -----------------------------------------------------------------------------
 	// Do we reload a whole magazine at a time, or cartridge by cartridge?
 	virtual bool IsSingleReload( void ) const;
+	bool UsesMagazineReserve() const;
+	int GetSpareMagazineCount() const;
+	bool UsesFiniteFirearmReserve() const;
+	int GetInitialSpareAmmo() const;
 	virtual float GetReloadEndDuration( bool fromEmpty ) const;
 
 	// Can we hold two identical guns at the same time?
@@ -80,7 +84,7 @@ public:
 #endif
 
 #ifndef CLIENT_DLL
-	virtual bool EquipSecondWeapon( void );
+	virtual bool EquipSecondWeapon( int incomingClip = -1 );
 	virtual bool RemoveSecondWeapon( void );
 	virtual void Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
 #endif
@@ -212,6 +216,9 @@ private:
 #endif
 
 	float m_currentSpread;
+	// Historical recoil state, synchronized on the native gun owner.
+	CNetworkVar( float, m_flRecoilIndex );
+	CNetworkVar( float, m_fLastShotTime );
 
 #ifdef CLIENT_DLL
 	IntervalTimer m_timeSinceLastMuzzleFlash;		// We start a timer with each flash

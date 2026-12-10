@@ -286,15 +286,41 @@ void ClientData_Update( CBasePlayer *pl )
 	// HACKHACK: for 3d skybox 
 	// UNDONE: Support multiple sky cameras?
 	CSkyCamera *pSkyCamera = GetCurrentSkyCamera();
+	if ( !pSkyCamera )
+	{
+		pl->m_Local.m_pOldSkyCamera = NULL;
+		pl->m_Local.m_skybox3d.area = 255;
+		return;
+	}
 	if ( pSkyCamera != pl->m_Local.m_pOldSkyCamera )
 	{
 		pl->m_Local.m_pOldSkyCamera = pSkyCamera;
-		pl->m_Local.m_skybox3d.CopyFrom(pSkyCamera->m_skyboxData);
+		pl->m_Local.m_skybox3d.CopyFrom( pSkyCamera->m_skyboxData );
 	}
-	else if ( !pSkyCamera )
+#ifdef TERROR
+	if ( !GetEnvironmentSkyCamera() )
 	{
-		pl->m_Local.m_skybox3d.area = 255;
+		const CFogController *pEnvironmentFog = FogSystem()->GetEnvironmentController();
+		const fogparams_t &fog = pEnvironmentFog ? static_cast<const fogparams_t &>( pEnvironmentFog->m_fog ) : static_cast<const fogparams_t &>( pSkyCamera->m_skyboxData.fog );
+		pl->m_Local.m_skybox3d.fog.enable = fog.enable.Get();
+		pl->m_Local.m_skybox3d.fog.blend = fog.blend.Get();
+		pl->m_Local.m_skybox3d.fog.dirPrimary = fog.dirPrimary.Get();
+		pl->m_Local.m_skybox3d.fog.colorPrimary = fog.colorPrimary.Get();
+		pl->m_Local.m_skybox3d.fog.colorSecondary = fog.colorSecondary.Get();
+		pl->m_Local.m_skybox3d.fog.start = fog.start.Get();
+		pl->m_Local.m_skybox3d.fog.end = fog.end.Get();
+		pl->m_Local.m_skybox3d.fog.maxdensity = fog.maxdensity.Get();
+		pl->m_Local.m_skybox3d.fog.HDRColorScale = fog.HDRColorScale.Get();
 	}
+	if ( pSkyCamera->m_bEnvironmentOnly && !pSkyCamera->m_bClipNearSpecified )
+	{
+		if ( const CSkyCamera *mapCamera = GetMapSkyCamera() )
+		{
+			pl->m_Local.m_skybox3d.bClip3DSkyBoxNearToWorldFar = mapCamera->m_skyboxData.bClip3DSkyBoxNearToWorldFar.Get();
+			pl->m_Local.m_skybox3d.flClip3DSkyBoxNearToWorldFarOffset = mapCamera->m_skyboxData.flClip3DSkyBoxNearToWorldFarOffset.Get();
+		}
+	}
+#endif
 }
 
 

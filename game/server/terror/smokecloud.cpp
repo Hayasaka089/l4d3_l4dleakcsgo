@@ -10,9 +10,10 @@
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
-ConVar ZombieCoughCloudRadius( "z_cough_cloud_radius", "175", FCVAR_CHEAT, "How far from center of smoke cloud makes you cough." );
-ConVar ZombieCoughCloudInitialCoughDelay( "z_cough_cloud_initial_cough_delay", "0", FCVAR_CHEAT, "You don't cough until smoke cloud exists for this long." );
-ConVar ZombieCoughCloudExpire( "z_cough_cloud_expire", "14", FCVAR_CHEAT, "You don't cough after a smoke cloud has existed this long." );
+extern ConVar z_smoker_has_poisonsmoke;
+ConVar ZombieCoughCloudRadius( "z_cough_cloud_radius", "175", FCVAR_CHEAT | FCVAR_RELEASE, "How far from center of smoke cloud makes you cough." );
+ConVar ZombieCoughCloudInitialCoughDelay( "z_cough_cloud_initial_cough_delay", "0", FCVAR_CHEAT | FCVAR_RELEASE, "You don't cough until smoke cloud exists for this long." );
+ConVar ZombieCoughCloudExpire( "z_cough_cloud_expire", "14", FCVAR_CHEAT | FCVAR_RELEASE, "You don't cough after a smoke cloud has existed this long." );
 
 //--------------------------------------------------------------------------------------------------------
 class CauseNearbyCoughing
@@ -83,6 +84,8 @@ public:
 				continue;
 			}
 
+			if ( z_smoker_has_poisonsmoke.GetBool() && gpGlobals->curtime < cloud.startTime + ZombieCoughCloudInitialCoughDelay.GetFloat() )
+				continue;
 			CauseNearbyCoughing cougher( cloud.pos, cloud.smoker );
 			ForEachPlayer( cougher );
 		}

@@ -245,6 +245,8 @@ $Project "gameui"
 		$File	"l4d360ui\vgameoptions.cpp"
 		$File	"l4d360ui\vgamesettings.h"
 		$File	"l4d360ui\vgamesettings.cpp"
+		$File	"l4d360ui\vadvancedgamesettings.cpp"
+		$File	"l4d360ui\vadvancedgamesettings.h"
 		$File	"l4d360ui\vgenericconfirmation.h"
 		$File	"l4d360ui\vgenericconfirmation.cpp"
 		$File	"l4d360ui\vgenericpanellist.h"
@@ -312,6 +314,7 @@ $Project "gameui"
 		$Lib videocfg [$WIN32||$POSIX]
 		$Lib vpklib [$WIN32||$POSIX]
 		$Lib vtf
+		$Lib "$SRCDIR\runtime\lib\x64\Release\matchmaking" [$WIN64]
 		$ImpLib  steam_api [$WIN32||$POSIX]
 		
 		$Lib	"$SRCDIR\lib\common\vc8\cryptlib" [$WIN32]

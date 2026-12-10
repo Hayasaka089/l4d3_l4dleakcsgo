@@ -215,6 +215,9 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="terror\matchext_terror.cpp" />
+    <ClCompile Include="left4dead2\matchext_l4d.cpp" />
+    <ClCompile Include="left4dead2\mm_title_gamesettingsmgr_port.cpp" />
+    <ClCompile Include="mm_session_offline_custom.cpp" />
     <ClCompile Include="terror\mm_framework.cpp" />
     <ClCompile Include="terror\mm_interface.cpp" />
     <ClCompile Include="terror\mm_title_gamesettingsmgr.cpp" />

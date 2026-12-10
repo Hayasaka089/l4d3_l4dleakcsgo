@@ -24,7 +24,13 @@ public:
 
 	virtual ~C_CascadeLight();
 
+#ifdef TERROR
+	static C_CascadeLight *Get();
+	void OnDataChanged( DataUpdateType_t updateType ) override;
+	const Vector4D &GetEnvironmentSun() const { return m_vEnvironmentSun; }
+#else
 	static C_CascadeLight *Get() { return m_pCascadeLight; }
+#endif
 
 	virtual void Spawn();
 	virtual void Release();
@@ -41,6 +47,13 @@ public:
 
 private:
 	static C_CascadeLight *m_pCascadeLight;
+#ifdef TERROR
+	static CHandle<C_CascadeLight> m_hEnvironmentSun;
+	bool m_bDynamicEnvironment;
+	color32 m_DynamicSunColor;
+	float m_flDynamicSunBrightness;
+	Vector4D m_vEnvironmentSun;
+#endif
 
 	Vector m_shadowDirection;
 	Vector m_envLightShadowDirection;
@@ -124,6 +137,7 @@ public:
 	void DumpStatus();
 
 	CSMQualityMode_t GetCSMQualityMode();
+	Vector GetShadowDirectionForSky() { return GetShadowDirection(); }
 
 public:
 	static void RotXPlusDown( const CCommand &args );

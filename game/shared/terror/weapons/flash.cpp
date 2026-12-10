@@ -64,15 +64,22 @@ void CFlash::Precache( void )
 //--------------------------------------------------------------------------------------------------------
 void CFlash::Spawn( void )
 {
+#ifdef OLD_CODE
 	m_iClip1 = -1;
 	m_pillUseTimer.Invalidate();
 	BaseClass::Spawn();
+#else
+	m_pillUseTimer.Invalidate();
+	BaseClass::Spawn();
+	m_iClip1 = -1;
+#endif
 }
 
 
 //--------------------------------------------------------------------------------------------------------
 bool CFlash::Deploy( void )
 {
+#ifdef OLD_CODE
 	CCSPlayer *player = GetPlayerOwner();
 	if (player)
 	{
@@ -80,6 +87,16 @@ bool CFlash::Deploy( void )
 	}
 
 	return BaseClass::Deploy();
+#else
+	if ( !BaseClass::Deploy() )
+		return false;
+
+	CTerrorPlayer *player = GetPlayerOwner();
+	if ( player )
+		player->EmitSound( "PainPills.Deploy" );
+
+	return true;
+#endif
 }
 
 
@@ -128,6 +145,7 @@ public:
 };
 
 
+#ifdef OLD_CODE
 //--------------------------------------------------------------------------------------------------------
 class FlashScreen
 {
@@ -140,8 +158,10 @@ public:
 	}
 };
 #endif
+#endif
 
 //--------------------------------------------------------------------------------------------------------
+#ifdef OLD_CODE
 void CFlash::PrimaryAttack( void )
 {
 	CTerrorPlayer *player = ToTerrorPlayer( GetPlayerOwner() );
@@ -174,6 +194,46 @@ void CFlash::PrimaryAttack( void )
 	player->EmitSound( "BlindingFlash" );
 #endif
 }
+#else
+void CFlash::PrimaryAttack( void )
+{
+	CTerrorPlayer *player = GetPlayerOwner();
+	if ( !player || !player->CanAttack() || !IsWeaponVisible() )
+		return;
+
+	if ( m_pillUseTimer.HasStarted() || m_flNextPrimaryAttack > gpGlobals->curtime )
+		return;
+
+	if ( HelpingHandPrimaryAttack() )
+		return;
+
+	const float useDuration = MAX( SequenceDuration(), 0.1f );
+	SendWeaponAnim( ACT_VM_PRIMARYATTACK );
+	WeaponSound( SINGLE );
+	player->DoAnimationEvent( PLAYERANIMEVENT_FIRE_GUN_PRIMARY );
+	SuppressHelpingHands();
+
+	m_pillUseTimer.Start( useDuration );
+	m_flNextPrimaryAttack = gpGlobals->curtime + useDuration;
+	m_flNextSecondaryAttack = gpGlobals->curtime + useDuration;
+	SetWeaponIdleTime( gpGlobals->curtime + useDuration );
+
+#ifndef CLIENT_DLL
+	// Blind NextBots and all connected players using the current player-index API.
+	BlindBots blinder( player );
+	TheNextBots().ForEachBot( blinder );
+
+	const color32 white = { 255, 255, 255, 128 };
+	for ( int playerIndex = 1; playerIndex <= gpGlobals->maxClients; ++playerIndex )
+	{
+		CBasePlayer *target = UTIL_PlayerByIndex( playerIndex );
+		if ( target )
+			UTIL_ScreenFade( target, white, 0.33f, 0.1f, FFADE_IN | FFADE_PURGE );
+	}
+
+#endif
+}
+#endif
 
 
 //--------------------------------------------------------------------------------------------------------
@@ -182,6 +242,10 @@ void CFlash::PrimaryAttack( void )
  */
 void CFlash::WeaponIdle( void )
 {
+#ifdef OLD_CODE
+#else
+	BaseClass::WeaponIdle();
+#endif
 }
 
 
@@ -296,8 +360,11 @@ Activity CFlash::WeaponTranslateMainActivity( Activity actDesired )
 		return ACT_WALK_GREN;
 	case ACT_RUN_CALM:
 		return ACT_RUN_GREN;
+	#ifdef OLD_CODE
 	case ACT_RUN_PULLED:
 		return ACT_TERROR_PULLED_RUN_RIFLE;
+	#endif
+
 	case ACT_JUMP:
 		return ACT_JUMP_ITEM;
 	}

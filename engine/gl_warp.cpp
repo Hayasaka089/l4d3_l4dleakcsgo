@@ -168,7 +168,9 @@ void R_LoadSkys( void )
 	static bool loadedWithHDR = false;
 	const bool hdr = g_pMaterialSystemHardwareConfig &&
 	                 g_pMaterialSystemHardwareConfig->GetHDRType() != HDR_TYPE_NONE;
-	const char *requested = skyname.GetString();
+	const ConVar *proceduralActive = g_pCVar->FindVar( "r_procedural_sky_active" );
+	const char *requested = proceduralActive && proceduralActive->GetBool()
+		? "procedural" : skyname.GetString();
 	if ( loadedWithHDR == hdr && !Q_stricmp( requested, currentloadedsky ) )
 		return;
 

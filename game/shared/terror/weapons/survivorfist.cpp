@@ -64,10 +64,14 @@ bool CSurvivorFist::ShouldDraw( void )
 //--------------------------------------------------------------------------------------------------
 void CSurvivorFist::Spawn( void )
 {
+#ifdef OLD_CODE
 	Precache();
-
 	m_iClip1 = -1;
 	BaseClass::Spawn();
+#else
+	BaseClass::Spawn();
+	m_iClip1 = -1;
+#endif
 }
 
 
@@ -102,6 +106,7 @@ void CSurvivorFist::SecondaryAttack( void )
 //--------------------------------------------------------------------------------------------------------
 void CSurvivorFist::PrimaryAttack( void )
 {
+#ifdef OLD_CODE
 	CTerrorPlayer *player = ToTerrorPlayer( GetPlayerOwner() );
 	if (player == NULL)
 		return;
@@ -112,12 +117,27 @@ void CSurvivorFist::PrimaryAttack( void )
 	}
 
 	SecondaryAttack();
+#else
+	CTerrorPlayer *player = GetPlayerOwner();
+	if ( !player )
+		return;
+
+	if ( HelpingHandPrimaryAttack() )
+		return;
+
+	// Unarmed primary fire is the survivor's melee shove, not a firearm shot.
+	BaseClass::SecondaryAttack();
+#endif
 }
 
 
 //--------------------------------------------------------------------------------------------------
 void CSurvivorFist::WeaponIdle( void )
 {
+#ifdef OLD_CODE
+#else
+	BaseClass::WeaponIdle();
+#endif
 }
 
 
@@ -148,9 +168,15 @@ Activity CSurvivorFist::TranslateViewmodelActivity( Activity vmActivity ) const
 		return ACT_VM_MELEE_BAREHAND_LAYER;
 
 	case ACT_VM_PRIMARYATTACK:
+#ifdef OLD_CODE
 		return ACT_VM_PULLPIN_MOLOTOV;
+#else
+		return ACT_VM_MELEE_BAREHAND;
+#endif
+#ifdef OLD_CODE
 	case ACT_VM_PULLPIN_MOLOTOV:
 		return ACT_VM_PULLPIN_MOLOTOV_LAYER;
+#endif
 
 	case ACT_VM_HELPINGHAND_EXTEND:
 		return ACT_VM_HELPINGHAND_EXTEND_BAREHAND;
@@ -210,8 +236,11 @@ Activity CSurvivorFist::WeaponTranslateMainActivity( Activity actDesired )
 		return ACT_WALK_GREN;
 	case ACT_RUN_CALM:
 		return ACT_RUN_GREN;
+	#ifdef OLD_CODE
 	case ACT_RUN_PULLED:
 		return ACT_TERROR_PULLED_RUN_RIFLE;
+	#endif
+
 	case ACT_JUMP:
 		return ACT_JUMP_ITEM;
 	}

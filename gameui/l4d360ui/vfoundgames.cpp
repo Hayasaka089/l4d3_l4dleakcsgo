@@ -75,7 +75,7 @@ static char const * NoTeamGameMode( char const * szGameMode )
 
 bool L4D360UI::FoundGameListItem::Info::IsJoinable() const
 {
-	return mbInGame && mIsJoinable;
+	return mbInGame && mIsJoinable && !IsDownloadable();
 }
 
 bool L4D360UI::FoundGameListItem::Info::IsDLC() const
@@ -94,6 +94,14 @@ char const * L4D360UI::FoundGameListItem::Info::IsOtherTitle() const
 	return NULL;
 }
 
+static bool IsMissingSessionMode( KeyValues *details )
+{
+	if ( !details || !g_pIMatchExtL4D )
+		return false;
+	const char *mode = details->GetString( "Game/mode", "" );
+	return *mode && !g_pIMatchExtL4D->GetGameModeInfo( mode );
+}
+
 bool L4D360UI::FoundGameListItem::Info::IsDownloadable() const
 {
 	if ( IsX360() )
@@ -101,6 +109,8 @@ bool L4D360UI::FoundGameListItem::Info::IsDownloadable() const
 
 	if ( mbInGame && mpGameDetails )
 	{
+		if ( IsMissingSessionMode( mpGameDetails ) )
+			return true;
 		KeyValues *pMissionInfo = NULL;
 		KeyValues *pMapInfo = GetMapInfoRespectingAnyChapter( mpGameDetails, &pMissionInfo );
 		// char const *szWebsite = mpGameDetails->GetString( "Game/MissionInfo/Website", NULL );
@@ -329,8 +339,17 @@ void FoundGameListItem::SetGameIndex( const Info& fi )
 		char const *szMode = fi.mpGameDetails->GetString( "Game/mode", "coop" );
 		
 		wchar_t szDifficultyBuffer[64];
-		L4D360UI::CL4DFrame *pFrame = CL4DBasePanel::GetSingleton().GetWindow( WT_ALLGAMESEARCHRESULTS );
-		if ( fi.mpGameDetails->GetBool( "Game/ModeInfo/addon" ) )
+		L4D360UI::CL4DFrame *pFrame = NULL;
+		for ( Panel *parent = GetParent(); parent && !pFrame; parent = parent->GetParent() )
+			pFrame = dynamic_cast< CL4DFrame * >( parent );
+		if ( !pFrame )
+			pFrame = CL4DBasePanel::GetSingleton().GetWindow( WT_ALLGAMESEARCHRESULTS );
+		if ( IsMissingSessionMode( fi.mpGameDetails ) )
+		{
+			g_pVGuiLocalize->ConvertANSIToUnicode( szMode, szDifficultyBuffer, sizeof( szDifficultyBuffer ) );
+			SetGameDifficulty( fi.mpGameDetails->GetWString( "Game/ModeInfo/DisplayTitle", szDifficultyBuffer ) );
+		}
+		else if ( fi.mpGameDetails->GetBool( "Game/ModeInfo/addon" ) )
 		{
 			const wchar_t *pDisplayName = fi.mpGameDetails->GetWString( "Game/ModeInfo/DisplayTitle" );
 			SetGameDifficulty( pDisplayName );
@@ -340,6 +359,10 @@ void FoundGameListItem::SetGameIndex( const Info& fi )
 			// Display it as in finale, hide the playercount, but it's still joinable if they really want to.
 			SetGameDifficulty( g_pVGuiLocalize->Find( "#L4D360UI_WaitScreen_GameInFinale" ) );
 			SetGamePlayerCount( 0, 0 );
+		}
+		else if ( !pFrame )
+		{
+			SetGameDifficulty( g_pVGuiLocalize->Find( "#L4D360UI_Unknown" ) );
 		}
 		else if( !GameModeHasDifficulty( szMode ) )
 		{
@@ -1051,8 +1074,17 @@ void FoundGames::OnCommand( const char *command )
 				pSelectedDetails->SetString( "Game/DownloadInfo/from", "Join" );
 				pSelectedDetails->SetString( "Game/DownloadInfo/action", command );
 			}
-			CL4DBasePanel::GetSingleton().OpenWindow( WT_DOWNLOADCAMPAIGN, this, true, pSelectedDetails );
+			if ( pSelectedDetails )
+				CL4DBasePanel::GetSingleton().OpenWindow( WT_DOWNLOADCAMPAIGN, this, true, pSelectedDetails );
 		}
+	}
+	else if ( !V_strcmp( command, "VisitWorkshop" ) )
+	{
+#if !defined( NO_STEAM )
+		FoundGameListItem *item = static_cast< FoundGameListItem * >( m_GplGames->GetSelectedPanelItem() );
+		if ( item && item->GetFullInfo().mpGameDetails )
+			ViewAddOnInWorkshop( item->GetFullInfo().mpGameDetails->GetUint64( "Game/DownloadInfo/workshopid", 0 ) );
+#endif
 	}
 	else if ( !V_strcmp( command, "Website" ) )
 	{
@@ -1066,7 +1098,8 @@ void FoundGames::OnCommand( const char *command )
 				pSelectedDetails->SetString( "Game/DownloadInfo/from", "Join" );
 				pSelectedDetails->SetString( "Game/DownloadInfo/action", command );
 			}
-			CL4DBasePanel::GetSingleton().OpenWindow( WT_DOWNLOADCAMPAIGN, this, true, pSelectedDetails );
+			if ( pSelectedDetails )
+				CL4DBasePanel::GetSingleton().OpenWindow( WT_DOWNLOADCAMPAIGN, this, true, pSelectedDetails );
 		}
 	}
 	else if ( V_strcmp( command, "PlayerDropDown" ) == 0 )
@@ -1378,7 +1411,7 @@ void FoundGames::SetFoundDesiredText( bool bFoundGame )
 
 bool FoundGames::AddGameFromDetails( const FoundGameListItem::Info &fi )
 {
-	if ( !fi.Name[0] )
+	if ( !fi.Name[0] || !fi.mpGameDetails )
 		return false;
 
 	// See if already in list
@@ -1429,11 +1462,13 @@ bool FoundGames::AddGameFromDetails( const FoundGameListItem::Info &fi )
 		KeyValues *pMissions = g_pIMatchExtL4D->GetAllMissions();
 		KeyValues *pModes = g_pIMatchExtL4D->GetAllModes();
 
-		if ( pMissions && !pMissions->FindKey( fi.mpGameDetails->GetString( "Game/Campaign" ) ) )
-		{
-			pInfoString = "MissionInfo";
-		}
-		else if ( pModes && !pModes->FindKey( fi.mpGameDetails->GetString( "Game/Mode" ) ) )
+		const char *campaign = fi.mpGameDetails->GetString( "Game/Campaign" );
+		const bool missingCampaign = *campaign && Q_stricmp( campaign, "any" ) &&
+			pMissions && !pMissions->FindKey( campaign );
+		const bool addonMode = fi.mpGameDetails->GetBool( "Game/ModeInfo/addon" );
+		const bool missingMode = pModes && IsMissingSessionMode( fi.mpGameDetails );
+		if ( !missingCampaign && ( missingMode ||
+			( addonMode && !fi.mpGameDetails->GetBool( "Game/MissionInfo/addon" ) ) ) )
 		{
 			pInfoString = "ModeInfo";
 		}
@@ -1497,6 +1532,8 @@ void FoundGames::SetDetailsPanelVisible( bool bIsVisible )
 		SetControlVisible( "ImgLevelImage", bIsVisible );
 		SetControlVisible( "ImgFrame", bIsVisible );
 		SetControlVisible( "BtnDownloadSelected", bIsVisible );
+		SetControlVisible( "BtnWebsite", bIsVisible );
+		SetControlVisible( "BtnVisitWorkshop", bIsVisible );
 		SetControlVisible( "LblNewVersion", bIsVisible );
 		SetControlVisible( "BtnJoinSelected", bIsVisible );
 		SetControlVisible( "ImgAvatarBG", bIsVisible );
@@ -2030,7 +2067,7 @@ void FoundGames::OnItemSelected( const char* panelName )
 			if ( fi.mpGameDetails->GetInt( "UI/nochapter" ) )
 			{
 				chapterName = "";
-				chapterImage = pInfoMission->GetString( "image" );
+				chapterImage = pInfoMission ? pInfoMission->GetString( "image", "maps/unknown" ) : "maps/unknown";
 			}
 
 			campaignName = fi.mpGameDetails->GetString( "Game/MissionInfo/DisplayTitle", campaignName );
@@ -2039,7 +2076,9 @@ void FoundGames::OnItemSelected( const char* panelName )
 			szDownloadWebsite = fi.mpGameDetails->GetString( "Game/DownloadInfo/Website", szDownloadWebsite );
 			downloadWorkshopID = fi.mpGameDetails->GetUint64( "Game/DownloadInfo/workshopid" );
 
-			if ( bBuiltIn )
+			const bool bMissingMode = IsMissingSessionMode( fi.mpGameDetails );
+			const bool bAddonMode = fi.mpGameDetails->GetBool( "Game/ModeInfo/addon" );
+			if ( bBuiltIn && !bMissingMode && !bAddonMode )
 			{
 				szDownloadWebsite = "";	// no website access for builtin campaigns
 				downloadWorkshopID = 0;
@@ -2068,7 +2107,12 @@ void FoundGames::OnItemSelected( const char* panelName )
 				pScriptedDisplayName = fi.mpGameDetails->GetWString( "Game/ModeInfo/DisplayTitle", L"" );
 			}
 
-			if( !GameModeHasDifficulty( szGameMode ) )
+			if ( bMissingMode )
+			{
+				g_pVGuiLocalize->ConvertANSIToUnicode( szGameMode, chDifficultyBuffer, sizeof( chDifficultyBuffer ) );
+				currentDifficulty = fi.mpGameDetails->GetWString( "Game/ModeInfo/DisplayTitle", chDifficultyBuffer );
+			}
+			else if( !GameModeHasDifficulty( szGameMode ) )
 			{
 				currentDifficulty = FormatGameModeString( chDifficultyBuffer, sizeof( chDifficultyBuffer ), "#L4D360UI_Mode_%s", szGameMode, false, pScriptedDisplayName );
 			}
@@ -2230,7 +2274,7 @@ void FoundGames::OnItemSelected( const char* panelName )
 			}
 			if ( downloadVersionLabel )
 			{
-				downloadVersionLabel->SetVisible( !bDownloadableCampaign );
+				downloadVersionLabel->SetVisible( !bDownloadableCampaign && !IsMissingSessionMode( fi.mpGameDetails ) );
 			}
 		}
 		else if ( joinButton )
@@ -2352,6 +2396,15 @@ void FoundGames::OnItemSelected( const char* panelName )
 		btnWebsite->SetText( finalString );
 		btnWebsite->SetVisible( finalString[0] != 0 );
 	}
+
+#if !defined( NO_STEAM )
+	const bool canVisitWorkshop = downloadWorkshopID != 0 && gameListItem && !gameListItem->GetFullInfo().IsDownloadable();
+	SetControlVisible( "BtnVisitWorkshop", canVisitWorkshop );
+	if ( joinButton )
+		joinButton->SetNavDown( canVisitWorkshop ? FindChildByName( "BtnVisitWorkshop" ) : FindChildByName( "BtnWebsite" ) );
+#else
+	SetControlVisible( "BtnVisitWorkshop", false );
+#endif
 
 	vgui::Label *lblAccess = dynamic_cast< vgui::Label* >( FindChildByName( "LblPlayerAccess" ) );
 	if( lblAccess )

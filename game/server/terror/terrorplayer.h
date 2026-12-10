@@ -143,6 +143,7 @@ public:
 	void				SetTransitioned( bool isTransitioned );
 	bool				IsTransitioned( void ) const;
 	PlayerSaveData *	TransitionRestore( void );
+	bool ShouldPreserveCheckpointDeath( void ) const;
 	void				CheckpointRespawn( const Checkpoint *checkpoint );
 	void				UpdateMissionStats( void );
 	void				ResetCheckpointStats( void );
@@ -208,6 +209,19 @@ public:
 	void				ApplyHealthModifications();
 
 	float				GetRunTopSpeed( void ) const;
+	float GetInjurySpeedScale() const;
+	bool HasTreatableInjury() const;
+	float GetInjuryHandlingScale() const;
+	float GetInjuryReloadScale() const;
+	bool HasLegInjury() const;
+	void ResetRealisticInjuries();
+	void RecordRealisticInjury( const CTakeDamageInfo &info, float damage );
+	void ApplyInjuryHealthLimit();
+	void UpdateRealisticInjuries();
+	void TreatRealisticInjuries();
+	void SuppressInjuryPain( float duration );
+	void SaveRealisticInjuries( KeyValues *data ) const;
+	void RestoreRealisticInjuries( KeyValues *data );
 	float				GetWalkTopSpeed( void ) const;
 	float				GetCrouchTopSpeed( void ) const;
 	float				GetCrawlTopSpeed( void ) const;
@@ -445,6 +459,7 @@ public:
 	void				OnFallDamage( float damage );							// called when the player hits the ground
 	float				EstimateFallingDamage( void );
 	virtual void		PlayerRunCommand( CUserCmd *ucmd, IMoveHelper *moveHelper );
+	virtual void		SetupVisibility( CBaseEntity *viewEntity, unsigned char *pvs, int pvsSize );
 	
 	virtual bool		IsImmobilized( void ) const;							// return true if this player is held in place or otherwise immobile this frame
 	bool				IsAbleToMove( void ) const;								// can VOLUNTARILY move - does not include involuntary motion like being pulled by a Smoker
@@ -757,6 +772,7 @@ public:
 	void OnShovedByPounceLanding( CTerrorPlayer *zombie, bool stagger );// Survivors shoved by a landing pounce get this callback
 	void OnStaggered( CBaseEntity *other, const Vector *staggerFrom = NULL );	// Smokers and survivors call into this when a full pull happens.  All players call into this when a boomer is shot nearby.
 	void ScriptStaggerPlayer( Vector vStaggerFrom );
+	float GetPoisonSmokeEndTime() const { return m_flPoisonSmokeEndTime; }
 	void OnTugged( CBaseEntity *other );						// Incapped player pulled a short distance by another survivor.
 	void OnLungedInto( CTerrorPlayer *victim );					// We lunged into the given victim
 	void OnLungeStart( void );									// Invoked when we Lunge (or re-lunge)
@@ -845,6 +861,12 @@ public:
 		KNOCKDOWN_CHARGER_PUMMEL,	// Smashed to the ground by a charger melee attack
 	};
 	void OnKnockedDown( KnockdownReasonType reason );
+	bool HasSurvivorFallBody() const { return m_hSurvivorFallBody.Get() != NULL; }
+	void UpdateSurvivorFallBody();
+	void StopSurvivorFallBody( bool recover = false );
+	bool AlignToSurvivorFallBody();
+	void ApplySurvivorFallImpactDamage( float speed );
+	void ApplySurvivorFallContactDamage( float damage );
 	bool IsGettingUp( void ) const;
 	KnockdownReasonType GetKnockdownReason( void ) const
 	{
@@ -1115,6 +1137,11 @@ public:
 
 	// @HOLDOUT_HACK: least invasive way to display build times.
 	CNetworkVar( EHANDLE, m_hBuildableButtonUseEnt );
+	CNetworkHandle( CBaseEntity, m_hSurvivorFallBody );
+	float m_flSurvivorFallImpact = -1.0f;
+	float m_flNextSurvivorFallRecoveryCheck = 0.0f;
+	bool m_bSurvivorIncapFallPending = false;
+	bool m_bSurvivorFallOwnsMovement = false;
 	void TraceForBuildableButtonUseEnt( void );
 
 	int m_prevNetGestureActivity[GESTURE_SLOT_COUNT];
@@ -1429,6 +1456,8 @@ private:
 
 	CUtlLinkedList< Vector > m_dragPath;	// Mimics the dragger's path
 	Vector m_dragOwnerLastPosition;
+	float m_flDragStartTime;
+	Vector m_vecDragStartPosition;
 
 	void OnIncapacitatedAsSurvivor( const CTakeDamageInfo& info );
 	void OnIncapacitatedAsTank( const CTakeDamageInfo& info );
@@ -1617,6 +1646,20 @@ private:
 	CNetworkVar( float, m_healthBuffer );						// our pain-pill induced health buffer
 	CNetworkVar( float, m_healthBufferTime );					// time the buffer was last set
 	int m_healthBufferEventTick;
+	CNetworkVar( float, m_flLegInjury );
+	CNetworkVar( float, m_flBurnInjury );
+	CNetworkVar( float, m_flArmInjury );
+	CNetworkVar( float, m_flConcussion );
+	CNetworkVar( float, m_flBleeding );
+	CNetworkVar( float, m_flPainReliefUntil );
+	float m_flInjuryRecoveryAfter = 0.0f;
+	float m_flInjuryLastUpdate = 0.0f;
+	int m_iInjuryHealthPenalty = 0;
+	float m_flBleedAccumulator = 0.0f;
+	bool m_bInjuryBleedDamage = false;
+	int m_nInjuryTraceTick = -1;
+	int m_nInjuryTraceGroup = HITGROUP_GENERIC;
+	EHANDLE m_hInjuryTraceAttacker;
 	CNetworkVar( bool, m_isGoingToDie );						// if true, player dies when health buffer reaches zero
 	int m_lastIgnitionCause;									// how were we last set on fire (DMG_BURN or DMG_BULLET)
 
@@ -1818,6 +1861,7 @@ private:
 	void OnPouncedOnSurvivor( CTerrorPlayer *victim );
 
 	CNetworkVar( CTerrorPlayerHandle, m_pounceVictim );			// Survivor we have pounced upon
+	int m_nCinematicHeldButtons = 0;
 	CNetworkVar( CTerrorPlayerHandle, m_pounceAttacker );		// Hunter who pounced on us
 	CountdownTimer m_pounceDamageTimer;
 	CNetworkVar( bool, m_isAttemptingToPounce );
@@ -1861,10 +1905,13 @@ public:
 	CNetworkVar( bool, m_jockeyRotatedDesire );	 // true for players because it's rotated to suit their camera view, false for bots who have no camera view
 
 private:
+	CNetworkVar( float, m_flPoisonSmokeEndTime );
+	float m_flNextPoisonCough;
 	CNetworkVar( float, m_vomitStart );
 	CNetworkVar( float, m_vomitFadeStart );
 
 	CNetworkVar( float, m_bashedStart );
+	float m_flLegacyStaggerEnd;
 
 	CNetworkVar( float, m_salivaStart );
 
@@ -2217,6 +2264,8 @@ inline bool CTerrorPlayer::IsIncapacitatedOnGround( void ) const
 //--------------------------------------------------------------------------------------------------------
 inline bool CTerrorPlayer::IsIncapacitatedRevivable( void ) const
 {
+	if ( HasSurvivorFallBody() )
+		return false;
 	if ( IsPounceVictim() || IsPummelVictim() )
 	{
 		// victims of Pounces are never revivable until the Hunter is removed
@@ -3056,7 +3105,8 @@ public:
 
 	static bool VisibilityMonitorCallback( CBaseEntity *pBoomer, CBasePlayer *pViewingPlayer );
 
-	static CSurvivorDeathModel *Create( CTerrorPlayer *pPlayer );
+	static CSurvivorDeathModel *Create( CTerrorPlayer *pPlayer, const CTakeDamageInfo &info, int forceBone );
+	void UpdateOnRemove() override;
 
 	void SetPlayer( CTerrorPlayer *pPlayer );
 	CTerrorPlayer *GetPlayer( void );
@@ -3065,7 +3115,9 @@ public:
 	void InputShock( inputdata_t &inputdata );
 
 private:
+	void CorpseThink();
 	CNetworkVar( SurvivorCharacterType, m_nCharacterType );
+	CNetworkHandle( CBaseEntity, m_hCorpseRagdoll );
 	CHandle<CTerrorPlayer> m_hDeathOwner; // Hayasaka890: server-only identity; no sendtable change.
 };
 

@@ -31,6 +31,8 @@ SurvivorLiberateBesiegedFriend::SurvivorLiberateBesiegedFriend( CTerrorPlayer *c
 {
 	m_captive = captive;
 	m_postLiberationAction = postLiberationAction;
+	m_isMoving = false;
+	m_pushedLegs = false;
 }
 
 
@@ -44,8 +46,13 @@ SurvivorAction *SurvivorLiberateBesiegedFriend::InitialContainedAction( Survivor
 //----------------------------------------------------------------------------------------------
 SurvivorActionResult SurvivorLiberateBesiegedFriend::OnStart( SurvivorBot *me, SurvivorAction *priorAction )
 {
+	if ( !me || !m_captive.Get() || !m_captive->IsAlive() )
+		return Done( "Captive unavailable" );
+
 	// tell legs to approach our besieged friend
-	me->GetIntentionInterface()->PushLegsStack( new SurvivorLegsApproach( m_captive ) );
+	m_pushedLegs = me->GetIntentionInterface()->PushLegsStack( new SurvivorLegsApproach( m_captive ) );
+	if ( !m_pushedLegs )
+		return Done( "Could not push rescue approach" );
 	m_isMoving = true;
 
 	return Continue();
@@ -79,7 +86,31 @@ SurvivorActionResult SurvivorLiberateBesiegedFriend::Update( SurvivorBot *me, fl
 
 	if ( !me->IsReachable( m_captive ) )
 	{
-		return Done( "They are unreachable" );
+		CTerrorPlayer *captor = NULL;
+		if ( m_captive->IsTongueVictim() )
+		{
+			CTerrorPlayer *smoker = m_captive->GetTongueOwner();
+			if ( smoker && smoker->IsAlive() && smoker->GetTongueVictim() == m_captive )
+				captor = smoker;
+		}
+		else if ( m_captive->IsCarryVictim() )
+		{
+			CTerrorPlayer *charger = m_captive->GetCarryAttacker();
+			if ( charger && charger->IsAlive() && charger->GetCarryVictim() == m_captive )
+				captor = charger;
+		}
+
+		if ( !captor )
+			return Done( "They are unreachable" );
+
+		// Keep the rescue action alive so its contained SurvivorAttack can attack
+		// the visible captor; do not path toward an airborne, off-mesh victim.
+		if ( m_isMoving )
+		{
+			me->GetIntentionInterface()->ChangeLegs( new SurvivorLegsWait );
+			m_isMoving = false;
+		}
+		return Continue();
 	}
 
 	if( TheDirector->IsFinaleVehicleReady() )
@@ -292,8 +323,12 @@ void SurvivorLiberateBesiegedFriend::OnEnd( SurvivorBot *me, SurvivorAction *nex
 	// Ownership is transferred only by ChangeTo; all other exits discard the pending action.
 	delete m_postLiberationAction;
 	m_postLiberationAction = NULL;
-	// Hayasaka890
-	me->GetIntentionInterface()->PopLegsStack();
+	// Only pop the approach this action actually pushed.
+	if ( m_pushedLegs )
+	{
+		m_pushedLegs = false;
+		me->GetIntentionInterface()->PopLegsStack();
+	}
 }
 
 

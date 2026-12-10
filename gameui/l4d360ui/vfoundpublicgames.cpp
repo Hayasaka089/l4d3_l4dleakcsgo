@@ -17,6 +17,7 @@
 #include "vgamesettings.h"
 
 #include "vfoundpublicgames.h"
+#include "terror_advanced_options.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -171,6 +172,8 @@ void FoundPublicGames::StartSearching( void )
 //=============================================================================
 bool FoundPublicGames::ShouldShowPublicGame( KeyValues *pGameDetails )
 {
+	if ( !pGameDetails || !TerrorAdvanced::Matches( pGameDetails ) )
+		return false;
 	char const *szCampaign = pGameDetails->GetString( "Game/campaign", NULL );
 	char const *szWebsite = pGameDetails->GetString( "Game/MissionInfo/Website", "" );
 
@@ -371,6 +374,18 @@ void FoundPublicGames::SortListItems()
 //=============================================================================
 void FoundPublicGames::OnCommand( const char *command )
 {
+    if ( !Q_stricmp( command, "AdvancedFilters" ) )
+    {
+        KeyValues::AutoDelete settings( new KeyValues( "Settings" ) );
+        settings->SetBool( "search_filter", true );
+        CL4DBasePanel::GetSingleton().OpenWindow( WT_ADVANCEDGAMESETTINGS, this, true, settings );
+        return;
+    }
+    if ( !Q_stricmp( command, "AdvancedFiltersChanged" ) )
+    {
+        StartSearching();
+        return;
+    }
 	if ( !Q_stricmp( command, "StartCustomMatchSearch" ) )
 	{
 		if ( CheckAndDisplayErrorIfNotLoggedIn() ||
@@ -485,6 +500,11 @@ void FoundPublicGames::Activate()
 
 void FoundPublicGames::OnKeyCodePressed( vgui::KeyCode code )
 {
+	if ( GetBaseButtonCode( code ) == KEY_XBUTTON_Y )
+	{
+		OnCommand( "AdvancedFilters" );
+		return;
+	}
 	int iUserSlot = GetJoystickForCode( code );
 	CL4DBasePanel::GetSingleton().SetLastActiveUserId( iUserSlot );
 

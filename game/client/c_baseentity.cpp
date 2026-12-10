@@ -82,7 +82,7 @@ static ConVar  report_cliententitysim( "report_cliententitysim", "0", FCVAR_CHEA
 static ConVar  cl_extrapolate( "cl_extrapolate", "1", FCVAR_CHEAT, "Enable/disable extrapolation if interpolation history runs out." );
 static ConVar  cl_interp_npcs( "cl_interp_npcs", "0.0", 0, "Interpolate NPC positions starting this many seconds in past (or cl_interp, if greater)" );  
 static ConVar  cl_interp_all( "cl_interp_all", "0", 0, "Disable interpolation list optimizations.", 0, 0, 0, 0, cc_cl_interp_all_changed );
-ConVar  r_drawmodeldecals( "r_drawmodeldecals", "1" );
+ConVar  r_drawmodeldecals( "r_drawmodeldecals", "1" , FCVAR_RELEASE);
 extern ConVar	cl_showerror;
 int C_BaseEntity::m_nPredictionRandomSeed = -1;
 C_BasePlayer *C_BaseEntity::m_pPredictionPlayer = NULL;
@@ -4001,6 +4001,14 @@ void C_BaseEntity::AddToLeafSystem( bool bRenderWithViewModels )
 		ClientLeafSystem()->SetModelType( m_hRender );
 		ClientLeafSystem()->DisableCachedRenderBounds( m_hRender, m_bDisableCachedRenderBounds );
 	}
+#ifdef TERROR
+	if ( m_hRender != INVALID_CLIENT_RENDER_HANDLE )
+	{
+		ClientLeafSystem()->DisableShadowDepthRendering( m_hRender, IsEffectActive( EF_NOSHADOWDEPTH ) );
+		ClientLeafSystem()->DisableCSMRendering( m_hRender, IsEffectActive( EF_NOCSM ) );
+		ClientLeafSystem()->RenderInFastReflections( m_hRender, IsEffectActive( EF_MARKED_FOR_FAST_REFLECTION ) );
+	}
+#endif
 }
 
 

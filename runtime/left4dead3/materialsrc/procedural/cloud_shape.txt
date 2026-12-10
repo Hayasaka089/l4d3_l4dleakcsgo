@@ -1,0 +1,3 @@
+volumetexture 128
+nocompress 1;
+stripcolorchannel 1;

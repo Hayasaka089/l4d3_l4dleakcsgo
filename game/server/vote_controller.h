@@ -61,6 +61,14 @@ protected:
 //		float m_surpressVotesUntilTime;					
 //	};
 //	CUtlVector<FailedVote *> m_failedVoteDetails;
+#ifdef TERROR
+	struct FailedVote
+	{
+		char m_failureDetails[MAX_VOTE_DETAILS_LENGTH];
+		float m_surpressVotesUntilTime;
+	};
+	CUtlVector<FailedVote> m_failedVoteDetails;
+#endif
 
 	char m_typeString[MAX_COMMAND_LENGTH];
 	char m_detailsString[MAX_VOTE_DETAILS_LENGTH];
@@ -136,6 +144,11 @@ protected:
 	};
 
 	CastVote m_votesCast[MAX_PLAYERS];
+#ifdef TERROR
+	int m_EligibleUserIDs[MAX_PLAYERS];
+	bool m_bTerrorMajorityVote;
+	int m_nRequiredYesVotes;
+#endif
 	int m_entityHoldingVote;
 	
 
@@ -147,6 +160,10 @@ protected:
 	int m_voteCallerSteamAccount;	// steam account # of user that called the current voteee
 	void RecordVoteCallerHistory(const bool voteResult);
 	bool SteamUserCanCallVote(const int voteCallerSteamAccount);
+#ifdef TERROR
+	int m_voteCallerUserID;
+	void RecordTerrorVoteCall();
+#endif
 
 	struct CallerRecord
 	{
@@ -156,9 +173,16 @@ protected:
 		int m_failedThisMap;
 		int m_lastIssueIndex;
 		bool m_lastVoteResult;
+#ifdef TERROR
+		int m_voteCallerUserID;
+		int m_callsInWindow;
+#endif
 	};
 
 	CUtlVector<CallerRecord>	m_callerRecords;
+#ifdef TERROR
+	CallerRecord *FindTerrorCallerRecord( int steamAccount, int userID );
+#endif
 };
 
 extern CVoteController *g_voteController;

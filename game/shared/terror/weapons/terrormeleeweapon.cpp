@@ -16,6 +16,7 @@
 #include "terrorfunctorutils.h"
 #include "te_effect_dispatch.h"
 #include "effect_dispatch_data.h"
+#include "ipredictionsystem.h"
 #include "zombiebot/infected/infected.h"
 #include "abilities/tongueserver.h"
 // Client specific.
@@ -34,6 +35,10 @@
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
+
+#if defined( GAME_DLL )
+static ConVar melee_water_splash( "melee_water_splash", "1", FCVAR_ARCHIVE, "Create directional water splashes along survivor melee swings." );
+#endif
 
 ConVar melee_show_swing( "melee_show_swing", "0", FCVAR_CHEAT | FCVAR_REPLICATED );
 ConVar melee_range( "melee_range", "70", FCVAR_CHEAT | FCVAR_REPLICATED );// Any longer, and most swings hit the ground under the player and make noise! (sjb)
@@ -98,6 +103,10 @@ CTerrorMeleeWeapon::CTerrorMeleeWeapon()
 	m_strMapSetScriptName = NULL_STRING;
 	m_flLastAttackTime = 0.0f;
 	m_hMeleeWeaponInfo = g_MeleeWeaponInfoStore.GetInvalidHandle();
+#if defined( GAME_DLL )
+	m_nWaterSplashesThisSwing = 0;
+	m_vecLastWaterSplash.Init();
+#endif
 }
 
 // -----------------------------------------------------------------------------
@@ -109,6 +118,7 @@ void CTerrorMeleeWeapon::Precache()
 	BaseClass::Precache();
 
 	PrecacheEffect( "bloodslash" );
+	PrecacheEffect( "melee_water_splash" );
 }
 
 // -----------------------------------------------------------------------------
@@ -589,13 +599,14 @@ void CTerrorMeleeWeapon::DoMeleeSwing( void )
 	{
 		const int subDivisions = 3;
 		const int start = 0;
+		const Vector sweepTangent = swingVector - m_vecLastSwing;
 
 		for( int i=start; i<=subDivisions; ++i )
 		{
 			float t = (float)i/(float)subDivisions;
 			Vector lerpSwingVector = m_vecLastSwing + t * (swingVector - m_vecLastSwing);
 			lerpSwingVector.NormalizeInPlace();
-			if ( TestMeleeSwingCollision( lerpSwingVector ) )
+			if ( TestMeleeSwingCollision( lerpSwingVector, sweepTangent ) )
 			{
 				bHitTarget = true;
 			}
@@ -696,7 +707,63 @@ ConVar melee_collateral_shove_count( "melee_collateral_shove_count", "16", FCVAR
 #endif
 
 //--------------------------------------------------------------------------------------------------------
-bool CTerrorMeleeWeapon::TestMeleeSwingCollision( const Vector &vecSwing )
+#if defined( GAME_DLL )
+void CTerrorMeleeWeapon::TestMeleeWaterSplash( CTerrorPlayer *pAttacker, const Vector &start, const Vector &end, const Vector &sweepTangent )
+{
+	// This is a cosmetic trace only. Never change the damage trace or its range.
+	if ( !melee_water_splash.GetBool() || m_nWaterSplashesThisSwing >= 5 ||
+		(start - end).LengthSqr() < 1.0f )
+		return;
+
+	// Find the real air/water boundary on the unobstructed portion of the
+	// melee ray, including an upward swing exiting the surface.
+	const bool bStartWet = (UTIL_PointContents( start, MASK_WATER ) & CONTENTS_WATER) != 0;
+	const bool bEndWet = (UTIL_PointContents( end, MASK_WATER ) & CONTENTS_WATER) != 0;
+	if ( bStartWet && bEndWet )
+		return;
+
+	trace_t waterTrace;
+	UTIL_TraceLine( bStartWet ? end : start, bStartWet ? start : end,
+		CONTENTS_WATER, pAttacker, COLLISION_GROUP_NONE, &waterTrace );
+	if ( !waterTrace.DidHit() || waterTrace.startsolid || waterTrace.allsolid ||
+		waterTrace.plane.normal.z < 0.5f )
+		return;
+
+	// A real surface can be hit by several subdivisions of the same swing.
+	// Keep separate impacts spaced out to make an arc, not a stack of sprites.
+	if ( m_nWaterSplashesThisSwing > 0 &&
+		(waterTrace.endpos - m_vecLastWaterSplash).LengthSqr() < 12.0f * 12.0f )
+		return;
+
+	Vector tangent = sweepTangent - waterTrace.plane.normal * DotProduct( sweepTangent, waterTrace.plane.normal );
+	if ( tangent.LengthSqr() < 0.000001f )
+	{
+		const Vector travel = end - start;
+		tangent = travel - waterTrace.plane.normal * DotProduct( travel, waterTrace.plane.normal );
+	}
+	if ( tangent.LengthSqr() > 0.000001f )
+		VectorNormalize( tangent );
+	else
+		tangent.Init();
+
+	Vector spray = waterTrace.plane.normal + tangent * 0.85f;
+	VectorNormalize( spray );
+
+	CEffectData data;
+	data.m_vOrigin = waterTrace.endpos;
+	data.m_vNormal = spray;
+	data.m_flScale = 8.0f;
+	data.m_fFlags = (m_nWaterSplashesThisSwing == 0) ? 1 : 0; // sound once per swing
+	// Server owns the effect, including the attacking client's view.
+	CDisablePredictionFiltering sendToAttacker;
+	DispatchEffect( "melee_water_splash", data );
+
+	m_vecLastWaterSplash = waterTrace.endpos;
+	++m_nWaterSplashesThisSwing;
+}
+#endif
+
+bool CTerrorMeleeWeapon::TestMeleeSwingCollision( const Vector &vecSwing, const Vector &sweepTangent )
 {
 	CTerrorPlayer *pAttacker = GetPlayerOwner();
 	if ( pAttacker == NULL )
@@ -770,6 +837,9 @@ bool CTerrorMeleeWeapon::TestMeleeSwingCollision( const Vector &vecSwing )
 
 
 #if defined( GAME_DLL )
+	if ( m_pCurrentAttackAnim->m_isPrimaryAttack && !trace.startsolid && !trace.allsolid )
+		TestMeleeWaterSplash( pAttacker, start, trace.endpos, sweepTangent );
+
 	if ( melee_show_swing.GetBool() )
 	{
 		Color c = ( trace.DidHit() ) ? Color( 255, 0, 0 ) : Color( 255, 255, 0 );
@@ -1073,6 +1143,10 @@ void CTerrorMeleeWeapon::StartMeleeSwing( CTerrorPlayer *pPlayer, bool bIsPrimar
 	m_bInMeleeSwing = true;
 
 	ResetHitEntities();
+#if defined( GAME_DLL )
+	m_nWaterSplashesThisSwing = 0;
+	m_vecLastWaterSplash.Init();
+#endif
 	m_vecLastSwing = vec3_origin;
 	m_flCurrentSwingPercentage = 0.0f;
 	DoMeleeSwing();	// start off initializing m_vecLastSwing

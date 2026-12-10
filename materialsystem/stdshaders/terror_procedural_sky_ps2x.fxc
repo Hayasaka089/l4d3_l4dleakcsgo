@@ -1,0 +1,28 @@
+// DX9 ps_2_b Hosek-Wilkie sky fallback.
+#include "common_fxc.h"
+sampler2D CloudSampler:register(s0);
+float4 R0:register(c0);float4 R1:register(c1);float4 R2:register(c2);float4 G0:register(c3);float4 G1:register(c4);float4 G2:register(c5);float4 B0:register(c6);float4 B1:register(c7);float4 B2:register(c8);
+float4 Atmosphere:register(c9);float4 Night:register(c10);float4 SunMoonSizeUV:register(c11);float4 ViewForward:register(c12);float4 ViewRight:register(c13);float4 ViewUp:register(c14);float4 SunDirection:register(c15);float4 SunColor:register(c16);float4 AmbientColor:register(c17);float4 SkyFog:register(c19);float4 EyePosition:register(c20);float4 MoonColor:register(c21);
+struct PS_INPUT{float3 worldPos:TEXCOORD0;};
+float Hosek(float3 v,float3 s,float4 a,float4 b,float4 c){float ct=max(0.01f,saturate(v.z));float cg=clamp(dot(v,s),-1.0f,1.0f);float g=acos(cg);float d=max(0.001f,1.0f+b.w*b.w-2.0f*b.w*cg);float chi=(1.0f+cg*cg)/pow(d,1.5f);return max(0.0f,(1.0f+a.x*exp(a.y/ct))*(a.z+a.w*exp(b.x*g)+b.y*cg*cg+b.z*chi+c.x*sqrt(ct))*c.y);}
+float4 main(PS_INPUT i):COLOR
+{
+    float3 ray=normalize(i.worldPos-EyePosition.xyz);
+    float3 sun=normalize(SunDirection.xyz);
+    float3 sky=float3(Hosek(ray,sun,R0,R1,R2),Hosek(ray,sun,G0,G1,G2),Hosek(ray,sun,B0,B1,B2))*Atmosphere.x*Atmosphere.z;
+    sky=lerp(AmbientColor.rgb*0.12f,sky,saturate(sun.z*4.0f+0.08f));
+    float peak = max(sky.r, max(sky.g, sky.b));
+    sky /= 1.0f + peak * 1.35f;
+    float warm = saturate(1.0f - abs(sun.z - 0.045f) * 7.0f);
+    sky = lerp(sky, SunColor.rgb * 0.50f, warm * (1.0f - saturate(abs(ray.z) * 2.8f)));
+    if(dot(ray,sun)>cos(max(0.0001f,SunMoonSizeUV.y)))sky+=SunColor.rgb*1.22f;
+    float3 moon=-sun;if(dot(ray,moon)>cos(max(0.0001f,SunMoonSizeUV.x)))sky+=MoonColor.rgb*saturate(Night.w)*2.0f;
+    sky += float3(SunColor.a, AmbientColor.a, MoonColor.a);
+    float2 uv=float2(dot(ray,ViewRight.xyz)/max(0.001f,dot(ray,ViewForward.xyz)*ViewForward.w),dot(ray,ViewUp.xyz)/max(0.001f,dot(ray,ViewForward.xyz)*ViewRight.w));
+    uv=uv*0.5f+0.5f;
+    float4 cloud=float4(0,0,0,0);
+    if(all(uv>=0.0f)&&all(uv<=1.0f))cloud=tex2D(CloudSampler,uv*SunMoonSizeUV.zw);
+    float3 result=sky * (1.0f - saturate(cloud.a)) + cloud.rgb;
+    result=lerp(result,SkyFog.rgb,saturate(SkyFog.a));
+    return float4(result,1.0f);
+}

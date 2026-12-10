@@ -43,7 +43,8 @@
 // Below this many degrees, slow down turning rate linearly
 #define FADE_TURN_DEGREES	45.0f
 
-ConVar SurvivorLean( "survivor_lean", "0", FCVAR_REPLICATED );
+ConVar SurvivorLean( "survivor_lean", "0", FCVAR_REPLICATED | FCVAR_RELEASE, "Enable acceleration-driven survivor body lean." );
+extern ConVar survivor_allow_sprint;
 ConVar SurvivorLedgeGrabHealth( "survivor_ledge_grab_health", "300", FCVAR_REPLICATED );
 
 ConVar MinigunFireAnimSpeed( "z_minigun_fire_anim_speed", "1", FCVAR_REPLICATED, "cycle rate for main sequence when firing miniguns" );
@@ -96,6 +97,10 @@ void CTerrorPlayerAnimState::ClearAnimationState( void )
 {
 	m_lastMotionAccumulationCycle = 0.0f;
 	m_accumulatedMotion.Init();
+	m_vecLeanPreviousVelocity.Init();
+	m_vecLeanAcceleration.Init();
+	m_flLeanSampleTime = -1.0f;
+	m_flLeanPitch = m_flLeanRoll = 0.0f;
 
 	m_flCurrentFeetYaw = 0.0f;
 	m_flGoalFeetYaw = 0.0f;
@@ -2452,7 +2457,8 @@ bool CTerrorPlayerAnimState::HandleMoving( Activity &idealActivity )
 	}
 	else
 	{
-		idealActivity = ( m_pPlayer->m_nButtons & IN_SPEED ) ? ACT_WALK : ACT_RUN;
+		const bool sprintControls = survivor_allow_sprint.GetBool() && m_pPlayer->IsOnASurvivorTeam() && !m_pPlayer->IsBot();
+		idealActivity = ( m_pPlayer->m_nButtons & ( sprintControls ? IN_WALK : IN_SPEED ) ) ? ACT_WALK : ACT_RUN;
 	}
 
 	return true;
@@ -3075,6 +3081,45 @@ void CTerrorPlayerAnimState::ComputePoseParam_MoveYaw( CStudioHdr *pStudioHdr )
 
 	m_pPlayer->SetPoseParameter( pStudioHdr, m_PoseParameterData.m_iMoveX, desiredMovePose.x );
 	m_pPlayer->SetPoseParameter( pStudioHdr, m_PoseParameterData.m_iMoveY, desiredMovePose.y );
+
+#ifdef CLIENT_DLL
+	// Preserve Terror's directional movement blend; apply the old acceleration-based
+	// lean to the rendered body rather than overwriting move_x/move_y.
+	if ( SurvivorLean.GetBool() && m_pPlayer->IsOnASurvivorTeam() && m_pPlayer->IsAlive() &&
+		!m_pPlayer->IsIncapacitated() && !m_pPlayer->IsDominatedBySpecialInfected() &&
+		m_pPlayer->GetGroundEntity() && m_pPlayer->GetMoveType() == MOVETYPE_WALK &&
+		!m_pPlayer->IsPerformingAction() && !m_pPlayer->IsRevivingSomeone() &&
+		!m_pPlayer->IsDraggingSomeone() && vVelocity.IsValid() )
+	{
+		const float elapsed = gpGlobals->curtime - m_flLeanSampleTime;
+		if ( m_flLeanSampleTime < 0.0f || elapsed < 0.0f || elapsed > 0.5f )
+		{
+			m_vecLeanPreviousVelocity = vVelocity;
+			m_vecLeanAcceleration.Init();
+			m_flLeanSampleTime = gpGlobals->curtime;
+		}
+		else if ( elapsed >= 0.1f )
+		{
+			m_vecLeanAcceleration = ( vVelocity - m_vecLeanPreviousVelocity ) / elapsed;
+			m_vecLeanPreviousVelocity = vVelocity;
+			m_flLeanSampleTime = gpGlobals->curtime;
+		}
+		Vector forward, right;
+		AngleVectors( QAngle( 0, m_flCurrentFeetYaw, 0 ), &forward, &right, NULL );
+		const float blend = clamp( gpGlobals->frametime * 8.0f, 0.0f, 1.0f );
+		const float pitch = clamp( DotProduct( forward, m_vecLeanAcceleration ) * 0.035f, -15.0f, 15.0f );
+		const float roll = clamp( DotProduct( right, m_vecLeanAcceleration ) * 0.035f, -15.0f, 15.0f );
+		m_flLeanPitch += ( pitch - m_flLeanPitch ) * blend;
+		m_flLeanRoll += ( roll - m_flLeanRoll ) * blend;
+		m_angRender[PITCH] = m_flLeanPitch;
+		m_angRender[ROLL] = m_flLeanRoll;
+	}
+	else
+	{
+		m_flLeanSampleTime = -1.0f;
+		m_flLeanPitch = m_flLeanRoll = 0.0f;
+	}
+#endif
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -3115,7 +3160,7 @@ Activity CTerrorPlayerAnimState::TranslateActivity( Activity actDesired )
 			else if( actDesired == ACT_WALK || actDesired == ACT_RUN )
 				translatedActivity = ACT_WALK_INJURED;
 		}
-		else if( combinedHealth < SurvivorLimpHealth.GetFloat() )
+		else if( combinedHealth < SurvivorLimpHealth.GetFloat() || m_pPlayer->HasLegInjury() )
 		{
 			if( actDesired == ACT_IDLE )
 				translatedActivity = ACT_IDLE_INJURED;

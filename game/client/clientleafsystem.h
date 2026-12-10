@@ -139,11 +139,13 @@ struct SetupRenderInfo_t
 	int m_nViewID;
 	bool m_bDrawDetailObjects : 1;
 	bool m_bDrawTranslucentObjects : 1;
+	bool m_bFastEntityRendering : 1;
 
 	SetupRenderInfo_t()
 	{
 		m_bDrawDetailObjects = true;
 		m_bDrawTranslucentObjects = true;
+		m_bFastEntityRendering = false;
 	}
 };
 

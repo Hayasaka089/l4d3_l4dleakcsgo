@@ -95,6 +95,7 @@ void SurvivorTeamSituation::OnBeginIteration( void )
 	m_pounceVictim = NULL;
 	m_pummelVictim = NULL;
 	m_jockeyVictim = NULL;
+	m_carryVictim = NULL;
 
 	m_nNumMeleeWeapons = 0;
 }
@@ -122,6 +123,26 @@ bool SurvivorTeamSituation::HasNearbyPinnedFriend( float range ) const
 			 m_me->IsRangeLessThan( buddy, range ) && m_me->IsReachable( buddy ) )
 			return true;
 	}
+
+	// Airborne Smoker/Charger victims may be outside m_friend[] when they have no
+	// nearby nav area, but they must still interrupt routine healing when nearby.
+	CTerrorPlayer *tongueVictim = GetTongueVictim();
+	if ( tongueVictim && tongueVictim->IsAlive() && tongueVictim->IsTongueVictim() &&
+		 m_me->IsRangeLessThan( tongueVictim, range ) )
+	{
+		CTerrorPlayer *owner = tongueVictim->GetTongueOwner();
+		if ( owner && owner->IsAlive() )
+			return true;
+	}
+
+	CTerrorPlayer *carryVictim = GetCarryVictim();
+	if ( carryVictim && carryVictim->IsAlive() && carryVictim->IsCarryVictim() &&
+		 m_me->IsRangeLessThan( carryVictim, range ) )
+	{
+		CTerrorPlayer *charger = carryVictim->GetCarryAttacker();
+		if ( charger && charger->IsAlive() )
+			return true;
+	}
 	return false;
 }
 // Hayasaka890
@@ -132,13 +153,14 @@ bool SurvivorTeamSituation::operator() ( CTerrorPlayer *survivor )
 
 	Assert( IsASurvivorTeam( iMyTeam ) );
 
-	if ( !survivor->IsAlive() || 
-		 survivor->GetTeamNumber() != iMyTeam ||
-		 survivor->GetLastKnownArea() == NULL )
+	if ( !survivor->IsAlive() ||
+		 survivor->GetTeamNumber() != iMyTeam )
 	{
 		return true;
 	}
 
+	// Track attached tongues even if their airborne victim has no nav area.
+	// SurvivorAttack can rescue a visible tongue without a route to the victim.
 	// track who is being pulled by the Smoker
 	if ( survivor->IsTongueVictim() && !m_me->IsSelf( survivor ) &&
 		 PreferRescueCandidate( m_me, survivor, m_tongueVictim.Get() ) )
@@ -146,6 +168,18 @@ bool SurvivorTeamSituation::operator() ( CTerrorPlayer *survivor )
 	{
 		m_tongueVictim = survivor;
 	}
+
+	// Track Charger carries before the nav-area early return; carried survivors
+	// are often airborne while the Charger is moving them.
+	if ( survivor->IsCarryVictim() && !m_me->IsSelf( survivor ) &&
+		 PreferRescueCandidate( m_me, survivor, m_carryVictim.Get() ) )
+	{
+		m_carryVictim = survivor;
+	}
+
+	// Keep other team/navigation bookkeeping's original nav-area requirement.
+	if ( survivor->GetLastKnownArea() == NULL )
+		return true;
 
 	// track who is being Pounced by a Hunter
 	if ( survivor->IsPounceVictim() && !m_me->IsSelf( survivor ) &&

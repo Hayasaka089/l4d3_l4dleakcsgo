@@ -25,6 +25,9 @@ protected:
 private:
 	float m_flProgressPercent;
 	int m_iBarMaterial;
+	bool m_bClassicBar;
+	Color m_borderColor, m_fillColor, m_emptyColor, m_shadowColor;
+	int m_gap, m_borderThickness, m_shadowThickness;
 };
 
 

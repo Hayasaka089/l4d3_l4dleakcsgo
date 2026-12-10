@@ -83,6 +83,7 @@ BEGIN_VS_SHADER_FLAGS( Engine_Post_dx9, "Engine post-processing effects (softwar
 		SHADER_PARAM( VOMITCOLOR1,				SHADER_PARAM_TYPE_VEC3,		"[0 0 0 0]",		"1st vomit blend color" )
 		SHADER_PARAM( VOMITCOLOR2,				SHADER_PARAM_TYPE_VEC3,		"[0 0 0 0]",		"2st vomit blend color" )
 		SHADER_PARAM( VOMITREFRACTSCALE,		SHADER_PARAM_TYPE_FLOAT,	"0.15",				"vomit refract strength" )
+		SHADER_PARAM( VOMITLEGACY, SHADER_PARAM_TYPE_VEC4, "[0 0 1 0]", "Legacy bile slide rates, opacity and enable" )
 		SHADER_PARAM( VOMITENABLE,				SHADER_PARAM_TYPE_BOOL,		"0",				"Enable vomit refract" )
 
 		SHADER_PARAM( FADECOLOR,				SHADER_PARAM_TYPE_VEC4,		"[0 0 0 0]",		"viewfade color" )
@@ -792,6 +793,13 @@ BEGIN_VS_SHADER_FLAGS( Engine_Post_dx9, "Engine post-processing effects (softwar
 				vViewportMad[2] = ( float )nViewportX / ( float )nRtWidth;
 				vViewportMad[3] = ( float )nViewportY / ( float )nRtHeight;
 				pShaderAPI->SetPixelShaderConstant( 14, vViewportMad, 1 );
+				if ( g_pHardwareConfig->SupportsPixelShaders_3_0() )
+				{
+					float legacy[4] = { 0.0f, 0.0f, 1.0f, 0.0f };
+					if ( params[VOMITLEGACY]->IsDefined() )
+						params[VOMITLEGACY]->GetVecValue( legacy, 4 );
+					pShaderAPI->SetPixelShaderConstant( 24, legacy, 1 );
+				}
 			}
 
 

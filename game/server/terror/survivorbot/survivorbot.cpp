@@ -362,6 +362,7 @@ SurvivorBot::SurvivorBot( void ) : m_situation( this )
 	m_vision = new SurvivorVision( this );
 
 	m_threatAreaVector.RemoveAll();
+	m_isStoppingOnNavArea = false;
 	m_vocalizeHistoryIndex = 0;
 	m_vocalizeHistoryCount = 0;
 
@@ -436,6 +437,7 @@ void SurvivorBot::Spawn( void )
 
 	m_isReadyToTaunt = false;
 	m_isInNarrowCorridor = false;
+	m_isStoppingOnNavArea = false;
 	m_isReadyToLeaveCheckpoint = false;
 
 	m_vocalizeConcept = NULL;
@@ -679,6 +681,71 @@ ConVar SurvivorBotEnforceProximityLookatTimeout( "sb_enforce_proximity_lookat_ti
 /**
  * If we are too far from the closest human for whatever reason, relocate and mindwipe me.
  */
+// Never forcibly move a survivor while it is suspended, pinned, falling, incapacitated,
+// using an item, or being helped. IsAbleToMove() alone does not cover every knockback state.
+static bool CanSafelyForceRelocateSurvivorBot( SurvivorBot *bot )
+{
+	if ( !bot || !bot->IsAlive() || bot->IsIncapacitated() ||
+		 bot->IsDominatedBySpecialInfected() || bot->IsTongueVictim() ||
+		 bot->IsPounceVictim() || bot->IsPummelVictim() || bot->IsJockeyVictim() ||
+		 bot->IsHangingFromLedge() || bot->IsPerformingAction() || bot->IsActionBeingPerformedOnMe() ||
+		 bot->GetMoveType() == MOVETYPE_NOCLIP )
+		return false;
+
+	ILocomotion *locomotion = bot->GetLocomotionInterface();
+	if ( !locomotion || locomotion->IsClimbingOrJumping() )
+		return false;
+
+	// A ladder is a valid vertical traversal state; other airborne states are not.
+	if ( !( bot->GetFlags() & FL_ONGROUND ) && !locomotion->IsUsingLadder() )
+		return false;
+
+	return true;
+}
+
+// A nearby nav area alone is not proof that a survivor is standing on it.
+// Only relocate onto a clear, walkable floor within one step of the proposed spot.
+static bool FindSafeBotRelocation( SurvivorBot *bot, const Vector &desired, CTerrorPlayer *buddy, Vector *result )
+{
+	if ( !bot || !result || !TheNavMesh || !CanSafelyForceRelocateSurvivorBot( bot ) )
+		return false;
+
+	if ( buddy && ( !buddy->IsAlive() || buddy->IsTongueVictim() ||
+		 ( !buddy->IsHangingFromLedge() && ( !( buddy->GetFlags() & FL_ONGROUND ) || buddy->GetMoveType() == MOVETYPE_NOCLIP ) ) ) )
+		return false;
+
+	CTraceFilterSkipTwoEntities filter( bot, buddy, COLLISION_GROUP_PLAYER_MOVEMENT );
+	trace_t floor;
+	UTIL_TraceHull( desired + Vector( 0, 0, StepHeight ), desired - Vector( 0, 0, StepHeight ),
+		VEC_HULL_MIN, VEC_HULL_MAX, MASK_PLAYERSOLID, &filter, &floor );
+	if ( floor.startsolid || floor.allsolid || floor.fraction == 1.0f || floor.plane.normal.z < 0.7f ||
+		 ( floor.m_pEnt && floor.m_pEnt->MyCombatCharacterPointer() ) )
+		return false;
+
+	Vector pos = floor.endpos + Vector( 0, 0, 1.0f );
+	// A hull may catch the rim of a ledge while its center is over open air.
+	trace_t centerFloor;
+	UTIL_TraceLine( pos + Vector( 0, 0, 1.0f ), pos - Vector( 0, 0, StepHeight ),
+		MASK_PLAYERSOLID, &filter, &centerFloor );
+	if ( centerFloor.startsolid || centerFloor.fraction == 1.0f || centerFloor.plane.normal.z < 0.7f ||
+		 ( centerFloor.m_pEnt && centerFloor.m_pEnt->MyCombatCharacterPointer() ) )
+		return false;
+	CNavArea *area = TheNavMesh->GetNearestNavArea( pos, true, 64.0f, true, false );
+	if ( !area || area->IsDamaging() || area->IsBlocked( bot->GetTeamNumber() ) )
+		return false;
+	Vector closest;
+	area->GetClosestPointOnArea( pos, &closest );
+	if ( fabs( closest.z - pos.z ) > StepHeight || ( closest - pos ).Length2D() > StepHeight )
+		return false;
+
+	trace_t clearance;
+	UTIL_TraceHull( pos, pos, VEC_HULL_MIN, VEC_HULL_MAX, MASK_PLAYERSOLID, &filter, &clearance );
+	if ( clearance.startsolid || clearance.allsolid )
+		return false;
+	*result = pos;
+	return true;
+}
+
 void SurvivorBot::EnforceProximityToHumans( void )
 {
 	if ( GetTeamNumber() == TEAM_L4D1_SURVIVOR )
@@ -756,8 +823,6 @@ void SurvivorBot::EnforceProximityToHumans( void )
 			}
 
 			// we are too far away - relocate!
-			DevMsg( "%3.2f: SurvivorBot %s was too far away and was forcibly relocated\n", gpGlobals->curtime, GetDebugIdentifier() );
-
 			Vector forward;
 			team.m_closestHuman->EyeVectors( &forward );
 			forward.z = 0.0f;
@@ -772,9 +837,13 @@ void SurvivorBot::EnforceProximityToHumans( void )
 				teleportPos = team.m_closestHuman->GetHangStandPosition();
 			}
 
+			if ( !FindSafeBotRelocation( this, teleportPos, team.m_closestHuman, &teleportPos ) )
+				return;
+			DevMsg( "%3.2f: SurvivorBot %s was too far away and was forcibly relocated\n", gpGlobals->curtime, GetDebugIdentifier() );
 			// don't use Teleport, as it tries to fixup the position, which can put them into our view
 			AddEffects( EF_NOINTERP );
 			SetAbsOrigin( teleportPos );
+			SetAbsVelocity( vec3_origin );
 
 			// mindwipe me so I don't try to continue a behavior that no longer makes sense
 			GetIntentionInterface()->Reset();
@@ -1377,7 +1446,11 @@ public:
 //----------------------------------------------------------------------------------------------------------
 void SurvivorBot::OnNavAreaChanged( CNavArea *enteredArea, CNavArea *leftArea )
 {
-	// build set of areas that we are currently exposed to 
+	// Honor Hammer's STOP attribute once the bot enters the marked area.
+	if ( enteredArea && ( enteredArea->GetAttributes() & NAV_MESH_STOP ) )
+		m_isStoppingOnNavArea = true;
+
+	// build set of areas that we are currently exposed to
 	ExposedAreaCollector exposed( this );
 	if ( enteredArea )
 	{
@@ -1721,9 +1794,6 @@ void SurvivorBot::ResolveStuckSituation( Path *path )
 		return;
 	}
 
-	// forget what we were doing so we don't immediately try to do it again and get re-stuck
-	m_needsMindWipe = true;
-
 	// No teleporting allowed in survival mode
 	if ( CTerrorGameRules::IsSurvivalMode() )
 		return;
@@ -1754,10 +1824,11 @@ void SurvivorBot::ResolveStuckSituation( Path *path )
 			// the nav mesh can be embedded under the ground a bit - step up a bit and check
 			Vector adjPosition = goal->pos + Vector( 0, 0, StepHeight );
 
-			if ( goal->area && !goal->area->IsDamaging() && TestPosition( adjPosition, NULL ) )
+			if ( goal->area && !goal->area->IsDamaging() && FindSafeBotRelocation( this, goal->pos, NULL, &adjPosition ) )
 			// Hayasaka890
 			{
-				Teleport( &adjPosition, NULL, NULL );
+				m_needsMindWipe = true;
+				Teleport( &adjPosition, NULL, &vec3_origin );
 				// Reset our locomotion - we want a clean slate.
 				// This is epecially important it we teleported off a ladder.
 				GetLocomotionInterface()->Reset();
@@ -1796,7 +1867,7 @@ void SurvivorBot::ResolveStuckSituation( Path *path )
 	{
 		CTerrorPlayer *buddy = buddyList[i];
 
-		if ( TestPosition( buddy->GetAbsOrigin(), buddy->GetBaseEntity() ) )
+		if ( buddy && buddy->IsAlive() && buddy != this )
 		{
 			Vector forward;
 			buddy->EyeVectors( &forward );
@@ -1812,11 +1883,15 @@ void SurvivorBot::ResolveStuckSituation( Path *path )
 				teleportPos = buddy->GetHangStandPosition();
 			}
 
+			if ( !FindSafeBotRelocation( this, teleportPos, buddy, &teleportPos ) )
+				continue;
 			// don't use Teleport, as it tries to fixup the position, which can put them into our view
 			AddEffects( EF_NOINTERP );
 			SetAbsOrigin( teleportPos );
+			SetAbsVelocity( vec3_origin );
 
 			GetLocomotionInterface()->Reset();
+			m_needsMindWipe = true;
 			GetLocomotionInterface()->ClearStuckStatus( "Teleported to nearby friend's spot" );
 			DevMsg( "%3.2f: ERROR: SurvivorBot( %s ) stuck here ( %3.2f, %3.2f, %3.2f ) - forced to nearby friend position\n", gpGlobals->curtime, GetPlayerName(), GetAbsOrigin().x, GetAbsOrigin().y, GetAbsOrigin().z );
 			return;
@@ -1964,31 +2039,49 @@ ConVar SurvivorBotReachabilityCacheLifetime( "sb_reachability_cache_lifetime", "
 // shared LRU reachability cache for all SurvivorBots
 SurvivorBot::IsReachableCacheInfo SurvivorBot::m_isReachableCache[ REACHABILITY_CACHE_SIZE ];
 
+// Called by TerrorNavMesh whenever areas are destroyed or blocked-state changes.
+// The cache is shared, so invalidate every entry before any stored CNavArea* can
+// outlive the topology/blocking state it was computed against.
+void InvalidateSurvivorBotReachabilityCache()
+{
+	for ( int i = 0; i < SurvivorBot::REACHABILITY_CACHE_SIZE; ++i )
+	{
+		SurvivorBot::m_isReachableCache[i].m_fromArea = NULL;
+		SurvivorBot::m_isReachableCache[i].m_toArea = NULL;
+		SurvivorBot::m_isReachableCache[i].m_isReachable = false;
+		SurvivorBot::m_isReachableCache[i].m_timestamp = -1.0f;
+	}
+}
+
 
 //----------------------------------------------------------------------------------------------------------
 bool SurvivorBot::IsReachableNeighbor( CNavArea *pTestArea, CNavArea *pCachedArea, bool bFromTestToCached ) const
 {
-	SurvivorBotPathCost cost( this, SurvivorBotPathCost::IS_REACHABILITY_TEST );
+	if ( !pTestArea || !pCachedArea )
+		return false;
 
+	// Verify the actual directed link, not merely the existence of its reverse.
+	// One-way drops are common in campaign nav meshes.
+	CNavArea *from = bFromTestToCached ? pTestArea : pCachedArea;
+	CNavArea *to = bFromTestToCached ? pCachedArea : pTestArea;
+
+	// Match NavAreaBuildPath's TEAM_ANY filter and the survivor locomotion filter.
+	// A blocked endpoint must never be inferred reachable from a neighboring cache entry.
+	if ( from->IsBlocked( TEAM_ANY, false ) || from->IsBlocked( TEAM_SURVIVOR, false ) ||
+		 to->IsBlocked( TEAM_ANY, false ) || to->IsBlocked( TEAM_SURVIVOR, false ) )
+		return false;
+
+	SurvivorBotPathCost cost( this, SurvivorBotPathCost::IS_REACHABILITY_TEST );
 	for ( int i = 0; i < NUM_DIRECTIONS; ++i )
 	{
-		const NavConnectVector *pVec = pCachedArea->GetAdjacentAreas( (NavDirType)i );
+		const NavConnectVector *pVec = from->GetAdjacentAreas( (NavDirType)i );
 		for ( int j = 0; j < pVec->Count(); ++j )
 		{
-			const NavConnect &floorConnect = pVec->Element( j );
-			if ( floorConnect.area->GetID() != pTestArea->GetID() )
-				continue;
-
-			// Directionality is important because reachability is not bidirectional.
-			// bFromTestToCached is for the test fromArea -> cached fromArea
-			// !bFromTestToCached is for cached toArea -> test toArea
-			if ( bFromTestToCached )
-				return ( cost( pCachedArea, pTestArea, NULL, NULL, -1 ) >= 0.0f );
-			return ( cost( pTestArea, pCachedArea, NULL, NULL, -1 ) >= 0.0f );
+			if ( pVec->Element( j ).area == to )
+				return cost( to, from, NULL, NULL, -1 ) >= 0.0f;
 		}
 	}
-
-	return NULL;
+	return false;
 }
 
 static ConVar sb_reachable_cache_paranoia( "sb_reachable_cache_paranoia", "0" );
@@ -2074,7 +2167,8 @@ SurvivorBot::ReachableCacheResultType SurvivorBot::QueryReachableCache( CNavArea
 	if ( fromArea == NULL || toArea == NULL )
 		return CACHED_UNREACHABLE;
 
-	if ( toArea->IsBlocked( TEAM_ANY, false ) )
+	if ( fromArea->IsBlocked( TEAM_ANY, false ) || fromArea->IsBlocked( TEAM_SURVIVOR, false ) ||
+		 toArea->IsBlocked( TEAM_ANY, false ) || toArea->IsBlocked( TEAM_SURVIVOR, false ) )
 		return CACHED_UNREACHABLE;
 
 	if ( fromArea == toArea )
@@ -2147,6 +2241,9 @@ void SurvivorBot::CacheReachability( CNavArea *fromArea, CNavArea *toArea, int n
 //----------------------------------------------------------------------------------------------------------
 bool SurvivorBot::IsReachable( CNavArea *fromArea, CNavArea *toArea ) const
 {
+	if ( !fromArea || !toArea || !GetLocomotionInterface() )
+		return false;
+
 	// check cache
 	switch( QueryReachableCache( fromArea, toArea ) )
 	{
@@ -2208,6 +2305,10 @@ bool SurvivorBot::IsReachable( CTerrorPlayer *player ) const
 //----------------------------------------------------------------------------------------------
 bool SurvivorBot::IsReachable( CBaseEntity *item ) const
 {
+	// Valve Source-1-Games #3432: a consumed/removed item can invalidate an EHANDLE.
+	if ( !item || item->IsMarkedForDeletion() || !TheNavMesh )
+		return false;
+
 	// check line-of-sight to the goal position when finding it's nav area
 	// don't do the 'well behaved' ground check, since we're not necessarily going to stand on the button
 	const float maxDistanceToArea = 200.0f;
@@ -2220,6 +2321,9 @@ bool SurvivorBot::IsReachable( CBaseEntity *item ) const
 //----------------------------------------------------------------------------------------------------------
 bool SurvivorBot::IsReachable( const Vector &pos ) const
 {
+	if ( !TheNavMesh || !pos.IsValid() )
+		return false;
+
 	// check line-of-sight to the goal position when finding it's nav area
 	// don't do the 'well behaved' ground check, since we're not necessarily going to stand on the button
 	const float maxDistanceToArea = 200.0f;
@@ -2364,6 +2468,11 @@ const char *SurvivorBot::GetDebugIdentifier( void ) const
  */
 SurvivorBot::PaceType SurvivorBot::GetPace( void ) const
 {
+	// NAV_MESH_WALK is a hard traversal instruction, even when the team wants to hurry.
+	CNavArea *currentArea = GetLastKnownArea();
+	if ( currentArea && ( currentArea->GetAttributes() & NAV_MESH_WALK ) )
+		return WALK;
+
 	if ( NextBotPlayerWalk.GetBool() )
 		return WALK;
 
@@ -2620,6 +2729,10 @@ void SurvivorBot::LookAtRandomSpot( void )
  */
 void SurvivorBot::MaintainWeaponry( void )
 {
+	// Reloading cancels a native revive; don't interrupt a teammate rescue or heal.
+	if ( IsRevivingSomeone() || IsPerformingAction() || IsActionBeingPerformedOnMe() )
+		return;
+
 	if ( IsWieldingWeaponOfType( WEAPONTYPE_SHOTGUN ) )
 	{
 		const float shotgunSafeTime = 1.0f;
@@ -2663,7 +2776,8 @@ void SurvivorBot::EquipWeapon( void )
 	}
 
 	CTerrorWeapon *pSecondaryWeapon = (CTerrorWeapon *)Weapon_GetSlot( WEAPON_SLOT_SECONDARY );
-	Weapon_Switch( pSecondaryWeapon );	
+	if ( pSecondaryWeapon )
+		Weapon_Switch( pSecondaryWeapon );
 }
 
 
@@ -3289,12 +3403,17 @@ SurvivorActionResult SurvivorBot::SaveFriendsInImmediateTrouble( SurvivorAction 
 	}
 
 	// if a friend is being pulled by a Smoker, save them
-	if ( team.GetTongueVictim() && !IsSelf( team.GetTongueVictim() ) && team.GetTongueVictim()->GetTongueTimer().IsGreaterThen( rescueReactionTime ) && IsReachable( team.GetTongueVictim() ) )
+	CTerrorPlayer *tongueVictim = team.GetTongueVictim();
+	CTerrorPlayer *tongueOwner = tongueVictim ? tongueVictim->GetTongueOwner() : NULL;
+	if ( tongueVictim && !IsSelf( tongueVictim ) &&
+		 tongueVictim->GetTongueTimer().IsGreaterThen( rescueReactionTime ) &&
+		 ( IsReachable( tongueVictim ) ||
+		   ( tongueOwner && tongueOwner->IsAlive() && tongueOwner->GetTongueVictim() == tongueVictim ) ) )
 	{
-		CFmtStr modifiers( "Subject:%s", DescribeSubject( team.GetTongueVictim() ) );
+		CFmtStr modifiers( "Subject:%s", DescribeSubject( tongueVictim ) );
 		SpeakIfAllowed( "SurvivorBotMoveToSaveTonguedFriend", SPEECH_PRIORITY_NORMAL, modifiers );
 
-		CTerrorPlayer *victim = team.GetTongueVictim();
+		CTerrorPlayer *victim = tongueVictim;
 		if ( victim->IsHangingFromLedge() )
 		{
 			// if they are hanging from a ledge, we need to REVIVE them, not dislodge them
@@ -3302,6 +3421,19 @@ SurvivorActionResult SurvivorBot::SaveFriendsInImmediateTrouble( SurvivorAction 
 		}
 
 		return currentAction->SuspendFor( new SurvivorLiberateBesiegedFriend( victim, new SurvivorDislodgeVictim( victim, true ) ), "Trying to dislodge Smoker-tongued friend!" );
+	}
+
+	// If a Charger is carrying a friend, attack the captor even when the
+	// airborne victim is temporarily too far from the nav mesh to path to.
+	CTerrorPlayer *carryVictim = team.GetCarryVictim();
+	CTerrorPlayer *carryAttacker = carryVictim ? carryVictim->GetCarryAttacker() : NULL;
+	if ( carryVictim && !IsSelf( carryVictim ) && carryAttacker && carryAttacker->IsAlive() &&
+		 carryAttacker->GetCarryVictim() == carryVictim )
+	{
+		CFmtStr modifiers( "Subject:%s", DescribeSubject( carryVictim ) );
+		SpeakIfAllowed( "SurvivorBotMoveToSavePummeledFriend", SPEECH_PRIORITY_NORMAL, modifiers );
+		return currentAction->SuspendFor( new SurvivorLiberateBesiegedFriend( carryVictim,
+			new SurvivorDispatchEnemy( carryAttacker ) ), "Trying to dispatch Charger carrying a friend" );
 	}
 
 	// if a friend is being pummeled, save them

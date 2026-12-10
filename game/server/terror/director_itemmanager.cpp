@@ -2249,6 +2249,10 @@ void CDirectorItemManager::SetWeaponAllowed_CSWeapon( bool bAllowed, CSWeaponAll
 
 bool CDirectorItemManager::AreCSWeaponsAllowed( void )
 {
+	ConVarRef allowCSS( "director_allow_cs_weapons" );
+	if ( !allowCSS.GetBool() )
+		return false;
+
 	// Allow campaigns to not load cs weapons ever
 	KeyValues *pMissionInfo = CTerrorGameRules::GetMissionInfo();
 	if ( pMissionInfo )

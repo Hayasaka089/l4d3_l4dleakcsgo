@@ -45,6 +45,9 @@ KeyValues *g_pPreloadedScriptedModeListItemLayout = NULL;
 extern void GetPrimaryModDirectory( char *pcModPath, int nSize );
 extern Addons::ConversionErrorType ImgUtl_ReadJPEGAsRGBA( CUtlBuffer &srcBuf, CUtlBuffer &dstBuf, int &width, int &height );
 extern bool ViewAddOnInWorkshop( PublishedFileId_t nFileID );
+#if !defined( NO_STEAM )
+extern void BrowseL4D2Workshop();
+#endif
 
 #define ADDONS_DIRNAME "addons"
 
@@ -312,7 +315,7 @@ void ScriptedModes::LoadModeInfo( KeyValues *pMode, ModeInfo &modeInfo )
 	modeInfo.nAuthorId = 0;
 	modeInfo.nWorkshopId = pMode->GetUint64( "workshopid", 0 );
 
-	const PublishedFileInfo_t *pInfo = workshop->GetPublishedFileInfoByID( modeInfo.nWorkshopId );
+	const PublishedFileInfo_t *pInfo = workshop && modeInfo.nWorkshopId ? workshop->GetPublishedFileInfoByID( modeInfo.nWorkshopId ) : NULL;
 #endif
 
 	// Shipped mutations have a localized description, otherwise use the description provided in the mode script
@@ -396,10 +399,15 @@ void ScriptedModes::Activate()
 {
 	BaseClass::Activate();
 
+	// Rebuild on every activation, including after addon/mission reloads.
+	m_modeInfoList.RemoveAll();
 	// Build a list of mutation modes
-	KeyValues *pGameModes = g_pIMatchExtL4D->GetAllModes();
+	KeyValues *pGameModes = g_pIMatchExtL4D ? g_pIMatchExtL4D->GetAllModes() : NULL;
 	if ( !pGameModes )
+	{
+		PopulateModeListPanel();
 		return;
+	}
 
 	for ( KeyValues *pMode = pGameModes->GetFirstTrueSubKey(); pMode; pMode = pMode->GetNextTrueSubKey() )
 	{
@@ -427,6 +435,9 @@ void ScriptedModes::Activate()
 
 		modeInfoIdx = m_modeInfoList.AddToTail( modeInfo );
 	}
+	// ApplySchemeSettings may run before Activate; populate again now that
+	// the catalog is ready, rather than leaving the list permanently empty.
+	PopulateModeListPanel();
 }
 
 
@@ -453,6 +464,28 @@ void ScriptedModes::UpdateElements()
 	// Now, act on the info
 	SetControlVisible( "IconVisitWorkshop", bWorkshopButtonVisible );
 	SetControlVisible( "BtnVisitWorkshop", bWorkshopButtonVisible );
+#if !defined( NO_STEAM )
+	SetControlVisible( "BtnBrowseWorkshop", IsPC() );
+	Panel *browse = FindChildByName( "BtnBrowseWorkshop" );
+	Panel *visit = FindChildByName( "BtnVisitWorkshop" );
+	Panel *cancel = FindChildByName( "BtnCancel" );
+	if ( browse )
+	{
+		browse->SetNavLeft( cancel );
+		browse->SetNavUp( bWorkshopButtonVisible ? visit : m_GplScriptedModes );
+	}
+	if ( cancel )
+		cancel->SetNavRight( browse );
+	if ( m_btnSelect )
+		m_btnSelect->SetNavRight( bWorkshopButtonVisible ? visit : browse );
+	if ( visit )
+	{
+		visit->SetNavLeft( m_btnSelect );
+		visit->SetNavDown( browse );
+	}
+#else
+	SetControlVisible( "BtnBrowseWorkshop", false );
+#endif
 
 	bool bModesFound = m_GplScriptedModes->GetPanelItemCount() > 0;
 	if ( m_lblNoModes )
@@ -527,10 +560,10 @@ void ScriptedModes::PaintBackground()
 void ScriptedModes::Select()
 {
 	ScriptedModeListItem *pSelectedItem = static_cast< ScriptedModeListItem * >( m_GplScriptedModes->GetSelectedPanelItem() );
-	if ( !pSelectedItem )
+	if ( !pSelectedItem || pSelectedItem->GetNumMissions() <= 0 )
 		return;
 
-	KeyValues *pAllMissions = g_pIMatchExtL4D->GetAllMissions();
+	KeyValues *pAllMissions = g_pIMatchExtL4D ? g_pIMatchExtL4D->GetAllMissions() : NULL;
 	if ( !pAllMissions )
 		return;
 
@@ -541,6 +574,7 @@ void ScriptedModes::Select()
 	KeyValues *pEvent = new KeyValues( "OnMutationModeSelected" );
 	pEvent->SetString( "campaign", pSelectedItem->GetModeName() );
 	PostMessage( pFrame, pEvent );
+	OnKeyCodePressed( KEY_XBUTTON_B );
 }
 
 //-----------------------------------------------------------------------------
@@ -549,16 +583,17 @@ void ScriptedModes::OnCommand(const char *command)
 	if( V_strcmp( command, "Select" ) == 0 )
 	{
 		Select();
-
-		// Act as though 360 back button was pressed
-		OnKeyCodePressed( KEY_XBUTTON_B );
 	}
-	if( V_strcmp( command, "Back" ) == 0 )
+	else if( V_strcmp( command, "Back" ) == 0 )
 	{
 		// Act as though 360 back button was pressed
 		OnKeyCodePressed( KEY_XBUTTON_B );
 	}
 #if !defined ( NO_STEAM )
+	else if ( !V_strcmp( command, "BrowseWorkshop" ) )
+	{
+		BrowseL4D2Workshop();
+	}
 	else if ( V_strcmp( command, "VisitWorkshop" ) == 0 )
 	{
 		// Go to the Workshop
@@ -769,7 +804,7 @@ void ScriptedModes::OnThink()
 bool ScriptedModes::StartAsyncWorkshopPreviewImageLoad( PublishedFileId_t unWorkshopID )
 {
 	// If this is a Workshop file, we need to first verify that it's down on disk
-	if ( unWorkshopID != 0 )
+	if ( workshop && unWorkshopID != 0 )
 	{
 		const PublishedFileInfo_t *pFileInfo = workshop->GetPublishedFileInfoByID( unWorkshopID );
 		Assert( pFileInfo );

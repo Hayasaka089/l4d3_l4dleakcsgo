@@ -123,7 +123,7 @@ float CBaseShotgun::GetReloadDurationModifier( void )
 	if (player == NULL)
 		return BaseClass::GetReloadDurationModifier();
 
-	return 1.0f;
+	return player->GetInjuryReloadScale();
 }
 
 

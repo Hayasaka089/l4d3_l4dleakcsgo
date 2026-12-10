@@ -70,6 +70,26 @@ ZombieActionResult WitchBurn::Update( Infected *me, float interval )
 //----------------------------------------------------------------------------------------------
 ZombieEventDesiredResult WitchBurn::OnInjured( Infected *me, const CTakeDamageInfo &info )
 {
+	// Explosive ammo must still stumble a burning Witch. WitchBurn is a child
+	// action, so WitchBehavior::OnInjured does not receive this damage event.
+	const float damageRatio = info.GetDamage() / ( info.GetMaxDamage() + 0.001f );
+	if ( ( info.GetDamageType() & DMG_BLAST ) && damageRatio > 0.5f )
+	{
+		WitchLocomotion *mover = static_cast< WitchLocomotion * >( me->GetLocomotionInterface() );
+		if ( mover )
+		{
+			mover->SetSpeedLimit( ZombieWitchSpeedInjured.GetFloat() );
+		}
+
+		if ( info.GetInflictor() )
+		{
+			me->GetBodyInterface()->AimHeadTowards( info.GetInflictor(), IBody::IMPORTANT );
+		}
+
+		me->EmitSound( "WitchZombie.Rage" );
+		return TrySuspendFor( new InfectedShoved( info.GetInflictor() ) );
+	}
+
 	// if we're here, our original attacker is dead/gone. just burn out.
 	return TryToSustain();
 }

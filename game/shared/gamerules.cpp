@@ -33,6 +33,13 @@
 #include "tier0/memdbgon.h"
 
 
+#ifdef TERROR
+ConVar sv_environment_cubemap_set( "sv_environment_cubemap_set", "0", FCVAR_REPLICATED | FCVAR_HIDDEN,
+	"Active visual environment for map cubemaps." );
+ConVar sv_environment_baked_light( "sv_environment_baked_light", "8421504", FCVAR_REPLICATED | FCVAR_HIDDEN,
+	"Active baked irradiance RGB multiplier for the map." );
+#endif
+
 ConVar g_Language( "g_Language", "0", FCVAR_REPLICATED );
 ConVar sk_autoaim_mode( "sk_autoaim_mode", "1", FCVAR_ARCHIVE | FCVAR_REPLICATED );
 

@@ -791,6 +791,10 @@ void GetVCSFilenames( char *pszMainOutFileName, ShaderInfo_t const &si )
 	{
 		printf( "mkdir %s\n", pszMainOutFileName );
 		// doh. . need to make the directory that the vcs file is going to go into.
+		// _mkdir is not recursive; create the parent of a clean output tree.
+		char szShadersDir[MAX_PATH];
+		Q_snprintf( szShadersDir, sizeof( szShadersDir ), "%s\\shaders", g_pShaderPath );
+		_mkdir( szShadersDir );
 		_mkdir( pszMainOutFileName );
 	}
 
@@ -1061,7 +1065,12 @@ static void WriteShaderFiles( const char *pShaderName )
 	{
 		FILE *Handle=fopen( szVCSfilename, "rb+" );
 		if (! Handle )
-			printf(" failed to re-open %s\n",szVCSfilename );
+		{
+			// Do not pass a null FILE* to the CRT.
+			delete pByteCodeArray;
+			Error( "shadercompile: failed to re-open %s\n", szVCSfilename );
+			return;
+		}
 
 		fseek( Handle, nDictionaryOffset, SEEK_SET );
 

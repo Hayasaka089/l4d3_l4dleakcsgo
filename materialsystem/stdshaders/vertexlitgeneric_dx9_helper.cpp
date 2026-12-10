@@ -67,12 +67,14 @@ static void GetEnvironmentDirectSun( float (&out)[4], bool enabled )
 
 #endif
 
+ConVar mat_disable_lightwarp( "mat_disable_lightwarp", "0", FCVAR_RELEASE, "Replace diffuse lightwarp textures with the identity ramp." );
+ConVar mat_treesway( "mat_treesway", "1", FCVAR_RELEASE, "Enable vertex shader tree sway in color and shadow passes.", true, 0.0f, true, 1.0f );
 static ConVar r_lightwarpidentity( "r_lightwarpidentity","0", FCVAR_CHEAT );
-static ConVar mat_phong( "mat_phong", "1" );
+static ConVar mat_phong( "mat_phong", "1" , FCVAR_RELEASE);
 static ConVar mat_displacementmap( "mat_displacementmap", "1", FCVAR_CHEAT );
 
 extern ConVar lm_test;
-static ConVar mat_force_vertexfog( "mat_force_vertexfog", "0", FCVAR_DEVELOPMENTONLY );
+static ConVar mat_force_vertexfog( "mat_force_vertexfog", "0", FCVAR_RELEASE );
 
 #if defined( CSTRIKE15 ) && defined( _X360 )
 static ConVar r_shader_srgbread( "r_shader_srgbread", "1", 0, "1 = use shader srgb texture reads, 0 = use HW" );
@@ -1787,6 +1789,9 @@ bool bDistanceAlphaFromDetail = false;
 		DynamicCmdsOut.Call( pContextData->m_SemiStaticCmdsOut.Base() );
 #endif
 
+		if ( mat_disable_lightwarp.GetBool() && bHasDiffuseWarp )
+			DynamicCmdsOut.BindStandardTexture( SHADER_SAMPLER9, TEXTURE_BINDFLAGS_NONE, TEXTURE_IDENTITY_LIGHTWARP );
+
 		if ( bHasEnvmap )
 		{
 			bool bHdr = ( g_pHardwareConfig->GetHDRType() != HDR_TYPE_NONE );
@@ -2213,6 +2218,16 @@ bool bDistanceAlphaFromDetail = false;
 			DynamicCmdsOut.SetVertexShaderConstant( VERTEX_SHADER_SHADER_SPECIFIC_CONST_12, &cascadeState.m_vLightColor.x );
 		}
 
+		if ( bTreeSway )
+		{
+			float sway[4] = {
+				GetFloatParam( info.m_nTreeSwaySpeed, params, 1.0f ),
+				mat_treesway.GetBool() ? GetFloatParam( info.m_nTreeSwayStrength, params, 10.0f ) : 0.0f,
+				GetFloatParam( info.m_nTreeSwayScrumbleFrequency, params, 12.0f ),
+				mat_treesway.GetBool() ? GetFloatParam( info.m_nTreeSwayScrumbleStrength, params, 10.0f ) : 0.0f
+			};
+			DynamicCmdsOut.SetVertexShaderConstant( VERTEX_SHADER_SHADER_SPECIFIC_CONST_11, sway );
+		}
 		if ( !bHasBump || bTreeSway )
 		{
 			float fTempConst[4];
@@ -2312,6 +2327,8 @@ void DrawVertexLitGeneric_DX9_Internal_ExecuteFastPath( int *vsDynIndex, int *ps
 	
 	bool bHasBump = IsTextureSet( info.m_nBumpmap, params );
 	bool bHasDiffuseWarp = (info.m_nDiffuseWarpTexture != -1) && params[info.m_nDiffuseWarpTexture]->IsTexture();
+	if ( mat_disable_lightwarp.GetBool() && bHasDiffuseWarp )
+		pShaderAPI->BindStandardTexture( SHADER_SAMPLER9, TEXTURE_BINDFLAGS_NONE, TEXTURE_IDENTITY_LIGHTWARP );
 
 	if ( !bHasBump )
 	{
@@ -2491,6 +2508,16 @@ void DrawVertexLitGeneric_DX9_Internal_ExecuteFastPath( int *vsDynIndex, int *ps
 		ShaderApiFast( pShaderAPI )->SetVertexShaderConstant( VERTEX_SHADER_SHADER_SPECIFIC_CONST_12, &cascadeState.m_vLightColor.x );
 	}
 
+	if ( bTreeSway )
+	{
+		float sway[4] = {
+			GetFloatParam( info.m_nTreeSwaySpeed, params, 1.0f ),
+			mat_treesway.GetBool() ? GetFloatParam( info.m_nTreeSwayStrength, params, 10.0f ) : 0.0f,
+			GetFloatParam( info.m_nTreeSwayScrumbleFrequency, params, 12.0f ),
+			mat_treesway.GetBool() ? GetFloatParam( info.m_nTreeSwayScrumbleStrength, params, 10.0f ) : 0.0f
+		};
+		ShaderApiFast( pShaderAPI )->SetVertexShaderConstant( VERTEX_SHADER_SHADER_SPECIFIC_CONST_11, sway );
+	}
 	if ( !bHasBump || bTreeSway )
 	{
 		float fTempConst[4];

@@ -4,12 +4,17 @@
 
 #include "cbase.h"
 #include "terrorplayer.h"
+#include "terrorshared.h"
 #include "zombiemanager.h"
 #include "vocalizer.h"
 #include "functorutils.h"
 #include "terrorfunctorutils.h"
 #include "zombiecolors.h"
 #include "bone_setup.h"
+#include "physics_prop_ragdoll.h"
+
+static ConVar survivor_active_ragdoll( "survivor_active_ragdoll", "0", FCVAR_REPLICATED | FCVAR_RELEASE,
+	"Enable physical survivor falls, heavy launches and falling incapacitation.", true, 0, true, 1 );
 #include "pickupcontroller.h"
 #include "weapons/painpills.h"
 #include "checkpoint.h"
@@ -186,6 +191,7 @@ IMPLEMENT_SERVERCLASS_ST( CTerrorPlayer, DT_TerrorPlayer )
 	SendPropFloat( SENDINFO( m_reloadAltLayerStartTime ), 0, SPROP_NOSCALE ),
 
 	SendPropEHandle( SENDINFO( m_hBuildableButtonUseEnt ) ),
+	SendPropEHandle( SENDINFO( m_hSurvivorFallBody ) ),
 
 	SendPropArray3( SENDINFO_ARRAY3( m_NetGestureSequence ), SendPropInt( SENDINFO_ARRAY( m_NetGestureSequence ), ANIMATION_SEQUENCE_BITS ) ),
 	SendPropArray3( SENDINFO_ARRAY3( m_NetGestureActivity ), SendPropInt( SENDINFO_ARRAY( m_NetGestureActivity ), ANIMATION_SEQUENCE_BITS ) ),
@@ -199,6 +205,12 @@ IMPLEMENT_SERVERCLASS_ST( CTerrorPlayer, DT_TerrorPlayer )
 	SendPropBool( SENDINFO( m_holdingObject ) ), 
 	SendPropFloat( SENDINFO( m_healthBuffer ), 10, 0, 0.0f, 200.0f ),
 	SendPropFloat( SENDINFO( m_healthBufferTime ), 0, SPROP_NOSCALE ),
+	SendPropFloat( SENDINFO( m_flLegInjury ), 0, SPROP_NOSCALE ),
+	SendPropFloat( SENDINFO( m_flBurnInjury ), 0, SPROP_NOSCALE ),
+	SendPropFloat( SENDINFO( m_flArmInjury ), 0, SPROP_NOSCALE ),
+	SendPropFloat( SENDINFO( m_flConcussion ), 0, SPROP_NOSCALE ),
+	SendPropFloat( SENDINFO( m_flBleeding ), 0, SPROP_NOSCALE ),
+	SendPropFloat( SENDINFO( m_flPainReliefUntil ), 0, SPROP_NOSCALE ),
 	SendPropBool( SENDINFO( m_isGoingToDie ) ), 
 	SendPropFloat( SENDINFO( m_noiseLevel ), 8, 0, 0.0f, 255.0f ),
 	SendPropInt( SENDINFO( m_noiseLevelLatch ), kTerrorNoiseLevelLatchBits, SPROP_UNSIGNED | SPROP_CHANGES_OFTEN ),
@@ -342,6 +354,7 @@ IMPLEMENT_SERVERCLASS_ST( CTerrorPlayer, DT_TerrorPlayer )
 	SendPropVector( SENDINFO( m_pounceStartPosition ), -1,  SPROP_COORD_MP_INTEGRAL ),
 	SendPropBool( SENDINFO( m_isAttemptingToPounce ) ),
 
+	SendPropFloat( SENDINFO(m_flPoisonSmokeEndTime), 0, SPROP_NOSCALE ),
 	SendPropFloat( SENDINFO(m_vomitStart), 0,  SPROP_COORD ),
 	SendPropFloat( SENDINFO(m_vomitFadeStart), 0,  SPROP_COORD ),
 
@@ -359,6 +372,16 @@ END_SEND_TABLE()
 
 //--------------------------------------------------------------------------------------------------------
 BEGIN_DATADESC( CTerrorPlayer )
+	DEFINE_FIELD( m_flLegInjury, FIELD_FLOAT ),
+	DEFINE_FIELD( m_flBurnInjury, FIELD_FLOAT ),
+	DEFINE_FIELD( m_flArmInjury, FIELD_FLOAT ),
+	DEFINE_FIELD( m_flConcussion, FIELD_FLOAT ),
+	DEFINE_FIELD( m_flBleeding, FIELD_FLOAT ),
+	DEFINE_FIELD( m_flPainReliefUntil, FIELD_TIME ),
+	DEFINE_FIELD( m_flBleedAccumulator, FIELD_FLOAT ),
+	DEFINE_FIELD( m_flInjuryRecoveryAfter, FIELD_TIME ),
+	DEFINE_FIELD( m_flInjuryLastUpdate, FIELD_TIME ),
+	DEFINE_FIELD( m_iInjuryHealthPenalty, FIELD_INTEGER ),
 	DEFINE_USEFUNC( OnPlayerUse ),
 	DEFINE_INPUTFUNC( FIELD_BOOLEAN, "SetCommentaryStatueMode", InputSetCommentaryStatueMode ),	
 	DEFINE_INPUTFUNC( FIELD_FLOAT, "IgnoreFallDamage", InputIgnoreFallDamage ),
@@ -501,6 +524,11 @@ extern ConVar nav_show_light_intensity;
 extern ConVar DirectorNoSpecials;
 extern ConVar DirectorSpectateSpecials;
 extern ConVar ZombieVomitFadeStart;
+extern ConVar z_smoker_has_poisonsmoke;
+extern ConVar ZombieCoughDuration;
+extern ConVar ZombieCoughInterval;
+extern ConVar z_lunge_release;
+ConVar z_stagger_immunity_time( "z_stagger_immunity_time", "0", FCVAR_RELEASE, "Minimum interval between survivor shoves of Hunter or Smoker after stagger." , true, 0.0f, true, 10.0f );
 extern ConVar ZombieSpawnSafetyRange;
 extern ConVar ZombieFinaleSpawnSafetyRange;
 extern ConVar DirectorReadyRadius;
@@ -716,9 +744,10 @@ ConVar SurvivorMinLungeStaggerSpeed( "survivor_min_lunge_stagger_speed", "50", F
 ConVar SurvivorMaxLungeStaggerSpeed( "survivor_max_lunge_stagger_speed", "220", FCVAR_CHEAT, "Hunters lunging this fast stagger survivors with full power." );
 ConVar SurvivorMaxTongueStaggerDuration( "survivor_max_tongue_stagger_duration", "1.5", FCVAR_CHEAT );
 ConVar SurvivorMaxTongueStaggerDistance( "survivor_max_tongue_stagger_distance", "200", FCVAR_CHEAT );
-ConVar SurvivorMaxTugDistance( "survivor_max_tug_distance", "300", FCVAR_CHEAT );
-ConVar SurvivorMaxTugDuration( "survivor_max_tug_duration", "1.5", FCVAR_CHEAT );
-ConVar SurvivorDragType( "survivor_drag_type", "0", FCVAR_CHEAT, "0: no dragging, 1: short tug, 2: continuous drag" );
+ConVar SurvivorMaxTugDistance( "survivor_max_tug_distance", "300", FCVAR_CHEAT | FCVAR_RELEASE );
+ConVar SurvivorMaxTugDuration( "survivor_max_tug_duration", "1.5", FCVAR_CHEAT | FCVAR_RELEASE );
+extern ConVar survivor_allow_dragincap;
+extern ConVar SurvivorDragType;
 
 ConVar SurvivorIntensityRecentEnemyDuration( "survivor_intensity_recent_enemy_duration", "5", FCVAR_CHEAT );
 
@@ -1019,8 +1048,10 @@ int GiveAutocomplete( const char *partial, char commands[ COMMAND_COMPLETION_MAX
 	}
 
 	// match weapon names
-	for( unsigned int i=WEAPON_NONE+1; i<FIRST_FAKE_WEAPON; ++i )
+	for( unsigned int i=WEAPON_NONE+1; i<WEAPON_MAX; ++i )
 	{
+		if ( i >= FIRST_FAKE_WEAPON && i < WEAPON_FLARE && i != WEAPON_MACHINEGUN )
+			continue;
 		const char *pszWeaponAlias = WeaponIDToAlias( i );
 		if ( !Q_strnicmp( pszWeaponAlias, partial, partialLength ) )
 		{
@@ -1241,6 +1272,12 @@ CTerrorPlayer::CTerrorPlayer() : m_music( this )
 	, m_CallbackGSClientAchievementStatusResponse( this, &CTerrorPlayer::OnGSClientAchievementStatusResponse )
 #endif
 {
+	m_flLegInjury = 0.0f;
+	m_flBurnInjury = 0.0f;
+	m_flArmInjury = 0.0f;
+	m_flConcussion = 0.0f;
+	m_flBleeding = 0.0f;
+	m_flPainReliefUntil = 0.0f;
 	g_TerrorPlayerPostThinkQueue.AddToHead( this );
 	m_flLastPostThink = -1.0f;
 	m_bDoPostThink = true;
@@ -1260,10 +1297,13 @@ CTerrorPlayer::CTerrorPlayer() : m_music( this )
 	m_hasVisibleThreats = false;
 
 	m_bAttackerExploded = false;
+	m_flPoisonSmokeEndTime = 0.0f;
+	m_flNextPoisonCough = 0.0f;
 	m_vomitStart = 0.0f;
 	m_vomitFadeStart = 0.0f;
 
 	m_bashedStart = 0.0f;
+	m_flLegacyStaggerEnd = 0.0f;
 
 	m_salivaStart = 0.0f;
 
@@ -1440,6 +1480,7 @@ CTerrorPlayer::CTerrorPlayer() : m_music( this )
 //--------------------------------------------------------------------------------------------------------
 CTerrorPlayer::~CTerrorPlayer()
 {
+	StopSurvivorFallBody();
 	g_TerrorPlayerPostThinkQueue.FindAndRemove( this );
 
 	m_clientSettings->deleteThis();
@@ -1797,7 +1838,8 @@ void CTerrorPlayer::PrecacheSurvivorModels( void )
 		iNumSurvivors = NUM_SURVIVOR_CHARACTERS_INCL_L4D1;
 	}
 
-	if ( precache_all_survivors.GetBool() )
+	ConVarRef forcedCast( "survivor_set_override", true );
+	if ( precache_all_survivors.GetBool() || ( forcedCast.IsValid() && forcedCast.GetInt() != 0 ) )
 	{
 		iFirstSurvivor = FIRST_L4D2_SURVIVOR;
 		iNumSurvivors = NUM_SURVIVOR_CHARACTERS_INCL_L4D1;
@@ -1836,6 +1878,35 @@ void CTerrorPlayer::PrecacheSurvivorModels( void )
 
 		modelKey = modelKey->GetNextKey();
 	}
+}
+
+//--------------------------------------------------------------------------------------------------------
+void CTerrorPlayer::SetupVisibility( CBaseEntity *viewEntity, unsigned char *pvs, int pvsSize )
+{
+	BaseClass::SetupVisibility( viewEntity, pvs, pvsSize );
+	const CTerrorGameRules *rules = TerrorGameRules();
+	if ( !rules || !rules->IsCinematicCameraActive() )
+		return;
+
+	const Vector focus = rules->GetCinematicFocus();
+	engine->AddOriginToPVS( focus );
+	if ( CBaseEntity *replay = rules->m_hCinematicReplay.Get() )
+		engine->AddOriginToPVS( replay->GetAbsOrigin() );
+	if ( CBaseEntity *replay = rules->m_hCinematicReplayPartner.Get() )
+		engine->AddOriginToPVS( replay->GetAbsOrigin() );
+	const float phase = clamp( ( gpGlobals->curtime - rules->m_flCinematicStart ) /
+	                           ( rules->m_flCinematicEnd - rules->m_flCinematicStart ), 0.0f, 1.0f );
+	if ( CBaseEntity *partner = rules->m_hCinematicPartner.Get() )
+		engine->AddOriginToPVS( partner->WorldSpaceCenter() );
+	Vector shooterOrigin, shooterFocus;
+	if ( rules->GetCinematicShooterView( phase, shooterOrigin, shooterFocus ) )
+		engine->AddOriginToPVS( shooterOrigin );
+	const Vector target = rules->GetCinematicCameraPosition( focus, phase );
+	trace_t trace;
+	UTIL_TraceHull( focus, target, Vector( -4, -4, -4 ), Vector( 4, 4, 4 ),
+	                MASK_SOLID_BRUSHONLY, this, COLLISION_GROUP_NONE, &trace );
+	if ( !trace.startsolid && !trace.allsolid )
+		engine->AddOriginToPVS( trace.endpos );
 }
 
 //--------------------------------------------------------------------------------------------------------
@@ -1891,6 +1962,16 @@ void CTerrorPlayer::PlayerRunCommand( CUserCmd *ucmd, IMoveHelper *moveHelper )
 		}
 	}
 
+	const CTerrorGameRules *rules = TerrorGameRules();
+	const bool cinematic = rules && IsAlive() && rules->IsCinematicCameraActive();
+	TerrorFilterCinematicCommand( this, *ucmd, cinematic, m_nCinematicHeldButtons );
+	if ( z_lunge_release.GetBool() && !cinematic && IsAlive() && !IsBot() &&
+		IsA( ZOMBIE_HUNTER ) && GetPounceVictim() && ( ucmd->buttons & IN_JUMP ) && !( m_nButtons & IN_JUMP ) )
+	{
+		OnPounceEnded();
+		ucmd->buttons &= ~IN_JUMP;
+	}
+
 	// incapacitated survivors can't do much of anything
 	if ( IsIncapacitated() )
 	{
@@ -1931,6 +2012,12 @@ void CTerrorPlayer::PlayerRunCommand( CUserCmd *ucmd, IMoveHelper *moveHelper )
 
 	bool wasOnLadder = GetMoveType() == MOVETYPE_LADDER;
 
+	if ( HasSurvivorFallBody() )
+	{
+		ucmd->forwardmove = ucmd->sidemove = ucmd->upmove = 0;
+		ucmd->buttons &= ~( IN_ATTACK | IN_ATTACK2 | IN_USE | IN_RELOAD | IN_JUMP | IN_DUCK | IN_FORWARD | IN_BACK | IN_MOVELEFT | IN_MOVERIGHT );
+		ucmd->weaponselect = 0;
+	}
 	BaseClass::PlayerRunCommand( ucmd, moveHelper );
 
 	bool isOnLadder = GetMoveType() == MOVETYPE_LADDER;
@@ -2277,6 +2364,18 @@ SurvivorCharacterType CTerrorPlayer::ChooseSurvivorCharacter( SurvivorCharacterT
 		character = m_desiredCharacter;
 	}
 
+    // Explicit alternate-cast selections refer to the same four primary slots.
+    if ( iTeam == TEAM_SURVIVOR )
+    {
+        switch ( character )
+        {
+        case SURVIVOR_NAMVET: character = SURVIVOR_GAMBLER; break;
+        case SURVIVOR_TEENGIRL: character = SURVIVOR_PRODUCER; break;
+        case SURVIVOR_MANAGER: character = SURVIVOR_COACH; break;
+        case SURVIVOR_BIKER: character = SURVIVOR_MECHANIC; break;
+        default: break;
+        }
+    }
 	UnusedSurvivorCharacter unusedCharacters( this, iTeam );
 	ForEachPlayer( unusedCharacters );
 
@@ -3033,7 +3132,18 @@ class SurvivorReplacement
 	Vector m_position, m_velocity;
 	QAngle m_angles;
 	int m_health;
+	int m_iMaxHealth;
 	float m_healthBuffer;
+	float m_flLegInjury;
+	float m_flBurnInjury;
+	float m_flArmInjury;
+	float m_flConcussion;
+	float m_flBleeding;
+	float m_flPainReliefUntil;
+	float m_flInjuryRecoveryAfter;
+	float m_flInjuryLastUpdate;
+	float m_flBleedAccumulator;
+	int m_iInjuryHealthPenalty;
 	int m_reviveCount;
 	bool m_wasAlive;
 	bool m_wasGoingToDie;
@@ -3179,7 +3289,18 @@ public:
 		m_fCustomSequenceCycle = player->GetCycle();
 
 		m_health = player->GetHealth();
+		m_iMaxHealth = player->GetMaxHealth();
 		m_healthBuffer = player->GetHealthBuffer();
+		m_flLegInjury = player->m_flLegInjury;
+		m_flBurnInjury = player->m_flBurnInjury;
+		m_flArmInjury = player->m_flArmInjury;
+		m_flConcussion = player->m_flConcussion;
+		m_flBleeding = player->m_flBleeding;
+		m_flPainReliefUntil = player->m_flPainReliefUntil;
+		m_flInjuryRecoveryAfter = player->m_flInjuryRecoveryAfter;
+		m_flInjuryLastUpdate = player->m_flInjuryLastUpdate;
+		m_flBleedAccumulator = player->m_flBleedAccumulator;
+		m_iInjuryHealthPenalty = player->m_iInjuryHealthPenalty;
 		m_reviveCount = player->GetCurrentReviveCount();
 		m_wasAlive = player->IsAlive();
 		m_wasGoingToDie = player->IsGoingToDie();
@@ -3332,6 +3453,19 @@ public:
 		}
 
 		// restore position, health, weapons, etc
+		// A replacement survivor must inherit the bot's custom max-health netprop.
+		player->SetMaxHealth( m_iMaxHealth );
+		player->m_flLegInjury = m_flLegInjury;
+		player->m_flBurnInjury = m_flBurnInjury;
+		player->m_flArmInjury = m_flArmInjury;
+		player->m_flConcussion = m_flConcussion;
+		player->m_flBleeding = m_flBleeding;
+		player->m_flPainReliefUntil = m_flPainReliefUntil;
+		player->m_flInjuryRecoveryAfter = m_flInjuryRecoveryAfter;
+		player->m_flInjuryLastUpdate = m_flInjuryLastUpdate;
+		player->m_flBleedAccumulator = m_flBleedAccumulator;
+		player->m_iInjuryHealthPenalty = m_iInjuryHealthPenalty;
+		player->m_nInjuryTraceTick = -1;
 		if ( m_wasAlive )
 		{
 			player->SetHealth( m_health );
@@ -3638,6 +3772,7 @@ void CTerrorPlayer::WarpToValidPositionIfStuck( void )
 //--------------------------------------------------------------------------------------------------------
 void CTerrorPlayer::ChangeTeam( int newTeam )
 {
+	if ( GetTeamNumber() != newTeam ) StopSurvivorFallBody();
 	int oldTeam = GetTeamNumber();
 	if ( oldTeam != newTeam )
 	{
@@ -3965,6 +4100,7 @@ extern ConVar ZombieNonHeadDamageFactorMultiplier;
 //--------------------------------------------------------------------------------------------------------
 void CTerrorPlayer::Spawn( void )
 {
+	StopSurvivorFallBody();
 	MDLCACHE_CRITICAL_SECTION();
 	VPROF_BUDGET( "CCSPlayer::Spawn", "ZOMBIE" );
 
@@ -3999,10 +4135,13 @@ void CTerrorPlayer::Spawn( void )
 
 	m_shoveMaxCount = RandomInt( BoomerShoveMin.GetInt(), BoomerShoveMax.GetInt() );
 
+	m_flPoisonSmokeEndTime = 0.0f;
+	m_flNextPoisonCough = 0.0f;
 	m_vomitStart = 0.0f;
 	m_vomitFadeStart = 0.0f;
 
 	m_bashedStart = 0.0f;
+	m_flLegacyStaggerEnd = 0.0f;
 
 	m_salivaStart = 0.0f;
 
@@ -4104,6 +4243,7 @@ void CTerrorPlayer::Spawn( void )
 		m_deadSurvivorSeen[ typeIndex ] = false;
 	}
 
+	ResetRealisticInjuries();
 	BaseClass::Spawn();
 
 	OnSpawn();	// do shared respawn code here, where the client will run too
@@ -5182,10 +5322,13 @@ void CTerrorPlayer::CleanupPlayerState( void )
 	m_shoveTimes.RemoveAll();
 	m_iQueuedStaggerType = -1;
 
+	m_flPoisonSmokeEndTime = 0.0f;
+	m_flNextPoisonCough = 0.0f;
 	m_vomitStart = 0.0f;
 	m_vomitFadeStart = 0.0f;
 
 	m_bashedStart = 0.0f;
+	m_flLegacyStaggerEnd = 0.0f;
 
 	m_salivaStart = 0.0f;
 
@@ -5479,6 +5622,14 @@ void CTerrorPlayer::Weapon_Equip( CBaseCombatWeapon *pWeapon )
 	pCSWeapon->SetSolidFlags( FSOLID_NOT_SOLID );
 	pCSWeapon->SetOwnerEntity( this );
 
+	CTerrorGun *finiteGun = ToTerrorGun( pWeapon );
+	if ( finiteGun && finiteGun->UsesFiniteFirearmReserve() )
+	{
+		// Transfer before Weapon_Equip may deploy an initially empty gun.
+		SetAmmoCount( clamp( finiteGun->GetExtraAmmoCount(), 0, 1023 ), finiteGun->GetPrimaryAmmoType() );
+		finiteGun->SetExtraAmmoCount( 0 );
+	}
+
 	CBasePlayer::Weapon_Equip( pWeapon );
 
 	if ( pWeapon->GetOwner() == this && !pWeapon->IsMarkedForDeletion() )
@@ -5497,7 +5648,15 @@ void CTerrorPlayer::Weapon_Equip( CBaseCombatWeapon *pWeapon )
 //--------------------------------------------------------------------------------------------------------
 void CTerrorPlayer::Weapon_Drop( CBaseCombatWeapon *pWeapon, const Vector *pvecTarget /* = NULL */, const Vector *pVelocity /* = NULL */ )
 {
+	CTerrorGun *gun = ToTerrorGun( pWeapon );
+	const bool finite = gun && gun->UsesFiniteFirearmReserve() && gun->GetOwner() == this;
+	const int ammoType = finite ? gun->GetPrimaryAmmoType() : -1;
 	BaseClass::Weapon_Drop( pWeapon, pvecTarget, pVelocity );
+	if ( finite && gun->GetOwner() != this )
+	{
+		gun->SetExtraAmmoCount( 0 );
+		SetAmmoCount( 0, ammoType );
+	}
 
 	IGameEvent *event = gameeventmanager->CreateEvent( "weapon_drop" );
 	if ( event )
@@ -5565,7 +5724,10 @@ bool CTerrorPlayer::BumpWeapon( CBaseCombatWeapon *pBaseWeapon )
 			if ( !heldGun->HasDualWeapons() )
 			{
 				// we're holding one gun of a dual-wielding set.  try to complete the set.
-				if ( !heldGun->EquipSecondWeapon() )
+				const bool finite = heldGun->UsesFiniteFirearmReserve();
+				const int incomingClip = gun->HasDualWeapons()
+					? gun->Clip1() - gun->Clip1() / 2 : gun->Clip1();
+				if ( !heldGun->EquipSecondWeapon( finite ? MAX( 0, incomingClip ) : -1 ) )
 				{
 					return false;
 				}
@@ -5582,7 +5744,14 @@ bool CTerrorPlayer::BumpWeapon( CBaseCombatWeapon *pBaseWeapon )
 						gun->SetExtraAmmoCount(0);
 
 						//Give it to the player
-						SetAmmoCount( iExtraAmmo, iAmmoIndex );
+						if ( finite )
+						{
+							const int singleCapacity = MAX( 1, heldGun->GetMaxClip1() / 2 );
+							SetAmmoCount( MIN( ( 1023 / singleCapacity ) * singleCapacity,
+								GetAmmoCount( iAmmoIndex ) + iExtraAmmo ), iAmmoIndex );
+						}
+						else
+							SetAmmoCount( iExtraAmmo, iAmmoIndex );
 					}
 				}
 
@@ -5775,8 +5944,10 @@ void CTerrorPlayer::RestoreWeapons( void )
 					}
 
 					// set weaponId to the id of a tier 1 weapon of the same type, if we can
-					for ( int i = 1; i < FIRST_FAKE_WEAPON; i++ )
+					for ( int i = 1; i < WEAPON_MAX; i++ )
 					{
+					if ( i >= FIRST_FAKE_WEAPON && i < WEAPON_FLARE )
+						continue;
 						pInfo = GetWeaponInfo( (CSWeaponID)i );
 						if ( pInfo == NULL )
 							continue;
@@ -5952,7 +6123,7 @@ CBaseEntity	*CTerrorPlayer::GiveNamedItem( const char *pszName, int iSubType, bo
 		{
 			CCSWeaponInfo *pWeaponInfo = dynamic_cast< CCSWeaponInfo* >( GetFileWeaponInfoFromHandle( hWpnInfo ) );
             int nMaxCarry = pWeaponInfo ? GetAmmoDef()->MaxCarry( pWeaponInfo->iAmmoType, this ) : 0;
-			if ( pWeaponInfo && 
+				if ( !( ToTerrorGun( weapon ) && ToTerrorGun( weapon )->UsesFiniteFirearmReserve() ) && pWeaponInfo &&
 				nMaxCarry > 0 &&
 				pWeaponInfo->iMaxClip1 > 0 )
 			{
@@ -6502,6 +6673,249 @@ float CTerrorPlayer::GetAutoAimRadius()
 }
 
 //--------------------------------------------------------------------------------------------------------
+extern ConVar survivor_realistic_injuries;
+static ConVar survivor_injury_fall_threshold( "survivor_injury_fall_threshold", "15", FCVAR_RELEASE,
+                                              "Accepted fall damage that starts a leg injury.", true, 1.0f,
+                                              true, 200.0f );
+static ConVar survivor_injury_fall_damage_full( "survivor_injury_fall_damage_full", "70", FCVAR_RELEASE,
+                                                "Accepted fall damage that produces maximum leg injury.",
+                                                true, 1.0f, true, 1000.0f );
+static ConVar survivor_injury_recovery_delay(
+    "survivor_injury_recovery_delay", "20", FCVAR_RELEASE,
+    "Seconds without accepted damage before wounds begin recovering.", true, 0.0f, true, 300.0f );
+static ConVar survivor_injury_leg_recovery_time( "survivor_injury_leg_recovery_time", "480", FCVAR_RELEASE,
+                                                 "Moving recovery time for a full leg injury, in seconds.",
+                                                 true, 30.0f, true, 3600.0f );
+static ConVar survivor_injury_burn_recovery_time( "survivor_injury_burn_recovery_time", "600", FCVAR_RELEASE,
+                                                  "Moving recovery time for maximum burn trauma, in seconds.",
+                                                  true, 30.0f, true, 3600.0f );
+static ConVar survivor_injury_burn_threshold(
+    "survivor_injury_burn_threshold", "10", FCVAR_RELEASE,
+    "Accumulated accepted fire damage before maximum health is reduced.", true, 0.0f, true, 100.0f );
+static ConVar survivor_injury_burn_health_limit(
+    "survivor_injury_burn_health_limit", "35", FCVAR_RELEASE,
+    "Maximum health points lost to burns, also capped at 40 percent of base health.", true, 0.0f, true,
+    100.0f );
+static ConVar survivor_injury_checkpoint_recovery(
+    "survivor_injury_checkpoint_recovery", "60", FCVAR_RELEASE,
+    "Equivalent recovery seconds credited at the next chapter, not on retries.", true, 0.0f, true, 600.0f );
+
+static ConVar survivor_injury_bleed_rate( "survivor_injury_bleed_rate", "0.75", FCVAR_RELEASE,
+                                          "Health lost per second at maximum bleeding.", true, 0.0f, true,
+                                          3.0f );
+static ConVar survivor_injury_bleed_clot_time( "survivor_injury_bleed_clot_time", "90", FCVAR_RELEASE,
+                                               "Seconds for full bleeding to clot while resting.", true,
+                                               15.0f, true, 600.0f );
+static ConVar survivor_injury_arm_recovery_time( "survivor_injury_arm_recovery_time", "360", FCVAR_RELEASE,
+                                                 "Seconds for a full arm injury to recover.", true, 30.0f,
+                                                 true, 3600.0f );
+static ConVar survivor_injury_concussion_recovery_time( "survivor_injury_concussion_recovery_time", "120",
+                                                        FCVAR_RELEASE,
+                                                        "Seconds for concussion effects to recover.", true,
+                                                        15.0f, true, 600.0f );
+
+static float TerrorMaximumBurnTrauma()
+{
+	return MAX( 1.0f, survivor_injury_burn_threshold.GetFloat() +
+	                      2.0f * survivor_injury_burn_health_limit.GetFloat() );
+}
+
+void CTerrorPlayer::ResetRealisticInjuries()
+{
+	if ( m_iInjuryHealthPenalty > 0 )
+		SetMaxHealth( MAX( 1, GetMaxHealth() + m_iInjuryHealthPenalty ) );
+	m_iInjuryHealthPenalty = 0;
+	m_flArmInjury = 0.0f;
+	m_flConcussion = 0.0f;
+	m_flBleeding = 0.0f;
+	m_flPainReliefUntil = 0.0f;
+	m_flBleedAccumulator = 0.0f;
+	m_nInjuryTraceTick = -1;
+	m_flLegInjury = 0.0f;
+	m_flBurnInjury = 0.0f;
+	m_flInjuryLastUpdate = gpGlobals->curtime;
+	m_flInjuryRecoveryAfter = gpGlobals->curtime;
+}
+
+void CTerrorPlayer::RecordRealisticInjury( const CTakeDamageInfo &info, float damage )
+{
+	if ( !survivor_realistic_injuries.GetBool() || !IsOnASurvivorTeam() || !IsAlive() || IsIncapacitated() ||
+	     IsHangingFromLedge() || m_bInjuryBleedDamage || damage <= 0.0f )
+		return;
+	const int type = info.GetDamageType();
+	const bool traced =
+	    m_nInjuryTraceTick == gpGlobals->tickcount && m_hInjuryTraceAttacker.Get() == info.GetAttacker();
+	const int group = traced ? m_nInjuryTraceGroup : HITGROUP_GENERIC;
+	m_nInjuryTraceTick = -1;
+	// Use actual accepted damage; never invent a limb for an unlocalized hit.
+	const float severity = clamp( damage / 70.0f, 0.0f, 0.6f );
+	if ( type & ( DMG_BULLET | DMG_BUCKSHOT | DMG_SLASH | DMG_CLUB | DMG_CRUSH | DMG_BLAST ) )
+	{
+		if ( group == HITGROUP_LEFTLEG || group == HITGROUP_RIGHTLEG )
+			m_flLegInjury = MIN( 1.0f, m_flLegInjury.Get() + severity );
+		if ( group == HITGROUP_LEFTARM || group == HITGROUP_RIGHTARM )
+			m_flArmInjury = MIN( 1.0f, m_flArmInjury.Get() + severity );
+		if ( group == HITGROUP_HEAD )
+			m_flConcussion = MIN( 1.0f, m_flConcussion.Get() + severity );
+		if ( ( type & DMG_BLAST ) && damage >= 20.0f )
+			m_flConcussion = MIN( 1.0f, m_flConcussion.Get() + severity * 0.5f );
+	}
+	if ( ( type & ( DMG_BULLET | DMG_BUCKSHOT | DMG_SLASH ) ) && damage >= 5.0f )
+		m_flBleeding = MIN( 1.0f, m_flBleeding.Get() + clamp( damage / 100.0f, 0.05f, 0.4f ) );
+	// Only the accepted damage path calls this; damage blocked by rules cannot injure.
+	m_flInjuryRecoveryAfter = gpGlobals->curtime + survivor_injury_recovery_delay.GetFloat();
+	if ( ( info.GetDamageType() & DMG_FALL ) && damage >= survivor_injury_fall_threshold.GetFloat() )
+	{
+		const float onset = survivor_injury_fall_threshold.GetFloat();
+		const float full = MAX( onset + 1.0f, survivor_injury_fall_damage_full.GetFloat() );
+		const float severity = clamp( ( damage - onset ) / ( full - onset ), 0.2f, 1.0f );
+		m_flLegInjury = MIN( 1.0f, MAX( m_flLegInjury.Get(), severity ) + m_flLegInjury.Get() * 0.15f );
+	}
+	if ( ( type & DMG_BURN ) || ( ( type & DMG_SLOWBURN ) && !( type & ( DMG_CLUB | DMG_SLASH ) ) ) )
+		m_flBurnInjury = MIN( TerrorMaximumBurnTrauma(), m_flBurnInjury.Get() + damage );
+}
+
+void CTerrorPlayer::ApplyInjuryHealthLimit()
+{
+	if ( !IsOnASurvivorTeam() || !IsAlive() || IsIncapacitated() || IsHangingFromLedge() )
+		return;
+	// Remove only our previous penalty, preserving nonstandard survivor health pools.
+	const int baseHealth = MAX( 1, GetMaxHealth() + m_iInjuryHealthPenalty );
+	const float trauma = MAX( 0.0f, m_flBurnInjury.Get() - survivor_injury_burn_threshold.GetFloat() );
+	const int limit = MIN( (int)survivor_injury_burn_health_limit.GetFloat(), (int)( baseHealth * 0.4f ) );
+	const int penalty = survivor_realistic_injuries.GetBool() ? MIN( limit, (int)( trauma * 0.5f ) ) : 0;
+	if ( m_iInjuryHealthPenalty == 0 && penalty == 0 )
+		return;
+	m_iInjuryHealthPenalty = MAX( 0, penalty );
+	SetMaxHealth( MAX( 1, baseHealth - m_iInjuryHealthPenalty ) );
+	if ( GetHealth() > GetMaxHealth() )
+		SetHealth( GetMaxHealth() );
+	const float bufferLimit = (float)MAX( 0, GetMaxHealth() - GetHealth() );
+	if ( GetHealthBuffer() > bufferLimit )
+		SetHealthBuffer( bufferLimit );
+	// Raising the ceiling is recovery, not a free health grant.
+}
+
+void CTerrorPlayer::UpdateRealisticInjuries()
+{
+	if ( !survivor_realistic_injuries.GetBool() )
+	{
+		if ( m_flLegInjury > 0.0f || m_flBurnInjury > 0.0f || m_iInjuryHealthPenalty > 0 ||
+		     m_flArmInjury > 0.0f || m_flConcussion > 0.0f || m_flBleeding > 0.0f ||
+		     m_flPainReliefUntil > 0.0f )
+			ResetRealisticInjuries();
+		return;
+	}
+	const float now = gpGlobals->curtime;
+	if ( !IsOnASurvivorTeam() || !IsAlive() || IsIncapacitated() || IsHangingFromLedge() )
+	{
+		m_flInjuryLastUpdate = now;
+		return;
+	}
+	if ( now < m_flInjuryLastUpdate )
+		m_flInjuryLastUpdate = now;
+	if ( now - m_flInjuryLastUpdate < 0.25f )
+		return;
+	const float dt = clamp( now - m_flInjuryLastUpdate, 0.0f, 1.0f );
+	float elapsed = clamp( now - MAX( m_flInjuryLastUpdate, m_flInjuryRecoveryAfter ), 0.0f, 1.0f );
+	m_flInjuryLastUpdate = now;
+	const bool resting = GetGroundEntity() && GetAbsVelocity().Length2DSqr() < 25.0f;
+	if ( resting )
+		elapsed *= 1.5f;
+	if ( IsDominatedBySpecialInfected() )
+		elapsed = 0.0f;
+	m_flArmInjury = MAX( 0.0f, m_flArmInjury.Get() - elapsed / survivor_injury_arm_recovery_time.GetFloat() );
+	m_flConcussion =
+	    MAX( 0.0f, m_flConcussion.Get() - elapsed / survivor_injury_concussion_recovery_time.GetFloat() );
+	// Bleeding continues during the recovery delay. It never recursively causes wounds.
+	if ( m_flBleeding > 0.0f && !IsInvulnerable() && !( GetFlags() & FL_GODMODE ) && !god.GetBool() && GetMoveType() != MOVETYPE_NOCLIP &&
+	     !( TerrorGameRules() && TerrorGameRules()->IsTransitioningToNextMap() ) )
+	{
+		m_flBleedAccumulator += dt * m_flBleeding.Get() * survivor_injury_bleed_rate.GetFloat();
+		const int loss = (int)m_flBleedAccumulator;
+		if ( loss > 0 )
+		{
+			m_flBleedAccumulator -= loss;
+			m_bInjuryBleedDamage = true;
+			CTakeDamageInfo bleed( this, this, (float)loss, DMG_GENERIC );
+			OnTakeDamage( bleed );
+			m_bInjuryBleedDamage = false;
+			if ( !IsAlive() || IsIncapacitated() )
+				return;
+		}
+		m_flBleeding = MAX( 0.0f, m_flBleeding.Get() - elapsed * ( resting ? 1.0f : 0.3f ) /
+		                                                   survivor_injury_bleed_clot_time.GetFloat() );
+	}
+
+	else
+		m_flBleedAccumulator = 0.0f;
+	m_flLegInjury = MAX( 0.0f, m_flLegInjury.Get() - elapsed / survivor_injury_leg_recovery_time.GetFloat() );
+	m_flBurnInjury = MAX( 0.0f, m_flBurnInjury.Get() - elapsed * TerrorMaximumBurnTrauma() /
+	                                                       survivor_injury_burn_recovery_time.GetFloat() );
+	ApplyInjuryHealthLimit();
+}
+
+void CTerrorPlayer::SuppressInjuryPain( float duration )
+{
+	if ( survivor_realistic_injuries.GetBool() && IsOnASurvivorTeam() && IsAlive() )
+		m_flPainReliefUntil =
+		    MAX( m_flPainReliefUntil.Get(), gpGlobals->curtime + clamp( duration, 0.0f, 120.0f ) );
+}
+
+void CTerrorPlayer::TreatRealisticInjuries()
+{
+	if ( !survivor_realistic_injuries.GetBool() || !IsOnASurvivorTeam() || !IsAlive() || IsIncapacitated() ||
+	     IsHangingFromLedge() )
+		return;
+	m_flBleeding = 0.0f;
+	m_flBleedAccumulator = 0.0f;
+	m_flArmInjury *= 0.5f;
+	m_flConcussion *= 0.75f;
+	m_flLegInjury *= 0.5f;
+	m_flBurnInjury *= 0.6f;
+	m_flInjuryRecoveryAfter = gpGlobals->curtime;
+	m_flInjuryLastUpdate = gpGlobals->curtime;
+	ApplyInjuryHealthLimit();
+}
+
+void CTerrorPlayer::SaveRealisticInjuries( KeyValues *data ) const
+{
+	if ( !survivor_realistic_injuries.GetBool() || !IsOnASurvivorTeam() || !IsAlive() )
+		return;
+	data->SetFloat( "legInjury", m_flLegInjury );
+	data->SetFloat( "burnInjury", m_flBurnInjury );
+	data->SetFloat( "armInjury", m_flArmInjury );
+	data->SetFloat( "concussion", m_flConcussion );
+	data->SetFloat( "bleeding", m_flBleeding );
+	data->SetFloat( "painReliefRemaining", MAX( 0.0f, m_flPainReliefUntil.Get() - gpGlobals->curtime ) );
+	data->SetInt( "injuryHealthPenalty", m_iInjuryHealthPenalty );
+	data->SetFloat( "injuryRecoveryDelay", MAX( 0.0f, m_flInjuryRecoveryAfter - gpGlobals->curtime ) );
+}
+
+void CTerrorPlayer::RestoreRealisticInjuries( KeyValues *data )
+{
+	if ( !IsOnASurvivorTeam() || !IsAlive() )
+		return;
+	m_iInjuryHealthPenalty = clamp( data->GetInt( "injuryHealthPenalty" ), 0, 100 );
+	if ( !survivor_realistic_injuries.GetBool() )
+	{
+		ResetRealisticInjuries();
+		return;
+	}
+	const float rest = survivor_injury_checkpoint_recovery.GetFloat();
+	m_flLegInjury = MAX( 0.0f, clamp( data->GetFloat( "legInjury" ), 0.0f, 1.0f ) - rest / survivor_injury_leg_recovery_time.GetFloat() );
+	m_flArmInjury = MAX( 0.0f, clamp( data->GetFloat( "armInjury" ), 0.0f, 1.0f ) - rest / survivor_injury_arm_recovery_time.GetFloat() );
+	m_flConcussion = MAX( 0.0f, clamp( data->GetFloat( "concussion" ), 0.0f, 1.0f ) - rest / survivor_injury_concussion_recovery_time.GetFloat() );
+	m_flBleeding = MAX( 0.0f, clamp( data->GetFloat( "bleeding" ), 0.0f, 1.0f ) - rest / survivor_injury_bleed_clot_time.GetFloat() );
+	m_flBurnInjury = MAX( 0.0f, clamp( data->GetFloat( "burnInjury" ), 0.0f, TerrorMaximumBurnTrauma() ) - rest * TerrorMaximumBurnTrauma() / survivor_injury_burn_recovery_time.GetFloat() );
+	m_flPainReliefUntil = gpGlobals->curtime + MAX( 0.0f, clamp( data->GetFloat( "painReliefRemaining" ), 0.0f, 120.0f ) - rest );
+	m_flInjuryRecoveryAfter = gpGlobals->curtime + MAX( 0.0f, data->GetFloat( "injuryRecoveryDelay" ) - rest );
+	m_flInjuryLastUpdate = gpGlobals->curtime;
+	m_flBleedAccumulator = 0.0f;
+	m_nInjuryTraceTick = -1;
+	ApplyInjuryHealthLimit();
+}
+
 int CTerrorPlayer::OnTakeDamage_Alive( const CTakeDamageInfo &baseInfo )
 {
 	// track when we were last attacked by the enemy
@@ -6711,6 +7125,8 @@ int CTerrorPlayer::OnTakeDamage_Alive( const CTakeDamageInfo &baseInfo )
 	if ( !CBaseCombatCharacter::OnTakeDamage_Alive( info ) && initialDamage > 0.0f )
 		return 0;
 
+	// Only record damage accepted by the native combat-character path.
+	RecordRealisticInjury( info, info.GetDamage() );
 	LogDamage( this, info, STILL_ALIVE );
 
 	// TERROR: Pain buffer prevents death for a time
@@ -6722,6 +7138,9 @@ int CTerrorPlayer::OnTakeDamage_Alive( const CTakeDamageInfo &baseInfo )
 
 		SetHealthBuffer( bufferLeft );		
 	}
+
+	if ( survivor_realistic_injuries.GetBool() )
+		ApplyInjuryHealthLimit();
 
 	InhibitCalm( SurvivorCalmDamageDelay.GetFloat() );
 
@@ -6955,7 +7374,7 @@ void CTerrorPlayer::CreateRagdollEntity( const CTakeDamageInfo &info )
 			// Create and animate a survivor dying
 			CSurvivorDeathModel *pDeadSurvivor = 
 #endif
-				CSurvivorDeathModel::Create( this );
+				CSurvivorDeathModel::Create( this, info, m_nForceBone );
 
 			Assert( pDeadSurvivor );
 			return;
@@ -7077,12 +7496,61 @@ public:
 //--------------------------------------------------------------------------------------------------------
 void CTerrorPlayer::Event_Killed( const CTakeDamageInfo &info )
 {
+	if ( HasSurvivorFallBody() )
+	{
+		AlignToSurvivorFallBody();
+		StopSurvivorFallBody();
+	}
 	bool wasGhost = IsGhost();
 
 	Vector eyePos = EyePosition();
 
 	m_timeOfDeath = gpGlobals->curtime;
 	m_deathPos = GetAbsOrigin();
+	static ConVar director_cinematic_headshots( "director_cinematic_headshots", "1", FCVAR_RELEASE,
+	    "Show cinematics for lethal special-infected headshots." );
+	static ConVar director_cinematic_charger_insta( "director_cinematic_charger_insta", "1", FCVAR_RELEASE,
+	    "Show cinematics for confirmed Charger carry kills." );
+	static ConVar director_cinematic_hunter_skeet( "director_cinematic_hunter_skeet", "1", FCVAR_RELEASE,
+	    "Show cinematic cameras for Hunters killed during a pounce." );
+	static ConVar director_cinematic_charger_level( "director_cinematic_charger_level", "1", FCVAR_RELEASE,
+	    "Show cinematic cameras for Chargers stopped before grabbing a victim." );
+	CTerrorPlayer *cinematicAttacker = ToTerrorPlayer( info.GetAttacker() );
+	if ( TerrorGameRules() && GetTeamNumber() == TEAM_ZOMBIE && !IsGhost() && cinematicAttacker && cinematicAttacker->IsOnASurvivorTeam() &&
+	     info.GetDamage() > 0.0f && ( info.GetDamageType() & ( DMG_BULLET | DMG_BUCKSHOT | DMG_CLUB | DMG_SLASH ) ) )
+	{
+		const bool skeet = director_cinematic_hunter_skeet.GetBool() && IsA( ZOMBIE_HUNTER ) &&
+		                   IsLunging() && !( GetFlags() & FL_ONGROUND ) && !m_pounceVictim.Get();
+		const CCharge *charge = IsA( ZOMBIE_CHARGER ) ?
+		    dynamic_cast<const CCharge *>( GetCustomAbility() ) : NULL;
+		const bool level = director_cinematic_charger_level.GetBool() && charge && charge->IsActive() && !GetCarryVictim();
+		const int damageType = info.GetDamageType();
+		const bool special = IsSpecialType( GetClass() ) || IsA( ZOMBIE_TANK );
+		const bool headshot = director_cinematic_headshots.GetBool() && special &&
+		                      ( damageType & DMG_HEADSHOT ) && ( damageType & ( DMG_BULLET | DMG_BUCKSHOT ) ) &&
+		                      !( damageType & DMG_BLAST );
+		if ( skeet || level || headshot )
+		{
+			CTerrorGameRules::CinematicImpact impact;
+			impact.bullet = ( damageType & ( DMG_BULLET | DMG_BUCKSHOT ) ) && !( damageType & DMG_BLAST );
+			if ( impact.bullet )
+			{
+				impact.origin = info.GetDamagePosition();
+				if ( !impact.origin.IsValid() || ( impact.origin - WorldSpaceCenter() ).LengthSqr() > Square( 96.0f ) )
+					impact.origin = WorldSpaceCenter();
+				impact.source = cinematicAttacker->Weapon_ShootPosition();
+				impact.bloodColor = BloodColor();
+				CBaseCombatWeapon *weapon = dynamic_cast<CBaseCombatWeapon *>( info.GetWeapon() );
+				if ( weapon )
+					Q_strncpy( impact.sound, weapon->GetWpnData().aShootSounds[SINGLE], sizeof( impact.sound ) );
+			}
+			const CTerrorGameRules::CinematicShot shot = skeet ? CTerrorGameRules::CINEMATIC_SHOT_SKEET :
+			    ( level ? CTerrorGameRules::CINEMATIC_SHOT_CHARGER_LEVEL : CTerrorGameRules::CINEMATIC_SHOT_HEADSHOT );
+			TerrorGameRules()->QueueCinematicCamera( skeet || level ? CTerrorGameRules::CINEMATIC_HIGH : CTerrorGameRules::CINEMATIC_NORMAL,
+			                                        shot, WorldSpaceCenter(), GetAbsOrigin() - cinematicAttacker->GetAbsOrigin(),
+			                                        this, cinematicAttacker, &impact );
+		}
+	}
 
 	if( CTerrorGameRules::HasPlayerControlledZombies() && info.GetAttacker() != NULL && (FClassnameIs( info.GetAttacker(), "trigger_hurt" ) || FClassnameIs( info.GetAttacker(), "trigger_hurt_ghost" ) ) )
 	{
@@ -7091,7 +7559,19 @@ void CTerrorPlayer::Event_Killed( const CTakeDamageInfo &info )
 		{
 			// I am a carry victim and I hit the trigger before the charger carrying me (otherwise I would no longer be a victim)
 			// Award the charger points for killing me.
-			GetCarryAttacker()->AddSurvivorDamage( 300, false, GetCharacter() );
+			CTerrorPlayer *charger = GetCarryAttacker();
+			if ( charger )
+			{
+				charger->AddSurvivorDamage( 300, false, GetCharacter() );
+				if ( director_cinematic_charger_insta.GetBool() && charger->IsA( ZOMBIE_CHARGER ) )
+				{
+					const Vector focus = ( charger->WorldSpaceCenter() + WorldSpaceCenter() ) * 0.5f;
+					Vector direction;
+					charger->EyeVectors( &direction );
+					TerrorGameRules()->QueueCinematicCamera( CTerrorGameRules::CINEMATIC_HIGHEST,
+						CTerrorGameRules::CINEMATIC_SHOT_CHARGER_INSTA, focus, direction, charger, this );
+				}
+			}
 		}
 		else if( GetPlayerAnimState()->IsHitByCharger() )
 		{
@@ -7108,7 +7588,19 @@ void CTerrorPlayer::Event_Killed( const CTakeDamageInfo &info )
 		{
 			// I am a carry attacker and I hit the trigger before my victim (otherwise they would already be dead and I would no longer be a carrier)
 			// Award myself points for killing the victim
-			AddSurvivorDamage( 300, false, GetCarryVictim()->GetCharacter() );
+			CTerrorPlayer *victim = GetCarryVictim();
+			if ( victim )
+			{
+				AddSurvivorDamage( 300, false, victim->GetCharacter() );
+				if ( director_cinematic_charger_insta.GetBool() && IsA( ZOMBIE_CHARGER ) )
+				{
+					const Vector focus = ( WorldSpaceCenter() + victim->WorldSpaceCenter() ) * 0.5f;
+					Vector direction;
+					EyeVectors( &direction );
+					TerrorGameRules()->QueueCinematicCamera( CTerrorGameRules::CINEMATIC_HIGHEST,
+						CTerrorGameRules::CINEMATIC_SHOT_CHARGER_INSTA, focus, direction, this, victim );
+				}
+			}
 		}
 	}
 
@@ -7649,6 +8141,12 @@ void CTerrorPlayer::Event_Killed( const CTakeDamageInfo &info )
 //--------------------------------------------------------------------------------------------------------
 void CTerrorPlayer::DoBloodEffect( float flDamage, const CTakeDamageInfo &info, const Vector &vecDir, trace_t *ptr )
 {
+	if ( survivor_realistic_injuries.GetBool() && IsOnASurvivorTeam() )
+	{
+		m_nInjuryTraceTick = gpGlobals->tickcount;
+		m_nInjuryTraceGroup = ptr ? ptr->hitgroup : HITGROUP_GENERIC;
+		m_hInjuryTraceAttacker = info.GetAttacker();
+	}
 	if ( GetTeamNumber() == TEAM_L4D1_SURVIVOR )
 		return;
 
@@ -7700,6 +8198,12 @@ void CTerrorPlayer::Cough( CBasePlayer *coughCauser )
 	if ( !IsOnASurvivorTeam() )
 		return;
 
+	if ( z_smoker_has_poisonsmoke.GetBool() && IsAlive() && !IsIncapacitated() &&
+		coughCauser && gpGlobals->curtime >= m_flNextPoisonCough )
+	{
+		m_flPoisonSmokeEndTime = gpGlobals->curtime + ZombieCoughDuration.GetFloat();
+		m_flNextPoisonCough = gpGlobals->curtime + MAX( ZombieCoughDuration.GetFloat(), ZombieCoughInterval.GetFloat() );
+	}
 	// randomize so all players don't cough simultaneously
 	if (!m_isCoughing)
 	{
@@ -8434,6 +8938,8 @@ bool CTerrorPlayer::ShouldPostThink( void )
 void CTerrorPlayer::PostThink( void ) RESTRICT
 {
 	VPROF_BUDGET( "CTerrorPlayer::PostThink", "ZombieExpensive" );
+	UpdateSurvivorFallBody();
+	UpdateRealisticInjuries();
 
 	int iTeamNumber = GetTeamNumber(); // my team number. GetTeamNumber() is a virtual func, 
 									   // so better to save this off than call the func many times.
@@ -8451,6 +8957,9 @@ void CTerrorPlayer::PostThink( void ) RESTRICT
 	UpdatePound();
 	UpdateCarryingSomeone();
 	UpdateLeap();
+	// Drag movement must run every simulation frame, not on the throttled think.
+	UpdateDraggingSomeone();
+	UpdateBeingDragged();
 
 	m_customAbility.GetForModify();
 
@@ -8467,8 +8976,6 @@ void CTerrorPlayer::PostThink( void ) RESTRICT
 	DecayLineOfScrimmage();
 	UpdateStagger();
 	UpdatePounce();
-	UpdateDraggingSomeone();
-	UpdateBeingDragged();
 	UpdateFXVolume();
 	UpdateSoundPropagation();
 	UpdateWeaponEquipage();
@@ -9727,7 +10234,8 @@ bool CTerrorPlayer::AllowDamage( const CTakeDamageInfo& info )
 				// For stats purposes, going incap consumes the remainder of our health
 				int nRecordableIncapDamage = flActualHealth + GetHealthBuffer();
 
-				if ( m_currentReviveCount < TheDirector->GetSurvivorMaxIncapacitatedCount() ) 
+				static ConVarRef allowIncap( "survivor_can_be_incapacitated" );
+				if ( allowIncap.GetBool() && m_currentReviveCount < TheDirector->GetSurvivorMaxIncapacitatedCount() )
 				{
 					if ( !( m_lastDamageHealth >= SurvivorIncapacitatedMaxFallDamage.GetInt() &&(info.GetDamageType() & DMG_FALL) ) )
 					{
@@ -10169,6 +10677,22 @@ float CTerrorPlayer::GetFriendlyFireScale( const CTakeDamageInfo &info ) const
     const bool bSurvivorGrenade = info.GetDamageCustom() == TERROR_DMG_CUSTOM_GRENADELAUNCHER &&
         inflictor && IsASurvivorTeam( inflictor->GetTeamNumber() );
 
+	// Apply the historical L4D3 filter before native difficulty and forgiveness scaling.
+	// Do not change self damage, environmental damage, or infected attacks.
+	if ( IsOnASurvivorTeam() && attacker != this &&
+		( bSurvivorGrenade || ( attacker && IsASurvivorTeam( attacker->GetTeamNumber() ) ) ) )
+	{
+		ConVarRef friendlyFire( "survivor_friendly_fire_mode" );
+		const int mode = friendlyFire.GetInt();
+		const int type = info.GetDamageType();
+		const bool explosion = ( type & DMG_BLAST ) != 0 || bSurvivorGrenade;
+		const bool gunfire = !explosion && ( type & ( DMG_BULLET | DMG_BUCKSHOT ) ) != 0;
+		const bool slowBurn = ( type & DMG_SLOWBURN ) && !( type & ( DMG_CLUB | DMG_SLASH ) );
+		const bool fire = !explosion && !gunfire && ( ( type & DMG_BURN ) || slowBurn );
+		if ( mode == 0 || ( mode == 2 && !gunfire ) || ( mode == 3 && !fire ) || ( mode == 4 && !explosion ) )
+			return 0.0f;
+	}
+
 	// fire damage is burn, but not bullet. burn and bullet together mean incendiary ammo.
 	bool isFireDamage = (info.GetDamageType() & DMG_BURN) != 0 && (info.GetDamageType() & DMG_BULLET) == 0;
 	if ( isFireDamage )
@@ -10334,8 +10858,28 @@ float CTerrorPlayer::GetAdjustedDamage( const CTakeDamageInfo& info, float origi
 		sniperAttack = activeWeapon->GetWeaponType() == WEAPONTYPE_SNIPER_RIFLE || activeWeapon->GetWeaponType() == WEAPONTYPE_RIFLE;
 	}
 
-	// No damage multiplication for friendly fire
-	if ( pAttackingPlayer && ( GetTeamNumber() == pAttackingPlayer->GetTeamNumber() ) )
+	// Preserve native friendly fire unless the optional survivor hitgroup rule is enabled.
+	ConVarRef hitgroupDamage( "survivor_hitgroup_damage" );
+	const int damageType = info.GetDamageType();
+	if ( IsOnASurvivorTeam() && hitgroupDamage.GetBool() &&
+		( damageType & ( DMG_BULLET | DMG_BUCKSHOT ) ) && !( damageType & DMG_BLAST ) )
+	{
+		// Preserve a blocked hit. Apply the historical multiplier exactly once.
+		if ( adjustedDamage > 0.0f )
+		{
+			float multiplier = 1.0f;
+			switch ( LastHitGroup() )
+			{
+			case HITGROUP_HEAD: multiplier = 4.0f; break;
+			case HITGROUP_STOMACH: multiplier = 1.25f; break;
+			case HITGROUP_LEFTLEG:
+			case HITGROUP_RIGHTLEG: multiplier = 0.75f; break;
+			default: break;
+			}
+			adjustedDamage = originalDamage * multiplier;
+		}
+	}
+	else if ( pAttackingPlayer && GetTeamNumber() == pAttackingPlayer->GetTeamNumber() )
 	{
 		adjustedDamage = originalDamage;
 	}
@@ -13086,6 +13630,7 @@ public:
 //--------------------------------------------------------------------------------------------------------
 void CTerrorPlayer::PlayerUse( CBaseEntity *pUseEntity )
 {
+	if ( HasSurvivorFallBody() ) return;
 	bool useButtonPressed = (m_afButtonPressed & IN_USE) != 0;
 
 	if ( !IsAlive() || ( !IsOnASurvivorTeam() ) )
@@ -13267,6 +13812,8 @@ void CTerrorPlayer::Touch( CBaseEntity *other )
 //--------------------------------------------------------------------------------------------------------
 int CTerrorPlayer::TakeHealth( float flHealth, int bitsDamageType )
 {
+	if ( survivor_realistic_injuries.GetBool() && IsOnASurvivorTeam() && !IsIncapacitated() && !IsHangingFromLedge() )
+		flHealth = MIN( flHealth, (float)MAX( 0, GetMaxHealth() - GetHealth() ) );
 	// we are no longer "about to die"
 	m_isGoingToDie = false;
 
@@ -13286,6 +13833,11 @@ void CTerrorPlayer::OnShovedBySurvivor( CTerrorPlayer *survivor, const Vector &d
 	if ( IsPlayingDeathAnim() )
 		return;
 
+	// Never block a rescue shove against a Hunter that is pinning a teammate.
+	if ( z_stagger_immunity_time.GetFloat() > 0.0f && ( IsA( ZOMBIE_HUNTER ) || IsA( ZOMBIE_SMOKER ) ) &&
+		!GetPounceVictim() && !HasTongueVictim() && !( survivor && survivor->IsPounceVictim() ) && m_flLegacyStaggerEnd > 0.0f &&
+		gpGlobals->curtime < m_flLegacyStaggerEnd + z_stagger_immunity_time.GetFloat() )
+		return;
 	// we have a special case when the person who was pounced is the person who did the shoving.
 	bool wasPounceVictim = survivor && survivor->IsPounceVictim();
 
@@ -13379,6 +13931,7 @@ void CTerrorPlayer::OnShovedBySurvivor( CTerrorPlayer *survivor, const Vector &d
 	{
 		OnStunned( staggerTime );
 		m_staggerTimer.Start( staggerTime );
+		m_flLegacyStaggerEnd = gpGlobals->curtime + staggerTime;
 	}
 
 	DoAnimationEvent( PLAYERANIMEVENT_ATTACK_CANCEL );	// Cancel any in-progress throw/punch anims
@@ -13747,6 +14300,8 @@ void CTerrorPlayer::OnStaggered( CBaseEntity *other, const Vector *staggerFrom )
 	}
 	m_staggerDir = dir;
 	m_staggerStart = GetAbsOrigin();
+	if ( IsA( ZOMBIE_HUNTER ) || IsA( ZOMBIE_SMOKER ) )
+		m_flLegacyStaggerEnd = gpGlobals->curtime + ZombieMaxStaggerDuration.GetFloat();
 
 //	GetIntensity()->Increase( Intensity::HIGH );
 
@@ -13771,7 +14326,14 @@ void CTerrorPlayer::ScriptStaggerPlayer( Vector vStaggerFrom )
 //--------------------------------------------------------------------------------------------------------
 void CTerrorPlayer::OnTugged( CBaseEntity *other )
 {
-	AssertMsg( false, "OnTugged called, deprecated.");
+	//Hayasaka098: Logic from L4D1 Beta restored
+	CTerrorPlayer *dragger = ToTerrorPlayer( other );
+	if ( survivor_allow_dragincap.GetBool() && SurvivorDragType.GetInt() == 1 &&
+		dragger && dragger->m_tugTarget.Get() == this && !IsBeingDragged() )
+	{
+		dragger->m_tugTarget = NULL;
+		dragger->StartDragging( this );
+	}
 }
 
 
@@ -13955,6 +14517,8 @@ public:
 //--------------------------------------------------------------------------------------------------------
 void CTerrorPlayer::OnPouncedOnSurvivor( CTerrorPlayer *victim )
 {
+	static ConVar director_cinematic_hunter_pounce( "director_cinematic_hunter_pounce", "1", FCVAR_RELEASE,
+	    "Show a cinematic for confirmed Hunter landings worth at least 25 damage." );
 	if ( !victim || !victim->IsAlive() || !victim->IsOnASurvivorTeam() || !IsAlive() || IsGhost() )
 		return;
 	// Hayasaka890
@@ -14057,6 +14621,10 @@ void CTerrorPlayer::OnPouncedOnSurvivor( CTerrorPlayer *victim )
 			CTakeDamageInfo damageInfo( this, this, damage, DMG_CRUSH );
 			CalculateMeleeDamageForce( &damageInfo, GetAbsVelocity(), Weapon_ShootPosition() );
 			victim->TakeDamage( damageInfo ); 
+			if ( damage >= 25.0f && director_cinematic_hunter_pounce.GetBool() && TerrorGameRules() )
+				TerrorGameRules()->QueueCinematicCamera( CTerrorGameRules::CINEMATIC_HIGH,
+				    CTerrorGameRules::CINEMATIC_SHOT_HUNTER_POUNCE, victim->WorldSpaceCenter(),
+				    victim->GetAbsOrigin() - m_pounceStartPosition, this, victim );
 
 			trace_t trace;
 			const float rayLength = 80.0f;
@@ -15881,6 +16449,8 @@ void CTerrorPlayer::SetHealthBuffer( float value )
 //--------------------------------------------------------------------------------------------------------
 void CTerrorPlayer::AddHealthBuffer( float value, float maxHealth )
 {
+	if ( survivor_realistic_injuries.GetBool() && IsOnASurvivorTeam() && !IsIncapacitated() && !IsHangingFromLedge() )
+		maxHealth = MIN( maxHealth, (float)GetMaxHealth() );
 	float healthBuffer = GetHealthBuffer() + value;
 	if ( m_iHealth + healthBuffer > maxHealth )
 	{
@@ -15990,6 +16560,9 @@ bool CTerrorPlayer::StartSurvivorDeathAnim( const CTakeDamageInfo &info )
 //--------------------------------------------------------------------------------------------------------
 void CTerrorPlayer::OnIncapacitatedAsSurvivor( const CTakeDamageInfo& info )
 {
+	if ( survivor_active_ragdoll.GetBool() && ( !( GetFlags() & FL_ONGROUND ) ||
+	     IsStaggerTimerActive() || ( info.GetDamageType() & DMG_FALL ) ) )
+		m_bSurvivorIncapFallPending = true;
 	bool bIncappedBySpecial = false;
 
 	// Log the full info for debugging
@@ -16266,21 +16839,31 @@ void CTerrorPlayer::MakeIncapacitatedEventFromInfo( const CTakeDamageInfo& info,
 //--------------------------------------------------------------------------------------------------------
 void CTerrorPlayer::StartTug( CTerrorPlayer *victim )
 {
-	if ( !victim->IsIncapacitatedOnGround() )
-		return;
-
-	if ( victim->IsBeingRevived() )
-		return;
-
-	m_tugTarget = victim;
-
-	DoAnimationEvent( PLAYERANIMEVENT_TUG );
+	//Hayasaka098: Logic from L4D1 Beta restored
+	// The old tug animation event is not guaranteed to exist in all survivor models.
+	// Reuse the bounded drag path for a short tug instead.
+	if ( survivor_allow_dragincap.GetBool() && SurvivorDragType.GetInt() == 1 )
+		StartDragging( victim );
 }
 
 //--------------------------------------------------------------------------------------------------------
 void CTerrorPlayer::StartDragging( CTerrorPlayer *toBeDragged )
 {
-	if ( !toBeDragged->IsIncapacitatedOnGround() || toBeDragged->IsBeingDragged() )
+	//Hayasaka098: Logic from L4D1 Beta restored
+	if ( !survivor_allow_dragincap.GetBool() || SurvivorDragType.GetInt() == 0 ||
+		!toBeDragged || toBeDragged == this || !IsAlive() || !IsOnASurvivorTeam() ||
+		IsIncapacitated() || IsDominatedBySpecialInfected() || IsPerformingAction() ||
+		!GetGroundEntity() || GetMoveType() != MOVETYPE_WALK ||
+		!toBeDragged->IsAlive() || !toBeDragged->IsOnASurvivorTeam() ||
+		!toBeDragged->IsIncapacitatedOnGround() || !toBeDragged->GetGroundEntity() ||
+		toBeDragged->IsDominatedBySpecialInfected() || toBeDragged->IsBeingDragged() ||
+		( toBeDragged->GetAbsOrigin() - GetAbsOrigin() ).LengthSqr() > Square( 96.0f ) )
+		return;
+
+	trace_t dragLOS;
+	UTIL_TraceLine( EyePosition(), toBeDragged->WorldSpaceCenter(), MASK_SOLID_BRUSHONLY,
+		this, COLLISION_GROUP_NONE, &dragLOS );
+	if ( dragLOS.fraction < 1.0f || dragLOS.startsolid )
 		return;
 
 	if ( toBeDragged->IsBeingRevived() )
@@ -16305,6 +16888,9 @@ void CTerrorPlayer::StartDragging( CTerrorPlayer *toBeDragged )
 	StopRevivingSomeone( STOP_REVIVING_SOUND );
 
 	m_dragTarget = toBeDragged;
+	m_flDragStartTime = gpGlobals->curtime;
+	m_vecDragStartPosition = GetAbsOrigin();
+	ResetMaxSpeed();
 
 	if ( toBeDragged )
 	{
@@ -16360,19 +16946,22 @@ void CTerrorPlayer::StopDragging( void )
 			gameeventmanager->FireEvent( event );
 		}
 
-		m_dragTarget.Get()->StopBeingDragged();
+		CTerrorPlayer *target = m_dragTarget.Get();
 		m_dragTarget = NULL;
+		if ( target && target->m_dragOwner.Get() == this )
+			target->StopBeingDragged();
+		ResetMaxSpeed();
 	}
 }
 
 //--------------------------------------------------------------------------------------------------------
 void CTerrorPlayer::StopBeingDragged( void )
 {
-	if ( m_dragOwner != NULL )
-	{
-		m_dragOwner = NULL;
-	}
+	CTerrorPlayer *owner = m_dragOwner.Get();
+	m_dragOwner = NULL;
 	m_dragPath.Purge();
+	if ( owner && owner->m_dragTarget.Get() == this )
+		owner->StopDragging();
 }
 
 //--------------------------------------------------------------------------------------------------------
@@ -18237,7 +18826,8 @@ LINK_ENTITY_TO_CLASS( info_hang_lighting, CPointEntity );
 //--------------------------------------------------------------------------------------------------------
 void CTerrorPlayer::OnLedgeGrabbed( const Vector &airPos )
 {
-	if ( !IsAlive() || IsIncapacitated() || !IsOnASurvivorTeam() || !m_hasHangPos || !m_bEnableLedgeHang )
+	static ConVarRef allowLedge( "survivor_can_hang" );
+	if ( !allowLedge.GetBool() || !IsAlive() || IsIncapacitated() || !IsOnASurvivorTeam() || !m_hasHangPos || !m_bEnableLedgeHang )
 		return;
 
 	ClearUseEntity();
@@ -18557,6 +19147,218 @@ void CTerrorPlayer::UpdateSurvivalRecordTime( float flTime )
 }
 
 //-----------------------------------------------------------------------------
+
+void CTerrorPlayer::StopSurvivorFallBody( bool recover )
+{
+	m_bSurvivorIncapFallPending = false;
+	m_flSurvivorFallImpact = -1.0f;
+	m_flNextSurvivorFallRecoveryCheck = 0.0f;
+	CBaseEntity *body = m_hSurvivorFallBody.Get();
+	m_hSurvivorFallBody = NULL;
+	if ( body && !body->IsMarkedForDeletion() )
+		UTIL_Remove( body );
+	if ( m_bSurvivorFallOwnsMovement )
+	{
+		m_bSurvivorFallOwnsMovement = false;
+		if ( GetMoveType() == MOVETYPE_NONE && IsAlive() && !IsObserver() )
+			SetMoveType( MOVETYPE_WALK );
+		m_Local.m_flFallVelocity = 0.0f;
+		if ( recover && IsAlive() && !IsIncapacitated() && m_knockdownReason != KNOCKDOWN_NONE )
+			m_knockdownTimer.Start();
+	}
+}
+
+bool CTerrorPlayer::AlignToSurvivorFallBody()
+{
+	CBaseEntity *body = m_hSurvivorFallBody.Get();
+	if ( !body )
+		return false;
+	const Vector root = body->GetAbsOrigin();
+	if ( !root.IsValid() )
+		return false;
+	CTraceFilterSkipTwoEntities filter( this, body, COLLISION_GROUP_PLAYER_MOVEMENT );
+	const unsigned int mask = PlayerSolidMask();
+	const Vector mins = GetPlayerMins(), maxs = GetPlayerMaxs();
+	static const float directions[][2] = {
+		{ 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 },
+		{ .7071f, .7071f }, { .7071f, -.7071f }, { -.7071f, .7071f }, { -.7071f, -.7071f }
+	};
+	for ( int radius = 0; radius <= 96; radius += 16 )
+	{
+		const int samples = radius == 0 ? 1 : ARRAYSIZE( directions );
+		for ( int i = 0; i < samples; ++i )
+		{
+			const Vector sample = root + Vector( radius * directions[i][0], radius * directions[i][1], 0 );
+			trace_t floor, stand;
+			UTIL_TraceLine( sample + Vector(0,0,8), sample - Vector(0,0,72), mask, &filter, &floor );
+			if ( floor.startsolid || !floor.DidHit() || floor.plane.normal.z < 0.7f || !floor.m_pEnt || floor.m_pEnt->IsPlayer() )
+				continue;
+			if ( radius )
+			{
+				trace_t path;
+				UTIL_TraceLine( root, floor.endpos + Vector(0,0,10), MASK_PLAYERSOLID_BRUSHONLY, &filter, &path );
+				if ( path.DidHit() ) continue;
+			}
+			UTIL_TraceHull( floor.endpos + Vector(0,0,18), floor.endpos - Vector(0,0,3), mins, maxs, mask, &filter, &stand );
+			if ( stand.startsolid || stand.allsolid || !stand.DidHit() || stand.plane.normal.z < 0.7f ||
+			     !stand.m_pEnt || stand.m_pEnt->IsPlayer() )
+				continue;
+			const Vector target = stand.endpos + Vector(0,0,.25f);
+			trace_t clear;
+			UTIL_TraceHull( target, target, mins, maxs, mask, &filter, &clear );
+			if ( clear.startsolid || clear.allsolid ) continue;
+			SetGroundEntity( NULL );
+			Teleport( &target, NULL, &vec3_origin );
+			SetGroundEntity( stand.m_pEnt );
+			m_Local.m_flFallVelocity = 0.0f;
+			return true;
+		}
+	}
+	return false;
+}
+
+void CTerrorPlayer::ApplySurvivorFallImpactDamage( float speed )
+{
+	CBaseEntity *body = m_hSurvivorFallBody.Get();
+	if ( !body || !TerrorGameRules() || SuppressFallingDamage() || ( UTIL_PointContents( body->GetAbsOrigin(), MASK_WATER ) & MASK_WATER ) )
+		return;
+	const float oldSpeed = m_Local.m_flFallVelocity;
+	m_Local.m_flFallVelocity = speed;
+	const float damage = TerrorGameRules()->FlPlayerFallDamage( this );
+	if ( damage > 0.0f )
+	{
+		if ( damage >= GetHealth() ) AlignToSurvivorFallBody();
+		m_Local.m_flFallVelocity = speed;
+		CBaseEntity *world = CBaseEntity::Instance( 0 );
+		TakeDamage( CTakeDamageInfo( world, world, damage, DMG_FALL ) );
+		if ( IsAlive() ) EmitSound( "Player.FallDamage" );
+	}
+	if ( IsAlive() ) m_Local.m_flFallVelocity = oldSpeed;
+}
+
+void CTerrorPlayer::ApplySurvivorFallContactDamage( float damage )
+{
+	CBaseEntity *body = m_hSurvivorFallBody.Get();
+	if ( !body || ( UTIL_PointContents( body->GetAbsOrigin(), MASK_WATER ) & MASK_WATER ) )
+		return;
+	if ( damage >= GetHealth() ) AlignToSurvivorFallBody();
+	CBaseEntity *world = CBaseEntity::Instance( 0 );
+	CBaseEntity *attacker = GetOtherResponsibleForMovement();
+	CTakeDamageInfo info( world, attacker ? attacker : world, damage, DMG_CRUSH | DMG_PREVENT_PHYSICS_FORCE );
+	info.SetDamagePosition( body->GetAbsOrigin() );
+	TakeDamage( info );
+}
+
+void CTerrorPlayer::UpdateSurvivorFallBody()
+{
+	CTerrorGameRules *rules = TerrorGameRules();
+	const bool active = HasSurvivorFallBody();
+	const bool eligible = ( survivor_active_ragdoll.GetBool() || active ) &&
+		IsOnASurvivorTeam() && IsAlive() && !IsObserver() && !IsHangingFromLedge() &&
+		!IsDominatedBySpecialInfected() && !GetMoveParent() && !( GetFlags() & ( FL_FROZEN | FL_ONTRAIN ) ) &&
+		( GetMoveType() == MOVETYPE_WALK || ( active && m_bSurvivorFallOwnsMovement && GetMoveType() == MOVETYPE_NONE ) ) &&
+		GetWaterLevel() < WL_Waist && ( !rules || ( !rules->IsInIntro() && !rules->IsTransitioningToNextMap() ) );
+	if ( !eligible )
+	{
+		if ( active ) AlignToSurvivorFallBody();
+		StopSurvivorFallBody();
+		return;
+	}
+	if ( CBaseEntity *body = m_hSurvivorFallBody.Get() )
+	{
+		if ( body->IsMarkedForDeletion() ) { StopSurvivorFallBody(); return; }
+		float impactSpeed = 0.0f, contactDamage = 0.0f;
+		bool pendingDamage = false;
+		const bool supported = UpdateSurvivorFallRagdoll( body, impactSpeed, contactDamage, pendingDamage );
+		IPhysicsObject *physics = body->VPhysicsGetObject();
+		if ( !physics ) { StopSurvivorFallBody(); return; }
+		Vector origin, velocity;
+		physics->GetPosition( &origin, NULL );
+		physics->GetVelocity( &velocity, NULL );
+		if ( !origin.IsValid() || !velocity.IsValid() ) { StopSurvivorFallBody(); return; }
+		SetGroundEntity( NULL );
+		SetAbsOrigin( origin );
+		SetAbsVelocity( velocity );
+		if ( !supported ) m_flSurvivorFallImpact = -1.0f;
+		else if ( m_flSurvivorFallImpact < 0.0f ) m_flSurvivorFallImpact = gpGlobals->curtime;
+		if ( impactSpeed > 0.0f )
+		{
+			ApplySurvivorFallImpactDamage( impactSpeed );
+			if ( !IsAlive() || !HasSurvivorFallBody() ) return;
+		}
+		if ( contactDamage > 0.0f )
+		{
+			ApplySurvivorFallContactDamage( contactDamage );
+			if ( !IsAlive() || !HasSurvivorFallBody() ) return;
+		}
+		// Transfer a stable physical grip into the existing ledge-hanging state.
+		if ( !supported && !pendingDamage && !IsIncapacitated() && !IsFallingFromLedge() &&
+			 m_bEnableLedgeHang && !SurvivorNoPounceOrTongue.GetBool() && TheNavMesh && TheNavMesh->IsLoaded() )
+		{
+			ConVarRef allowLedge( "survivor_can_hang", true );
+			ConVarRef soloLedge( "z_grab_ledges_solo", true );
+			LiveSurvivorCounter survivors( LiveSurvivorCounter::SKIP_INCAPACITATED );
+			ForEachPlayer( survivors );
+			if ( allowLedge.IsValid() && allowLedge.GetBool() && ( survivors.GetCount() > 1 || ( soloLedge.IsValid() && soloLedge.GetBool() ) ) )
+			{
+				Vector hang, stand, normal, grip;
+				CBaseEntity *support = NULL;
+				if ( UpdateSurvivorFallLedgeGrip( body, hang, stand, normal, grip, support ) && support )
+				{
+					TerrorNavArea *area = static_cast<TerrorNavArea *>( TheNavMesh->GetNearestNavArea( hang, true, 120.0f, false, false ) );
+					CTraceFilterSkipTwoEntities filter( this, body, COLLISION_GROUP_PLAYER_MOVEMENT );
+					trace_t clearance;
+					UTIL_TraceHull( stand + Vector(0,0,1), stand + Vector(0,0,1), GetPlayerMins(), GetPlayerMaxs(), PlayerSolidMask(), &filter, &clearance );
+					if ( area && area->GetFlowDistance( TerrorNavArea::INCREASING_AWAY_FROM_START ) >= 0.0f && !clearance.startsolid && !clearance.allsolid )
+					{
+						SetGrabTarget( hang, stand, origin, normal, origin - Vector(0,0,72), support, area );
+						OnLedgeGrabbed( origin );
+						if ( IsHangingFromLedge() ) { StopSurvivorFallBody(); return; }
+						ClearGrabTarget();
+					}
+				}
+			}
+		}
+		if ( supported && !pendingDamage && gpGlobals->curtime >= m_flNextSurvivorFallRecoveryCheck )
+		{
+			const float groundedTime = gpGlobals->curtime - m_flSurvivorFallImpact;
+			if ( ( groundedTime >= .72f && velocity.Length2DSqr() <= Square(65.0f) ) || groundedTime >= 1.35f )
+			{
+				m_flNextSurvivorFallRecoveryCheck = gpGlobals->curtime + .12f;
+				if ( AlignToSurvivorFallBody() ) StopSurvivorFallBody( true );
+			}
+		}
+		return;
+	}
+	const bool grounded = GetGroundEntity() || ( GetFlags() & FL_ONGROUND );
+	const Vector velocity = GetAbsVelocity();
+	const Activity activity = GetMainActivity();
+	const bool heavyLaunch = !grounded &&
+		( activity == ACT_TERROR_HIT_BY_TANKPUNCH || activity == ACT_TERROR_HIT_BY_CHARGER ||
+		  activity == ACT_TERROR_IDLE_FALL_FROM_TANKPUNCH || activity == ACT_TERROR_IDLE_FALL_FROM_CHARGERHIT ||
+		  ( IsGettingUp() && ( m_knockdownReason == KNOCKDOWN_TANK_ROCK || m_knockdownReason == KNOCKDOWN_CHARGER_IMPACT ) ) ) &&
+		( velocity.z > 70.0f || velocity.Length2DSqr() > Square(150.0f) );
+	ConVarRef safeFallSpeed( "fall_speed_safe", true );
+	const float safeSpeed = safeFallSpeed.IsValid() ? safeFallSpeed.GetFloat() : 560.0f;
+	const bool highFall = !grounded && -velocity.z > MAX(640.0f, safeSpeed + 80.0f);
+	const bool incapFall = m_bSurvivorIncapFallPending;
+	m_bSurvivorIncapFallPending = false;
+	if ( !heavyLaunch && !highFall && !incapFall ) return;
+	m_hSurvivorFallBody = CreateSurvivorFallRagdoll( this );
+	if ( !HasSurvivorFallBody() ) return;
+	m_flSurvivorFallImpact = -1.0f;
+	StopUseActions();
+	StopRevivingSomeone( STOP_REVIVING_SOUND );
+	StopBeingRevived( STOP_REVIVING_SOUND );
+	ClearUseEntity();
+	SetPushEntity( NULL );
+	CancelStagger();
+	SetGroundEntity( NULL );
+	m_Local.m_flFallVelocity = 0.0f;
+	m_bSurvivorFallOwnsMovement = true;
+	SetMoveType( MOVETYPE_NONE );
+}
+
 void CTerrorPlayer::OnKnockedDown( KnockdownReasonType reason )
 {
 	m_knockdownTimer.Start();
@@ -21237,7 +22039,8 @@ bool CTerrorPlayer::ThrowWeapon( CTerrorWeapon *weapon, CTerrorPlayer *recipient
 			int iAmmoToDrop = GetAmmoCount( iAmmoIndex );
 
 			//Add this much to the dropped weapon
-			weapon->SetExtraAmmoCount( iAmmoToDrop );
+			CTerrorGun *gun = ToTerrorGun( weapon );
+			weapon->SetExtraAmmoCount( gun && gun->UsesFiniteFirearmReserve() ? 0 : iAmmoToDrop );
 
 			//Remove all ammo of this type from the player
 			SetAmmoCount( 0, iAmmoIndex );
@@ -22093,8 +22896,14 @@ void CTerrorPlayer::TraceForBuildableButtonUseEnt( void )
 
 LINK_ENTITY_TO_CLASS( survivor_death_model, CSurvivorDeathModel );
 
+static ConVar survivor_use_ragdoll_corpse( "survivor_use_ragdoll_corpse", "0", FCVAR_RELEASE,
+	"Use a physical corpse while retaining the native survivor death model for defibrillation.", true, 0, true, 1 );
+static ConVar survivor_use_realistic_ragdolls( "survivor_use_realistic_ragdolls", "0", FCVAR_RELEASE,
+	"Apply the death damage impulse to physical survivor corpses.", true, 0, true, 1 );
+
 IMPLEMENT_SERVERCLASS_ST( CSurvivorDeathModel, DT_SurvivorDeathModel )
 	SendPropInt( SENDINFO(m_nCharacterType) ),
+	SendPropEHandle( SENDINFO( m_hCorpseRagdoll ) ),
 END_SEND_TABLE()
 
 //BEGIN_DATADESC( CSurvivorDeathModel )
@@ -22103,6 +22912,8 @@ END_SEND_TABLE()
 //--------------------------------------------------------------------------------------------------------
 BEGIN_DATADESC( CSurvivorDeathModel )
 
+	DEFINE_FIELD( m_hCorpseRagdoll, FIELD_EHANDLE ),
+	DEFINE_THINKFUNC( CorpseThink ),
 	DEFINE_INPUTFUNC( FIELD_VOID, "Shock", InputShock ),	
 
 END_DATADESC()
@@ -22119,7 +22930,7 @@ CSurvivorDeathModel::~CSurvivorDeathModel()
 	g_DeadSurvivors.FindAndRemove( this );
 }
 
-CSurvivorDeathModel *CSurvivorDeathModel::Create( CTerrorPlayer *pPlayer )
+CSurvivorDeathModel *CSurvivorDeathModel::Create( CTerrorPlayer *pPlayer, const CTakeDamageInfo &info, int forceBone )
 {
 	if ( !pPlayer )
 		return NULL;
@@ -22135,6 +22946,20 @@ CSurvivorDeathModel *CSurvivorDeathModel::Create( CTerrorPlayer *pPlayer )
 		pDeathModel->SetPlaybackRate( 1.0f );
 		pDeathModel->Init();
 
+		// Keep the native defibrillator target and owner. The optional physical
+		// representation never replaces the gameplay entity or its revive path.
+		if ( survivor_use_ragdoll_corpse.GetBool() || survivor_use_realistic_ragdolls.GetBool() )
+		{
+			CRagdollProp *body = CreateSurvivorCorpseRagdoll( pPlayer, forceBone, info, survivor_use_realistic_ragdolls.GetBool() );
+			if ( body )
+			{
+				pDeathModel->m_hCorpseRagdoll = body;
+				pDeathModel->AddEffects( EF_NODRAW );
+				pDeathModel->SetMoveType( MOVETYPE_NONE );
+				pDeathModel->CorpseThink();
+			}
+		}
+
 		VisibilityMonitor_AddEntity( pDeathModel, 400.0f /* WEAPON_VISIBILITY_RANGE */, &CSurvivorDeathModel::VisibilityMonitorCallback, NULL );
 	}
 
@@ -22142,6 +22967,41 @@ CSurvivorDeathModel *CSurvivorDeathModel::Create( CTerrorPlayer *pPlayer )
 }
 
 //--------------------------------------------------------------------------------------------------------
+void CSurvivorDeathModel::CorpseThink()
+{
+	CBaseEntity *body = m_hCorpseRagdoll.Get();
+	if ( !body || body->IsMarkedForDeletion() )
+	{
+		m_hCorpseRagdoll = NULL;
+		RemoveEffects( EF_NODRAW );
+		SetMoveType( MOVETYPE_STEP );
+		SetContextThink( NULL, TICK_NEVER_THINK, "SurvivorCorpse" );
+		return;
+	}
+
+	// The ragdoll root follows VPhysics. Keep the revive target at the floor
+	// beneath it when there is a nearby floor, otherwise follow the falling body.
+	const Vector origin = body->GetAbsOrigin();
+	if ( origin.IsValid() )
+	{
+		trace_t tr;
+		UTIL_TraceLine( origin + Vector( 0, 0, 12 ), origin - Vector( 0, 0, 48 ),
+			MASK_SOLID_BRUSHONLY, body, COLLISION_GROUP_NONE, &tr );
+		if ( !tr.startsolid && !tr.allsolid )
+			SetAbsOrigin( tr.fraction < 1.0f ? tr.endpos : origin );
+	}
+	SetContextThink( &CSurvivorDeathModel::CorpseThink, gpGlobals->curtime + 0.05f, "SurvivorCorpse" );
+}
+
+void CSurvivorDeathModel::UpdateOnRemove()
+{
+	CBaseEntity *body = m_hCorpseRagdoll.Get();
+	m_hCorpseRagdoll = NULL;
+	if ( body && !body->IsMarkedForDeletion() )
+		UTIL_Remove( body );
+	BaseClass::UpdateOnRemove();
+}
+
 // Purpose: Generate a specific game event to send the user id of the dead player represented by a survivor death model
 //--------------------------------------------------------------------------------------------------------
 bool CSurvivorDeathModel::VisibilityMonitorCallback( CBaseEntity *pEntity, CBasePlayer *pViewingPlayer )
@@ -22167,7 +23027,10 @@ bool CSurvivorDeathModel::VisibilityMonitorCallback( CBaseEntity *pEntity, CBase
 // Animation event in the defib process - do some effects
 void CSurvivorDeathModel::InputShock( inputdata_t &inputdata )
 {
-	DispatchParticleEffect( "item_defibrillator_body", PATTACH_ABSORIGIN, this );
+	CBaseEntity *body = m_hCorpseRagdoll.Get();
+	DispatchParticleEffect( "item_defibrillator_body", PATTACH_ABSORIGIN, body ? body : this );
+	if ( body )
+		return; // The physical corpse has no death-model shock animation.
 
 	EntityMessageBegin( this );
 		WRITE_BYTE( 0 );
@@ -22177,6 +23040,7 @@ void CSurvivorDeathModel::InputShock( inputdata_t &inputdata )
 void CSurvivorDeathModel::SetPlayer( CTerrorPlayer *pPlayer ) 
 { 
 	m_hDeathOwner = pPlayer; // Hayasaka890
+	SetOwnerEntity( pPlayer ); // Existing replicated owner identifies the corpse to the client.
 	if ( pPlayer == NULL )
 		return;
 

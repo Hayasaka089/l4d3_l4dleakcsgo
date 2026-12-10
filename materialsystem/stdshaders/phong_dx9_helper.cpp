@@ -29,6 +29,7 @@ extern void GetEnvironmentBakedLight( float (&out)[4], bool enabled );
 #endif
 
 static ConVar mat_displacementmap( "mat_displacementmap", "1", FCVAR_CHEAT );
+extern ConVar mat_disable_lightwarp;
 static ConVar r_lightwarpidentity( "r_lightwarpidentity", "0", FCVAR_CHEAT );
 static ConVar r_rimlight( "r_rimlight", "1", FCVAR_CHEAT );
 
@@ -1108,6 +1109,14 @@ void DrawPhong_DX9( CBaseVSShader *pShader, IMaterialVar** params, IShaderDynami
 		DynamicCmdsOut.Call( pContextData->m_SemiStaticCmdsOut.Base() );
 #endif
 
+		if ( mat_disable_lightwarp.GetBool() )
+		{
+			PhongShaderInfo_t lightwarpInfo;
+			ComputePhongShaderInfo( pShader, params, info, bHasFlashlightOnly, &lightwarpInfo );
+			if ( lightwarpInfo.m_bHasDiffuseWarp && lightwarpInfo.m_bHasPhong )
+				DynamicCmdsOut.BindStandardTexture( SHADER_SAMPLER2, TEXTURE_BINDFLAGS_SRGBREAD, TEXTURE_IDENTITY_LIGHTWARP );
+		}
+
 		// On PC, we sample from ambient occlusion texture
 		if ( IsPC() && bSupportsSM3 && bSFM )
 		{
@@ -1347,6 +1356,8 @@ void DrawPhong_DX9_ExecuteFastPath( int *vsDynIndex, int *psDynIndex,
 
 	PhongShaderInfo_t wetInfo;
 	ComputePhongShaderInfo( pShader, params, info, false, &wetInfo );
+	if ( mat_disable_lightwarp.GetBool() && wetInfo.m_bHasDiffuseWarp && wetInfo.m_bHasPhong )
+		pShaderAPI->BindStandardTexture( SHADER_SAMPLER2, TEXTURE_BINDFLAGS_SRGBREAD, TEXTURE_IDENTITY_LIGHTWARP );
 	BindPhongWaterMasks( pShader, params, pShaderAPI, info, wetInfo, false );
 	BindPhongCharBurn( pShader, params, pShaderAPI, info, wetInfo );
 	float flAmbientOcclusionStrength = ( info.m_nAmbientOcclusion == -1 ) ? 0.0f : params[info.m_nAmbientOcclusion]->GetFloatValue();

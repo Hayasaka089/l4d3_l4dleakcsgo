@@ -164,6 +164,7 @@ struct WaterRenderInfo_t
 	bool m_bReflect : 1;
 	bool m_bRefract : 1;
 	bool m_bReflectEntities : 1;
+	bool m_bReflectOnlyMarkedEntities : 1;
 	bool m_bDrawWaterSurface : 1;
 	bool m_bOpaqueWater : 1;
 	bool m_bReflectSkyboxOnly : 1;
@@ -249,7 +250,11 @@ protected:
 	// More concise version of the above BuildRenderableRenderLists().  Called for shadow depth map rendering
 	void			BuildShadowDepthRenderableRenderLists();
 
+#ifdef TERROR
+	void			DrawWorld( float waterZAdjust, const Vector *pSkyWorldOrigin = NULL );
+#else
 	void			DrawWorld( float waterZAdjust );
+#endif
 
 	// Draws all opaque/translucent renderables in leaves that were rendered
 	void			DrawOpaqueRenderables( bool bShadowDepth );
@@ -433,6 +438,10 @@ public:
 	virtual void		  SetCurrentlyDrawingEntity( C_BaseEntity *pEnt );
 
 	virtual bool		UpdateShadowDepthTexture( ITexture *pRenderTarget, ITexture *pDepthTexture, const CViewSetup &shadowView );
+#ifdef TERROR
+	bool UpdateCSMShadowDepthTexture( ITexture *pRenderTarget, ITexture *pDepthTexture, const CViewSetup &shadowView, bool bRenderViewModels );
+	void DrawViewModelsShadowDepth();
+#endif
 
 	int GetBaseDrawFlags() { return m_BaseDrawFlags; }
 	virtual bool ShouldForceNoVis()  { return m_bForceNoVis; }

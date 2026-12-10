@@ -82,6 +82,7 @@ public:
 	CTerrorPlayer *GetPounceVictim( void ) const;
 	CTerrorPlayer *GetPummelVictim( void ) const;
 	CTerrorPlayer *GetJockeyVictim( void ) const;
+	CTerrorPlayer *GetCarryVictim( void ) const;
 
 	CTerrorPlayerHandle m_friend[ NUM_SURVIVOR_CHARACTERS-1 ];
 	float m_friendRange[ NUM_SURVIVOR_CHARACTERS-1 ];
@@ -133,6 +134,7 @@ private:
 	CTerrorPlayerHandle m_pounceVictim;			// if non-NULL, someone is being pounced by a Hunter
 	CTerrorPlayerHandle m_pummelVictim;			// if non-NULL, someone is being drubbed by a Charger
 	CTerrorPlayerHandle m_jockeyVictim;			// if non-NULL, someone is being ridden by a Jockey
+	CTerrorPlayerHandle m_carryVictim;			// if non-NULL, someone is being carried by a Charger
 
 	CTerrorPlayerHandle m_orphan;
 	CountdownTimer m_orphanTimer;			// to throttle how often we check for orphans
@@ -147,7 +149,8 @@ private:
 //---------------------------------------------------------
 inline bool SurvivorTeamSituation::AreAnyFriendsDominated( void ) const
 {
-	if( GetTongueVictim() != NULL || GetPounceVictim() != NULL || GetPummelVictim() != NULL || GetJockeyVictim() != NULL )
+	if( GetTongueVictim() != NULL || GetPounceVictim() != NULL || GetPummelVictim() != NULL ||
+		GetJockeyVictim() != NULL || GetCarryVictim() != NULL )
 	// Hayasaka890
 	{
 		return true;
@@ -174,6 +177,11 @@ inline CTerrorPlayer *SurvivorTeamSituation::GetPummelVictim( void ) const
 inline CTerrorPlayer *SurvivorTeamSituation::GetJockeyVictim( void ) const
 {
 	return m_jockeyVictim;
+}
+
+inline CTerrorPlayer *SurvivorTeamSituation::GetCarryVictim( void ) const
+{
+	return m_carryVictim;
 }
 
 inline bool SurvivorTeamSituation::IsAnyTeammateInCombat( void ) const

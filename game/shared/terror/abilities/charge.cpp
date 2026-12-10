@@ -60,6 +60,8 @@ ConVar z_charge_prop_damage("z_charge_prop_damage", "20", FCVAR_CHEAT );
 ConVar z_charger_max_prop_force("z_charger_max_prop_force", "3000", FCVAR_CHEAT );
 ConVar z_charge_impact_radius("z_charge_impact_radius", "120", FCVAR_CHEAT );
 ConVar z_charger_impact_epsilon("z_charger_impact_epsilon", "8", FCVAR_CHEAT );
+static ConVar director_cinematic_charger_ram( "director_cinematic_charger_ram", "1", FCVAR_RELEASE,
+    "Show a cinematic when a carrying Charger hits a second survivor." );
 #endif
 
 LINK_ENTITY_TO_CLASS( ability_charge, CCharge );
@@ -549,6 +551,20 @@ bool CCharge::HandleCustomCollision( CBaseEntity *other, const Vector &impactPos
 				if( owner->IsCarryAttacker() )
 				{
 					ThrowImpactedSurvivor( owner, struck, flChargeProgress, true );
+					// The first survivor remains attached; this is the second impact victim.
+					if ( director_cinematic_charger_ram.GetBool() && TerrorGameRules() )
+					{
+						const Vector focus = ( owner->WorldSpaceCenter() + struck->WorldSpaceCenter() ) * 0.5f;
+						Vector direction = owner->GetAbsVelocity();
+						if ( VectorNormalize( direction ) <= 0.0f )
+							owner->EyeVectors( &direction );
+						CTerrorGameRules::CinematicImpact impact;
+						impact.source = owner->WorldSpaceCenter();
+						Q_strncpy( impact.sound, "ChargerZombie.HitPerson", sizeof( impact.sound ) );
+						TerrorGameRules()->QueueCinematicCamera( CTerrorGameRules::CINEMATIC_HIGHEST,
+						    CTerrorGameRules::CINEMATIC_SHOT_CHARGER_RAM, focus, direction,
+						    owner, struck, &impact );
+					}
 				}
 				else
 				{

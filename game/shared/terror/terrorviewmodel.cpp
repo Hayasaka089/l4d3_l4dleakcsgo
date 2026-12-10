@@ -93,6 +93,8 @@ CTerrorWeapon *CTerrorViewModel::GetOwningTerrorWeapon( void )
 #ifdef CLIENT_DLL
 int CTerrorViewModel::DrawModel( int flags, const RenderableInstance_t &instance )
 {
+	CTerrorPlayer *owner = ToTerrorPlayer( GetOwner() );
+	if ( owner && owner->HasSurvivorFallBody() ) return 0;
 	unsigned int mask = 0;
 
 	if ( flags & STUDIO_RENDER )
@@ -273,31 +275,7 @@ bool CTerrorViewModel::Simulate( void )
 //--------------------------------------------------------------------------------------------------------
 void CTerrorViewModel::CalcViewModelLag( Vector& origin, QAngle& angles, QAngle& original_angles )
 {
-#ifdef CLIENT_DLL
- // Hayasaka890: prediction replay must not advance the render-only facing integrator.
- if ( prediction->InPrediction() )
- {
-  const Vector previousFacing = m_vecLastFacing;
-  if ( !m_vecLastFacing.IsValid() || m_vecLastFacing.IsZero() )
-   AngleVectors( angles, &m_vecLastFacing );
-  BaseClass::CalcViewModelLag( origin, angles, original_angles );
-  m_vecLastFacing = previousFacing;
-  return;
- }
- if ( m_lastLagUpdateFrame == gpGlobals->framecount )
- {
-  origin += m_renderLagOffset;
-  return;
- }
- if ( !m_vecLastFacing.IsValid() || m_vecLastFacing.IsZero() )
-  AngleVectors( angles, &m_vecLastFacing );
- const Vector startOrigin = origin;
- BaseClass::CalcViewModelLag( origin, angles, original_angles );
- m_renderLagOffset = origin - startOrigin;
- m_lastLagUpdateFrame = gpGlobals->framecount;
-#else
- BaseClass::CalcViewModelLag( origin, angles, original_angles );
-#endif
+	BaseClass::CalcViewModelLag( origin, angles, original_angles );
 }
 
 
@@ -308,6 +286,17 @@ void CTerrorViewModel::CalcViewModelView( CBasePlayer *owner, const Vector& eyeP
 	QAngle vmangoriginal = eyeAngles;
 	QAngle vmangles = eyeAngles;
 	Vector vmorigin = eyePosition;
+
+	// The Terror override must honor the existing BaseViewModel offsets
+	// without replacing its own pose, fidget and lag handling.
+	extern ConVar viewmodel_offset_x;
+	extern ConVar viewmodel_offset_y;
+	extern ConVar viewmodel_offset_z;
+	Vector forward, right, up;
+	AngleVectors( vmangoriginal, &forward, &right, &up );
+	vmorigin += forward * viewmodel_offset_y.GetFloat()
+		+ up * viewmodel_offset_z.GetFloat()
+		+ right * viewmodel_offset_x.GetFloat();
 
 	if ( !prediction->InPrediction() && m_lastPoseUpdateFrame != gpGlobals->framecount )
 	{

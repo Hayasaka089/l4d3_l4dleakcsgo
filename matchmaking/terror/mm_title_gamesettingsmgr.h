@@ -71,6 +71,7 @@ TERROR_MATCH_API const MissionChapterInfo_t *GetMapInfoRespectingAnyChapter(
 //   game/missioninfo/version
 //   game/missioninfo/builtin
 TERROR_MATCH_API void PopulateMissionInfoSettings( KeyValues *pSettings, const MissionInfo_t *pMission );
+void PopulateL4D2NativeSessionMetadata( KeyValues *settings );
 
 // GetMissionFileForMap
 // Given a BSP map name, returns the mission file path.

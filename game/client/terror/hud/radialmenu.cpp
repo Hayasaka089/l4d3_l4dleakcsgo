@@ -37,7 +37,7 @@
 #include "terror/TerrorControlResource.h"
 #include "tier0/memdbgon.h"
 
-ConVar cl_fastradial( "cl_fastradial", "1", FCVAR_DEVELOPMENTONLY, "If 1, releasing the button on a radial menu executes the highlighted button" );
+ConVar cl_fastradial( "cl_fastradial", "1", FCVAR_RELEASE, "If 1, releasing the button on a radial menu executes the highlighted button" );
 ConVar RadialMenuDebug( "cl_rosetta_debug", "0" );
 ConVar cl_rosetta_line_inner_radius( "cl_rosetta_line_inner_radius", "25" );
 ConVar cl_rosetta_line_outer_radius( "cl_rosetta_line_outer_radius", "45" );
@@ -48,7 +48,7 @@ void EngineReloadRosetta()
 {
 	FlushClientMenus();
 }
-ConCommand cl_engine_reload_rosetta( "cl_engine_reload_rosetta", EngineReloadRosetta );
+ConCommand cl_engine_reload_rosetta( "cl_engine_reload_rosetta", EngineReloadRosetta, "Reload radial menu definitions.", FCVAR_RELEASE );
 
 //--------------------------------------------------------------------------------------------------------
 static char s_radialMenuName[ MAX_SPLITSCREEN_PLAYERS ][ 64 ];
@@ -1232,7 +1232,7 @@ void CRadialMenu::SetData( KeyValues *data )
 		m_buttons[i]->SetVisible( true );
 		m_buttons[i]->SetChosen( false );
 
-		const char *text = buttonData->GetString( "text" );
+		const char *text = buttonData->GetString( "text", buttonData->GetString( "label", "" ) );
 		m_buttons[i]->SetText( text );
 
 		const char *command = buttonData->GetString( "command" );
@@ -1317,8 +1317,8 @@ public:
 			m_menuKeys = new KeyValues( "ClientMenu" );
 		}
 
-		KeyValues *data = new KeyValues( "ClientMenu" );
-		if ( !data->LoadFromFile( filesystem, filename ) )
+		KeyValues *data = new KeyValues( "RadialMenu" );
+		if ( !data->LoadFromFile( filesystem, filename, "GAME" ) )
 		{
 			Warning( "Could not load client menu %s\n", filename );
 			data->deleteThis();
@@ -1328,12 +1328,14 @@ public:
 		KeyValues *menuKey = data->GetFirstTrueSubKey();
 		while ( menuKey )
 		{
+			// Always advance, even when the menu name is duplicated.
+			KeyValues *next = menuKey->GetNextTrueSubKey();
 			if ( m_menuKeys->FindKey( menuKey->GetName(), false ) == NULL )
 			{
 				data->RemoveSubKey( menuKey );
 				m_menuKeys->AddSubKey( menuKey );
 			}
-			menuKey = data->GetFirstTrueSubKey();
+			menuKey = next;
 		}
 		data->deleteThis();
 	}
@@ -1342,7 +1344,7 @@ public:
 	{
 		// do not show the menu if the player is dead or is an observer
 		C_BasePlayer *player = C_BasePlayer::GetLocalPlayer();
-		if ( !player )
+		if ( !player || !player->GetTeam() || !m_menuKeys )
 			return NULL;
 
 		// Find our menu, honoring Alive/Dead/Team suffixes
@@ -1373,8 +1375,17 @@ public:
 
 	void Flush( void )
 	{
-		Reset();
+		// Preserve last valid menu data when a reload fails.
+		KeyValues *previous = m_menuKeys;
+		m_menuKeys = NULL;
 		AddMenuFile( "scripts/RadialMenu.txt" );
+		if ( !m_menuKeys || !m_menuKeys->GetFirstTrueSubKey() )
+		{
+			Reset();
+			m_menuKeys = previous;
+		}
+		else if ( previous )
+			previous->deleteThis();
 	}
 
 	void PrintStats( void )
@@ -1498,7 +1509,7 @@ void OpenRadialMenu( const char *menuName )
 
 
 //--------------------------------------------------------------------------------------------------------
-CON_COMMAND( radialmenu, "Opens a radial menu" )
+CON_COMMAND_F( radialmenu, "Opens a radial menu", FCVAR_RELEASE )
 {
 	if ( args.ArgC() < 2 )
 	{
@@ -1523,7 +1534,7 @@ void openradialmenu( const CCommand &args )
 	s_mouseMenuKeyHeld[ nSlot ] = true;
 	radialmenu( args );
 }
-static ConCommand mouse_menu_open( "+mouse_menu", openradialmenu, "Opens a menu while held" );
+static ConCommand mouse_menu_open( "+mouse_menu", openradialmenu, "Opens a menu while held", FCVAR_RELEASE );
 
 
 //--------------------------------------------------------------------------------------------------------
@@ -1564,7 +1575,7 @@ void closeradialmenu( void )
 
 	s_radialMenuName[ nSlot ][0] = 0;
 }
-static ConCommand mouse_menu_close( "-mouse_menu", closeradialmenu, "Executes the highlighted button on the radial menu (if cl_fastradial is 1)" );
+static ConCommand mouse_menu_close( "-mouse_menu", closeradialmenu, "Executes the highlighted button on the radial menu (if cl_fastradial is 1)", FCVAR_RELEASE );
 
 
 //--------------------------------------------------------------------------------------------------------

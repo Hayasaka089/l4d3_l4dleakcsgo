@@ -1094,6 +1094,9 @@ void L4D360HybridButton::OnCursorExited()
 // Message targets that the button has been pressed
 void L4D360HybridButton::FireActionSignal( void )
 {
+	GameModes *pModes = dynamic_cast< GameModes * >( GetParent() );
+	if ( pModes && pModes->IsVerticalLayout() && pModes->IsScrollBusy() )
+		return;
 	BaseClass::FireActionSignal();
 
 	if ( IsPC() )
@@ -1105,6 +1108,9 @@ void L4D360HybridButton::FireActionSignal( void )
 
 Panel* L4D360HybridButton::NavigateUp()
 {
+	GameModes *pModes = dynamic_cast< GameModes * >( GetParent() );
+	if ( pModes && pModes->IsVerticalLayout() )
+		return pModes->NavigateVertical( this, -1 );
 	Panel *target = BaseClass::NavigateUp();
 	if ( IsPC() && !target && 
 		(dynamic_cast< DropDownMenu * >( GetParent() ) || dynamic_cast< SliderControl * >( GetParent() )) )
@@ -1117,6 +1123,9 @@ Panel* L4D360HybridButton::NavigateUp()
 
 Panel* L4D360HybridButton::NavigateDown()
 {
+	GameModes *pModes = dynamic_cast< GameModes * >( GetParent() );
+	if ( pModes && pModes->IsVerticalLayout() )
+		return pModes->NavigateVertical( this, 1 );
 	Panel *target = BaseClass::NavigateDown();
 	if ( IsPC() && !target && 
 		(dynamic_cast< DropDownMenu * >( GetParent() ) || dynamic_cast< SliderControl * >( GetParent() )) )

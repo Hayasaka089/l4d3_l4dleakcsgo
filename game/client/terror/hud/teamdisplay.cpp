@@ -283,6 +283,15 @@ void CHudTeamDisplay::OnTick( void )
 
 	// update all TeamDisplayPlayers ( not just the ones in m_players ) 
 	// Only update one of them per tick, rotate through the g_TeamDisplayPlayerPanels array
+	if ( g_TeamDisplayPlayerPanels.Count() == 0 )
+		return;
+	if ( UseTerrorClassicSurvivorCards() )
+	{
+		FOR_EACH_VEC( g_TeamDisplayPlayerPanels, i )
+			if ( g_TeamDisplayPlayerPanels[i] )
+				g_TeamDisplayPlayerPanels[i]->Update();
+		return;
+	}
 	g_iTeamDisplayPlayerTick = ( g_iTeamDisplayPlayerTick + 1 ) % g_TeamDisplayPlayerPanels.Count();
 
 	TeamDisplayPlayer *pPanel = g_TeamDisplayPlayerPanels[g_iTeamDisplayPlayerTick];
@@ -371,7 +380,7 @@ void CHudTeamDisplay::AddPlayer( int playerIndex )
 			{
 				// we're already drawing this panel and we just want to update the information in it
 				newPlayer->SetPlayerData( TEAM_SURVIVOR, playerIndex );
-				newPlayer->UpdateData();	// update right away
+				newPlayer->Update();	// bind and update right away
 				return;
 			}
 
@@ -379,7 +388,7 @@ void CHudTeamDisplay::AddPlayer( int playerIndex )
 		}
 
 		newPlayer->SetPlayerData( TEAM_SURVIVOR, playerIndex );
-		newPlayer->UpdateData();	// update right away
+		newPlayer->Update();	// bind and update right away
 
 		m_players.AddToTail( newPlayer );
 		return;

@@ -27,6 +27,7 @@
 #include "tier0/memdbgon.h"
 
 class CWeaponMeleeSpawn;
+static bool IsUnusedTestWeaponID( CSWeaponID weaponID );
 
 #define WEAPON_VISIBILITY_RANGE 400.0f
 
@@ -98,6 +99,9 @@ void CWeaponSpawn::Spawn( void )
 		return;
 	}
 
+	if ( m_itemCount <= 0 && IsUnusedTestWeaponID( GetWeaponID() ) )
+		m_itemCount = 1;
+
 	if ( ModifyWeaponSpawns() )
 		return;
 
@@ -113,8 +117,11 @@ void CWeaponSpawn::Spawn( void )
 	m_weaponID = GetWeaponID();	// semi-hack to transmit the weapon ID to the client (for target ID strings, etc)
 
 	CCSWeaponInfo *pInfo = GetWeaponInfo( (CSWeaponID)m_weaponID.m_Value );
-	if ( pInfo && ( pInfo->GetWeaponType() == WEAPONTYPE_HEALING || pInfo->GetWeaponType() == WEAPONTYPE_REVIVING || pInfo->GetWeaponType() == WEAPONTYPE_UPGRADEPACK ) )
+	if ( m_weaponID == WEAPON_GASCAN ||
+		( pInfo && ( pInfo->GetWeaponType() == WEAPONTYPE_HEALING || pInfo->GetWeaponType() == WEAPONTYPE_REVIVING || pInfo->GetWeaponType() == WEAPONTYPE_UPGRADEPACK ) ) )
 	{
+		// A gascan spawner represents one can; the infinite-pickup flag controls
+		// whether that same spawn remains available after the pickup.
 		m_itemCount = 1;
 	}
 
@@ -309,7 +316,7 @@ CBaseEntity::UseType CWeaponSpawn::GetUseType( CBaseEntity *pActivator )
 	CSWeaponID weaponID = (CSWeaponID)m_weaponID.Get();
 	int maxAmmo = -1;
 	CCSWeaponInfo *info = GetWeaponInfo( weaponID );
-	if ( info && GetAmmoDef() )
+	if ( info && info->iAmmoType >= 0 && GetAmmoDef() )
 	{
 		maxAmmo = GetAmmoDef()->MaxCarry( info->iAmmoType, pActivator->MyCombatCharacterPointer() );
 	}
@@ -357,7 +364,7 @@ void CWeaponSpawn::Use( CBaseEntity *activator, CBaseEntity *caller, USE_TYPE us
 		{
 			// Something evil going on here - relying on the fact that WeaponIDToClassname returns a different string than
 			// the actual class name to detect something? Maybe dual pistols.
-			int currentAmmo = player->GetAmmoCount( pWeaponInfo->iAmmoType );
+			int currentAmmo = pWeaponInfo->iAmmoType >= 0 ? player->GetAmmoCount( pWeaponInfo->iAmmoType ) : 0;
 			if ( !FStrEq( weaponClassname, pWeapon->GetClassname() ) )
 			{
 				currentAmmo = 0;
@@ -369,7 +376,21 @@ void CWeaponSpawn::Use( CBaseEntity *activator, CBaseEntity *caller, USE_TYPE us
 			CTerrorGun *gun = ToTerrorGun( pWeapon );
 			if ( gun && gun->CanBeDualWielded() )
 			{
-				if ( !gun->IsDualWielding() )
+				if ( gun->UsesFiniteFirearmReserve() )
+				{
+					if ( gun->HasDualWeapons() )
+						return;
+					const int capacity = gun->GetMaxClip1();
+					const int spares = gun->GetInitialSpareAmmo();
+					const int ammoIndex = gun->GetPrimaryAmmoType();
+					if ( !gun->EquipSecondWeapon( capacity ) )
+						return;
+					player->SetAmmoCount( MIN( ( 1023 / capacity ) * capacity,
+						player->GetAmmoCount( ammoIndex ) + spares ), ammoIndex );
+					player->OnWeaponPickedUp( gun );
+					giveWeapon = false;
+				}
+				else if ( !gun->IsDualWielding() )
 				{
 					if ( !gun->EquipSecondWeapon() )
 						return;
@@ -395,7 +416,12 @@ void CWeaponSpawn::Use( CBaseEntity *activator, CBaseEntity *caller, USE_TYPE us
 				if ( FStrEq( weaponClassname, pWeapon->GetClassname() ) )
 				{
 					// If we're full up, don't bother.
-					if ( currentAmmo >= GetAmmoDef()->MaxCarry(pWeaponInfo->iAmmoType, player) && !hasFullClip )
+					if ( gun->UsesFiniteFirearmReserve() )
+					{
+						if ( currentAmmo + MAX( 0, gun->Clip1() ) >= gun->GetInitialSpareAmmo() + gun->GetMaxClip1() )
+							return;
+					}
+					else if ( currentAmmo >= GetAmmoDef()->MaxCarry(pWeaponInfo->iAmmoType, player) && !hasFullClip )
 					{
 						return;
 					}
@@ -457,7 +483,8 @@ void CWeaponSpawn::Use( CBaseEntity *activator, CBaseEntity *caller, USE_TYPE us
 			gameeventmanager->FireEvent( event );
 		}
 
-		player->GiveAmmo( GetAmmoDef()->MaxCarry(pWeaponInfo->iAmmoType, player), pWeaponInfo->iAmmoType );
+		if ( pWeaponInfo->iAmmoType >= 0 && GetAmmoDef() && weaponID != WEAPON_AMMO_PACK )
+		player->GiveAmmo( GetAmmoDef()->MaxCarry( pWeaponInfo->iAmmoType, player ), pWeaponInfo->iAmmoType );
 
 		if ( m_itemCount )
 		{
@@ -762,6 +789,27 @@ void CWeaponSpawnConfigurable::CalculateSpawnCriteria( void )
 	SetSpawnPriority( spawnPriority );
 }
 
+static bool IsUnusedTestWeaponID( CSWeaponID weaponID )
+{
+	switch ( weaponID )
+	{
+		case WEAPON_AMMO_PACK:
+		case WEAPON_FLARE:
+		case WEAPON_FLASH:
+		case WEAPON_LAW_ROCKET:
+		case WEAPON_MACHINEGUN:
+		case WEAPON_SURVIVORFIST:
+		case WEAPON_PROPANETANK:
+		case WEAPON_OXYGENTANK:
+		case WEAPON_GNOME:
+		case WEAPON_COLA_BOTTLES:
+		case WEAPON_FIREWORKCRATE:
+			return true;
+		default:
+			return false;
+	}
+}
+
 bool CWeaponSpawnConfigurable::IsWeaponAllowedToSpawn( CCSWeaponInfo *pInfo )
 {
 	if ( !pInfo )
@@ -797,10 +845,22 @@ void CWeaponSpawnConfigurable::MakeWeaponSelection( WeaponLocationInfo *pLocatio
 
 	if ( m_requestedWeaponID != WEAPON_NONE )
 	{
-		if ( !SpawnOnlyIfPrecached( m_requestedWeaponID ) )
-			return;
-
 		chosenWeaponID = m_requestedWeaponID;
+		// Leave authored weapon requests untouched unless the optional CSS rule is off.
+		ConVarRef allowCSS( "director_allow_cs_weapons" );
+		if ( !IsX360() && !allowCSS.GetBool() )
+		{
+			switch ( chosenWeaponID )
+			{
+			case WEAPON_SMG_MP5: chosenWeaponID = WEAPON_SMG; break;
+			case WEAPON_RIFLE_SG552: chosenWeaponID = WEAPON_RIFLE; break;
+			case WEAPON_SNIPER_SCOUT: chosenWeaponID = WEAPON_HUNTING_RIFLE; break;
+			case WEAPON_SNIPER_AWP: chosenWeaponID = WEAPON_SNIPER_MILITARY; break;
+			default: break;
+			}
+		}
+		if ( !SpawnOnlyIfPrecached( chosenWeaponID ) )
+			return;
 	}
 	else
 	{
@@ -852,6 +912,9 @@ void CWeaponSpawnConfigurable::MakeWeaponSelection( WeaponLocationInfo *pLocatio
 		for ( int i = 1; i < WEAPON_MAX; i++ )
 		{
 			CSWeaponID weaponID = (CSWeaponID)i;
+		//UNUSED test items are available only through their explicit spawn entities.
+		if ( IsUnusedTestWeaponID( weaponID ) )
+			continue;
 
 			// global restrictions like cs guns, promo weapons
 			if ( !TheDirector->GetItemManager()->IsWeaponAllowedToExist( weaponID ) )
@@ -1053,7 +1116,21 @@ LINK_ENTITY_TO_CLASS( weapon_hegrenade_spawn, CWeaponHEGrenadeSpawn );
 DECLARE_WEAPON_SPAWN( first_aid_kit, WEAPON_FIRST_AID_KIT );
 DECLARE_WEAPON_SPAWN( pain_pills, WEAPON_PAIN_PILLS );
 
-//DECLARE_WEAPON_SPAWN_NO_PRESS_DEMO( ammo_pack, WEAPON_AMMO_PACK );
+//UNUSED
+DECLARE_WEAPON_SPAWN(ammo_pack, WEAPON_AMMO_PACK);
+DECLARE_WEAPON_SPAWN(flare, WEAPON_FLARE);
+DECLARE_WEAPON_SPAWN(flash, WEAPON_FLASH);
+DECLARE_WEAPON_SPAWN(law_rocket, WEAPON_LAW_ROCKET);
+DECLARE_WEAPON_SPAWN(machinegun, WEAPON_MACHINEGUN);
+DECLARE_WEAPON_SPAWN(survivorfist, WEAPON_SURVIVORFIST);
+
+// Existing carried items with spawn-name entries but no linked spawn entity.
+DECLARE_WEAPON_SPAWN(propanetank, WEAPON_PROPANETANK);
+DECLARE_WEAPON_SPAWN(oxygentank, WEAPON_OXYGENTANK);
+DECLARE_WEAPON_SPAWN(gnome, WEAPON_GNOME);
+DECLARE_WEAPON_SPAWN(cola_bottles, WEAPON_COLA_BOTTLES);
+DECLARE_WEAPON_SPAWN(fireworkcrate, WEAPON_FIREWORKCRATE);
+
 DECLARE_WEAPON_SPAWN( adrenaline, WEAPON_ADRENALINE );
 DECLARE_WEAPON_SPAWN( defibrillator, WEAPON_DEFIBRILLATOR );
 DECLARE_WEAPON_SPAWN( gascan, WEAPON_GASCAN );
@@ -1384,7 +1461,9 @@ public:
 
 			CTerrorWeapon *pWeapon = ToTerrorWeapon( pPlayer->Weapon_GetSlot( WEAPON_SLOT_PRIMARY ) );
 
-			if ( pWeapon && ( pWeapon->GetWeaponID() == WEAPON_GRENADE_LAUNCHER || pWeapon->GetWeaponID() == WEAPON_RIFLE_M60 ) )	// L4D3 - make this a weapon property
+			ConVarRef magazineSystem( "ammo_magazine_system", true );
+			if ( ( magazineSystem.IsValid() && magazineSystem.GetBool() ) ||
+				( pWeapon && ( pWeapon->GetWeaponID() == WEAPON_GRENADE_LAUNCHER || pWeapon->GetWeaponID() == WEAPON_RIFLE_M60 ) ) )
 			{
 				IGameEvent *event = gameeventmanager->CreateEvent( "ammo_pile_weapon_cant_use_ammo" );
 				if( event )

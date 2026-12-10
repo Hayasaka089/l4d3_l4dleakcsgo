@@ -126,6 +126,7 @@ void CPainPills::CompleteUse( CTerrorPlayer *pPlayer )
 	}
 
 	pPlayer->OnPillsUsed();
+	pPlayer->SuppressInjuryPain( 45.0f );
 
 	const char *name = TheLog()->FormatPlayer( pPlayer );
 	CFmtStr full( "%s used pills on %s starting with %d health and %.1f pill health, and ended with %d health and %.1f pill health\n",

@@ -22,8 +22,8 @@
 #include "tier0/memdbgon.h"
 
 
-static ConVar r_impactparticles( "r_impactparticles", "1" );
-static ConVar  r_drawflecks( "r_drawflecks", "1" );
+static ConVar r_impactparticles( "r_impactparticles", "1" , FCVAR_RELEASE);
+static ConVar  r_drawflecks( "r_drawflecks", "1" , FCVAR_RELEASE);
 extern ConVar r_drawmodeldecals;
 
 ImpactSoundRouteFn g_pImpactSoundRouteFn = NULL;
@@ -203,7 +203,7 @@ void SetMaxImpactEffects( int count )
 //-----------------------------------------------------------------------------
 // Purpose: Perform custom effects based on the Decal index
 //-----------------------------------------------------------------------------
-static ConVar cl_new_impact_effects( "cl_new_impact_effects", "1" );
+static ConVar cl_new_impact_effects( "cl_new_impact_effects", "1" , FCVAR_RELEASE);
 
 struct ImpactEffect_t
 {

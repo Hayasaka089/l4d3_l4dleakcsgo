@@ -1,0 +1,16 @@
+"TerrorProceduralSky"
+{
+    "$cloudtexture" "_rt_TerrorProceduralSkyClouds"
+    "$clouduvscale" "[1 1 0]"
+    "$pixshader" "terror_procedural_sky_ps20"
+    "$atmosphereintensity" "1"
+    "$turbidity" "2"
+    "$rayleigh" "1"
+    "$mie" "1"
+    "$mieg" "0.76"
+    "$groundalbedo" "0.2"
+    "$starintensity" "0"
+    "$moonphase" "0"
+    "$moonsize" "0.0045"
+    "$sunsize" "0.00465"
+}

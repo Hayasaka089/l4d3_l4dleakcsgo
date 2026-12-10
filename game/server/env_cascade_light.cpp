@@ -26,6 +26,11 @@ BEGIN_DATADESC( CCascadeLight )
 	DEFINE_FIELD( m_envLightShadowDirection, FIELD_VECTOR ),
 	DEFINE_FIELD( m_bUseLightEnvAngles, FIELD_BOOLEAN ),
 	DEFINE_FIELD( m_flMaxShadowDist, FIELD_FLOAT ),
+#ifdef TERROR
+	DEFINE_FIELD( m_bDynamicEnvironment, FIELD_BOOLEAN ),
+	DEFINE_FIELD( m_DynamicSunColor, FIELD_COLOR32 ),
+	DEFINE_FIELD( m_flDynamicSunBrightness, FIELD_FLOAT ),
+#endif
 
 	DEFINE_KEYFIELD( m_bEnabled,		FIELD_BOOLEAN, "enabled" ),
 	DEFINE_KEYFIELD( m_bStartDisabled,	FIELD_BOOLEAN, "StartDisabled" ),
@@ -50,6 +55,11 @@ IMPLEMENT_SERVERCLASS_ST_NOBASE(CCascadeLight, DT_CascadeLight)
 	SendPropInt(SENDINFO(m_LightColor), 32, SPROP_UNSIGNED, SendProxy_Color32ToInt32 ),
 	SendPropInt(SENDINFO(m_LightColorScale), 32, 0, SendProxy_Int32ToInt32 ),
 	SendPropFloat(SENDINFO(m_flMaxShadowDist), 0, SPROP_NOSCALE ),
+#ifdef TERROR
+	SendPropBool( SENDINFO( m_bDynamicEnvironment ) ),
+	SendPropInt( SENDINFO( m_DynamicSunColor ), 32, SPROP_UNSIGNED, SendProxy_Color32ToInt32 ),
+	SendPropFloat( SENDINFO( m_flDynamicSunBrightness ), 0, SPROP_NOSCALE ),
+#endif
 END_SEND_TABLE()
 
 float CCascadeLight::m_flEnvLightShadowPitch;
@@ -82,7 +92,13 @@ CCascadeLight::CCascadeLight() :
 	
 	m_flMaxShadowDist = 400.0f;
 
-	g_pCascadeLight = this;
+#ifdef TERROR
+	m_bDynamicEnvironment = false;
+	m_DynamicSunColor = tmp;
+	m_flDynamicSunBrightness = 0.0f;
+	if ( !g_pCascadeLight || !g_pCascadeLight->IsDynamicEnvironment() )
+#endif
+		g_pCascadeLight = this;
 }
 
 CCascadeLight::~CCascadeLight()
@@ -183,7 +199,8 @@ void CCascadeLight::Spawn( void )
 
 void CCascadeLight::Release( void )
 {
-	g_pCascadeLight = NULL;
+	if ( g_pCascadeLight == this )
+		g_pCascadeLight = NULL;
 }
 
 
@@ -273,6 +290,37 @@ void CCascadeLight::SetEnabled( bool bEnable )
 	m_bEnabled = bEnable;
 }
 
+#ifdef TERROR
+void CCascadeLight::SetEnvironmentSun( const QAngle &angles, color32 color, float brightness, float distance, bool enabled )
+{
+	Vector direction;
+	AngleVectors( angles, &direction );
+	m_bDynamicEnvironment = true;
+	m_bUseLightEnvAngles = false;
+	m_shadowDirection = direction;
+	m_DynamicSunColor = color;
+	m_flDynamicSunBrightness = enabled ? brightness : 0.0f;
+	m_flMaxShadowDist = distance;
+	// Keep the runtime sun in control even with zero intensity so baked direct
+	// sunlight can still be removed by the lighting shader.
+	m_bEnabled = true;
+	g_pCascadeLight = this;
+	if ( m_bEnvLightShadowValid )
+		UpdateEnvLight();
+}
+
+void CCascadeLight::UseBakedEnvironmentSun( float distance, bool enabled )
+{
+	m_bDynamicEnvironment = false;
+	m_bUseLightEnvAngles = true;
+	m_bEnabled = enabled;
+	m_flDynamicSunBrightness = 0.0f;
+	m_flMaxShadowDist = distance;
+	g_pCascadeLight = this;
+	UpdateEnvLight();
+}
+#endif
+
 void CCascadeLight::UpdateEnvLight()
 {
 	QAngle angles;
@@ -290,6 +338,12 @@ void CCascadeLight::UpdateEnvLight()
 
 void CCascadeLight::ResetEnvironmentLight()
 {
+#ifdef TERROR
+	extern ConVar sv_environment_baked_light;
+	extern ConVar sv_environment_cubemap_set;
+	sv_environment_baked_light.SetValue( 0x808080 );
+	sv_environment_cubemap_set.SetValue( 0 );
+#endif
 	m_flEnvLightShadowPitch = 0.0f;
 	m_EnvLightShadowAngles.Init();
 	m_bEnvLightShadowValid = false;

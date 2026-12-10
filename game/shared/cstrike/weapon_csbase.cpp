@@ -159,6 +159,10 @@ static const char * s_WeaponAliasInfo[] =
 	"physics",			// WEAPON_PHYSICS
 	"ammo",				// WEAPON_AMMO
 	"upgrade_item",		// WEAPON_UPGRADE_ITEM
+	"flare",	// WEAPON_FLARE
+	"flash",	// WEAPON_FLASH
+	"law_rocket",	// WEAPON_LAW_ROCKET
+	"survivorfist",	// WEAPON_SURVIVORFIST
 
 	NULL,		// WEAPON_NONE
 };
@@ -289,6 +293,10 @@ static const char *WeaponNames[] =
 	"physics",
 	"ammo",
 	"upgrade_item",
+	"weapon_flare",
+	"weapon_flash",
+	"weapon_law_rocket",
+	"weapon_survivorfist",
 
 	NULL
 };
@@ -371,6 +379,13 @@ CSWeaponID SpawnNameToWeaponID( const char *spawnname )
 			if ( !Q_stricmp( spawnname, WeaponSpawnNames[i] ) )
 				return (CSWeaponID)i;
 		}
+		// Test-only weapons appended after the retail spawn-name table.
+		// Resolve explicitly without shifting legacy CSWeaponID indices.
+		if ( !Q_stricmp( spawnname, "weapon_machinegun_spawn" ) ) return WEAPON_MACHINEGUN;
+		if ( !Q_stricmp( spawnname, "weapon_flare_spawn" ) ) return WEAPON_FLARE;
+		if ( !Q_stricmp( spawnname, "weapon_flash_spawn" ) ) return WEAPON_FLASH;
+		if ( !Q_stricmp( spawnname, "weapon_law_rocket_spawn" ) ) return WEAPON_LAW_ROCKET;
+		if ( !Q_stricmp( spawnname, "weapon_survivorfist_spawn" ) ) return WEAPON_SURVIVORFIST;
 	}
 
 	return WEAPON_NONE;

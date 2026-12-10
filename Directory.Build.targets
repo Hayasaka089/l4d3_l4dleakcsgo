@@ -1,5 +1,15 @@
 <?xml version='1.0' encoding='utf-8'?>
 <Project>
+ <ItemGroup Condition="$([System.String]::Copy('$(MSBuildProjectName)').StartsWith('vgui_controls_terror'))">
+  <ClCompile Include="$(MSBuildThisFileDirectory)game/client/terror/UiStyleManager.cpp">
+   <PrecompiledHeader>NotUsing</PrecompiledHeader>
+  </ClCompile>
+ </ItemGroup>
+ <ItemGroup Condition="$([System.String]::Copy('$(MSBuildProjectName)').StartsWith('client_terror'))">
+  <ClCompile Update="terror\UiStyleManager.cpp">
+   <PrecompiledHeader>NotUsing</PrecompiledHeader>
+  </ClCompile>
+ </ItemGroup>
  <ItemGroup Condition="$([System.String]::Copy('$(MSBuildProjectName)').StartsWith('engine_terror'))">
   <ClCompile Include="$(ProjectDir)workshop.cpp;$(ProjectDir)ugc_file_info_manager.cpp;$(ProjectDir)ugc_request_manager.cpp;$(ProjectDir)ugc_utils.cpp;$(ProjectDir)ugc_workshop_manager.cpp">
    <PrecompiledHeader>NotUsing</PrecompiledHeader>

@@ -14,6 +14,7 @@
 #include "materialsystem/materialsystemutil.h"
 
 class C_TerrorPlayer;
+class CUserCmd;
 class CHudCrosshair;
 class CTerrorClientScoreBoardDialog;
 class CFullscreenSurvivalModeScoreboard;
@@ -97,6 +98,7 @@ public:
 
 	void MarkDeathPanelOpen( void );
 	virtual void OverrideView( CViewSetup *pSetup );
+	virtual bool CreateMove( float sampleTime, CUserCmd *cmd );
 	float GetViewYawOffset( void ) const
 	{
 		return m_viewYawOffset;
@@ -201,6 +203,10 @@ private:
 	float m_flShowTransitionStatsTime;
 
 	CUtlVector< vgui::PHandle > m_vecSpawnModeMenus;
+	float m_flCinematicTrackingStart;
+	float m_flCinematicTrackingRealtime;
+	Vector m_vecCinematicTrackedFocus;
+	int m_nCinematicHeldButtons;
 };
 
 class FullscreenTerrorClientMode : public ClientModeCSNormal

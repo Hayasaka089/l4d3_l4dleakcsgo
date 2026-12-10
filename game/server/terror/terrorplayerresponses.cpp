@@ -14,6 +14,9 @@
 #include "terrorgamerules.h"
 #include "weapons/terrorweapon.h"
 #include "team.h"
+#include "igameevents.h"
+#include "irecipientfilter.h"
+#include "tier1/utlvector.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -22,6 +25,205 @@
 extern ConVar ZombieNoiseLevelVocalize;
 extern ConVar scene_clientplayback;
 ConVar rr_debugplayer( "rr_debugplayer", "-1", FCVAR_NONE, "Player entindex for which to print speech attempts (0 for all)" );
+
+// Experimental radial dialogue feedback. Presentation data lives in radialmenu.txt.
+static ConVar sv_survivor_vocalize_hints( "sv_survivor_vocalize_hints", "0", FCVAR_RELEASE, "Show experimental survivor dialogue icons to nearby teammates." );
+
+namespace
+{
+	struct VocalizeHint_t
+	{
+		char concept[64];
+		char iconOnscreen[64];
+		char iconOffscreen[64];
+		char caption[128];
+		char color[32];
+		char binding[64];
+		int timeout;
+		int displayLimit;
+		int instanceType;
+		int pulseOption;
+		int alphaOption;
+		int shakeOption;
+		float range;
+		float iconOffset;
+		bool noOffscreen;
+		bool forceCaption;
+		bool suppressRest;
+		bool allowNoDrawTarget;
+		bool isStatic;
+	};
+
+	CUtlVector<VocalizeHint_t> s_VocalizeHints;
+	bool s_bVocalizeHintsLoaded = false;
+
+	void LoadSurvivorVocalizeHints( void )
+	{
+		if ( s_bVocalizeHintsLoaded )
+			return;
+
+		s_bVocalizeHintsLoaded = true;
+		s_VocalizeHints.Purge();
+
+		KeyValues *pRoot = new KeyValues( "RadialMenu" );
+		if ( !pRoot->LoadFromFile( filesystem, "scripts/radialmenu.txt", "GAME" ) )
+		{
+			Warning( "[SurvivorVocalizeHints] Unable to load scripts/radialmenu.txt\n" );
+			pRoot->deleteThis();
+			return;
+		}
+
+		for ( KeyValues *pMenu = pRoot->GetFirstTrueSubKey(); pMenu; pMenu = pMenu->GetNextTrueSubKey() )
+		{
+			for ( KeyValues *pOption = pMenu->GetFirstTrueSubKey(); pOption; pOption = pOption->GetNextTrueSubKey() )
+			{
+				const char *command = pOption->GetString( "command", "" );
+				if ( Q_strnicmp( command, "vocalize ", 9 ) != 0 )
+					continue;
+
+				KeyValues *pHint = pOption->FindKey( "instructor_hint", false );
+				if ( !pHint || !pHint->GetBool( "enabled", true ) )
+					continue;
+
+				char concept[64];
+			Q_strncpy( concept, command + 9, sizeof( concept ) );
+				char *pConceptEnd = strchr( concept, ' ' );
+				if ( pConceptEnd )
+					*pConceptEnd = '\0';
+				if ( !concept[0] )
+					continue;
+
+				// Keep the first configured radial definition for a concept.
+				bool bAlreadyConfigured = false;
+				for ( int i = 0; i < s_VocalizeHints.Count(); ++i )
+				{
+					if ( !Q_stricmp( concept, s_VocalizeHints[i].concept ) )
+					{
+						bAlreadyConfigured = true;
+						break;
+					}
+				}
+				if ( bAlreadyConfigured )
+					continue;
+
+				VocalizeHint_t hint;
+				memset( &hint, 0, sizeof( hint ) );
+				Q_strncpy( hint.concept, concept, sizeof( hint.concept ) );
+				const char *iconOnscreen = pHint->GetString( "icon", "icon_none" );
+				Q_strncpy( hint.iconOnscreen, ( iconOnscreen && iconOnscreen[0] ) ? iconOnscreen : "icon_none", sizeof( hint.iconOnscreen ) );
+				Q_strncpy( hint.iconOffscreen, pHint->GetString( "offscreen_icon", "icon_none" ), sizeof( hint.iconOffscreen ) );
+				Q_strncpy( hint.caption, pHint->GetString( "caption", pOption->GetString( "text", pOption->GetString( "label", "" ) ) ), sizeof( hint.caption ) );
+				Q_strncpy( hint.color, pHint->GetString( "color", "180,220,255" ), sizeof( hint.color ) );
+				Q_strncpy( hint.binding, pHint->GetString( "binding", "" ), sizeof( hint.binding ) );
+				hint.timeout = clamp( pHint->GetInt( "duration", 3 ), 0, 32767 );
+				hint.displayLimit = clamp( pHint->GetInt( "display_limit", 0 ), 0, 32767 );
+				hint.instanceType = clamp( pHint->GetInt( "instance_type", 2 ), 0, 3 ); // LESSON_INSTANCE_TYPE_TOTAL - 1
+				hint.pulseOption = clamp( pHint->GetInt( "pulse", 0 ), 0, 3 );
+				hint.alphaOption = clamp( pHint->GetInt( "alpha", 0 ), 0, 3 );
+				hint.shakeOption = clamp( pHint->GetInt( "shake", 0 ), 0, 2 );
+				hint.range = MAX( 0.0f, pHint->GetFloat( "range", 800.0f ) );
+				hint.iconOffset = pHint->GetFloat( "offset", 18.0f );
+				hint.noOffscreen = pHint->GetBool( "no_offscreen", true );
+				hint.forceCaption = pHint->GetBool( "force_caption", false );
+				hint.suppressRest = pHint->GetBool( "suppress_rest", true );
+				hint.allowNoDrawTarget = pHint->GetBool( "allow_nodraw_target", false );
+				hint.isStatic = pHint->GetBool( "static", false );
+				s_VocalizeHints.AddToTail( hint );
+			}
+		}
+
+		DevMsg( "[SurvivorVocalizeHints] Loaded %d radial hint definitions.\n", s_VocalizeHints.Count() );
+		pRoot->deleteThis();
+	}
+
+	const VocalizeHint_t *FindSurvivorVocalizeHint( const char *concept )
+	{
+		LoadSurvivorVocalizeHints();
+		for ( int i = 0; i < s_VocalizeHints.Count(); ++i )
+		{
+			if ( !Q_stricmp( concept, s_VocalizeHints[i].concept ) )
+				return &s_VocalizeHints[i];
+		}
+		return NULL;
+	}
+
+	void ShowSurvivorVocalizeHint( CTerrorPlayer *speaker, const char *concept, IRecipientFilter *filter )
+	{
+		if ( !sv_survivor_vocalize_hints.GetBool() || !speaker->IsOnASurvivorTeam() || !speaker->IsAlive() || !concept )
+			return;
+
+		const VocalizeHint_t *hint = FindSurvivorVocalizeHint( concept );
+		if ( !hint )
+			return;
+
+		// A bounded, stable lesson name per entity slot; the Instructor replaces
+		// an earlier opportunity instead of accumulating icons for one speaker.
+		char name[64];
+		Q_snprintf( name, sizeof( name ), "survivor_vocalize_%d", speaker->entindex() );
+		const float range = hint->range;
+		for ( int i = 1; i <= gpGlobals->maxClients; ++i )
+		{
+			CBasePlayer *recipient = UTIL_PlayerByIndex( i );
+			if ( !recipient || recipient == speaker || !recipient->IsAlive() || recipient->IsFakeClient() ||
+				recipient->GetTeamNumber() != speaker->GetTeamNumber() ||
+				( range > 0.0f && ( recipient->WorldSpaceCenter() - speaker->WorldSpaceCenter() ).LengthSqr() > range * range ) )
+				continue;
+
+			// Respect restricted speech recipient lists, if one was supplied.
+			if ( filter )
+			{
+				bool included = false;
+				for ( int j = 0; j < filter->GetRecipientCount(); ++j )
+				{
+					if ( filter->GetRecipientIndex( j ) == i )
+					{
+						included = true;
+						break;
+					}
+				}
+				if ( !included )
+					continue;
+			}
+
+			IGameEvent *event = gameeventmanager->CreateEvent( "instructor_server_hint_create" );
+			if ( !event )
+				continue;
+			event->SetInt( "userid", recipient->GetUserID() );
+			event->SetInt( "hint_entindex", speaker->entindex() );
+			event->SetString( "hint_name", name );
+			event->SetInt( "hint_target", speaker->entindex() );
+			event->SetInt( "hint_timeout", hint->timeout );
+			event->SetInt( "hint_display_limit", hint->displayLimit );
+			event->SetString( "hint_icon_onscreen", hint->iconOnscreen );
+			event->SetString( "hint_icon_offscreen", hint->iconOffscreen );
+			event->SetString( "hint_caption", hint->caption );
+			event->SetString( "hint_color", hint->color );
+			event->SetFloat( "hint_icon_offset", hint->iconOffset );
+			event->SetFloat( "hint_range", range );
+
+			int flags = 0;
+			flags |= ( hint->pulseOption < 1 || hint->pulseOption > 3 ) ? 0 : ( 0x00000001 << ( hint->pulseOption - 1 ) );
+			flags |= ( hint->alphaOption < 1 || hint->alphaOption > 3 ) ? 0 : ( 0x00000008 << ( hint->alphaOption - 1 ) );
+			flags |= ( hint->shakeOption < 1 || hint->shakeOption > 2 ) ? 0 : ( 0x00000040 << ( hint->shakeOption - 1 ) );
+			flags |= hint->isStatic ? 0x00000100 : 0;
+			event->SetInt( "hint_flags", flags );
+			event->SetString( "hint_binding", hint->binding );
+			event->SetBool( "hint_allow_nodraw_target", hint->allowNoDrawTarget );
+			event->SetBool( "hint_nooffscreen", hint->noOffscreen );
+			event->SetBool( "hint_forcecaption", hint->forceCaption );
+			event->SetInt( "hint_instance_type", hint->instanceType );
+			event->SetBool( "hint_suppress_rest", hint->suppressRest );
+			gameeventmanager->FireEvent( event );
+		}
+	}
+}
+
+CON_COMMAND_F( survivor_vocalize_hints_reload, "Reloads survivor radial dialogue hint definitions from scripts/radialmenu.txt.", FCVAR_RELEASE )
+{
+	s_bVocalizeHintsLoaded = false;
+	s_VocalizeHints.Purge();
+	LoadSurvivorVocalizeHints();
+}
 
 
 //--------------------------------------------------------------------------------------------------------
@@ -645,7 +847,17 @@ bool CTerrorPlayer::SpeakIfAllowed( AIConcept_t concept, SpeechPriorityType prio
 	}
 
 	m_attemptedSpeechPriority = priority;
-	return Speak( concept, modifiers, pszOutResponseChosen, bufsize, filter );
+	const bool spoken = Speak( concept, modifiers, pszOutResponseChosen, bufsize, filter );
+	if ( spoken )
+	{
+		// The radial smartlook wildcard resolves to a contextual concept before
+		// reaching SpeakIfAllowed. Preserve its radial meaning for manual look.
+		const char *hintConcept = concept.GetStringConcept();
+		if ( priority == SPEECH_PRIORITY_MANUAL && modifiers && Q_stristr( modifiers, "smartlooktype:manual" ) )
+			hintConcept = "smartlook";
+		ShowSurvivorVocalizeHint( this, hintConcept, filter );
+	}
+	return spoken;
 }
 
 

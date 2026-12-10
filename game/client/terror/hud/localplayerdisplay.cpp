@@ -11,9 +11,12 @@
 #include <vgui/isurface.h>
 #include <vgui/ilocalize.h>
 #include "utlvector.h"
+#include "terror/TerrorControlResource.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
+
+extern ConVar gameui_ingame_menu_active;
 
 DECLARE_HUDELEMENT( CHudLocalPlayerDisplay );
 
@@ -64,7 +67,8 @@ void CHudLocalPlayerDisplay::OnPlayerPanelDeleted( Panel *pDeletedPanel )
 void CHudLocalPlayerDisplay::OnScreenSizeChanged(int iOldWide, int iOldTall)
 {
 	BaseClass::OnScreenSizeChanged(iOldWide, iOldTall);
-	LoadControlSettings( "Resource/UI/HUD/LocalPlayerDisplay.res" );
+	if ( !LoadTerrorControlResource( this, "Resource/UI/HUD/LocalPlayerDisplay.res" ) )
+		LoadControlSettings( "Resource/UI/HUD/LocalPlayerDisplay.res" );
 }
 
 
@@ -80,6 +84,11 @@ bool CHudLocalPlayerDisplay::ShouldDraw( void )
 	if ( !CHudElement::ShouldDraw() )
 		return false;
 
+	if ( UseTerrorClassicSurvivorCards() &&
+	     ( gameui_ingame_menu_active.GetBool() || !localPlayer->IsAlive() ||
+	       localPlayer->GetTeamNumber() != TEAM_SURVIVOR ) )
+		return false;
+
 	int displayTeam = localPlayer->GetTeamNumber();
 	if ( localPlayer->GetTeamNumber() == TEAM_SPECTATOR )
 	{
@@ -91,6 +100,8 @@ bool CHudLocalPlayerDisplay::ShouldDraw( void )
 	}
 
 	C_TerrorPlayerResource *playerResource = TerrorPlayerResource();
+	if ( !playerResource || !playerResource->IsConnected( localPlayer->entindex() ) )
+		return false;
 	if ( playerResource && playerResource->IsConnected( localPlayer->entindex() ) )
 	{
 		if ( m_localPlayer )
@@ -108,7 +119,8 @@ void CHudLocalPlayerDisplay::ApplySchemeSettings( vgui::IScheme *pScheme )
 	BaseClass::ApplySchemeSettings( pScheme );
 
 	// load control settings...
-	LoadControlSettings( "Resource/UI/HUD/LocalPlayerDisplay.res" );
+	if ( !LoadTerrorControlResource( this, "Resource/UI/HUD/LocalPlayerDisplay.res" ) )
+		LoadControlSettings( "Resource/UI/HUD/LocalPlayerDisplay.res" );
 
 	SetBgColor( Color( 0, 0, 0, 0 ) );
 	SetPaintBackgroundEnabled( false );

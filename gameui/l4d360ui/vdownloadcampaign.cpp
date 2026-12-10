@@ -9,6 +9,7 @@
 #include "engineinterface.h"
 
 #include "configmanager.h"
+#include "fmtstr.h"
 
 #include "vgui_controls/label.h"
 #include "vgui_controls/controls.h"
@@ -23,6 +24,31 @@
 
 using namespace vgui;
 using namespace L4D360UI;
+
+// Permit web links only; campaign metadata can come from remote sessions.
+static bool NormalizeCampaignWebsite( const char *website, CUtlString &result )
+{
+	if ( !website || !*website )
+		return false;
+	const bool http = !V_strnicmp( website, "http://", 7 );
+	const bool https = !V_strnicmp( website, "https://", 8 );
+	const char *host = website + ( http ? 7 : ( https ? 8 : 0 ) );
+	if ( !*host || *host == '/' || *host == '?' || *host == '#' )
+		return false;
+	for ( const char *p = website; *p; ++p )
+		if ( (unsigned char)*p <= 32 || *p == '\\' || *p == '"' )
+			return false;
+	if ( !http && !https && strchr( website, ':' ) )
+		return false;
+	if ( http || https )
+		result = website;
+	else
+	{
+		result = "http://";
+		result += website;
+	}
+	return true;
+}
 
 //=============================================================================
 DownloadCampaign::DownloadCampaign( Panel *parent, const char *panelName )
@@ -69,6 +95,8 @@ void DownloadCampaign::UpdateText()
 	if ( BtnURL )
 	{
 		BtnURL->SetText( s1 );
+		CUtlString destination;
+		BtnURL->SetEnabled( NormalizeCampaignWebsite( m_webSite.Get(), destination ) );
 	}
 
 	if ( m_fromLobby )
@@ -84,9 +112,19 @@ void DownloadCampaign::UpdateText()
 //=============================================================================
 void DownloadCampaign::SetDataSettings( KeyValues *pSettings )
 {
+	if ( !pSettings )
+		return;
 	m_campaignName = pSettings->GetString( "Game/DownloadInfo/DisplayTitle", "#L4D360UI_CampaignName_Unknown" ); 
 	m_author =       pSettings->GetString( "Game/DownloadInfo/Author", "" );
 	m_webSite =      pSettings->GetString( "Game/DownloadInfo/Website", "" );
+	CUtlString destination;
+	if ( !NormalizeCampaignWebsite( m_webSite.Get(), destination ) )
+	{
+		const uint64 id = pSettings->GetUint64( "Game/DownloadInfo/workshopid", 0 );
+		m_webSite = "";
+		if ( id )
+			m_webSite = CFmtStr( "https://steamcommunity.com/sharedfiles/filedetails/?id=%llu", id ).Access();
+	}
 
 	char const *szFrom = pSettings->GetString( "Game/DownloadInfo/from", "" );
 	m_fromLobby = !Q_stricmp( szFrom, "Lobby" );
@@ -128,14 +166,10 @@ void DownloadCampaign::OnCommand(const char *command)
 	{
 		CUtlString dest;
 
-		if ( V_strnicmp( "http:", m_webSite.Get(), 4 ) != 0 || V_strnicmp( "https:", m_webSite.Get(), 4 ) != 0 )
+		if ( !NormalizeCampaignWebsite( m_webSite.Get(), dest ) )
 		{
-			dest = "http://";
-			dest += m_webSite;
-		}
-		else
-		{
-			dest = m_webSite;
+			CL4DBasePanel::GetSingleton().PlayUISound( UISOUND_INVALID );
+			return;
 		}
 
 		system()->ShellExecute("open", dest.Get() );

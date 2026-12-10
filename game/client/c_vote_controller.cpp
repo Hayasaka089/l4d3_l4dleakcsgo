@@ -15,6 +15,12 @@
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
+#ifdef TERROR
+ConVar sv_vote_global( "sv_vote_global", "0", FCVAR_REPLICATED | FCVAR_RELEASE );
+ConVar sv_vote_count_spectator_votes( "sv_vote_count_spectator_votes", "0", FCVAR_REPLICATED | FCVAR_RELEASE );
+ConVar sv_vote_allow_spectators( "sv_vote_allow_spectators", "0", FCVAR_REPLICATED | FCVAR_RELEASE );
+#endif
+
 IMPLEMENT_CLIENTCLASS_DT(C_VoteController, DT_VoteController, CVoteController)
 	RecvPropInt( RECVINFO( m_activeIssueIndex ), 0, C_VoteController::RecvProxy_VoteType ),
 	RecvPropInt( RECVINFO( m_onlyTeamToVote ) ),
@@ -155,7 +161,14 @@ void C_VoteController::FireGameEvent( IGameEvent *event )
 
 	int team = event->GetInt( "team", TEAM_UNASSIGNED );
 
+#ifdef TERROR
+	const int localTeam = localPlayer->GetTeamNumber();
+	const bool spectatorBallot = localTeam == TEAM_SPECTATOR && sv_vote_count_spectator_votes.GetBool();
+	if ( ( localTeam != TEAM_SURVIVOR && localTeam != TEAM_ZOMBIE && !spectatorBallot ) ||
+	     ( team > TEAM_UNASSIGNED && team != localTeam && !spectatorBallot ) )
+#else
 	if ( team > TEAM_UNASSIGNED && team != localPlayer->GetTeamNumber() )
+#endif
 	{
 		return;
 	}

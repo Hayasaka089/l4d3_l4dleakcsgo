@@ -9,6 +9,8 @@
 #include "survivorattack.h"
 #include "terrorfunctorutils.h"
 #include "abilities/baseability.h"
+#include "abilities/tongueserver.h"
+#include "terrorshared.h"
 #include "weapons/terrorweapon.h"
 #include "terrorgamerules.h"
 #include "director_challenge.h"
@@ -79,6 +81,7 @@ SurvivorActionResult SurvivorAttack::OnStart( SurvivorBot *me, SurvivorAction *p
 	m_injuredDecayTimer.Start( 0.9f );	// to set interval
 
 	m_triggerToggle = false;
+	m_bShootingTongue = false;
 
 	m_target = NULL;
 	m_targetFrame = 0;
@@ -168,7 +171,8 @@ public:
 					if ( !buddy || !buddy->IsAlive() )
 						continue;
 					if ( threat == buddy->GetPounceAttacker() || threat == buddy->GetTongueOwner() ||
-						 threat == buddy->GetPummelAttacker() || threat == buddy->GetJockeyAttacker() )
+						 threat == buddy->GetPummelAttacker() || threat == buddy->GetJockeyAttacker() ||
+						 threat == buddy->GetCarryAttacker() )
 					{
 						const float range = m_me->GetRangeTo( threat );
 						if ( range < m_rescueRange && range < 750.0f && m_me->GetVisionInterface()->IsLineOfSightClearToEntity( threat ) )
@@ -247,6 +251,29 @@ CBaseCombatCharacter *SurvivorAttack::SelectTarget( SurvivorBot *me )
 	ThreatSelector select( me );
 	me->GetIntentionInterface()->ForEachThreat( select );
 
+	// An airborne tongue victim can be outside m_friend[] because it has no usable
+	// nav area. Still prioritize its visible Smoker so normal weapon fire can help.
+	CTerrorPlayer *tongueVictim = me->GetTeamSituation().GetTongueVictim();
+	CTerrorPlayer *tongueOwner = tongueVictim ? tongueVictim->GetTongueOwner() : NULL;
+	if ( !select.m_rescueTarget && tongueVictim && tongueOwner && tongueOwner->IsAlive() &&
+		 tongueOwner->IsA( ZOMBIE_SMOKER ) && tongueOwner->GetTongueVictim() == tongueVictim &&
+		 me->GetVisionInterface()->IsAbleToSee( tongueOwner, IVision::DISREGARD_FOV ) )
+	{
+		select.m_rescueTarget = tongueOwner;
+		select.m_rescueRange = me->GetRangeTo( tongueOwner );
+	}
+
+	// Charger victims can also be off the nav mesh while being carried.
+	CTerrorPlayer *carryVictim = me->GetTeamSituation().GetCarryVictim();
+	CTerrorPlayer *carryAttacker = carryVictim ? carryVictim->GetCarryAttacker() : NULL;
+	if ( !select.m_rescueTarget && carryVictim && carryAttacker && carryAttacker->IsAlive() &&
+		 carryAttacker->IsA( ZOMBIE_CHARGER ) && carryAttacker->GetCarryVictim() == carryVictim &&
+		 me->GetVisionInterface()->IsAbleToSee( carryAttacker, IVision::DISREGARD_FOV ) )
+	{
+		select.m_rescueTarget = carryAttacker;
+		select.m_rescueRange = me->GetRangeTo( carryAttacker );
+	}
+
 	CBaseCombatCharacter *pOldTarget = m_target;
 
 	// if we have a near threat, use it, otherwise use the normal threat assessment
@@ -277,6 +304,244 @@ CBaseCombatCharacter *SurvivorAttack::SelectTarget( SurvivorBot *me )
 }
 
 
+
+
+//----------------------------------------------------------------------------------------------
+// Shooting an exposed tongue is a rescue option, not a new enemy or a special damage path.
+static bool IsTongueRescueGun( CTerrorWeapon *weapon )
+{
+	if ( !weapon || !weapon->HasAmmo() || weapon->GetWeaponID() == WEAPON_GRENADE_LAUNCHER )
+		return false;
+	switch ( weapon->GetWeaponType() )
+	{
+	case WEAPONTYPE_PISTOL:
+	case WEAPONTYPE_SUBMACHINEGUN:
+	case WEAPONTYPE_RIFLE:
+	case WEAPONTYPE_SHOTGUN:
+	case WEAPONTYPE_SNIPER_RIFLE:
+	case WEAPONTYPE_MACHINEGUN:
+		return true;
+	default:
+		return false;
+	}
+}
+
+static bool CanSurvivorBotUsePrimaryFire( CTerrorWeapon *weapon )
+{
+	if ( !weapon )
+		return false;
+
+	switch ( weapon->GetWeaponType() )
+	{
+	case WEAPONTYPE_PISTOL:
+	case WEAPONTYPE_SUBMACHINEGUN:
+	case WEAPONTYPE_RIFLE:
+	case WEAPONTYPE_SHOTGUN:
+	case WEAPONTYPE_SNIPER_RIFLE:
+	case WEAPONTYPE_MACHINEGUN:
+	case WEAPONTYPE_GRENADE_LAUNCHER:
+	case WEAPONTYPE_MELEE:
+	case WEAPONTYPE_CHAINSAW:
+		return true;
+	default:
+		return false;
+	}
+}
+
+static bool IsTongueShotSafe( SurvivorBot *me, const Vector &start, const Vector &dir, float range, bool shotgun )
+{
+	// Don't shoot through teammates, including the victim, or into a nearby alarm or Boomer.
+	const float width = shotgun ? 4.0f : 2.0f;
+	trace_t tr;
+	UTIL_TraceHull( start, start + dir * range, Vector( -width, -width, -width ),
+		Vector( width, width, width ), MASK_SHOT, me, COLLISION_GROUP_NONE, &tr );
+	if ( tr.startsolid || tr.allsolid )
+		return false;
+	if ( tr.m_pEnt && tr.m_pEnt->IsPlayer() && IsASurvivorTeam( tr.m_pEnt->GetTeamNumber() ) )
+		return false;
+
+	const float dangerSpread = shotgun ? 0.5f : 0.8f;
+	const CUtlVector< CBaseEntity * > &forbidden = TheDirector->GetForbiddenTargets();
+	for ( int i = 0; i < forbidden.Count(); ++i )
+	{
+		CBaseEntity *target = forbidden[i];
+		if ( target && me->IsRangeLessThan( target, 1.1f * car_alarm_distance.GetFloat() ) )
+		{
+			Vector toTarget = target->WorldSpaceCenter() - start;
+			toTarget.NormalizeInPlace();
+			if ( DotProduct( dir, toTarget ) > dangerSpread )
+				return false;
+		}
+	}
+
+	if ( !me->IsIT() )
+	{
+		BoomerFilter boomerFilter;
+		CTerrorPlayer *boomer = ToTerrorPlayer( me->GetVisionInterface()->GetClosestRecognized( boomerFilter ) );
+		if ( boomer )
+		{
+			Vector toBoomer = boomer->WorldSpaceCenter() - start;
+			toBoomer.NormalizeInPlace();
+			if ( DotProduct( dir, toBoomer ) > dangerSpread )
+			{
+				AnyoneTooCloseToBoomerCheck check( boomer );
+				if ( !ForEachSurvivor( check ) )
+					return false;
+			}
+		}
+	}
+	return true;
+}
+
+bool SurvivorAttack::TryShootTongue( SurvivorBot *me, CBaseCombatCharacter *threat )
+{
+	extern ConVar SurvivorBotFriendImmobilizedReactionTimeNormal;
+	extern ConVar SurvivorBotFriendImmobilizedReactionTimeHard;
+	extern ConVar SurvivorBotFriendImmobilizedReactionTimeExpert;
+	extern ConVar SurvivorBotFriendImmobilizedReactionTimeVS;
+	extern ConVar TongueBulletRadius;
+
+	if ( SurvivorBotDontShoot.GetBool() || me->IsIncapacitated() ||
+		 me->IsDominatedBySpecialInfected() || me->IsPerformingAction() ||
+		 me->IsActionBeingPerformedOnMe() || me->IsRevivingSomeone() )
+		return false;
+
+	CTerrorPlayer *captive = me->GetTeamSituation().GetTongueVictim();
+	if ( !captive || captive == me || !captive->IsAlive() )
+		return false;
+	CTerrorPlayer *smoker = captive->GetTongueOwner();
+	if ( !smoker || !smoker->IsAlive() || smoker->GetTongueVictim() != captive )
+		return false;
+
+	float reaction = SurvivorBotFriendImmobilizedReactionTimeNormal.GetFloat();
+	if ( CTerrorGameRules::HasPlayerControlledZombies() )
+		reaction = SurvivorBotFriendImmobilizedReactionTimeVS.GetFloat();
+	else if ( GetDifficulty() == DIFFICULTY_IMPOSSIBLE )
+		reaction = SurvivorBotFriendImmobilizedReactionTimeExpert.GetFloat();
+	else if ( GetDifficulty() == DIFFICULTY_HARD )
+		reaction = SurvivorBotFriendImmobilizedReactionTimeHard.GetFloat();
+	if ( me->IsBeingHeroic() )
+		reaction = MIN( reaction, 1.0f );
+	if ( !captive->GetTongueTimer().IsGreaterThen( reaction ) )
+		return false;
+
+	// Keep the normal shove, direct Smoker attack and immediate self-defense priorities.
+	if ( me->IsRangeLessThan( captive, 50.0f ) &&
+		 me->GetVisionInterface()->IsAbleToSee( captive, IVision::DISREGARD_FOV ) )
+		return false;
+	if ( threat && threat != smoker && me->GetIntentionInterface()->IsImmediatelyDangerousTo( me, threat ) &&
+		 ( IsSpecialType( threat->GetClass() ) || me->IsRangeLessThan( threat, 150.0f ) ) )
+		return false;
+	if ( TheDirector->GetWitchCount() > 0 && me->IsAnyWitchCloserThan( z_witch_wander_hear_radius.GetFloat() + 24.0f ) )
+		return false;
+
+	CTongue *tongue = dynamic_cast< CTongue * >( smoker->GetCustomAbility() );
+	if ( !tongue || !tongue->GetNumSegments() || TongueBulletRadius.GetFloat() <= 0.0f )
+		return false;
+
+	CTerrorWeapon *active = me->GetActiveTerrorWeapon();
+	CTerrorWeapon *weapon = active;
+	if ( !IsTongueRescueGun( weapon ) )
+	{
+		weapon = ToTerrorWeapon( me->Weapon_GetSlot( WEAPON_SLOT_PRIMARY ) );
+		if ( !IsTongueRescueGun( weapon ) )
+			weapon = ToTerrorWeapon( me->Weapon_GetSlot( WEAPON_SLOT_SECONDARY ) );
+		if ( !IsTongueRescueGun( weapon ) )
+			return false;
+	}
+
+	const Vector start = me->Weapon_ShootPosition();
+	const bool shotgun = weapon->GetWeaponType() == WEAPONTYPE_SHOTGUN;
+	const float maxRange = shotgun ? 450.0f : 900.0f;
+	// Prefer the actual Smoker if he is visible, within our useful weapon range,
+	// and there is a clear shot rather than a teammate or geometry in the way.
+	Vector toSmoker = smoker->WorldSpaceCenter() - start;
+	const float smokerRange = toSmoker.NormalizeInPlace();
+	if ( smokerRange <= maxRange &&
+		 me->GetVisionInterface()->IsAbleToSee( smoker, IVision::DISREGARD_FOV ) &&
+		 me->GetVisionInterface()->IsLineOfSightClearToEntity( smoker ) )
+	{
+		trace_t tr;
+		UTIL_TraceLine( start, smoker->WorldSpaceCenter(), MASK_SHOT, me, COLLISION_GROUP_NONE, &tr );
+		if ( ( !tr.DidHit() || tr.m_pEnt == smoker ) && IsTongueShotSafe( me, start, toSmoker, smokerRange + 8.0f, shotgun ) )
+			return false;
+	}
+
+	float bestScore = FLT_MAX;
+	Vector bestPoint;
+	Vector view;
+	me->EyeVectors( &view );
+	const int segmentCount = tongue->GetNumSegments();
+	for ( int i = 0; i < segmentCount; ++i )
+	{
+		const Vector a = tongue->GetSegmentStart( i );
+		const Vector b = tongue->GetSegmentEnd( i );
+		if ( ( b - a ).LengthSqr() < 16.0f * 16.0f )
+			continue;
+		// Prefer the middle of an exposed section; also try either side of an obstruction.
+		const float fractions[] = { 0.5f, 0.25f, 0.75f };
+		for ( int j = 0; j < ARRAYSIZE( fractions ); ++j )
+		{
+			const Vector point = a + ( b - a ) * fractions[j];
+			if ( point.DistToSqr( captive->WorldSpaceCenter() ) < 32.0f * 32.0f )
+				continue;
+			Vector dir = point - start;
+			const float distance = dir.NormalizeInPlace();
+			if ( distance < 32.0f || distance > maxRange )
+				continue;
+			const float score = distance + 100.0f * ( 1.0f - DotProduct( view, dir ) );
+			if ( score >= bestScore )
+				continue;
+			trace_t tr;
+			UTIL_TraceLine( start, point, MASK_SHOT, me, COLLISION_GROUP_NONE, &tr );
+			if ( tr.DidHit() || !me->GetVisionInterface()->IsAbleToSee( point, IVision::DISREGARD_FOV ) )
+				continue;
+			if ( !IsTongueShotSafe( me, start, dir, distance + 8.0f, shotgun ) )
+				continue;
+			bestScore = score;
+			bestPoint = point;
+		}
+	}
+	if ( bestScore == FLT_MAX )
+		return false;
+
+	if ( weapon != active )
+	{
+		me->ReleaseFireButton();
+		m_triggerToggle = false;
+		me->Weapon_Switch( weapon );
+		return true;
+	}
+
+	me->GetBodyInterface()->AimHeadTowards( bestPoint, IBody::CRITICAL, 0.35f, NULL, "Shooting the exposed tongue to save a friend" );
+	// Verify the actual view ray with the same segment test used by bullets. Never apply
+	// damage directly; normal weapon spread, reload, penetration and tongue health apply.
+	trace_t aimTrace;
+	UTIL_TraceLine( start, start + view * maxRange, MASK_SHOT, me, COLLISION_GROUP_NONE, &aimTrace );
+	ClipTraceToTongue clip( start, aimTrace.endpos );
+	clip( smoker );
+	const float safeTongueRange = ( clip.m_tongue == tongue ) ?
+		( clip.m_tonguePos - start ).Length() + 8.0f : maxRange;
+	if ( !weapon->IsReloading() && weapon->GetMaxClip1() > 0 && weapon->Clip1() <= 0 )
+		me->PressReloadButton();
+	if ( weapon->IsReloading() || ( weapon->GetMaxClip1() > 0 && weapon->Clip1() <= 0 ) ||
+		 !me->GetBodyInterface()->IsHeadSteady() || me->GetBodyInterface()->GetHeadSteadyDuration() < 0.3f ||
+		 clip.m_tongue != tongue || clip.m_flTongueDist >= MIN( TongueBulletRadius.GetFloat(), 4.0f ) ||
+		 !IsTongueShotSafe( me, start, view, safeTongueRange, shotgun ) )
+	{
+		me->ReleaseFireButton();
+		m_triggerToggle = false;
+		return true;
+	}
+
+	// Pulse the trigger like the normal combat behavior, including semi-auto weapons.
+	if ( m_triggerToggle )
+		me->ReleaseFireButton();
+	else
+		me->PressFireButton( 0.1f );
+	m_triggerToggle = !m_triggerToggle;
+	return true;
+}
 
 
 //----------------------------------------------------------------------------------------------
@@ -315,8 +580,17 @@ bool SurvivorAttack::FireWeapon( SurvivorBot *me )
 		return false;
 	}
 
-	// This is a major reason bots stop helping someone up. (bots:sjb)
-	if( me->IsRevivingSomeone() )
+	// IN_ATTACK also throws/uses items in Source. Only actual combat weapons may fire here.
+	if ( !CanSurvivorBotUsePrimaryFire( me->GetActiveTerrorWeapon() ) )
+	{
+		me->ReleaseFireButton();
+		m_triggerToggle = false;
+		return false;
+	}
+
+	// Do not interrupt a revive or an active medical use with combat input.
+	if ( me->IsRevivingSomeone() || me->IsPerformingAction( USE_ACTION_HEALING ) ||
+		 me->IsActionBeingPerformedOnMe( USE_ACTION_HEALING ) )
 	{
 		return false;
 	}
@@ -548,6 +822,7 @@ bool SurvivorAttack::FireWeapon( SurvivorBot *me )
 				// safe to fire
 				// if we're using an automatic weapon, hold in the fire button
 				if ( me->IsWieldingWeaponOfType( WEAPONTYPE_SUBMACHINEGUN ) ||
+					 me->IsWieldingWeaponOfType( WEAPONTYPE_MACHINEGUN ) ||
 					 me->IsWieldingWeaponOfType( WEAPONTYPE_RIFLE ) ||
 					 me->IsWieldingWeaponOfType( WEAPONTYPE_CHAINSAW ) )
 				{
@@ -633,6 +908,12 @@ SurvivorActionResult SurvivorAttack::Update( SurvivorBot *me, float interval )
 {
 	if ( me->GetLocomotionInterface()->IsUsingLadder() )
 	{
+		if ( m_bShootingTongue )
+		{
+			me->ReleaseFireButton();
+			m_bShootingTongue = false;
+			m_triggerToggle = false;
+		}
 		if ( me->GetTimeSinceAttackedByEnemy() < 1.0f )
 		{
 			// get the hell off this ladder
@@ -646,6 +927,12 @@ SurvivorActionResult SurvivorAttack::Update( SurvivorBot *me, float interval )
 	// if we're blind and IT, flail around madly!
 	if ( IsBlindedByVomit( me ) )
 	{
+		if ( m_bShootingTongue )
+		{
+			me->ReleaseFireButton();
+			m_bShootingTongue = false;
+			m_triggerToggle = false;
+		}
 		if ( m_meleeTimer.IsElapsed() )
 		{
 			m_meleeTimer.Start( RandomFloat( 0.5f, 1.0f ) );
@@ -662,8 +949,7 @@ SurvivorActionResult SurvivorAttack::Update( SurvivorBot *me, float interval )
 		{
 			if ( !m_bChasing )
 			{
-				me->GetIntentionInterface()->PushLegsStack( new SurvivorLegsApproach( m_target ) );
-				m_bChasing = true;
+				m_bChasing = me->GetIntentionInterface()->PushLegsStack( new SurvivorLegsApproach( m_target ) );
 			}
 		}
 		else
@@ -685,6 +971,19 @@ SurvivorActionResult SurvivorAttack::Update( SurvivorBot *me, float interval )
 	if ( victim && me->IsDebugging( NEXTBOT_BEHAVIOR | NEXTBOT_LOOK_AT ) )
 	{
 		NDebugOverlay::HorzArrow( me->WorldSpaceCenter(), victim->WorldSpaceCenter(), 2.0f, 255, 0, 0, 255, true, NDEBUG_PERSIST_TILL_NEXT_SERVER );
+	}
+
+	// An exposed Smoker tongue is a fallback when ordinary rescue attacks are unavailable.
+	if ( TryShootTongue( me, victim ) )
+	{
+		m_bShootingTongue = true;
+		return Continue();
+	}
+	if ( m_bShootingTongue )
+	{
+		me->ReleaseFireButton();
+		m_triggerToggle = false;
+		m_bShootingTongue = false;
 	}
 
 	// grab our weapon and aim at the bad guys
@@ -841,6 +1140,12 @@ SurvivorActionResult SurvivorAttack::Update( SurvivorBot *me, float interval )
 //----------------------------------------------------------------------------------------------
 void SurvivorAttack::OnEnd( SurvivorBot *me, SurvivorAction *nextAction )
 {
+	if ( m_bShootingTongue )
+	{
+		me->ReleaseFireButton();
+		m_bShootingTongue = false;
+		m_triggerToggle = false;
+	}
 	if ( m_bChasing )
 	{
 		me->GetIntentionInterface()->PopLegsStack();
@@ -852,6 +1157,12 @@ void SurvivorAttack::OnEnd( SurvivorBot *me, SurvivorAction *nextAction )
 //----------------------------------------------------------------------------------------------
 SurvivorActionResult SurvivorAttack::OnSuspend( SurvivorBot *me, SurvivorAction *interruptingAction )
 {
+	if ( m_bShootingTongue )
+	{
+		me->ReleaseFireButton();
+		m_bShootingTongue = false;
+		m_triggerToggle = false;
+	}
 	if ( m_bChasing )
 	{
 		me->GetIntentionInterface()->PopLegsStack();
@@ -896,6 +1207,10 @@ void SurvivorAttack::EquipBestWeapon( SurvivorBot *me ) const
 {
 	// Verify we have a me!
 	if ( !me )
+		return;
+
+	// Don't interrupt a revive or a medical use action by switching weapons.
+	if ( me->IsRevivingSomeone() || me->IsPerformingAction() || me->IsActionBeingPerformedOnMe() )
 		return;
 
 	// Verify you have an active weapon - if not you don't need to switch it out!
@@ -982,14 +1297,15 @@ void SurvivorAttack::EquipBestWeapon( SurvivorBot *me ) const
 
 				const float switchToPistolRange = 300.0f;
 				const float switchAwayFromPistolRange = 500.0f;
-				if ( flRangeToTarget < switchToPistolRange && pPistol )
-				{
-					// too close for Hunting Rifle, use pistol(s)
-					me->Weapon_Switch( pSecondaryWeapon );	
-				}
-				else if( flRangeToTarget < switchToMeleeRange && pMeleeWeapon && bIsMeleeAppropriate )
+				// At close range, melee takes priority over a pistol when both are available.
+				if ( flRangeToTarget < switchToMeleeRange && pMeleeWeapon && bIsMeleeAppropriate )
 				{
 					me->Weapon_Switch( pMeleeWeapon );
+				}
+				else if ( flRangeToTarget < switchToPistolRange && pPistol )
+				{
+					// too close for Hunting Rifle, use pistol(s)
+					me->Weapon_Switch( pPistol );
 				}
 				else if ( flRangeToTarget > switchAwayFromPistolRange )
 				{
@@ -1009,8 +1325,9 @@ void SurvivorAttack::EquipBestWeapon( SurvivorBot *me ) const
 		return;
 	}
 
-	// no ammo for rifle - must use our secondary weapon.
-	me->Weapon_Switch( pSecondaryWeapon );	
+	// no ammo for rifle - must use our secondary weapon, if one exists.
+	if ( pSecondaryWeapon )
+		me->Weapon_Switch( pSecondaryWeapon );
 }
 
 

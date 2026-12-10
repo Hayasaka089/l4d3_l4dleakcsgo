@@ -22,14 +22,17 @@ public:
 	~C_SurvivorDeathModel();
 
 	C_TerrorPlayer *GetPlayer( void );
+	C_BaseEntity *GetCorpseRagdoll() const { return m_hCorpseRagdoll.Get(); }
 
 	virtual void ReceiveMessage( int classID, bf_read &msg );
+	int DrawModel( int flags, const RenderableInstance_t &instance ) override;
 
 	// so we match the usable state of the server and correctly predict the helping hand
 	virtual int	ObjectCaps( void ) { return BaseClass::ObjectCaps() | FCAP_DONT_SAVE; }
 
 private:
 	CNetworkVar( SurvivorCharacterType, m_nCharacterType );
+	CHandle<C_BaseEntity> m_hCorpseRagdoll;
 };
 
 extern CUtlVector< C_SurvivorDeathModel * > g_DeadSurvivors;

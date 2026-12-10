@@ -6,6 +6,7 @@
 
 #include "healthpanel.h"
 #include "terrorclient.h"
+#include "terror/UiStyleManager.h"
 #include <vgui/isurface.h>
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -24,6 +25,16 @@ HealthPanel::HealthPanel( vgui::Panel *parent, const char *panelName ) : BaseCla
 {
 	m_healthBufferDecayStartTime = 0.0f;
 	m_isLocalPlayer = false;
+	m_health = -1;
+	m_healthBuffer = 0;
+	m_maxHealth = 1;
+	m_isGoingToDie = false;
+	m_isIncapacitated = false;
+	m_bDrawMaterialHealthBars = false;
+	m_healthBar = m_healthBarBackground = m_healthBarOutline = -1;
+	m_healthBarMonochrome = m_healthBarMonochrome_Ticks = -1;
+	for ( int i = 0; i < NUM_HEALTH_LEVELS; ++i )
+		m_healthBarsByLevel[i] = m_healthBarsByLevel_Ticks[i] = -1;
 }
 
 void HealthPanel::ApplySettings( KeyValues *inResourceData )
@@ -42,9 +53,10 @@ void HealthPanel::ApplySettings( KeyValues *inResourceData )
 	SetTextureId( inResourceData->GetString( "healthbar_image_low_ticks", NULL ), m_healthBarsByLevel_Ticks[HEALTH_CRITICAL] );
 	SetTextureId( inResourceData->GetString( "healthbar_image_grey_ticks", NULL ), m_healthBarMonochrome_Ticks );
 
-	SetTextureId( "vgui/healthbar_white", m_healthBar );
-	SetTextureId( "vgui/healthbar_grey", m_healthBarBackground );
-	SetTextureId( "vgui/hud/s_healthbar_outline", m_healthBarOutline );
+	const bool classic = CUiStyleManager::Get().IsStyle( CUiStyleManager::UI_L4D1 );
+	SetTextureId( classic ? "vgui/hud/l4d1/healthbar_white" : "vgui/healthbar_white", m_healthBar );
+	SetTextureId( classic ? "vgui/hud/l4d1/healthbar_grey" : "vgui/healthbar_grey", m_healthBarBackground );
+	SetTextureId( classic ? "vgui/hud/l4d1/s_healthbar_outline" : "vgui/hud/s_healthbar_outline", m_healthBarOutline );
 
 	BaseClass::ApplySettings( inResourceData );
 }
@@ -94,7 +106,7 @@ void HealthPanel::UpdateHealth( int health, int healthBuffer, int maxHealth, boo
 	}
 	m_health = health;
 	m_healthBuffer = healthBuffer;
-	m_maxHealth = maxHealth;
+	m_maxHealth = MAX( 1, maxHealth );
 	m_isGoingToDie = isGoingToDie;
 	m_isIncapacitated = isIncapacitated;
 	m_isLocalPlayer = isLocalPlayer;
@@ -242,6 +254,12 @@ void HealthPanel::PaintHealthBar( int iMaterial, float flMinPercent, float flMax
 
 	int wide, tall;
 	GetSize( wide, tall );
+	if ( wide <= 0 || tall <= 0 )
+		return;
+	flMinPercent = clamp( flMinPercent, 0.0f, 1.0f );
+	flMaxPercent = clamp( flMaxPercent, flMinPercent, 1.0f );
+	if ( flMaxPercent <= flMinPercent )
+		return;
 
 	int iStartingX = (int)( x + ( wide * flMinPercent ) );
 	int iEndingX = (int)( x + ( wide * flMaxPercent ) );
@@ -252,12 +270,6 @@ void HealthPanel::PaintHealthBar( int iMaterial, float flMinPercent, float flMax
 		vgui::surface()->DrawFilledRect( iStartingX, y, iEndingX, y + tall );
 		return;
 	}
-
-	if ( flMinPercent < 0.0f )
-		flMinPercent = 0.0f;
-
-	if ( flMaxPercent > 1.0f )
-		flMaxPercent = 1.0f;
 
 	vgui::surface()->DrawSetTexture( iMaterial );
 	vgui::surface()->DrawSetColor( Color( 255, 255, 255, GetAlpha() ) );
@@ -332,6 +344,8 @@ void HealthPanel::Paint( void )
 		x = y = m_inset;
 		wide -= m_inset*2;
 		tall -= m_inset*2;
+		if ( wide <= 0 || tall <= 0 )
+			return;
 
 		if ( m_isIncapacitated )
 		{

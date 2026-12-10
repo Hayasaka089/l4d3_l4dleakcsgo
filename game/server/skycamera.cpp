@@ -17,6 +17,20 @@ CEntityClassList<CSkyCamera> g_SkyList;
 template <> CSkyCamera *CEntityClassList<CSkyCamera>::m_pClassList = NULL;
 
 CHandle<CSkyCamera> g_hActiveSkybox = NULL;
+#ifdef TERROR
+static CHandle<CSkyCamera> g_hEnvironmentSkyCamera;
+
+CSkyCamera *GetEnvironmentSkyCamera()
+{
+	return g_hEnvironmentSkyCamera.Get();
+}
+
+void SetEnvironmentSkyCamera( CSkyCamera *camera )
+{
+	g_hEnvironmentSkyCamera = camera;
+}
+#endif
+
 
 #ifdef PORTAL2
 
@@ -40,13 +54,31 @@ static ConCommand skybox_swap("skybox_swap", CC_SkyboxSwap, "Swap through the sk
 //-----------------------------------------------------------------------------
 // Retrives the current skycamera
 //-----------------------------------------------------------------------------
-CSkyCamera*	GetCurrentSkyCamera()
+#ifdef TERROR
+CSkyCamera *GetMapSkyCamera()
+#else
+static CSkyCamera *GetMapSkyCamera()
+#endif
 {
 	if (g_hActiveSkybox.Get() == NULL)
 	{
-		g_hActiveSkybox = GetSkyCameraList();
+		CSkyCamera *camera = GetSkyCameraList();
+#ifdef TERROR
+		while ( camera && camera->m_bEnvironmentOnly )
+			camera = camera->m_pNext;
+#endif
+		g_hActiveSkybox = camera;
 	}
 	return g_hActiveSkybox.Get();
+}
+
+CSkyCamera *GetCurrentSkyCamera()
+{
+#ifdef TERROR
+	if ( CSkyCamera *camera = GetEnvironmentSkyCamera() )
+		return camera;
+#endif
+	return GetMapSkyCamera();
 }
 
 CSkyCamera*	GetSkyCameraList()
@@ -59,6 +91,10 @@ CSkyCamera*	GetSkyCameraList()
 LINK_ENTITY_TO_CLASS( sky_camera, CSkyCamera );
 
 BEGIN_DATADESC( CSkyCamera )
+#ifdef TERROR
+	DEFINE_KEYFIELD( m_bEnvironmentOnly, FIELD_BOOLEAN, "environment_only" ),
+	DEFINE_FIELD( m_bClipNearSpecified, FIELD_BOOLEAN ),
+#endif
 
 	DEFINE_KEYFIELD( m_skyboxData.scale, FIELD_INTEGER, "scale" ),
 	DEFINE_FIELD( m_skyboxData.origin, FIELD_VECTOR ),
@@ -121,6 +157,10 @@ static const char *s_pBogusFogMaps[] =
 //-----------------------------------------------------------------------------
 CSkyCamera::CSkyCamera()
 {
+#ifdef TERROR
+	m_bEnvironmentOnly = false;
+	m_bClipNearSpecified = false;
+#endif
 	g_SkyList.Insert( this );
 	m_skyboxData.fog.maxdensity = 1.0f;
 	m_skyboxData.fog.HDRColorScale = 1.0f;
@@ -184,3 +224,12 @@ void CSkyCamera::InputActivateSkybox( inputdata_t &inputdata )
 {
 	g_hActiveSkybox = this;
 }
+
+#ifdef TERROR
+bool CSkyCamera::KeyValue( const char *key, const char *value )
+{
+	if ( !Q_stricmp( key, "clip_3D_skybox_near_to_world_far" ) )
+		m_bClipNearSpecified = true;
+	return BaseClass::KeyValue( key, value );
+}
+#endif

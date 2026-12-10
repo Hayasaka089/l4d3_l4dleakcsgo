@@ -14,6 +14,7 @@
 #include "ammodef.h"
 #include "vprof.h"
 #include "survivorbot/survivorbotclient.h"
+#include "clientterrorplayer.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -679,6 +680,15 @@ bool CIconLesson::ShouldDisplay( void ) const
 {
 	VPROF_BUDGET( "CIconLesson::ShouldDisplay", "GameInstructor" );
 
+	if ( !Q_strncmp( GetName(), "survivor_vocalize_", sizeof( "survivor_vocalize_" ) - 1 ) )
+	{
+		const C_TerrorPlayer *pSpeaker = dynamic_cast< const C_TerrorPlayer * >( m_hIconTarget.Get() );
+		const C_BasePlayer *pLocal = GetGameInstructor().GetLocalPlayer();
+		if ( !pSpeaker || !pLocal || pSpeaker == pLocal || !pSpeaker->IsAlive() || !pLocal->IsAlive() ||
+			!pSpeaker->IsOnASurvivorTeam() || pSpeaker->GetTeamNumber() != pLocal->GetTeamNumber() )
+			return false;
+	}
+
 	if ( !DoDelayedPlayerSwaps() )
 	{
 		return false;
@@ -828,6 +838,19 @@ void CIconLesson::PresentEnd( void )
 void CIconLesson::UpdateLocatorTarget( CLocatorTarget *pLocatorTarget, C_BaseEntity *pIconTarget )
 {
 	pLocatorTarget->m_vecOrigin = pIconTarget->WorldSpaceCenter() + m_vecIconOffset;
+
+	// Keep the experimental vocalization marker above the native TargetID
+	// anchor, even when the survivor crouches or changes animation.
+	if ( !Q_strncmp( GetName(), "survivor_vocalize_", sizeof( "survivor_vocalize_" ) - 1 ) )
+	{
+		C_TerrorPlayer *pSpeaker = dynamic_cast< C_TerrorPlayer * >( pIconTarget );
+		if ( pSpeaker )
+		{
+			extern ConVar hud_targetid_name_height;
+			pLocatorTarget->m_vecOrigin = pSpeaker->GetRenderOrigin();
+				pLocatorTarget->m_vecOrigin.z += pSpeaker->GetPlayerNameZOffset() + hud_targetid_name_height.GetFloat() + m_vecIconOffset.z;
+		}
+	}
 
 	const char *pchDisplayParamText = m_szDisplayParamText.String();
 

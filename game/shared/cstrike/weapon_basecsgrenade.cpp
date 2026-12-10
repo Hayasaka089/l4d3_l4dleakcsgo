@@ -34,6 +34,9 @@
 
 #define GRENADE_TIMER	1.5f //Seconds
 
+ConVar survivor_can_pass_throwers( "survivor_can_pass_throwers", "0", FCVAR_REPLICATED | FCVAR_RELEASE,
+    "Pass an unprimed throwable to a teammate with secondary attack.", true, 0.0f, true, 1.0f );
+
 
 IMPLEMENT_NETWORKCLASS_ALIASED( BaseCSGrenade, DT_BaseCSGrenade )
 
@@ -189,6 +192,43 @@ bool CBaseCSGrenade::Holster( CBaseCombatWeapon *pSwitchingTo )
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
+// L4D3: use L4D2's native weapon drop/handoff, not CS grenade underhand logic.
+void CBaseCSGrenade::SecondaryAttack()
+{
+    CTerrorPlayer *owner = GetPlayerOwner();
+    if ( survivor_can_pass_throwers.GetBool() && owner && owner->IsAlive() &&
+         owner->GetTeamNumber() == TEAM_SURVIVOR && !owner->IsIncapacitated() && owner->CanAttack() &&
+         owner->GetActiveWeapon() == this && IsWeaponVisible() && GetSlot() == WEAPON_SLOT_GRENADES &&
+         !m_bPinPulled && !m_bRedraw && !m_isGoingToRoll && m_fThrowTime <= 0.0f &&
+         m_flNextSecondaryAttack <= gpGlobals->curtime && GetPrimaryAmmoType() >= 0 &&
+         owner->GetAmmoCount( GetPrimaryAmmoType() ) > 0 )
+    {
+        Vector forward;
+        owner->EyeVectors( &forward );
+        trace_t tr;
+        UTIL_TraceLine( owner->EyePosition(), owner->EyePosition() + forward * 90.0f,
+                        MASK_PLAYERSOLID, owner, COLLISION_GROUP_NONE, &tr );
+        CTerrorPlayer *target = ToTerrorPlayer( tr.m_pEnt );
+        if ( target && target != owner && target->IsAlive() && target->GetTeamNumber() == owner->GetTeamNumber() &&
+             !target->IsIncapacitated() && !target->IsDominatedBySpecialInfected() && !target->Weapon_GetSlot( GetSlot() ) )
+        {
+#ifdef GAME_DLL
+            if ( owner->ThrowWeapon( this, target, 512.0f ) )
+            {
+                OnDropped( owner, target );
+                return;
+            }
+#else
+            // Prediction suppresses a false shove; server owns inventory and transfer.
+            m_flNextSecondaryAttack = gpGlobals->curtime + 0.5f;
+            m_flNextPrimaryAttack = MAX( float( m_flNextPrimaryAttack ), gpGlobals->curtime + 0.5f );
+            return;
+#endif
+        }
+    }
+    BaseClass::SecondaryAttack();
+}
+
 void CBaseCSGrenade::PrimaryAttack()
 {
 	if ( m_bRedraw || m_bPinPulled || m_isGoingToRoll || m_fThrowTime > 0.0f )

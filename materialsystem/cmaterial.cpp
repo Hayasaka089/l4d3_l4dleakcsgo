@@ -1230,7 +1230,7 @@ bool CMaterial::ParseMaterialFlag( KeyValues* pParseValue, IMaterialVar* pFlagVa
 }
 
 
-ConVar mat_reduceparticles( "mat_reduceparticles",  "0" );
+ConVar mat_reduceparticles( "mat_reduceparticles",  "0" , FCVAR_RELEASE);
 
 extern ConVar gpu_level;
 bool CMaterial::ShouldSkipVar( KeyValues *pVar, bool *pWasConditional )

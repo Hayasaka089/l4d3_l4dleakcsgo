@@ -27,12 +27,20 @@ SurvivorGivePillsToFriend::SurvivorGivePillsToFriend( CTerrorPlayer *teammate ) 
 //-----------------------------------------------------------------------------------------------------------------
 SurvivorActionResult SurvivorGivePillsToFriend::Update( SurvivorBot *me, float interval )
 {
+	if ( !me || !me->IsAlive() || me->IsIncapacitated() || me->IsDominatedBySpecialInfected() )
+		return Done( "Cannot give medication right now" );
+
 	CTerrorPlayer *buddy = (CTerrorPlayer *)m_object.Get();
 
 	if ( !buddy || !buddy->IsAlive() )
 	{
 		return Done( "Friend is dead and/or gone" );
 	}
+
+	// Match the original 1000-unit travel budget used when selecting a patient.
+	if ( !me->IsRangeLessThan( buddy, 1000.0f ) ||
+		 me->GetTeamSituation().HasNearbyPinnedFriend( 400.0f ) )
+		return Done( "Medication recipient too far away or a teammate needs rescue" );
 
 	CBaseCombatWeapon *pPillSlotWeapon = me->Weapon_GetSlot( WEAPON_SLOT_PAINPILLS );
 
@@ -88,7 +96,12 @@ SurvivorActionResult SurvivorGivePillsToFriend::Update( SurvivorBot *me, float i
 	me->ReleaseWalkButton();
 
 	// equip the item so we can give it away
-	me->Weapon_Switch( pPills );
+	if ( me->GetActiveWeapon() != pPills )
+	{
+		if ( !me->Weapon_Switch( pPills ) )
+			return Done( "Cannot equip medication" );
+		return Continue();
+	}
 
 	return SurvivorUseObject::Update( me, interval );
 }
@@ -113,7 +126,8 @@ void SurvivorGivePillsToFriend::OnStartUse( SurvivorBot *me )
 //-----------------------------------------------------------------------------------------------------------------
 void SurvivorGivePillsToFriend::OnEnd( SurvivorBot *me, SurvivorAction *nextAction )
 {
-	// take out our weapon again (if we failed to give pills)
+	// Do not carry a medication-transfer input into the next weapon.
+	me->ReleaseMeleeButton();
 	me->EquipWeapon();
 
 	BaseClass::OnEnd( me, nextAction );

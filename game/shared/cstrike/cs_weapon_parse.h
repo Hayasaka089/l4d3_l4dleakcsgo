@@ -121,6 +121,13 @@ enum CSWeaponID
 	WEAPON_AMMO,	// fake weapon - not tied to a class
 	WEAPON_UPGRADE_ITEM,
 
+	// Legacy L4D weapons restored for explicit testing. Appended to preserve
+	// every existing weapon/instructor/network index.
+	WEAPON_FLARE,
+	WEAPON_FLASH,
+	WEAPON_LAW_ROCKET,
+	WEAPON_SURVIVORFIST,
+
 	WEAPON_MAX,		// number of weapons weapon index
 };
 

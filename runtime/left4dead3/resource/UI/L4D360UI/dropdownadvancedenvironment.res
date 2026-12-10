@@ -1,0 +1,15 @@
+"Resource/UI/L4D360UI/dropdownadvancedenvironment.res"
+{
+ "PnlBackground" { "ControlName" "Panel" "wide" "245" "tall" "225" "paintbackground" "1" "paintborder" "1" }
+ "Btn0" { "ControlName" "L4D360HybridButton" "fieldName" "Btn0" "xpos" "0" "ypos" "0" "wide" "239" "tall" "20" "visible" "1" "enabled" "1" "labelText" "#L4D360UI_Environment_Default" "style" "FlyoutMenuButton" "command" "EnvironmentDefault" "OnlyActiveUser" "1" }
+ "Btn1" { "ControlName" "L4D360HybridButton" "fieldName" "Btn1" "xpos" "0" "ypos" "20" "wide" "239" "tall" "20" "visible" "1" "enabled" "1" "labelText" "#L4D360UI_Environment_Random" "style" "FlyoutMenuButton" "command" "EnvironmentRandom" "OnlyActiveUser" "1" }
+ "Btn2" { "ControlName" "L4D360HybridButton" "fieldName" "Btn2" "xpos" "0" "ypos" "40" "wide" "239" "tall" "20" "visible" "1" "enabled" "1" "labelText" "#L4D360UI_Environment_Day" "style" "FlyoutMenuButton" "command" "EnvironmentDay" "OnlyActiveUser" "1" }
+ "Btn3" { "ControlName" "L4D360HybridButton" "fieldName" "Btn3" "xpos" "0" "ypos" "60" "wide" "239" "tall" "20" "visible" "1" "enabled" "1" "labelText" "#L4D360UI_Environment_Noon" "style" "FlyoutMenuButton" "command" "EnvironmentNoon" "OnlyActiveUser" "1" }
+ "Btn4" { "ControlName" "L4D360HybridButton" "fieldName" "Btn4" "xpos" "0" "ypos" "80" "wide" "239" "tall" "20" "visible" "1" "enabled" "1" "labelText" "#L4D360UI_Environment_Night" "style" "FlyoutMenuButton" "command" "EnvironmentNight" "OnlyActiveUser" "1" }
+ "Btn5" { "ControlName" "L4D360HybridButton" "fieldName" "Btn5" "xpos" "0" "ypos" "100" "wide" "239" "tall" "20" "visible" "1" "enabled" "1" "labelText" "#L4D360UI_Environment_Rain" "style" "FlyoutMenuButton" "command" "EnvironmentRain" "OnlyActiveUser" "1" }
+ "Btn6" { "ControlName" "L4D360HybridButton" "fieldName" "Btn6" "xpos" "0" "ypos" "120" "wide" "239" "tall" "20" "visible" "1" "enabled" "1" "labelText" "#L4D360UI_Environment_Dawn" "style" "FlyoutMenuButton" "command" "EnvironmentDawn" "OnlyActiveUser" "1" }
+ "Btn7" { "ControlName" "L4D360HybridButton" "fieldName" "Btn7" "xpos" "0" "ypos" "140" "wide" "239" "tall" "20" "visible" "1" "enabled" "1" "labelText" "#L4D360UI_Environment_Afternoon" "style" "FlyoutMenuButton" "command" "EnvironmentAfternoon" "OnlyActiveUser" "1" }
+ "Btn8" { "ControlName" "L4D360HybridButton" "fieldName" "Btn8" "xpos" "0" "ypos" "160" "wide" "239" "tall" "20" "visible" "1" "enabled" "1" "labelText" "#L4D360UI_Environment_Sunset" "style" "FlyoutMenuButton" "command" "EnvironmentSunset" "OnlyActiveUser" "1" }
+ "Btn9" { "ControlName" "L4D360HybridButton" "fieldName" "Btn9" "xpos" "0" "ypos" "180" "wide" "239" "tall" "20" "visible" "1" "enabled" "1" "labelText" "#L4D360UI_Environment_Dusk" "style" "FlyoutMenuButton" "command" "EnvironmentDusk" "OnlyActiveUser" "1" }
+ "BtnAny" { "ControlName" "L4D360HybridButton" "fieldName" "BtnAny" "wide" "239" "tall" "20" "visible" "0" "labelText" "#L4D360UI_AdvancedFilters_Any" "style" "FlyoutMenuButton" "command" "EnvironmentAny" "OnlyActiveUser" "1" }
+}

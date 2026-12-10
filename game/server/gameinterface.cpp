@@ -222,6 +222,51 @@ IASW_Mission_Chooser *missionchooser = NULL;
 
 #ifdef TERROR
 IMatchExtL4D *g_pMatchExtL4D = NULL;
+
+static ConVar sv_addonconfig_override( "sv_addonconfig_override", "-1", FCVAR_NOTIFY | FCVAR_RELEASE,
+	"Addon policy: -1=addonconfig.cfg, 0=allow replacements, 1=block replacements.", true, -1.0f, true, 1.0f );
+
+static bool ResolveAddonRestriction( KeyValues *config, const char *mode, const char *base, int overrideValue )
+{
+	if ( overrideValue >= 0 )
+		return overrideValue != 0;
+	if ( !config )
+		return false;
+	KeyValues *value = mode && *mode ? config->FindKey( mode, false ) : NULL;
+	if ( !value && base && *base )
+		value = config->FindKey( base, false );
+	if ( !value )
+		value = config->FindKey( "default", false );
+	return value && value->GetInt() != 0;
+}
+
+// The engine already owns replacement-addon mounting. Resolve only the
+// server's policy here, preserving custom campaign and mode availability.
+class CL4D2AddonPolicy : public CAutoGameSystem
+{
+public:
+	CL4D2AddonPolicy() : CAutoGameSystem( "L4D2AddonPolicy" ) {}
+	virtual void LevelInitPreEntity()
+	{
+		ConVarRef allow( "sv_allow_client_addons", true );
+		if ( !allow.IsValid() )
+			return;
+		extern ConVar mp_gamemode;
+		const char *mode = mp_gamemode.GetString();
+		KeyValues *modeInfo = g_pMatchExtL4D ? g_pMatchExtL4D->GetGameModeInfo( mode ) : NULL;
+		const char *base = modeInfo ? modeInfo->GetString( "base", mode ) : mode;
+		KeyValues *config = new KeyValues( "RestrictAddons" );
+		KeyValues::AutoDelete cleanup( config );
+		const bool loaded = config->LoadFromFile( filesystem, "cfg/addonconfig.cfg", "MOD" );
+		const int overrideValue = sv_addonconfig_override.GetInt();
+		// No configuration: leave the native administrator setting alone.
+		if ( !loaded && overrideValue < 0 )
+			return;
+		const bool restricted = ResolveAddonRestriction( loaded ? config : NULL, mode, base, overrideValue );
+		allow.SetValue( !restricted );
+	}
+};
+static CL4D2AddonPolicy g_L4D2AddonPolicy;
 #endif
 
 IGameSystem *SoundEmitterSystem();
@@ -2242,6 +2287,9 @@ void CServerGameDLL::ApplyGameSettings( KeyValues *pKV )
 	// map launch comes in (it might be nested under reservation
 	// processing)
 	bool bAlreadyLoadingMap = false;
+#ifdef TERROR
+	bool bLocalHostLaunch = false;
+#endif
 	if ( !Q_stricmp( pKV->GetName(), "::ExecGameTypeCfg" ) )
 	{
 		if ( !engine )
@@ -2280,6 +2328,23 @@ void CServerGameDLL::ApplyGameSettings( KeyValues *pKV )
 			return;
 		}
 
+		// Recover rules only for the exact pending local host launch.
+		// Manual maps, clients and dedicated servers keep their existing behavior.
+		if ( !engine->IsDedicatedServer() && g_pMatchFramework )
+		{
+			IMatchSession *session = g_pMatchFramework->GetMatchSession();
+			KeyValues *host = session ? session->GetSessionSettings() : NULL;
+			if ( host && !Q_stricmp( host->GetString( "system/type" ), "host" ) &&
+			     !Q_stricmp( host->GetString( "system/lock" ), "loading" ) &&
+			     !Q_stricmp( host->GetString( "game/mission" ), szNewMap ) )
+			{
+				bLocalHostLaunch = true;
+				KeyValues *game = pKV->FindKey( "game", true );
+				KeyValues *advanced = host->FindKey( "game/advanced", false );
+				if ( advanced && !game->FindKey( "advanced", false ) )
+					game->AddSubKey( advanced->MakeCopy() );
+			}
+		}
 		bool bFound = false;
 		KeyValues *pGameModes = g_pMatchExtL4D->GetGameModeInfo();
 		for ( KeyValues *modeName = pGameModes->GetFirstTrueSubKey(); modeName;	modeName = modeName->GetNextTrueSubKey() )
@@ -2337,6 +2402,75 @@ void CServerGameDLL::ApplyGameSettings( KeyValues *pKV )
 		mp_gamemode.SetValue( szGameMode );
 	}
 	DevMsg( "            game mode = %s\n", szGameMode );
+
+	// L4D3 native lobby rules: apply on the authoritative server, before map start.
+	// Only apply options with real consumers; never register dummy ConVars.
+	// A fresh reservation must not inherit the preceding lobby's addon override.
+	// Ordinary map commands and chapter changes retain administrator settings.
+	if ( !bAlreadyLoadingMap || bLocalHostLaunch )
+	{
+		sv_addonconfig_override.SetValue( -1 );
+		const char *newOptions[] = { "survivor_use_ragdoll_corpse", "survivor_use_realistic_ragdolls", "director_cinematic_camera", "ammo_magazine_system", "survivor_realistic_injuries", "survivor_active_ragdoll" };
+		for ( int i = 0; i < ARRAYSIZE( newOptions ); ++i )
+		{
+			ConVarRef option( newOptions[i], true );
+			if ( option.IsValid() )
+				option.SetValue( 0 );
+		}
+		ConVarRef environmentPreset( "sv_environment_preset", true );
+		if ( environmentPreset.IsValid() )
+			environmentPreset.SetValue( 0 );
+	}
+	if ( pKV->FindKey( "game/advanced", false ) )
+	{
+		struct AdvancedRule { const char *key; const char *cvar; int initial; int maximum; bool invert; int offset; };
+		static const AdvancedRule rules[] = {
+			{ "survivor_set", "survivor_set_override", 0, 2, false },
+			{ "fill_bots", "director_no_survivor_bots", 1, 1, true },
+			{ "fill_bots", "director_allow_infected_bots", 1, 1, false },
+			{ "permanent_death", "survivor_permanent_death", 0, 1, false },
+			{ "css_weapons", "director_allow_cs_weapons", 1, 1, false },
+			{ "friendly_fire", "survivor_friendly_fire_mode", 1, 4, false },
+			{ "survivor_hitgroups", "survivor_hitgroup_damage", 0, 1, false },
+			{ "all_melee_weapons", "director_allow_all_melee_weapons", 0, 1, false },
+			{ "allow_incap", "survivor_can_be_incapacitated", 1, 1, false },
+			{ "allow_crawling", "survivor_allow_crawling", 0, 1, false },
+			{ "allow_ledge", "survivor_can_hang", 1, 1, false },
+			{ "low_health_slow", "survivor_limp_enabled", 1, 1, false },
+			{ "allow_rescue", "sv_rescue_disabled", 1, 1, true },
+			{ "proximity_voice", "sv_voice_proximity", 0, 2, false },
+			{ "thirdperson_shoulder", "sv_thirdpersonshoulder", 0, 1, false },
+			{ "weapon_recoil", "sv_weapon_recoil", 0, 1, false },
+			{ "magazine_ammo", "ammo_magazine_system", 0, 1, false },
+			{ "realistic_injuries", "survivor_realistic_injuries", 0, 1, false },
+			{ "active_ragdoll", "survivor_active_ragdoll", 0, 1, false },
+			{ "survivor_ragdolls", "survivor_use_ragdoll_corpse", 0, 1, false },
+			{ "realistic_ragdolls", "survivor_use_realistic_ragdolls", 0, 1, false },
+			{ "cinematic_camera", "director_cinematic_camera", 0, 1, false },
+			{ "mods", "sv_addonconfig_override", 0, 2, false, -1 },
+			{ "environment", "sv_environment_preset", 0, 9, false },
+			{ "pass_throwables", "survivor_can_pass_throwers", 0, 1, false },
+			{ "player_votes", "sv_allow_votes", 1, 1, false },
+			{ "kick_votes", "sv_vote_issue_kick_allowed", 1, 1, false },
+			{ "vote_calls", "sv_vote_calls_before_cooldown", 1, 3, false, 1 },
+			{ "global_votes", "sv_vote_global", 0, 1, false },
+			{ "spectator_votes", "sv_vote_count_spectator_votes", 0, 1, false },
+			{ "improved_votes", "sv_vote_improved", 1, 1, false },
+		};
+		for ( int i = 0; i < ARRAYSIZE( rules ); ++i )
+		{
+			const AdvancedRule &rule = rules[i];
+			ConVarRef value( rule.cvar, true );
+			if ( value.IsValid() )
+			{
+				int nValue = clamp( pKV->GetInt( CFmtStr( "game/advanced/%s", rule.key ), rule.initial ), 0, rule.maximum );
+				value.SetValue( ( rule.invert ? !nValue : nValue ) + rule.offset );
+			}
+		}
+		ConVarRef vomitRadius( "vomitjar_radius_survivors", true ), infectedRadius( "vomitjar_radius", true );
+		if ( vomitRadius.IsValid() && infectedRadius.IsValid() )
+			vomitRadius.SetValue( pKV->GetBool( "game/advanced/vomit_teammates", false ) ? MAX( 0.0f, infectedRadius.GetFloat() ) : 0.0f );
+	}
 
 	//
 	// Difficulty

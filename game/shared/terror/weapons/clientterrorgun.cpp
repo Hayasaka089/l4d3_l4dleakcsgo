@@ -431,12 +431,15 @@ bool C_TerrorGun::OnFireEvent( C_BaseViewModel *pViewModel, const Vector& origin
 			if ( pViewModel->GetAttachment( 1, origin, angles ) )
 			{
 				//CPVSFilter filter(player->EyePosition());
-				//TE_DynamicLight( filter, 0.0, &origin, 255, 192, 64, 5, 210, 0.05, 768 ); // TERROR: brighter
+				//B	TE_DynamicLight( filter, 0.0, &origin, 255, 192, 64, 5, 210, 0.05, 768 ); // TERROR: brighter
 			}*/
 			return true;
 		}
 
-		if ( ::input->CAM_IsThirdPerson() )
+		// FireTerrorBullets owns the local shotgun report while the
+		// worldmodel is drawn. Use the same camera decision here.
+		if ( ::input->CAM_IsThirdPerson() ||
+			( player && C_BasePlayer::IsLocalPlayer( player ) && player->ShouldDrawLocalPlayer() ) )
 			return true;
 
 

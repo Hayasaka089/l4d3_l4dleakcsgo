@@ -1,0 +1,28 @@
+"WeaponIcons"
+{
+ "TextureData"
+ {
+  "retail1_weapon_autoshotgun_weapon" { "font" "L4D_WeaponsSmall" "character" ")" }
+  "retail1_weapon_autoshotgun_weapon_s" { "font" "L4D_Weapons" "character" ")" }
+  "retail1_weapon_first_aid_kit_weapon" { "font" "L4D_WeaponsSmall" "character" "!" }
+  "retail1_weapon_first_aid_kit_weapon_s" { "font" "L4D_Weapons" "character" "!" }
+  "retail1_weapon_hunting_rifle_weapon" { "font" "L4D_WeaponsSmall" "character" "+" }
+  "retail1_weapon_hunting_rifle_weapon_s" { "font" "L4D_Weapons" "character" "+" }
+  "retail1_weapon_molotov_weapon" { "font" "L4D_WeaponsSmall" "character" "b" }
+  "retail1_weapon_molotov_weapon_s" { "font" "L4D_Weapons" "character" "b" }
+  "retail1_weapon_pain_pills_weapon" { "font" "L4D_WeaponsSmall" "character" "a" }
+  "retail1_weapon_pain_pills_weapon_s" { "font" "L4D_Weapons" "character" "a" }
+  "retail1_weapon_pipe_bomb_weapon" { "font" "L4D_WeaponsSmall" "character" "$" }
+  "retail1_weapon_pipe_bomb_weapon_s" { "font" "L4D_Weapons" "character" "$" }
+  "retail1_weapon_pistol_weapon" { "font" "L4D_WeaponsSmall" "character" "%" }
+  "retail1_weapon_pistol_weapon_dual" { "font" "L4D_WeaponsSmall" "character" "&" }
+  "retail1_weapon_pistol_weapon_dual_s" { "font" "L4D_Weapons" "character" "&" }
+  "retail1_weapon_pistol_weapon_s" { "font" "L4D_Weapons" "character" "%" }
+  "retail1_weapon_pumpshotgun_weapon" { "font" "L4D_WeaponsSmall" "character" "(" }
+  "retail1_weapon_pumpshotgun_weapon_s" { "font" "L4D_Weapons" "character" "(" }
+  "retail1_weapon_rifle_weapon" { "font" "L4D_WeaponsSmall" "character" "*" }
+  "retail1_weapon_rifle_weapon_s" { "font" "L4D_Weapons" "character" "*" }
+  "retail1_weapon_smg_weapon" { "font" "L4D_WeaponsSmall" "character" "'" }
+  "retail1_weapon_smg_weapon_s" { "font" "L4D_Weapons" "character" "'" }
+ }
+}

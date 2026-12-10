@@ -41,7 +41,7 @@
 ALIGN128 Vector4D blocklights[NUM_BUMP_VECTS+1][ MAX_LIGHTMAP_DIM_INCLUDING_BORDER * MAX_LIGHTMAP_DIM_INCLUDING_BORDER ];
 
 ConVar r_avglightmap( "r_avglightmap", "0", FCVAR_CHEAT | FCVAR_MATERIAL_SYSTEM_THREAD );
-ConVar r_maxdlights( "r_maxdlights", "32" );
+ConVar r_maxdlights( "r_maxdlights", "32" , FCVAR_RELEASE);
 
 // Disable dlights on console by default (for the sake of memory and perf):
 #ifdef _GAMECONSOLE

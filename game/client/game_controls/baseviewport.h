@@ -79,6 +79,10 @@ public: // IGameEventListener:
 
 protected:
 
+#ifdef TERROR
+	virtual void ApplySchemeSettings( vgui::IScheme *pScheme ) OVERRIDE;
+#endif
+
 	bool LoadHudAnimations( void );
 
 	class CBackGroundPanel : public vgui::Frame

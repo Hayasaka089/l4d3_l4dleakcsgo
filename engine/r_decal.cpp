@@ -29,11 +29,11 @@
 #define DECAL_DISTANCE			4
 
 // Empirically determined constants for minimizing overalpping decals
-ConVar r_decal_overlap_count("r_decal_overlap_count", "3");
-ConVar r_decal_overlap_area("r_decal_overlap_area", "0.4");
+ConVar r_decal_overlap_count("r_decal_overlap_count", "3", FCVAR_RELEASE);
+ConVar r_decal_overlap_area("r_decal_overlap_area", "0.4", FCVAR_RELEASE);
 
 // if a new decal covers more than this many old decals, retire until this count remains
-ConVar r_decal_cover_count("r_decal_cover_count", "4" );
+ConVar r_decal_cover_count("r_decal_cover_count", "4" , FCVAR_RELEASE);
 
 static unsigned int s_DecalScaleVarCache = 0;
 static unsigned int s_DecalScaleVariationVarCache = 0;
@@ -199,7 +199,7 @@ VMatrix g_BrushToWorldMatrix;
 
 static CUtlVector<SurfaceHandle_t>	s_DecalSurfaces[ MAX_MAT_SORT_GROUPS + 1 ];
 static ConVar r_drawdecals( "r_drawdecals", "1", FCVAR_CHEAT, "Render decals." );
-static ConVar r_drawbatchdecals( "r_drawbatchdecals", "1", 0, "Render decals batched." );
+static ConVar r_drawbatchdecals( "r_drawbatchdecals", "1", FCVAR_RELEASE, "Render decals batched." );
 
 static void R_DecalCreate( decalinfo_t* pDecalInfo, SurfaceHandle_t surfID, float x, float y, bool bForceForDisplacement );
 void R_DecalShoot( int textureIndex, int entity, const model_t *model, const Vector &position, const float *saxis, int flags, const color32 &rgbaColor, const Vector *pNormal );

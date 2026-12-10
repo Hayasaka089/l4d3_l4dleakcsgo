@@ -32,6 +32,8 @@ ProgressBarPanel::ProgressBarPanel( vgui::Panel *parent, const char *panelName )
 	m_flProgressPercent = 0.0f;
 
 	m_iBarMaterial = 0;
+	m_bClassicBar = false;
+	m_gap = m_borderThickness = m_shadowThickness = 0;
 }
 
 ProgressBarPanel::~ProgressBarPanel()
@@ -58,12 +60,26 @@ void ProgressBarPanel::ApplySettings( KeyValues *inResourceData )
 	BaseClass::ApplySettings( inResourceData );
 
 	const char *pszBarTexture = inResourceData->GetString( "image", "" );
+	// L4D1 specifies a plain VGUI bar in its original resource, not an image.
+	m_bClassicBar = !pszBarTexture[0] && inResourceData->FindKey( "fill_color" ) != NULL;
+	if ( m_bClassicBar )
+	{
+		m_borderColor = inResourceData->GetColor( "border_color" );
+		m_fillColor = inResourceData->GetColor( "fill_color" );
+		m_emptyColor = inResourceData->GetColor( "empty_color" );
+		m_shadowColor = inResourceData->GetColor( "shadow_color" );
+		m_gap = MAX( 0, inResourceData->GetInt( "gap", 0 ) );
+		m_borderThickness = MAX( 0, inResourceData->GetInt( "border_thickness", 0 ) );
+		m_shadowThickness = MAX( 0, inResourceData->GetInt( "shadow_thickness", 0 ) );
+		SetPaintBackgroundEnabled( true );
+	}
 	if ( !pszBarTexture[0] )
 	{
 		// Hayasaka890: style switches must not retain the previous image.
 		if ( m_iBarMaterial > 0 )
 			vgui::surface()->DestroyTextureID( m_iBarMaterial );
 		m_iBarMaterial = 0;
+		Repaint();
 		return;
 	}
 
@@ -91,15 +107,43 @@ void ProgressBarPanel::ApplySettings( KeyValues *inResourceData )
 
 void ProgressBarPanel::PaintBackground()
 {
-	if ( m_iBarMaterial <= 0 || m_flProgressPercent <= 0.0f )
-		return;
-	if ( g_pMatSystemSurface && IsErrorMaterial( g_pMatSystemSurface->DrawGetTextureMaterial( m_iBarMaterial ) ) )
-		return; // Hayasaka890: do not paint the engine's missing-material placeholder.
-
 	int wide, tall;
 	GetSize( wide, tall );
 	if ( wide <= 0 || tall <= 0 )
 		return;
+	if ( m_bClassicBar )
+	{
+		// Respect the original resource colors, border, gap and shadow.
+		const int limit = MIN( wide, tall ) / 2;
+		const int border = MIN( m_borderThickness, limit );
+		const int shadow = MIN( m_shadowThickness, limit );
+		const int inset = border + MIN( m_gap, MAX( 0, limit - border ) );
+		surface()->DrawSetColor( m_shadowColor );
+		if ( shadow > 0 )
+		{
+			surface()->DrawFilledRect( shadow, tall - shadow, wide, tall );
+			surface()->DrawFilledRect( wide - shadow, shadow, wide, tall );
+		}
+		const int right = wide - shadow, bottom = tall - shadow;
+		surface()->DrawSetColor( m_borderColor );
+		for ( int i = 0; i < border && right - i > i && bottom - i > i; ++i )
+			surface()->DrawOutlinedRect( i, i, right - i, bottom - i );
+		if ( right > inset * 2 && bottom > inset * 2 )
+		{
+			const int x2 = right - inset, y2 = bottom - inset;
+			surface()->DrawSetColor( m_emptyColor );
+			surface()->DrawFilledRect( inset, inset, x2, y2 );
+			const int filled = inset + RoundFloatToInt( ( x2 - inset ) * m_flProgressPercent );
+			surface()->DrawSetColor( m_fillColor );
+			if ( filled > inset )
+				surface()->DrawFilledRect( inset, inset, filled, y2 );
+		}
+		return;
+	}
+	if ( m_iBarMaterial <= 0 || m_flProgressPercent <= 0.0f )
+		return;
+	if ( g_pMatSystemSurface && IsErrorMaterial( g_pMatSystemSurface->DrawGetTextureMaterial( m_iBarMaterial ) ) )
+		return; // Hayasaka890: do not paint the engine's missing-material placeholder.
 
 	const int barWide = clamp( RoundFloatToInt( wide * m_flProgressPercent ), 0, wide );
 	if ( barWide <= 0 )
@@ -204,7 +248,7 @@ bool CHudProgressBar::ShouldDraw( void )
 		return false;
 	}
 
-	return cl_drawprogressbar.GetBool();
+	return cl_drawprogressbar.GetBool() && CHudElement::ShouldDraw();
 }
 
 
@@ -222,9 +266,17 @@ void CHudProgressBar::SetIcon( const char *pName )
 void CHudProgressBar::OnThink( void )
 {
 	C_TerrorPlayer *player = GetProgressPlayer();
-	if ( !player )
+	if ( !player || !player->IsProgressBarActive() )
+	{
+		m_bar->SetProgress( 0.0f );
 		return;
+	}
+	m_bar->SetProgress( player->GetProgressBarPercent() );
 
+	// Reset previous action text/icon before resolving the current action.
+	SetControlString( "BarLabel", "" );
+	SetControlString( "Subtext", "" );
+	SetIcon( "" );
 	TerrorPlayerUseAction iCurrentAction = player->GetCurrentUseAction();
 
 	if ( player->IsRevivingSomeone() )

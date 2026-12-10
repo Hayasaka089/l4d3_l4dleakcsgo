@@ -40,6 +40,8 @@ void CHudZombieTeamDisplay::OnTick()
 		return;
 
 	C_TerrorPlayer *localPlayer = C_TerrorPlayer::GetLocalTerrorPlayer();
+	if ( !localPlayer )
+		return;
 
 	// assign players to panels
 	int iCurrentPanel = 0;
@@ -90,6 +92,8 @@ bool CHudZombieTeamDisplay::ShouldDraw( void )
 	{
 		return false;
 	}
+	if ( localPlayer->GetTeamNumber() != TEAM_ZOMBIE && !engine->IsSplitScreenActive() )
+		return false;
 
 	int nSlot = GET_ACTIVE_SPLITSCREEN_SLOT();
 	if ( nSlot != -1 )

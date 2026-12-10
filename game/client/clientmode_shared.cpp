@@ -42,6 +42,7 @@
 
 #ifdef TERROR
 #include "materialsystem/imaterialsystem.h"
+#include "terror/UiStyleManager.h"
 #endif
 
 #ifdef PORTAL2
@@ -66,55 +67,10 @@ extern ConVar v_viewmodel_fov;
 
 extern bool IsInCommentaryMode( void );
 
-#ifdef TERROR
-static bool s_bTerrorHudStyleReloadPending = false;
-
-static void OnTerrorHudStyleChanged( IConVar *, const char *, float )
-{
-	s_bTerrorHudStyleReloadPending = true;
-	if ( engine && engine->IsInGame() )
-		engine->ClientCmd_Unrestricted( "hud_reloadscheme" );
-}
-
-ConVar ui_style_l4d( "ui_style_l4d", "0", FCVAR_ARCHIVE,
-                     "HUD style: 0=L4D3 (default), 1=L4D1, 2=L4D2, 3=Arcade. Legacy value 4 uses the default.",
-                     true, 0, true, 4, OnTerrorHudStyleChanged );
-
-static char s_classicHudMaterialPath[MAX_PATH];
-
-bool TerrorClassicHudMaterialsActive()
-{
-	return s_classicHudMaterialPath[0] != '\0';
-}
-
-static void UpdateTerrorHudMaterialPath( bool reloadMaterials )
-{
-	if ( ( ui_style_l4d.GetInt() == 1 ) == TerrorClassicHudMaterialsActive() )
-		return;
-
-	if ( TerrorClassicHudMaterialsActive() )
-	{
-		g_pFullFileSystem->RemoveSearchPath( s_classicHudMaterialPath, "GAME" );
-		s_classicHudMaterialPath[0] = '\0';
-	}
-	else
-	{
-		const char *root = "materials/vgui/hud/l4d1_source";
-		if ( !g_pFullFileSystem->FileExists( "materials/vgui/hud/l4d1_source/materials/vgui/healthbar_green.vmt", "MOD" ) )
-			return;
-		V_ComposeFileName( engine->GetGameDirectory(), root, s_classicHudMaterialPath, sizeof( s_classicHudMaterialPath ) );
-		g_pFullFileSystem->AddSearchPath( s_classicHudMaterialPath, "GAME", PATH_ADD_TO_HEAD );
-	}
-
-	if ( reloadMaterials )
-		materials->ReloadMaterials( "vgui/" );
-}
-#endif
-
 CON_COMMAND( hud_reloadscheme, "Reloads hud layout and animation scripts." )
 {
 #ifdef TERROR
-	s_bTerrorHudStyleReloadPending = false;
+	CUiStyleManager::Get().ClearReloadPending();
 #endif
 	g_pFullFileSystem->SyncDvdDevCache();
 
@@ -265,7 +221,10 @@ void ClientModeShared::ReloadScheme( void )
 void ClientModeShared::ReloadSchemeWithRoot( vgui::VPANEL pRoot )
 {
 #ifdef TERROR
-	UpdateTerrorHudMaterialPath( true );
+	CUiStyleManager::Get().UpdateStyleResources( true );
+	// Discard preloaded UI resources before any panel consumes them.
+	if ( GET_ACTIVE_SPLITSCREEN_SLOT() == 0 )
+		ClearKeyValuesCache();
 #endif
 	if ( pRoot )
 	{
@@ -276,10 +235,12 @@ void ClientModeShared::ReloadSchemeWithRoot( vgui::VPANEL pRoot )
 	}
 
 	m_pViewport->ReloadScheme( "resource/ClientScheme.res" );
+#ifndef TERROR
 	if ( GET_ACTIVE_SPLITSCREEN_SLOT() == 0 )
 	{
 		ClearKeyValuesCache();
 	}
+#endif
 	// Msg( "Reload scheme [%d]\n", GET_ACTIVE_SPLITSCREEN_SLOT() );
 }
 
@@ -289,7 +250,7 @@ void ClientModeShared::ReloadSchemeWithRoot( vgui::VPANEL pRoot )
 void ClientModeShared::Init()
 {
 #ifdef TERROR
-	UpdateTerrorHudMaterialPath( false );
+	CUiStyleManager::Get().UpdateStyleResources( false );
 #endif
 	InitChatHudElement();
 
@@ -815,12 +776,11 @@ void ClientModeShared::StartMessageMode( int iMessageModeType )
 void ClientModeShared::LevelInit( const char *newmap )
 {
 #ifdef TERROR
-	UpdateTerrorHudMaterialPath( true );
+	CUiStyleManager::Get().UpdateStyleResources( true );
 	// Selecting the HUD in the main menu must refresh its controls as well
 	// as materials when a map is opened. The command reloads all viewports.
-	if ( s_bTerrorHudStyleReloadPending && GET_ACTIVE_SPLITSCREEN_SLOT() == 0 )
+	if ( GET_ACTIVE_SPLITSCREEN_SLOT() == 0 && CUiStyleManager::Get().ConsumeReloadPending() )
 	{
-		s_bTerrorHudStyleReloadPending = false;
 		engine->ClientCmd_Unrestricted( "hud_reloadscheme" );
 	}
 #endif

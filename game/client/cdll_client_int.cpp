@@ -694,7 +694,18 @@ public:
 			return false;
 
 		int iSelectedPlayerTeam = pTargetPlayer->GetTeamNumber();
-
+#ifdef TERROR
+		const int localTeam = pLocalPlayer->GetTeamNumber();
+		ConVarRef globalVote( "sv_vote_global" );
+		ConVarRef spectatorCalls( "sv_vote_allow_spectators" );
+		ConVarRef spectatorVotes( "sv_vote_count_spectator_votes" );
+		if ( localTeam != TEAM_SURVIVOR && localTeam != TEAM_ZOMBIE &&
+		     !( localTeam == TEAM_SPECTATOR && spectatorCalls.GetBool() && spectatorVotes.GetBool() ) )
+			return false;
+		if ( iSelectedPlayerTeam != TEAM_SURVIVOR && iSelectedPlayerTeam != TEAM_ZOMBIE )
+			return false;
+		const bool canKickOnSameTeam = localTeam == iSelectedPlayerTeam || ( localTeam == TEAM_SPECTATOR && iSelectedPlayerTeam == TEAM_SURVIVOR );
+#else
 		bool bCanKickVote = true;
 
 		switch ( pLocalPlayer->GetTeamNumber() )
@@ -714,6 +725,7 @@ public:
 		}
 
 		return bCanKickVote;
+#endif
 	}
 
 #endif
@@ -2353,9 +2365,9 @@ void OnCPULevelChanged( IConVar *var, const char *pOldValue, float flOldValue )
 }
 
 #if defined( DX_TO_GL_ABSTRACTION )
-	static ConVar cpu_level( "cpu_level", "3", 0, "CPU Level - Default: High", OnCPULevelChanged );
+	static ConVar cpu_level( "cpu_level", "3", FCVAR_RELEASE, "CPU Level - Default: High", OnCPULevelChanged );
 #else
-	static ConVar cpu_level( "cpu_level", "2", 0, "CPU Level - Default: High", OnCPULevelChanged );
+	static ConVar cpu_level( "cpu_level", "2", FCVAR_RELEASE, "CPU Level - Default: High", OnCPULevelChanged );
 #endif
 
 CPULevel_t GetCPULevel()
@@ -2383,7 +2395,7 @@ void OnGPULevelChanged( IConVar *var, const char *pOldValue, float flOldValue )
 	ConfigureCurrentSystemLevel();
 }
 
-static ConVar gpu_level( "gpu_level", "3", 0, "GPU Level - Default: High", OnGPULevelChanged );
+static ConVar gpu_level( "gpu_level", "3", FCVAR_RELEASE, "GPU Level - Default: High", OnGPULevelChanged );
 GPULevel_t GetGPULevel()
 {
 	if ( IsX360() )
@@ -2404,9 +2416,9 @@ void OnMemLevelChanged( IConVar *var, const char *pOldValue, float flOldValue )
 }
 
 #if defined( DX_TO_GL_ABSTRACTION )
-	static ConVar mem_level( "mem_level", "3", 0, "Memory Level - Default: High", OnMemLevelChanged );
+	static ConVar mem_level( "mem_level", "3", FCVAR_RELEASE, "Memory Level - Default: High", OnMemLevelChanged );
 #else
-	static ConVar mem_level( "mem_level", "2", 0, "Memory Level - Default: High", OnMemLevelChanged );
+	static ConVar mem_level( "mem_level", "2", FCVAR_RELEASE, "Memory Level - Default: High", OnMemLevelChanged );
 #endif
 
 MemLevel_t GetMemLevel()
@@ -2429,9 +2441,9 @@ void OnGPUMemLevelChanged( IConVar *var, const char *pOldValue, float flOldValue
 }
 
 #if defined( DX_TO_GL_ABSTRACTION )
-	static ConVar gpu_mem_level( "gpu_mem_level", "3", 0, "Memory Level - Default: High", OnGPUMemLevelChanged );
+	static ConVar gpu_mem_level( "gpu_mem_level", "3", FCVAR_RELEASE, "Memory Level - Default: High", OnGPUMemLevelChanged );
 #else
-	static ConVar gpu_mem_level( "gpu_mem_level", "2", 0, "Memory Level - Default: High", OnGPUMemLevelChanged );
+	static ConVar gpu_mem_level( "gpu_mem_level", "2", FCVAR_RELEASE, "Memory Level - Default: High", OnGPUMemLevelChanged );
 #endif
 
 GPUMemLevel_t GetGPUMemLevel()

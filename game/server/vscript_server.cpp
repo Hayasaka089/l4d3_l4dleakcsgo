@@ -1856,8 +1856,15 @@ static void Script_HUDPlace( int iSlot, float fX, float fY, float fW, float fH )
 
 static void Script_GetInvTable( HSCRIPT hEnt, HSCRIPT hTab )
 {
+	// Community issue #556: invalid entity or output table must not crash the VM.
+	if ( !g_pScriptVM || !IsValid( hEnt ) || !IsValid( hTab ) || !g_pScriptVM->IsTable( hTab ) )
+		return;
+
 	CBaseEntity *pEnt = ToEnt( hEnt );
 	CTerrorPlayer *pPlayer = dynamic_cast< CTerrorPlayer* >( pEnt );
+	if ( !pPlayer || pPlayer->IsMarkedForDeletion() )
+		return;
+
 	char slotstr[64];
 	ScriptVariant_t vEnt;
 

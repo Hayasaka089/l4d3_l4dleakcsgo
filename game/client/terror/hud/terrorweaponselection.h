@@ -218,7 +218,7 @@ private:
 	CPanelAnimationVar( vgui::HFont, m_hBindingsFont, "BindingsFont", "GameUIButtons" );
 
 	CPanelAnimationVar( Color, m_SelectedItemColor, "SelectedItemColor", "255 0 0 255" );
-	CPanelAnimationVar( Color, m_UnselectedItemColor, "ActiveItemColor", "255 255 255 255" );
+	CPanelAnimationVar( Color, m_UnselectedItemColor, "UnselectedItemColor", "255 255 255 255" );
 	CPanelAnimationVar( Color, m_SelectedReserveAmmoColor, "SelectedReserveAmmoColor", "128 128 128 255" );
 	CPanelAnimationVar( Color, m_UnselectedReserveAmmoColor, "UnselectedReserveAmmoColor", "128 128 128 255" );
 	CPanelAnimationVar( Color, m_InactiveItemSlotColor, "InactiveItemColor", "100 100 100 255" );

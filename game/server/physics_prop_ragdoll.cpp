@@ -11,6 +11,7 @@
 #include "physics_saverestore.h"
 #include "ai_basenpc.h"
 #include "vphysics/constraints.h"
+#include "vphysics/friction.h"
 #include "vphysics2_interface.h"
 #include "vphysics2/actor_interface.h"
 #include "datacache/imdlcache.h"
@@ -702,9 +703,18 @@ void CRagdollProp::InitRagdoll( const Vector &forceVector, int forceBone, const 
 	params.forceBoneIndex = forceBone;
 	params.forcePosition = forcePos;
 	params.pCurrentBones = pBoneToWorld;
-	params.jointFrictionScale = 1.0;
+	#ifdef TERROR
+    params.jointFrictionScale = ( IsSurvivorFallRagdoll( this ) || FClassnameIs( this, "survivor_corpse_ragdoll" ) ) ? 0.36f : 1.0f;
+#else
+    params.jointFrictionScale = 1.0;
+#endif
 	params.allowStretch = HasSpawnFlags(SF_RAGDOLLPROP_ALLOW_STRETCH);
+#ifdef TERROR
+	if ( !RagdollCreate( m_ragdoll, params, physenv ) || !m_ragdoll.list[0].pObject )
+		return;
+#else
 	RagdollCreate( m_ragdoll, params, physenv );
+#endif
 	RagdollApplyAnimationAsVelocity( m_ragdoll, pPrevBones, pBoneToWorld, dt );
 	if ( m_anglesOverrideString != NULL_STRING && Q_strlen(m_anglesOverrideString.ToCStr()) > 0 )
 	{
@@ -1374,6 +1384,862 @@ CBaseAnimating *CreateServerRagdollSubmodel( CBaseAnimating *pOwner, const char 
 	return pRagdoll;
 }
 
+
+#ifdef TERROR
+namespace
+{
+Quaternion SurvivorFallRotation( IPhysicsObject *object )
+{
+	matrix3x4_t matrix;
+	object->GetPositionMatrix( &matrix );
+	Quaternion orientation;
+	MatrixQuaternion( matrix, orientation );
+	return orientation;
+}
+
+struct SurvivorFallReflex
+{
+	const char *bone;
+	const char *fallbackBone;
+	float reach;
+	float spread;
+	float brace;
+	float phase;
+};
+
+static const SurvivorFallReflex survivorFallReflexes[] = {
+	{ "ValveBiped.Bip01_L_UpperArm", NULL, 56.0f, -32.0f, 58.0f, 0.2f },
+	{ "ValveBiped.Bip01_R_UpperArm", NULL, 54.0f,  30.0f, 55.0f, 2.2f },
+	{ "ValveBiped.Bip01_L_Forearm",  NULL, 32.0f,  -7.0f, -34.0f, 0.9f },
+	{ "ValveBiped.Bip01_R_Forearm",  NULL, 32.0f,   7.0f, -34.0f, 2.9f },
+	{ "ValveBiped.Bip01_L_Thigh",    NULL, 34.0f, -14.0f, -32.0f, 2.6f },
+	{ "ValveBiped.Bip01_R_Thigh",    NULL, 36.0f,  14.0f, -32.0f, 0.5f },
+	{ "ValveBiped.Bip01_L_Calf",     NULL, 30.0f,  -4.0f,  38.0f, 3.3f },
+	{ "ValveBiped.Bip01_R_Calf",     NULL, 29.0f,   4.0f,  38.0f, 1.2f },
+	{ "ValveBiped.Bip01_Spine2", "ValveBiped.Bip01_Spine1", 16.0f, 12.0f, 18.0f, 0.6f },
+};
+
+constexpr int SURVIVOR_FALL_JOINT_COUNT = ARRAYSIZE( survivorFallReflexes );
+
+struct SurvivorFallJoint
+{
+	int objectIndex = -1;
+	Quaternion rest;
+	Vector bendAxis;
+	Vector spreadAxis;
+	Vector segmentLocal;
+};
+
+class CSurvivorFallBody : public CRagdollProp
+{
+	DECLARE_CLASS( CSurvivorFallBody, CRagdollProp );
+public:
+	int ObjectCaps() override { return FCAP_DONT_SAVE; }
+	int UpdateTransmitState() override { return SetTransmitState( FL_EDICT_ALWAYS ); }
+	bool Initialize( CBaseAnimating *player );
+	bool UpdateFall( float &impactSpeed, float &contactDamage );
+	bool UpdateLedgeGrip( Vector &hangPos, Vector &standPos, Vector &normal, Vector &gripPos, CBaseEntity *&support );
+	bool HasPendingDamage() const
+	{
+		return ( m_impactTime >= 0.0f && !m_impactApplied ) || m_contactDamage > 0.0f || m_scrapeDamage >= 1.0f;
+	}
+	void ApplyLaunch( const Vector &velocity );
+	void VPhysicsCollision( int index, gamevcollisionevent_t *event ) override;
+	void VPhysicsUpdate( IPhysicsObject *object ) override
+	{
+		BaseClass::VPhysicsUpdate( object );
+		SetSimulationTime( gpGlobals->curtime );
+	}
+
+private:
+	void RegisterSupport( float speed );
+	void SweepFloor( CTraceFilterSkipTwoEntities &filter, float elapsed );
+	bool SampleSupportingContacts( float &scrapeSpeed );
+	void DriveJoints( float interval, float effort, float age, bool landed );
+
+	SurvivorFallJoint m_joints[SURVIVOR_FALL_JOINT_COUNT];
+	Vector m_fallUpLocal;
+	Vector m_fallForwardLocal;
+	Vector m_previousPositions[RAGDOLL_MAX_ELEMENTS];
+	float m_startTime = 0.0f;
+	float m_lastUpdateTime = 0.0f;
+	int m_updateTick = -1;
+	float m_brace = 0.0f;
+	float m_groundTime = -1.0f;
+	float m_lastSupport = -1.0f;
+	float m_impactTime = -1.0f;
+	float m_impactSpeed = 0.0f;
+	bool m_impactApplied = false;
+	float m_contactDamage = 0.0f;
+	float m_bodyMass = 0.0f;
+	float m_scrapeDamage = 0.0f;
+	float m_nextContactDamage = 0.0f;
+	float m_gripStart = -1.0f;
+	float m_gripStable = -1.0f;
+	int m_gripTick = -1;
+	int m_gripHand = -1;
+	Vector m_gripPoint;
+	Vector m_gripLocal;
+	int m_wristObjects[2] = { -1, -1 };
+	Vector m_wristLocal[2];
+	Vector m_gripNormal;
+	bool m_gripSpent = false;
+};
+
+bool CSurvivorFallBody::Initialize( CBaseAnimating *player )
+{
+	CStudioHdr *hdr = player->GetModelPtr();
+	const vcollide_t *collide = modelinfo->GetVCollide( player->GetModelIndex() );
+	if ( !hdr || hdr->numbones() <= 0 || hdr->numbones() > MAXSTUDIOBONES || !collide ||
+	     !collide->pKeyValues || collide->solidCount <= 0 || collide->solidCount > RAGDOLL_MAX_ELEMENTS )
+		return false;
+
+	matrix3x4a_t pose[MAXSTUDIOBONES], previous[MAXSTUDIOBONES];
+	const unsigned short oldFlags = player->GetBoneCacheFlags();
+	player->SetBoneCacheFlags( BCF_NO_ANIMATION_SKIP );
+	player->SetupBones( pose, BONE_USED_BY_ANYTHING );
+	player->ClearBoneCacheFlags( BCF_NO_ANIMATION_SKIP );
+	player->SetBoneCacheFlags( oldFlags );
+	const float interval = TICK_INTERVAL;
+	const Vector velocity = player->GetAbsVelocity();
+	for ( int i = 0; i < hdr->numbones(); ++i )
+	{
+		previous[i] = pose[i];
+		previous[i].SetOrigin( pose[i].GetOrigin() - velocity * interval );
+	}
+	CopyAnimationDataFrom( player );
+	RemoveEffects( EF_NODRAW | EF_NOINTERP );
+	SetOwnerEntity( player );
+	ChangeTeam( player->GetTeamNumber() );
+	AddEFlags( EFL_NO_DISSOLVE );
+	InitRagdollAnimation();
+	InitRagdoll( vec3_origin, -1, vec3_origin, previous, pose, interval, COLLISION_GROUP_DEBRIS, true );
+	m_takedamage = DAMAGE_NO;
+	DisableAutoFade();
+
+	const ragdoll_t *body = GetRagdoll();
+	if ( body->listCount <= 0 )
+		return false;
+
+	Vector spreadAxis, bendAxis;
+	AngleVectors( QAngle( 0, player->GetAbsAngles().y, 0 ), &spreadAxis, &bendAxis, NULL );
+	body->list[0].pObject->WorldToLocalVector( &m_fallUpLocal, Vector( 0, 0, 1 ) );
+	body->list[0].pObject->WorldToLocalVector( &m_fallForwardLocal, spreadAxis );
+	const float linearDamping = 0.0f, angularDamping = 0.6f;
+	for ( int i = 0; i < body->listCount; ++i )
+	{
+		IPhysicsObject *piece = body->list[i].pObject;
+		m_bodyMass += piece->GetMass();
+		piece->GetPosition( &m_previousPositions[i], NULL );
+		piece->EnableDrag( false );
+		piece->SetDamping( &linearDamping, &angularDamping );
+		PhysSetGameFlags( piece, FVPHYSICS_NO_IMPACT_DMG );
+		piece->SetCallbackFlags( piece->GetCallbackFlags() & ~CALLBACK_GLOBAL_FRICTION );
+	}
+	for ( int i = 0; i < SURVIVOR_FALL_JOINT_COUNT; ++i )
+	{
+		SurvivorFallJoint &joint = m_joints[i];
+		const SurvivorFallReflex &reflex = survivorFallReflexes[i];
+		const int bone = LookupBone( reflex.bone );
+		const int fallback = reflex.fallbackBone ? LookupBone( reflex.fallbackBone ) : -1;
+		int index = -1;
+		for ( int j = 0; j < body->listCount; ++j )
+		{
+			if ( body->boneIndex[j] == bone && bone >= 0 )
+			{
+				index = j;
+				break;
+			}
+			if ( body->boneIndex[j] == fallback && fallback >= 0 )
+				index = j;
+		}
+		if ( index < 0 )
+			continue;
+		const int parent = body->list[index].parentIndex;
+		if ( parent < 0 || parent >= body->listCount )
+			continue;
+		IPhysicsObject *proximal = body->list[parent].pObject;
+		const Quaternion parentOrientation = SurvivorFallRotation( proximal );
+		const Quaternion jointOrientation = SurvivorFallRotation( body->list[index].pObject );
+		QuaternionMult( QuaternionConjugate( parentOrientation ), jointOrientation, joint.rest );
+		proximal->WorldToLocalVector( &joint.bendAxis, bendAxis );
+		proximal->WorldToLocalVector( &joint.spreadAxis, spreadAxis );
+		// Measure the anatomical segment in its collision object's coordinates.
+		// This remains valid regardless of the animation at fall initiation.
+		static const char *ends[] = {
+		    "ValveBiped.Bip01_L_Forearm", "ValveBiped.Bip01_R_Forearm",
+		    "ValveBiped.Bip01_L_Hand", "ValveBiped.Bip01_R_Hand",
+		    "ValveBiped.Bip01_L_Calf", "ValveBiped.Bip01_R_Calf",
+		    "ValveBiped.Bip01_L_Foot", "ValveBiped.Bip01_R_Foot",
+		    "ValveBiped.Bip01_Neck1"
+		};
+		const int endBone = LookupBone( ends[i] );
+		Vector segment = endBone >= 0 && endBone < hdr->numbones()
+		    ? pose[endBone].GetOrigin() - pose[body->boneIndex[index]].GetOrigin()
+		    : vec3_origin;
+		if ( VectorNormalize( segment ) < 0.001f )
+			continue;
+		body->list[index].pObject->WorldToLocalVector( &joint.segmentLocal, segment );
+		joint.objectIndex = index;
+	}
+	// Cache actual wrist offsets from the captured pose, including forearm-only collision models.
+	const char *wristNames[2][2] = { { "ValveBiped.Bip01_L_Hand", "bip_hand_L" }, { "ValveBiped.Bip01_R_Hand", "bip_hand_R" } };
+	for ( int side = 0; side < 2; ++side )
+	{
+		int wrist = LookupBone( wristNames[side][0] );
+		if ( wrist < 0 ) wrist = LookupBone( wristNames[side][1] );
+		if ( wrist < 0 || wrist >= hdr->numbones() ) continue;
+		int ancestor = wrist;
+		for ( int depth = 0; depth < 3 && ancestor >= 0 && ancestor < hdr->numbones() && m_wristObjects[side] < 0; ++depth )
+		{
+			for ( int i = 0; i < body->listCount; ++i )
+			{
+				if ( body->boneIndex[i] != ancestor ) continue;
+				Vector local;
+				body->list[i].pObject->WorldToLocal( &local, pose[wrist].GetOrigin() );
+				if ( local.LengthSqr() <= Square( 24.0f ) )
+				{
+					m_wristObjects[side] = i;
+					m_wristLocal[side] = local;
+				}
+				break;
+			}
+			ancestor = hdr->pBone( ancestor )->parent;
+		}
+	}
+	m_startTime = m_lastUpdateTime = gpGlobals->curtime;
+	SetSimulationTime( m_startTime );
+	return true;
+}
+
+void CSurvivorFallBody::RegisterSupport( float speed )
+{
+	m_lastSupport = gpGlobals->curtime;
+	ConVarRef fallSafe( "fall_speed_safe", true );
+	if ( m_impactApplied || speed <= ( fallSafe.IsValid() ? fallSafe.GetFloat() : 560.0f ) )
+		return;
+	if ( m_impactTime < 0.0f )
+		m_impactTime = gpGlobals->curtime;
+	m_impactSpeed = MAX( m_impactSpeed, speed );
+}
+
+void CSurvivorFallBody::VPhysicsCollision( int index, gamevcollisionevent_t *event )
+{
+	// The living player handles damage. This callback only observes support
+	// and the pre-impact velocity of the piece that actually hit the ground.
+	CBaseEntity *other = event->pEntities[!index];
+	if ( !event->pInternalData || other == this || other == GetOwnerEntity() ||
+	     ( other && ( other->IsPlayer() || other->IsNPC() ) ) )
+		return;
+	Vector normal, contact, position;
+	event->pInternalData->GetSurfaceNormal( normal );
+	event->pInternalData->GetContactPoint( contact );
+	event->pObjects[index]->GetPosition( &position, NULL );
+	const bool floorContact = fabsf( normal.z ) >= 0.55f && contact.z <= position.z;
+	if ( floorContact )
+	{
+		const Vector relativeVelocity = event->preVelocity[index] - event->preVelocity[!index];
+		const float normalSpeed = MAX( 0.0f, -relativeVelocity.z ) * fabsf( normal.z );
+		RegisterSupport( normalSpeed );
+	}
+	// Major landings belong to the normal fall damage curve. Other impacts
+	// include clipping a curb, hitting a wall or colliding with a moving prop.
+	const bool pendingFallDamage = m_impactTime >= 0.0f && !m_impactApplied;
+	if ( !floorContact && !pendingFallDamage && event->collisionSpeed > 240.0f && gpGlobals->curtime >= m_nextContactDamage )
+		m_contactDamage = MAX( m_contactDamage,
+		                       RemapValClamped( event->collisionSpeed, 240.0f, 760.0f, 1.0f, 16.0f ) );
+}
+
+void CSurvivorFallBody::SweepFloor( CTraceFilterSkipTwoEntities &filter, float elapsed )
+{
+	const ragdoll_t *body = GetRagdoll();
+	float lift = 0.0f;
+	for ( int i = 0; i < body->listCount; ++i )
+	{
+		Vector position;
+		body->list[i].pObject->GetPosition( &position, NULL );
+		const Vector previous = m_previousPositions[i];
+		m_previousPositions[i] = position;
+		if ( previous.z - position.z < 3.0f )
+			continue;
+
+		trace_t trace;
+		UTIL_TraceHull( previous, position, Vector( -2, -2, -2 ), Vector( 2, 2, 2 ),
+		                MASK_SOLID_BRUSHONLY, &filter, &trace );
+		// A limb resting within the hull padding can still have a clear
+		// center at the start of a crossing.
+		if ( trace.startsolid )
+			UTIL_TraceLine( previous, position, MASK_SOLID_BRUSHONLY, &filter, &trace );
+		if ( !trace.startsolid && trace.DidHit() && trace.plane.normal.z >= 0.55f )
+		{
+			const float correction = trace.endpos.z - position.z;
+			if ( correction > lift )
+				lift = correction;
+			// Keep the first crossing even if the physics solver missed a
+			// thin brush/displacement during a high-speed tick.
+			const Vector velocity = ( position - previous ) / elapsed;
+			const float normalSpeed = -velocity.z * trace.plane.normal.z;
+			RegisterSupport( normalSpeed );
+		}
+	}
+	if ( lift <= 0.0f )
+		return;
+	for ( int i = 0; i < body->listCount; ++i )
+	{
+		IPhysicsObject *piece = body->list[i].pObject;
+		Vector velocity;
+		QAngle angles;
+		Vector position;
+		piece->GetPosition( &position, &angles );
+		position.z += lift + 0.5f;
+		piece->SetPosition( position, angles, true );
+		piece->GetVelocity( &velocity, NULL );
+		if ( velocity.z < 0.0f )
+		{
+			velocity.z = 0.0f;
+			piece->SetVelocityInstantaneous( &velocity, NULL );
+		}
+		m_previousPositions[i] = position;
+	}
+}
+
+bool CSurvivorFallBody::SampleSupportingContacts( float &scrapeSpeed )
+{
+	scrapeSpeed = 0.0f;
+	bool supported = false;
+	const ragdoll_t *body = GetRagdoll();
+	for ( int i = 0; i < body->listCount; ++i )
+	{
+		IPhysicsObject *piece = body->list[i].pObject;
+		IPhysicsFrictionSnapshot *contacts = piece->CreateFrictionSnapshot();
+		if ( !contacts )
+			continue;
+		Vector position;
+		piece->GetPosition( &position, NULL );
+		for ( ; contacts->IsValid(); contacts->NextFrictionData() )
+		{
+			IPhysicsObject *other = contacts->GetObject( 1 );
+			CBaseEntity *entity = other ? static_cast<CBaseEntity *>( other->GetGameData() ) : NULL;
+			if ( entity == this || entity == GetOwnerEntity() || ( entity && ( entity->IsPlayer() || entity->IsNPC() ) ) )
+				continue;
+			Vector normal, contact;
+			contacts->GetSurfaceNormal( normal );
+			contacts->GetContactPoint( contact );
+			if ( fabsf( normal.z ) >= 0.55f && contact.z <= position.z )
+			{
+				supported = true;
+				if ( !other || contacts->GetNormalForce() <= 0.0f )
+					continue;
+				Vector velocity, surfaceVelocity;
+				piece->GetVelocityAtPoint( contact, &velocity );
+				other->GetVelocityAtPoint( contact, &surfaceVelocity );
+				const Vector slip = velocity - surfaceVelocity;
+				const Vector tangent = slip - normal * DotProduct( slip, normal );
+				const float roughness = clamp( contacts->GetFrictionCoefficient(), 0.0f, 1.0f );
+				scrapeSpeed = MAX( scrapeSpeed, tangent.Length() * roughness );
+			}
+		}
+		piece->DestroyFrictionSnapshot( contacts );
+	}
+	return supported;
+}
+
+void CSurvivorFallBody::DriveJoints( float interval, float effort, float age, bool landed )
+{
+	const ragdoll_t *body = GetRagdoll();
+	// Derive the body frame from the physical pelvis. Use its captured local
+	// anatomical axes, not the frozen world orientation or a weapon pose.
+	IPhysicsObject *root = body->list[0].pObject;
+	Vector up, forward, right;
+	root->LocalToWorldVector( &up, m_fallUpLocal );
+	root->LocalToWorldVector( &forward, m_fallForwardLocal );
+	CrossProduct( forward, up, right );
+	VectorNormalize( right );
+	VectorNormalize( up );
+	VectorNormalize( forward );
+	const float brace = landed ? 1.0f : m_brace;
+	const bool gripping = m_gripStart >= 0.0f && !m_gripSpent && gpGlobals->curtime - m_gripStart <= 0.65f;
+	for ( int i = 0; i < SURVIVOR_FALL_JOINT_COUNT; ++i )
+	{
+		const SurvivorFallJoint &joint = m_joints[i];
+		if ( joint.objectIndex < 0 )
+			continue;
+		const ragdollelement_t &limb = body->list[joint.objectIndex];
+		IPhysicsObject *proximal = body->list[limb.parentIndex].pObject;
+		const float side = ( i & 1 ) ? 1.0f : -1.0f;
+		const float phase = age * ( i < 4 ? 8.0f : 10.0f ) + ( i & 1 ? 2.8f : 0.0f );
+		const float wave = sinf( phase );
+		const float swing = sinf( phase + 1.25f );
+		Vector desired;
+		if ( i < 2 )
+		{
+			// Broad shoulder reach, alternating upward and outward.
+			desired = right * side * ( 0.72f + 0.22f * swing ) +
+			          up * ( 0.22f + 0.75f * wave ) + forward * ( 0.35f + 0.34f * swing );
+		}
+		else if ( i < 4 )
+		{
+			// Forearm follows the moving upper arm, with a variable bend.
+			Vector parentDirection;
+			const SurvivorFallJoint &upper = m_joints[i - 2];
+			if ( upper.objectIndex < 0 )
+				continue;
+			body->list[upper.objectIndex].pObject->LocalToWorldVector( &parentDirection, upper.segmentLocal );
+			desired = parentDirection * ( 0.8f + 0.35f * wave ) + forward * ( 0.35f + 0.30f * swing ) + up * 0.18f;
+		}
+		else if ( i < 6 )
+			desired = -up * 0.9f + forward * ( 0.20f + 0.85f * wave ) + right * side * 0.23f;
+		else if ( i < 8 )
+		{
+			Vector parentDirection;
+			const SurvivorFallJoint &thigh = m_joints[i - 2];
+			if ( thigh.objectIndex < 0 )
+				continue;
+			body->list[thigh.objectIndex].pObject->LocalToWorldVector( &parentDirection, thigh.segmentLocal );
+			desired = parentDirection * ( 0.65f + 0.25f * wave ) - forward * ( 0.45f + 0.35f * swing );
+		}
+		else
+			desired = up + forward * ( 0.20f * wave ) + right * ( 0.17f * swing );
+		if ( brace > 0.0f )
+		{
+			const Vector protective = i < 4 ? forward + right * side * 0.55f + up * 0.45f :
+			                          i < 8 ? -up + forward * 0.35f : up + forward * 0.20f;
+			desired = desired * ( 1.0f - brace * 0.85f ) + protective * ( brace * 0.85f );
+		}
+		if ( VectorNormalize( desired ) < 0.001f )
+			continue;
+		Vector actual, axis;
+		limb.pObject->LocalToWorldVector( &actual, joint.segmentLocal );
+		VectorNormalize( actual );
+		CrossProduct( actual, desired, axis );
+		const float sine = VectorNormalize( axis );
+		const float cosine = clamp( DotProduct( actual, desired ), -1.0f, 1.0f );
+		if ( sine < 0.001f && cosine < 0.0f )
+		{
+			CrossProduct( actual, up, axis );
+			if ( VectorNormalize( axis ) < 0.001f )
+			{
+				CrossProduct( actual, right, axis );
+				VectorNormalize( axis );
+			}
+		}
+		const float angle = RAD2DEG( atan2f( sine, cosine ) );
+		AngularImpulse spin, parentSpin;
+		Vector worldSpin, parentWorldSpin;
+		limb.pObject->GetVelocity( NULL, &spin );
+		proximal->GetVelocity( NULL, &parentSpin );
+		limb.pObject->LocalToWorldVector( &worldSpin, spin );
+		proximal->LocalToWorldVector( &parentWorldSpin, parentSpin );
+		// Velocity servo: a continuously changing directional target, with
+		// damping and bounded impulses. VPhysics retains joint limits.
+		const Vector relativeSpin = worldSpin - parentWorldSpin;
+		const Vector targetSpin = axis * MIN( angle * 7.0f, 440.0f );
+		Vector step = ( targetSpin - relativeSpin ) * MIN( interval * 12.0f, 0.7f );
+		const float magnitude = step.Length();
+		if ( magnitude > 115.0f )
+			step *= 115.0f / magnitude;
+		IPhysicsObject *contact = NULL;
+		const bool touching = limb.pObject->GetContactPoint( NULL, &contact ) &&
+		                      ( !contact || contact->GetGameData() != this );
+		const float strength = effort * ( touching ? 0.42f : 1.0f ) * ( gripping && i < 4 ? 0.12f : 1.0f );
+		step *= strength;
+		AngularImpulse limbStep, parentStep;
+		limb.pObject->WorldToLocalVector( &limbStep, step );
+		proximal->WorldToLocalVector( &parentStep, step * -0.14f );
+		limb.pObject->AddVelocity( NULL, &limbStep );
+		proximal->AddVelocity( NULL, &parentStep );
+	}
+	// Arms pulling against gravity turn the shoulders and pelvis in opposite
+	// directions. Keep this reaction below an angular-speed limit and disable
+	// freefall tumbling while a wrist is physically holding a ledge.
+	IPhysicsObject *pelvis = body->list[0].pObject;
+	const bool holding = m_gripStart >= 0.0f && !m_gripSpent && gpGlobals->curtime - m_gripStart < 0.65f;
+	if ( !landed && !holding && effort > 0.0f )
+	{
+		Vector movement;
+		AngularImpulse rotation;
+		pelvis->GetVelocity( &movement, &rotation );
+		const float speed = MAX( -movement.z, movement.Length2D() );
+		if ( speed > 180.0f && rotation.Length() < 160.0f )
+		{
+			Vector forward( movement.x, movement.y, 0.0f );
+			if ( VectorNormalize( forward ) < 0.01f )
+				AngleVectors( GetOwnerEntity()->GetAbsAngles(), &forward );
+			forward.z = 0.0f;
+			VectorNormalize( forward );
+			const Vector pitchAxis( -forward.y, forward.x, 0.0f );
+			const Vector angularReaction = pitchAxis * ( 80.0f * interval * effort *
+			    RemapValClamped( speed, 180.0f, 800.0f, 0.0f, 1.0f ) );
+			AngularImpulse pelvisReaction;
+			pelvis->WorldToLocalVector( &pelvisReaction, angularReaction );
+			pelvis->AddVelocity( NULL, &pelvisReaction );
+			const int torso = m_joints[SURVIVOR_FALL_JOINT_COUNT - 1].objectIndex;
+			if ( torso > 0 && torso < body->listCount )
+			{
+				IPhysicsObject *chest = body->list[torso].pObject;
+				AngularImpulse chestReaction;
+				chest->WorldToLocalVector( &chestReaction, angularReaction * -0.6f );
+				chest->AddVelocity( NULL, &chestReaction );
+			}
+		}
+	}
+}
+
+bool CSurvivorFallBody::UpdateFall( float &impactSpeed, float &contactDamage )
+{
+	impactSpeed = contactDamage = 0.0f;
+	if ( m_updateTick == gpGlobals->tickcount )
+		return m_groundTime >= 0.0f;
+	m_updateTick = gpGlobals->tickcount;
+	const float interval = TICK_INTERVAL;
+	const float now = gpGlobals->curtime;
+	CTraceFilterSkipTwoEntities filter( this, GetOwnerEntity(), COLLISION_GROUP_DEBRIS );
+	SweepFloor( filter, MAX( interval, now - m_lastUpdateTime ) );
+	m_lastUpdateTime = now;
+	ragdoll_t *body = GetRagdoll();
+	IPhysicsObject *root = body->list[0].pObject;
+	Vector position, velocity;
+	root->GetPosition( &position, NULL );
+	root->GetVelocity( &velocity, NULL );
+
+	// Aim arms and legs at the approaching floor or wall before contact.
+	trace_t obstacle;
+	UTIL_TraceLine( position, position + velocity * 0.26f - Vector( 0, 0, 16 ),
+	                MASK_SOLID & ~CONTENTS_MONSTER, &filter, &obstacle );
+	const bool blocked = obstacle.DidHit() && !obstacle.startsolid;
+	const float closing = blocked ? -DotProduct( velocity, obstacle.plane.normal ) : 0.0f;
+	const float brace = closing > 120.0f ? SimpleSpline( clamp( 1.4f * ( 1.0f - obstacle.fraction ), 0.0f, 1.0f ) ) : 0.0f;
+	m_brace = Approach( brace, m_brace, interval * 6.0f );
+
+	float scrapeSpeed;
+	const bool sliding = velocity.Length2DSqr() > Square( 145.0f );
+	if ( velocity.z > -110.0f && ( sliding || now - m_lastSupport > 0.10f ) &&
+	     SampleSupportingContacts( scrapeSpeed ) )
+	{
+		RegisterSupport( 0.0f );
+		if ( sliding )
+		{
+			const float damagePerSecond = RemapValClamped( scrapeSpeed, 95.0f, 460.0f, 0.0f, 20.0f );
+			m_scrapeDamage = MIN( 6.0f, m_scrapeDamage + damagePerSecond * interval );
+		}
+	}
+	const bool landed = m_lastSupport >= 0.0f && now - m_lastSupport <= 0.14f;
+	if ( landed != ( m_groundTime >= 0.0f ) )
+	{
+		m_groundTime = landed ? now : -1.0f;
+		const float damping = landed ? 1.8f : 0.28f;
+		for ( int i = 0; i < body->listCount; ++i )
+			body->list[i].pObject->SetDamping( NULL, &damping );
+		if ( !landed && m_impactApplied )
+		{
+			m_impactApplied = false;
+			m_impactTime = -1.0f;
+			m_impactSpeed = 0.0f;
+		}
+	}
+	// Let the impact pose replicate and allow several limbs to make contact
+	// before the single damage event uses the strongest downward impact.
+	if ( !m_impactApplied && m_impactTime >= 0.0f && now - m_impactTime >= 0.12f )
+	{
+		m_impactApplied = true;
+		impactSpeed = m_impactSpeed;
+		m_nextContactDamage = now + 0.23f;
+	}
+	else if ( ( m_impactTime < 0.0f || m_impactApplied ) && now >= m_nextContactDamage &&
+	          ( m_contactDamage > 0.0f || m_scrapeDamage >= 1.0f ) )
+	{
+		const float scrape = floorf( m_scrapeDamage );
+		contactDamage = m_contactDamage + scrape;
+		m_contactDamage = 0.0f;
+		m_scrapeDamage -= scrape;
+		m_nextContactDamage = now + 0.23f;
+	}
+
+	const float age = now - m_startTime;
+	const float alarm = RemapValClamped( MAX( -velocity.z, velocity.Length2D() ), 160.0f, 800.0f, 0.7f, 1.0f );
+	const float effort = landed ? 0.72f * ( 1.0f - SimpleSpline( clamp( ( now - m_groundTime ) / 0.50f, 0.0f, 1.0f ) ) )
+	                            : alarm * Lerp( SimpleSpline( clamp( age / 0.08f, 0.0f, 1.0f ) ), 0.70f, 1.0f );
+	if ( effort > 0.0f )
+		DriveJoints( interval, effort, age, landed );
+	return landed;
+}
+
+
+bool CSurvivorFallBody::UpdateLedgeGrip( Vector &hangPos, Vector &standPos, Vector &normal, Vector &gripPos, CBaseEntity *&support )
+{
+    support = NULL;
+    const float now = gpGlobals->curtime;
+    if ( m_gripSpent || m_groundTime >= 0.0f || HasPendingDamage() )
+        return false;
+    const ragdoll_t *body = GetRagdoll();
+    if ( !body || body->listCount <= 0 )
+        return false;
+    Vector root, rootVelocity;
+    body->list[0].pObject->GetPosition( &root, NULL );
+    body->list[0].pObject->GetVelocity( &rootVelocity, NULL );
+    CTraceFilterSkipTwoEntities filter( this, GetOwnerEntity(), COLLISION_GROUP_DEBRIS );
+    const unsigned int mask = MASK_SOLID_BRUSHONLY;
+    if ( m_gripStart < 0.0f )
+    {
+        if ( rootVelocity.z >= -40.0f )
+            return false;
+        for ( int h = 0; h < 2 && m_gripHand < 0; ++h )
+        {
+            const int i = m_wristObjects[h];
+            if ( i < 0 || i >= body->listCount ) continue;
+            {
+                Vector hand;
+                body->list[i].pObject->LocalToWorld( &hand, m_wristLocal[h] );
+                for ( int d = 0; d < 8; ++d )
+                {
+                    Vector direction;
+                    AngleVectors( QAngle( 0, d * 45.0f, 0 ), &direction );
+                    trace_t wall, top, outside;
+                    UTIL_TraceLine( hand, hand + direction * 14.0f, mask, &filter, &wall );
+                    if ( wall.startsolid || !wall.DidHit() || !wall.m_pEnt || !wall.m_pEnt->IsWorld() || fabsf( wall.plane.normal.z ) > 0.2f )
+                        continue;
+                    const Vector n = wall.plane.normal;
+                    const Vector inner = wall.endpos - n * 3.0f;
+                    UTIL_TraceLine( inner + Vector( 0, 0, 18 ), inner, mask, &filter, &top );
+                    if ( top.startsolid || !top.DidHit() || top.m_pEnt != wall.m_pEnt || top.plane.normal.z < 0.7f )
+                        continue;
+                    const Vector point = top.endpos + n * 6.0f + Vector( 0, 0, 2 );
+                    UTIL_TraceLine( point, point - Vector( 0, 0, 64 ), mask, &filter, &outside );
+                    if ( outside.startsolid || outside.DidHit() || ( point - hand ).LengthSqr() > Square( 20.0f ) )
+                        continue;
+                    m_gripPoint = point;
+                    m_gripNormal = n;
+                    m_gripHand = i;
+                    m_gripLocal = m_wristLocal[h];
+                    m_gripStart = now;
+                    break;
+                }
+            }
+        }
+    }
+    if ( m_gripHand < 0 || m_gripHand >= body->listCount )
+        return false;
+    IPhysicsObject *hand = body->list[m_gripHand].pObject;
+    Vector pos, velocity;
+    hand->LocalToWorld( &pos, m_gripLocal );
+    hand->GetVelocityAtPoint( pos, &velocity );
+    const Vector error = m_gripPoint - pos;
+    if ( now - m_gripStart > 0.65f || error.LengthSqr() > Square( 28.0f ) || ( root - m_gripPoint ).LengthSqr() > Square( 80.0f ) )
+    {
+        m_gripSpent = true;
+        return false;
+    }
+    if ( m_gripTick != gpGlobals->tickcount )
+    {
+        m_gripTick = gpGlobals->tickcount;
+        // Apply a bounded external reaction at the wrist, scaled to the whole body.
+        // Only assist the downward velocity while the wrist is close to its verified anchor.
+        Vector acceleration = error * 90.0f - velocity * 15.0f;
+        if ( error.LengthSqr() < Square( 16.0f ) )
+            acceleration.z += clamp( -rootVelocity.z * 6.0f + 600.0f, 0.0f, 1500.0f );
+        const float magnitude = acceleration.Length();
+        if ( magnitude > 2400.0f ) acceleration *= 2400.0f / magnitude;
+        // The wrist has a small mass. A whole-body impulse applied only to
+        // it would overstretch a ragdoll joint; cap its direct load and
+        // distribute temporary gravity support across the articulated body.
+        Vector wristForce = acceleration * hand->GetMass();
+        const float wristLimit = hand->GetMass() * 2200.0f;
+        const float wristMagnitude = wristForce.Length();
+        if ( wristMagnitude > wristLimit && wristMagnitude > 0.0f )
+            wristForce *= wristLimit / wristMagnitude;
+        hand->ApplyForceOffset( wristForce, pos );
+        if ( error.LengthSqr() < Square( 16.0f ) )
+        {
+            Vector gravity;
+            physenv->GetGravity( &gravity );
+            const float gravityStrength = MAX( 0.0f, -gravity.z );
+            const float braking = clamp( -rootVelocity.z * 7.0f + gravityStrength,
+                                         0.0f, gravityStrength * 2.5f );
+            const float strength = clamp( ( 28.0f - error.Length() ) / 28.0f, 0.0f, 1.0f );
+            const Vector supportAcceleration( 0.0f, 0.0f, braking * strength );
+            for ( int i = 0; i < body->listCount; ++i )
+                body->list[i].pObject->ApplyForceCenter( supportAcceleration * body->list[i].pObject->GetMass() );
+        }
+        if ( error.LengthSqr() > Square( 9.0f ) || velocity.LengthSqr() > Square( 90.0f ) || rootVelocity.LengthSqr() > Square( 180.0f ) )
+            m_gripStable = -1.0f;
+        else if ( m_gripStable < 0.0f )
+            m_gripStable = now;
+    }
+    if ( m_gripStable < 0.0f || now - m_gripStable < 0.2f )
+        return false;
+    trace_t floor;
+    const Vector inner = m_gripPoint - m_gripNormal * 36.0f;
+    UTIL_TraceLine( inner + Vector( 0, 0, 16 ), inner - Vector( 0, 0, 12 ), mask, &filter, &floor );
+    if ( floor.startsolid || !floor.DidHit() || !floor.m_pEnt || !floor.m_pEnt->IsWorld() || floor.plane.normal.z < 0.7f )
+        return false;
+    support = floor.m_pEnt;
+    standPos = floor.endpos;
+    normal = m_gripNormal;
+    gripPos = m_gripPoint - normal * 3.0f - Vector( 0, 0, 2 );
+    hangPos = gripPos + normal * 20.0f - Vector( 0, 0, 72 );
+    return true;
+}
+
+void CSurvivorFallBody::ApplyLaunch( const Vector &velocity )
+{
+	const ragdoll_t *body = GetRagdoll();
+	const float angularDamping = 0.28f;
+	for ( int i = 0; i < body->listCount; ++i )
+	{
+		body->list[i].pObject->AddVelocity( &velocity, NULL );
+		body->list[i].pObject->SetDamping( NULL, &angularDamping );
+	}
+	m_startTime = gpGlobals->curtime;
+	m_lastSupport = m_groundTime = -1.0f;
+	if ( m_impactApplied )
+	{
+		m_impactTime = -1.0f;
+		m_impactSpeed = 0.0f;
+		m_impactApplied = false;
+	}
+}
+}
+LINK_ENTITY_TO_CLASS( survivor_fall_body, CSurvivorFallBody );
+
+CBaseEntity *CreateSurvivorFallRagdoll( CBaseAnimating *player )
+{
+	CSurvivorFallBody *body = static_cast<CSurvivorFallBody *>(
+	    CBaseEntity::CreateNoSpawn( "survivor_fall_body", player->GetAbsOrigin(), vec3_angle, NULL ) );
+	if ( body && !body->Initialize( player ) )
+	{
+		UTIL_Remove( body );
+		return NULL;
+	}
+	return body;
+}
+
+bool UpdateSurvivorFallRagdoll( CBaseEntity *entity, float &impactSpeed, float &contactDamage, bool &pendingDamage )
+{
+	impactSpeed = contactDamage = 0.0f;
+	CSurvivorFallBody *body = dynamic_cast<CSurvivorFallBody *>( entity );
+	const bool supported = body && body->UpdateFall( impactSpeed, contactDamage );
+	pendingDamage = body && body->HasPendingDamage();
+	return supported;
+}
+
+
+bool UpdateSurvivorFallLedgeGrip( CBaseEntity *entity, Vector &hangPos, Vector &standPos, Vector &normal, Vector &gripPos, CBaseEntity *&support )
+{
+    support = NULL;
+    CSurvivorFallBody *body = dynamic_cast<CSurvivorFallBody *>( entity );
+    return body && body->UpdateLedgeGrip( hangPos, standPos, normal, gripPos, support );
+}
+
+bool IsSurvivorFallRagdoll( const CBaseEntity *entity )
+{
+	return dynamic_cast<const CSurvivorFallBody *>( entity ) != NULL;
+}
+
+CBaseEntity *GetSurvivorFallRagdollOwner( CBaseEntity *entity )
+{
+	CSurvivorFallBody *body = dynamic_cast<CSurvivorFallBody *>( entity );
+	return body && !body->IsMarkedForDeletion() ? body->GetOwnerEntity() : NULL;
+}
+
+void LaunchSurvivorFallRagdoll( CBaseEntity *entity, const Vector &velocity )
+{
+	if ( CSurvivorFallBody *body = dynamic_cast<CSurvivorFallBody *>( entity ) )
+		body->ApplyLaunch( velocity );
+}
+#endif
+
+#ifdef TERROR
+// Uses the existing DT_Ragdoll representation, while remaining visible to
+// clients outside the PVS for the survivor corpse's defibrillator glow.
+class CSurvivorCorpseRagdoll : public CRagdollProp
+{
+	DECLARE_CLASS( CSurvivorCorpseRagdoll, CRagdollProp );
+public:
+	int ObjectCaps() override { return BaseClass::ObjectCaps() | FCAP_DONT_SAVE; }
+	int UpdateTransmitState() override { return SetTransmitState( FL_EDICT_ALWAYS ); }
+};
+LINK_ENTITY_TO_CLASS( survivor_corpse_ragdoll, CSurvivorCorpseRagdoll );
+
+CRagdollProp *CreateSurvivorCorpseRagdoll( CBaseAnimating *pAnimating, int forceBone, const CTakeDamageInfo &info, bool bRealistic )
+{
+	if ( !pAnimating )
+		return NULL;
+
+	MDLCACHE_CRITICAL_SECTION();
+	CStudioHdr *pHdr = pAnimating->GetModelPtr();
+	const vcollide_t *pCollide = modelinfo->GetVCollide( pAnimating->GetModelIndex() );
+	if ( !pHdr || pHdr->numbones() <= 0 || pHdr->numbones() > MAXSTUDIOBONES ||
+		 !pCollide || !pCollide->pKeyValues || pCollide->solidCount <= 0 || pCollide->solidCount > RAGDOLL_MAX_ELEMENTS )
+		return NULL;
+
+	CRagdollProp *pBody = static_cast<CRagdollProp *>( CBaseEntity::CreateNoSpawn( "survivor_corpse_ragdoll", pAnimating->GetAbsOrigin(), vec3_angle, NULL ) );
+	if ( !pBody )
+		return NULL;
+
+	// Sample two animation poses like CreateServerRagdoll to transfer angular
+	// as well as linear momentum to the articulated survivor corpse.
+	matrix3x4a_t pose[MAXSTUDIOBONES], previous[MAXSTUDIOBONES];
+	const unsigned short oldFlags = pAnimating->GetBoneCacheFlags();
+	pAnimating->SetBoneCacheFlags( BCF_NO_ANIMATION_SKIP );
+	pAnimating->SetupBones( pose, BONE_USED_BY_ANYTHING );
+	float interval = TICK_INTERVAL;
+	const float cycle = pAnimating->GetCycle();
+	const int sequence = pAnimating->GetSequence();
+	float rate = 0.0f;
+	if ( sequence >= 0 && sequence < pHdr->GetNumSeq() )
+		rate = pAnimating->GetSequenceCycleRate( pHdr, sequence ) * pAnimating->GetPlaybackRate();
+	const float previousCycle = clamp( cycle - interval * rate, 0.0f, 1.0f );
+	const bool sampleAnimation = IsFinite( rate ) && fabsf( rate ) > 0.0001f &&
+		fabsf( cycle - previousCycle ) >= fabsf( rate ) * interval * 0.5f;
+	if ( sampleAnimation )
+	{
+		interval = fabsf( ( cycle - previousCycle ) / rate );
+		pAnimating->SetCycle( previousCycle );
+		pAnimating->SetupBones( previous, BONE_USED_BY_ANYTHING );
+		pAnimating->SetCycle( cycle );
+		pAnimating->InvalidateBoneCache();
+	}
+	pAnimating->ClearBoneCacheFlags( BCF_NO_ANIMATION_SKIP );
+	pAnimating->SetBoneCacheFlags( oldFlags );
+	Vector velocity = pAnimating->GetAbsVelocity();
+	if ( !velocity.IsValid() )
+		velocity.Init();
+	for ( int i = 0; i < pHdr->numbones(); ++i )
+	{
+		if ( !sampleAnimation )
+			previous[i] = pose[i];
+		previous[i].SetOrigin( previous[i].GetOrigin() - velocity * interval );
+	}
+
+	pBody->CopyAnimationDataFrom( pAnimating );
+	pBody->RemoveEffects( EF_NODRAW | EF_NOINTERP );
+	pBody->ChangeTeam( pAnimating->GetTeamNumber() );
+	pBody->AddEFlags( EFL_NO_DISSOLVE );
+	pBody->InitRagdollAnimation();
+	const Vector force = bRealistic && info.GetDamageForce().IsValid() ? info.GetDamageForce() : vec3_origin;
+	const Vector position = info.GetDamagePosition().IsValid() ? info.GetDamagePosition() : pAnimating->GetAbsOrigin();
+	pBody->InitRagdoll( force, bRealistic ? forceBone : -1, position, previous, pose, interval, COLLISION_GROUP_DEBRIS, true );
+	if ( !pBody->GetRagdoll()->listCount || !pBody->VPhysicsGetObject() )
+	{
+		UTIL_Remove( pBody );
+		return NULL;
+	}
+	pBody->DisableAutoFade();
+	// Use the existing fall-body damping profile without its active reflexes.
+	const float linearDamping = 0.0f, angularDamping = 0.6f;
+	const ragdoll_t *ragdoll = pBody->GetRagdoll();
+	for ( int i = 0; i < ragdoll->listCount; ++i )
+	{
+		IPhysicsObject *piece = ragdoll->list[i].pObject;
+		if ( piece )
+		{
+			piece->EnableDrag( false );
+			piece->SetDamping( &linearDamping, &angularDamping );
+		}
+	}
+	return pBody;
+}
+#endif
 
 CBaseEntity *CreateServerRagdoll( CBaseAnimating *pAnimating, int forceBone, const CTakeDamageInfo &info, int collisionGroup, bool bUseLRURetirement )
 {

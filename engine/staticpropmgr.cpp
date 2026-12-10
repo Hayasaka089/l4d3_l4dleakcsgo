@@ -63,7 +63,7 @@ static ConVar r_drawstaticprops( "r_drawstaticprops", "1", FCVAR_CHEAT, "0=Off, 
 extern ConVar r_slowpathwireframe;
 static ConVar r_colorstaticprops( "r_colorstaticprops", "0", FCVAR_CHEAT );
 ConVar r_staticpropinfo( "r_staticpropinfo", "0" );
-ConVar  r_drawmodeldecals( "r_drawmodeldecals", "1" );
+ConVar  r_drawmodeldecals( "r_drawmodeldecals", "1" , FCVAR_RELEASE);
 ConVar disableStaticPropLoading( "disable_static_prop_loading", "0", FCVAR_CHEAT, "If non-zero when a map loads, static props won't be loaded" );
 extern ConVar mat_fullbright;
 static bool g_MakingDevShots = false;

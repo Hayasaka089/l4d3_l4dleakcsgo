@@ -109,7 +109,7 @@ static ConVar r_flashlightdrawdepthres( "r_flashlightdrawdepthres", "256" );
 static ConVar r_flashlightrenderworld(  "r_flashlightrenderworld", "1" );
 static ConVar r_flashlightrendermodels(  "r_flashlightrendermodels", "1" );
 static ConVar r_flashlightrender( "r_flashlightrender", "1" );
-static ConVar r_flashlightculldepth( "r_flashlightculldepth", "1" );
+static ConVar r_flashlightculldepth( "r_flashlightculldepth", "1" , FCVAR_RELEASE);
 
 static ConVar r_threaded_shadow_clip( "r_threaded_shadow_clip", "0" );
 

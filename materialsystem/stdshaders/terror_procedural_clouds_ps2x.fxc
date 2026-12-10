@@ -1,0 +1,58 @@
+// DX9 ps_2_b fallback: 12 fixed 3D density samples.
+#include "common_fxc.h"
+sampler3D ShapeSampler : register(s0); sampler3D ErosionSampler : register(s1);
+float4 CoverageDensity : register(c0); float4 SizeDetailThicknessHeight : register(c1);
+float4 WindAndShading : register(c2); float4 EdgeBrightnessPrecipType : register(c3); float4 QualityAndTime : register(c4);
+float4 SunDirection : register(c5); float4 SunColor : register(c6); float4 AmbientColor : register(c7);
+float4 ViewOrigin : register(c8); float4 ViewForward : register(c9); float4 ViewRight : register(c10); float4 ViewUp : register(c11); float4 TanHalfFov : register(c12);
+struct PS_INPUT { float2 uv : TEXCOORD0; };
+// Low-frequency weather that groups the volume into separate cumulus banks.
+float WeatherHash(float2 cell)
+{
+    return frac(sin(dot(cell, float2(127.1f, 311.7f))) * 43758.5453f);
+}
+
+float WeatherField(float2 position)
+{
+    float2 cell = floor(position);
+    float2 f = frac(position);
+    float2 u = f * f * (3.0f - 2.0f * f);
+    return lerp(
+        lerp(WeatherHash(cell), WeatherHash(cell + float2(1.0f, 0.0f)), u.x),
+        lerp(WeatherHash(cell + float2(0.0f, 1.0f)), WeatherHash(cell + 1.0f), u.x), u.y);
+}
+
+float4 main(PS_INPUT i) : COLOR
+{
+    float2 ndc=i.uv*2.0f-1.0f; float3 ray=normalize(ViewForward.xyz+ViewRight.xyz*ndc.x*TanHalfFov.x+ViewUp.xyz*ndc.y*TanHalfFov.y);
+    float opacity=0.0f; float3 lighting=0.0f; float3 color=AmbientColor.rgb;
+    if(ray.z>0.001f && SizeDetailThicknessHeight.z>1.0f)
+    {
+        float t0=max(0.0f,(SizeDetailThicknessHeight.w-ViewOrigin.z)/ray.z);
+        float stepLength=min(4500.0f,max(0.0f,(SizeDetailThicknessHeight.w+SizeDetailThicknessHeight.z-ViewOrigin.z)/ray.z-t0))/12.0f;
+        float2 wa; sincos(radians(WindAndShading.y),wa.y,wa.x); float3 wind=float3(wa.x,wa.y,0)*WindAndShading.x*QualityAndTime.y;
+        float coverage = dot(CoverageDensity.xyz, float3(0.25f, 0.50f, 0.25f));
+        float2 midpoint = ViewOrigin.xy + ray.xy * (t0 + stepLength * 6.0f);
+        float2 weatherUV = midpoint * (0.00034f * max(1.0f, SizeDetailThicknessHeight.x)) + wind.xy * 0.5f;
+        float weather = WeatherField(weatherUV);
+        float footprint = saturate((weather - lerp(0.86f, 0.38f, coverage)) * 7.0f);
+        float trans=1.0f;
+        for(int k=0;k<12;k++)
+        {
+            float f=(k+0.5f)/12.0f; float3 p=ViewOrigin.xyz+ray*(t0+(k+0.5f)*stepLength);
+            float3 noisePosition=p*(0.0001f*max(0.01f,SizeDetailThicknessHeight.x))+wind+float3(0,0,QualityAndTime.y*WindAndShading.z*0.0001f);
+            float3 uvw=frac(noisePosition);
+            float sh=tex3D(ShapeSampler,uvw).a; float typeScale=1.0f+saturate(EdgeBrightnessPrecipType.w)*0.15f; float er=tex3D(ErosionSampler,frac(uvw*max(1.0f,SizeDetailThicknessHeight.y)*typeScale+wind*0.37f)).a;
+            float layer=saturate(f*7.0f)*saturate((1.0f-f)*4.0f);
+            float den=saturate((sh-lerp(0.91f,0.69f,footprint)-(1.0f-er)*0.14f)*5.0f)*footprint*layer*CoverageDensity.w*16.0f;
+            float a=1.0f-exp(-den*stepLength*0.0125f); opacity+=trans*a;
+            float l=saturate(dot(normalize(SunDirection.xyz),ray)*0.5f+0.5f); lighting+=trans*a*lerp(AmbientColor.rgb,SunColor.rgb*SunColor.a,l)*EdgeBrightnessPrecipType.y*WindAndShading.w;
+            trans*=1.0f-a;
+        }
+        color=opacity>0.0001f?lighting/opacity:AmbientColor.rgb;
+        color*=lerp(1.0f,0.75f,saturate(EdgeBrightnessPrecipType.x*0.5f)*(1.0f-opacity));
+        color*=lerp(1.0f,0.82f,saturate(EdgeBrightnessPrecipType.z));
+    }
+    float alpha = saturate(opacity) * smoothstep(0.02f, 0.20f, ray.z);
+    return float4(color * (1.75f * alpha), alpha);
+}

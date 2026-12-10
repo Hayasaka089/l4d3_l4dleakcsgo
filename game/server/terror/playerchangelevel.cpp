@@ -303,6 +303,14 @@ CON_COMMAND( test_point, "" )
 
 
 //-----------------------------------------------------------------------------------------------------------------------------
+// Chapter persistence is optional; fresh rounds and versus team swaps retain native respawns.
+static bool PreserveTransitionDeath()
+{
+	ConVarRef permanentDeath( "survivor_permanent_death" );
+	return permanentDeath.GetBool() && !TheDirector->IsTransitionScenarioRestart() &&
+		!CTerrorGameRules::HasPlayerControlledZombies();
+}
+
 class PlayerSaveData
 {
 public:
@@ -385,7 +393,14 @@ public:
 
 			SetInt( "state", player->State_Get() );
 			SetInt( "health", player->GetHealth() );
+			// Preserve custom survivor max health across chapter transitions.
+			// Scenario restarts intentionally omit this and retain native defaults.
+			if ( player->GetTeamNumber() == TEAM_SURVIVOR )
+			{
+				SetInt( "maxHealth", player->GetMaxHealth() );
+			}
 			SetFloat( "healthBuffer", player->GetHealthBuffer() );
+			player->SaveRealisticInjuries( m_data );
 			SetBool( "fumes", player->IsGoingToDie() );
 
 			SetBool( "flashlight", player->FlashlightIsOn() ? true : false );
@@ -393,6 +408,7 @@ public:
 		}
 
 		SetInt( "character", player->GetCharacter() );
+		SetBool( "transitionDead", !player->IsAlive() );
 		SetInt( "survivorSet", CTerrorGameRules::GetSurvivorSet() );
 
 		SetBool( "hasUsedFlashlight", player->m_hasUsedFlashlight );
@@ -765,7 +781,7 @@ public:
 
 		if ( GetInt( "teamNumber" ) == TEAM_SURVIVOR && GetInt( "state" ) != STATE_ACTIVE )
 		{
-			if ( !TheDirector->IsInTransition() )
+			if ( !TheDirector->IsInTransition() && !( PreserveTransitionDeath() && GetBool( "transitionDead" ) ) )
 			{
 				// respawn late-arriving dead survivors
 				UTIL_LogPrintf( "Respawning dead survivor %s\n", GetString( "idealName" ) );
@@ -776,6 +792,13 @@ public:
 				// leave 'em dead while we bring across the living guys...
 				player->State_Transition( STATE_OBSERVER_MODE );
 				player->m_lifeState = LIFE_DEAD;
+				if ( PreserveTransitionDeath() && GetBool( "transitionDead" ) )
+				{
+					player->SetHealth( 0 );
+					player->SetHealthBuffer( 0.0f );
+					player->RemoveAllWeapons();
+					player->RemoveAllAmmo();
+				}
 			}
 		}
 		else
@@ -813,6 +836,21 @@ public:
 				player->m_isGoingToDie = GetBool( "fumes" );
 			}
 		}
+
+		// Restore custom survivor max health after any transition respawn path,
+		// including dead-survivor restoration. Scenario restarts have no saved key.
+		if ( GetInt( "teamNumber" ) == TEAM_SURVIVOR && player->GetTeamNumber() == TEAM_SURVIVOR )
+		{
+			const int savedMaxHealth = GetInt( "maxHealth", 0 );
+			if ( savedMaxHealth > 0 )
+			{
+				player->SetMaxHealth( savedMaxHealth );
+			}
+		}
+
+		if ( !TheDirector->IsTransitionScenarioRestart() && !GetBool( "after_finale" ) )
+			player->RestoreRealisticInjuries( m_data );
+
 		RestoreModelData( player );
 
 		if ( !TheDirector->IsTransitionScenarioRestart() && player->IsAlive() )
@@ -1315,7 +1353,7 @@ void RestoreTransitionedSurvivorBots( void )
 	for ( int i=0; i<g_SavedSurvivorBots.Count(); ++i )
 	{
 		// If we somehow got too many players, the sb loses.
-		if ( survivors->GetNumPlayers() >= NUM_SURVIVOR_CHARACTERS )
+		if ( survivors->GetNumPlayers() >= clamp( ConVarRef( "survivor_limit" ).GetInt(), 1, (int)NUM_SURVIVOR_CHARACTERS ) )
 			continue;
 
 		if ( TheDirector->NoSurvivorBots() )
@@ -1339,7 +1377,8 @@ void RestoreTransitionedSurvivorBots( void )
 			data.Restore( bot );
 			bot->SetDoingRestore( false );
 
-			if ( TheDirector->IsInTransition() && !bot->IsAlive() )
+			if ( TheDirector->IsInTransition() && !bot->IsAlive() &&
+				!( PreserveTransitionDeath() && data.GetBool( "transitionDead" ) ) )
 			{
 				// we transitioned in dead, so respawn us.
 				bot->CheckpointRespawn( TheTerrorNavMesh()->GetInitialCheckpoint() );
@@ -1500,6 +1539,29 @@ void RemoveTransitioningPlayerRecord( int userID )
 
 
 //-----------------------------------------------------------------------------------------------------------------------------
+bool CTerrorPlayer::ShouldPreserveCheckpointDeath( void ) const
+{
+	if ( GetTeamNumber() != TEAM_SURVIVOR || !TheDirector->IsMapRestart() || !PreserveTransitionDeath() )
+		return false;
+
+	// Match the same saved primary slot used by TransitionRestore on a map retry.
+	for ( int i = 0; i < g_SavedPlayers.Count(); ++i )
+	{
+		PlayerSaveData &data = g_SavedPlayers[i];
+		if ( data.GetInt( "teamNumber" ) == TEAM_SURVIVOR &&
+			data.GetInt( "character" ) == GetCharacter() &&
+			FStrEq( data.GetString( "targetMap" ), STRING( gpGlobals->mapname ) ) )
+			return data.GetBool( "transitionDead" );
+	}
+	for ( int i = 0; i < g_SavedLevelRestartSurvivorBots.Count(); ++i )
+	{
+		SurvivorBotSaveData &data = g_SavedLevelRestartSurvivorBots[i];
+		if ( data.GetInt( "teamNumber" ) == TEAM_SURVIVOR && data.GetInt( "character" ) == GetCharacter() )
+			return data.GetBool( "transitionDead" );
+	}
+	return false;
+}
+
 PlayerSaveData * CTerrorPlayer::TransitionRestore( void )
 {
 	if ( !m_isTransitioned )
@@ -1642,7 +1704,8 @@ bool CTerrorPlayer::OnEndChangeLevel( void )
 				{
 					// If we took over a bot, maintain that bot's life state
 					bool bTookOverBot = save && save->GetBool( "tookOverBot" );
-					if ( !IsAlive() && !bTookOverBot )
+					if ( !IsAlive() && !bTookOverBot &&
+							!( PreserveTransitionDeath() && save && save->GetBool( "transitionDead" ) ) )
 					{
 						// we transitioned in dead, so respawn us.
 						CheckpointRespawn( TheTerrorNavMesh()->GetInitialCheckpoint() );
@@ -1871,7 +1934,8 @@ void CreateInfoTransitioningPlayers( void )
 					data.Restore( bot );
 					data.SetString( "idealName", idealName );
 
-					if ( TheDirector->IsInTransition() && !bot->IsAlive() )
+					if ( TheDirector->IsInTransition() && !bot->IsAlive() &&
+				!( PreserveTransitionDeath() && data.GetBool( "transitionDead" ) ) )
 					{
 						// we transitioned in dead, so respawn us.
 						bot->CheckpointRespawn( TheTerrorNavMesh()->GetInitialCheckpoint() );
@@ -1892,7 +1956,8 @@ void CreateInfoTransitioningPlayers( void )
 		int teamNumber = data.GetInt( "teamNumber" );
 		bool isAlive = data.GetInt( "state" ) == STATE_ACTIVE;
 		int health = data.GetInt( "health" );
-		if ( teamNumber == TEAM_SURVIVOR && !isAlive )
+		if ( teamNumber == TEAM_SURVIVOR && !isAlive &&
+			!( PreserveTransitionDeath() && data.GetBool( "transitionDead" ) ) )
 		{
 			isAlive = true;
 			if ( TheDirector->IsTransitionScenarioRestart() )

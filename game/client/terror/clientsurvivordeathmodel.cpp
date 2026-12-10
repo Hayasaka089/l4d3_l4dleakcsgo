@@ -10,6 +10,7 @@
 //--------------------------------------------------------------------------------------------------------
 IMPLEMENT_CLIENTCLASS_DT(C_SurvivorDeathModel, DT_SurvivorDeathModel, CSurvivorDeathModel)
 	RecvPropInt( RECVINFO(m_nCharacterType)),
+	RecvPropEHandle( RECVINFO( m_hCorpseRagdoll ) ),
 END_RECV_TABLE()
 
 CUtlVector< C_SurvivorDeathModel * > g_DeadSurvivors;
@@ -29,7 +30,20 @@ C_SurvivorDeathModel::~C_SurvivorDeathModel()
 //--------------------------------------------------------------------------------------------------------
 C_TerrorPlayer *C_SurvivorDeathModel::GetPlayer( void )
 {
-	return C_TerrorPlayer::GetPlayerByCharacter( m_nCharacterType );
+	C_TerrorPlayer *owner = ToTerrorPlayer( GetOwnerEntity() );
+	return owner && owner->IsOnASurvivorTeam() && owner->GetCharacter() == m_nCharacterType ? owner : NULL;
+}
+
+int C_SurvivorDeathModel::DrawModel( int flags, const RenderableInstance_t &instance )
+{
+	// Both native glow passes explicitly draw the death-model proxy.
+	// Delegate those draws to the actual corpse without rendering a duplicate.
+	C_BaseEntity *body = m_hCorpseRagdoll.Get();
+	if ( body )
+		return body->IsDormant() ? 0 : body->DrawModel( flags, instance );
+	if ( IsEffectActive( EF_NODRAW ) )
+		return 0;
+	return BaseClass::DrawModel( flags, instance );
 }
 
 //------------------------------------------------------------------------------

@@ -177,7 +177,7 @@ void CDirectorSessionManager::UpdateTeamReadiness( void )
 			return;
 
 		// Game can start when the survivor team is full
-		if( GetOuter()->GetActivePlayerCount( TEAM_SURVIVOR, CDirector::ALL_PLAYERS ) == NUM_SURVIVOR_CHARACTERS )
+		if ( GetOuter()->IsTeamFull( TEAM_SURVIVOR, CDirector::ALL_PLAYERS ) )
 		{
 			m_teamReadyCountdown.Start( 0.f );
 		}
@@ -260,10 +260,12 @@ bool CDirectorSessionManager::MapAllowsPlayers( void ) const
 void CDirectorSessionManager::FillRemainingSurvivorTeamSlotsWithBots()
 {
 	CTeam *survivors = GetGlobalTeam( TEAM_SURVIVOR );
-	if ( survivors && survivors->GetNumPlayers() < NUM_SURVIVOR_CHARACTERS )
+	ConVarRef limit( "survivor_limit" );
+	const int slots = clamp( limit.GetInt(), 1, (int)NUM_SURVIVOR_CHARACTERS );
+	if ( survivors && survivors->GetNumPlayers() < slots )
 	{
-		// add extra bots
-		int botsToAdd = NUM_SURVIVOR_CHARACTERS - survivors->GetNumPlayers();
+		// Preserve the native character slots and respect the configured team size.
+		int botsToAdd = slots - survivors->GetNumPlayers();
 		for ( int i=0; i<botsToAdd; ++i )
 		{
 			GetOuter()->AddSurvivorBot( INVALID_SURVIVOR_CHARACTER );

@@ -2925,6 +2925,22 @@ int CBaseCombatCharacter::GiveAmmo( int iCount, int iAmmoIndex, bool bSuppressSo
 	if ( iAmmoIndex < 0 || iAmmoIndex >= MAX_AMMO_SLOTS )
 		return 0;
 
+#ifdef TERROR
+	ConVarRef magazineSystem( "ammo_magazine_system", true );
+	if ( GetTeamNumber() == 2 && magazineSystem.IsValid() && magazineSystem.GetBool() )
+	{
+		const Ammo_t *ammo = GetAmmoDef()->GetAmmoOfIndex( iAmmoIndex );
+		if ( ammo && ( ammo->nDamageType & ( DMG_BULLET | DMG_BUCKSHOT ) ) )
+			return 0;
+		for ( int i = 0; i < MAX_WEAPONS; ++i )
+		{
+			CBaseCombatWeapon *weapon = GetWeapon( i );
+			if ( weapon && weapon->GetTerrorGun() && weapon->GetPrimaryAmmoType() == iAmmoIndex )
+				return 0;
+		}
+	}
+#endif
+
 	int iMax = GetAmmoDef()->MaxCarry(iAmmoIndex, this);
 	int iAdd = MIN( iCount, iMax - m_iAmmo[iAmmoIndex] );
 	if ( iAdd < 1 )

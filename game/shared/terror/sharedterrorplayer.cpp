@@ -3,6 +3,7 @@
 // Copyright (c) 2006 Turtle Rock Studios, Inc.
 
 #include "cbase.h"
+#include "usercmd.h"
 
 #ifdef CLIENT_DLL
 	#include "weapons/mountedgunclient.h"
@@ -44,6 +45,31 @@
 // for unsticking players
 extern IGameMovement *g_pGameMovement;
 
+void TerrorFilterCinematicCommand( SharedTerrorPlayerType *player, CUserCmd &command, bool active, int &heldButtons )
+{
+	const int suppressedButtons = IN_ATTACK | IN_ATTACK2 | IN_RELOAD | IN_USE | IN_JUMP;
+	if ( !player || !player->IsAlive() )
+	{
+		heldButtons = 0;
+		return;
+	}
+	if ( !active )
+	{
+		heldButtons &= command.buttons & ~( player->IsRevivingSomeone() ? IN_USE : 0 );
+		command.buttons &= ~heldButtons;
+		return;
+	}
+
+	heldButtons = command.buttons & suppressedButtons;
+	// Keep an existing rescue and crouch steady while the camera owns input.
+	// No new use action is allowed through this command.
+	command.buttons = ( player->IsRevivingSomeone() ? IN_USE : 0 ) |
+	                  ( ( player->GetFlags() & FL_DUCKING ) ? IN_DUCK : 0 );
+	command.forwardmove = command.sidemove = command.upmove = 0.0f;
+	command.weaponselect = command.weaponsubtype = command.impulse = 0;
+	command.viewangles = player->EyeAngles();
+}
+
 //--------------------------------------------------------------------------------------------------------
 ConVar ViewOffsetDown( "view_offset_down", "16", FCVAR_REPLICATED | FCVAR_CHEAT );
 ConVar ViewOffsetForward( "view_offset_forward", "8", FCVAR_REPLICATED | FCVAR_CHEAT );
@@ -60,8 +86,14 @@ extern ConVar SurvivorHangingEyeHeight;
 extern ConVar SurvivorHangingFromTongueEyeHeight;
 extern ConVar SurvivorPounceVictimEyeHeight;
 ConVar SurvivorReviveContinuousFire( "survivor_revive_continuous_fire", "1", FCVAR_REPLICATED, "Players need to hold +attack to revive" );
-ConVar SurvivorReviveAfterDrag( "survivor_revive_after_drag", "0", FCVAR_REPLICATED, "Standing still after dragging someone will start reviving him" );
-ConVar SurvivorDragContinuousFire( "survivor_drag_continuous_fire", "1", FCVAR_REPLICATED, "Survivors need to hold +attack2 to drag incapacitated survivors" );
+ConVar SurvivorDragType( "survivor_drag_type", "2", FCVAR_CHEAT | FCVAR_REPLICATED | FCVAR_RELEASE, "0: no dragging, 1: short tug, 2: continuous drag", true, 0.0f, true, 2.0f );
+ConVar z_smoker_has_poisonsmoke( "z_smoker_has_poisonsmoke", "0", FCVAR_REPLICATED | FCVAR_RELEASE | FCVAR_NOTIFY, "Enable legacy smoke cough fatigue." );
+ConVar ZombieCoughDuration( "z_cough_duration", "5", FCVAR_REPLICATED | FCVAR_RELEASE, "Duration of toxic smoke fatigue.", true, 0.0f, true, 30.0f );
+ConVar ZombieCoughFatigue( "z_cough_fatigue", "3000", FCVAR_REPLICATED | FCVAR_RELEASE, "Toxic smoke fatigue intensity.", true, 0.0f, true, 10000.0f );
+ConVar ZombieCoughInterval( "z_cough_interval", "20", FCVAR_REPLICATED | FCVAR_RELEASE, "Minimum interval between toxic smoke cough episodes.", true, 0.0f, true, 120.0f );
+ConVar survivor_allow_dragincap( "survivor_allow_dragincap", "0", FCVAR_REPLICATED | FCVAR_NOTIFY | FCVAR_RELEASE, "Allow human survivors to drag grounded incapacitated teammates with +attack2." );
+ConVar SurvivorReviveAfterDrag( "survivor_revive_after_drag", "0", FCVAR_REPLICATED | FCVAR_RELEASE, "Standing still after dragging someone will start reviving him" );
+ConVar SurvivorDragContinuousFire( "survivor_drag_continuous_fire", "1", FCVAR_REPLICATED | FCVAR_RELEASE, "Survivors need to hold +attack2 to drag incapacitated survivors" );
 
 ConVar SurvivorAllowCrawling( "survivor_allow_crawling", "0", FCVAR_REPLICATED );
 
@@ -72,7 +104,7 @@ ConVar z_splatterdistance("z_splatterdistance", "100", FCVAR_REPLICATED );
 
 ConVar SurvivorItDuration( "survivor_it_duration", "20", FCVAR_CHEAT | FCVAR_REPLICATED );
 
-ConVar SurvivorDragSpeedMultiplier( "survivor_drag_speed_multiplier", ".5", FCVAR_REPLICATED | FCVAR_CHEAT, "Multiplier to speed when we are dragging somebody.");
+ConVar SurvivorDragSpeedMultiplier( "survivor_drag_speed_multiplier", ".5", FCVAR_REPLICATED | FCVAR_CHEAT | FCVAR_RELEASE, "Multiplier to speed when we are dragging somebody.", true, 0.1f, true, 1.0f );
 
 ConVar SurvivorUnstoppableSpeed( "survivor_unstoppable_speed", "150", FCVAR_CHEAT | FCVAR_REPLICATED );
 ConVar SurvivorSpeedBoostFactor( "survivor_speed_boost_factor", "1.2", FCVAR_CHEAT | FCVAR_REPLICATED, "Speed boost from upgrade" );
@@ -122,6 +154,7 @@ extern ConVar ZombieHulkWalkSpeed;
 extern ConVar ZombieWalkSpeed;
 extern ConVar SurvivorCrouchSpeed;
 extern ConVar ZombieCrouchSpeed;
+extern ConVar survivor_limp_enabled;
 extern ConVar SurvivorCrawlSpeed;
 extern ConVar TongueVictimMaxSpeed;
 
@@ -147,6 +180,8 @@ ConVar sv_infinite_primary_ammo( "sv_infinite_primary_ammo", "0", FCVAR_CHEAT | 
 //--------------------------------------------------------------------------------------------------------
 bool CTerrorPlayer::CanAttack( void ) const
 {
+	if ( HasSurvivorFallBody() )
+		return false;
 	// restrict survivors after Spawn for ZombieRoundStartAttackPrevention seconds
 	if ( IsOnASurvivorTeam() )
 	{
@@ -871,6 +906,49 @@ CTerrorWeapon* CTerrorPlayer::GetTerrorWeapon( CSWeaponID id ) const
 
 
 //--------------------------------------------------------------------------------------------------------
+ConVar survivor_realistic_injuries( "survivor_realistic_injuries", "0", FCVAR_REPLICATED | FCVAR_RELEASE,
+                                    "Persistent fall injuries and burn trauma with gradual recovery.", true,
+                                    0.0f, true, 1.0f );
+ConVar survivor_injury_speed_scale( "survivor_injury_speed_scale", "0.5", FCVAR_REPLICATED | FCVAR_RELEASE,
+                                    "Running speed fraction at maximum leg injury.", true, 0.25f, true,
+                                    1.0f );
+
+bool CTerrorPlayer::HasTreatableInjury() const
+{
+	return survivor_realistic_injuries.GetBool() && IsOnASurvivorTeam() && IsAlive() &&
+		( float( m_flLegInjury ) > 0.01f || float( m_flBurnInjury ) > 0.01f || float( m_flArmInjury ) > 0.01f ||
+		  float( m_flConcussion ) > 0.01f || float( m_flBleeding ) > 0.01f );
+}
+
+float CTerrorPlayer::GetInjurySpeedScale() const
+{
+	if ( !IsOnASurvivorTeam() || !survivor_realistic_injuries.GetBool() || IsIncapacitated() || IsHangingFromLedge() || IsDominatedBySpecialInfected() || HasSurvivorFallBody() )
+		return 1.0f;
+	const float severity = clamp( float( m_flLegInjury ), 0.0f, 1.0f );
+	return 1.0f - severity * ( 1.0f - survivor_injury_speed_scale.GetFloat() );
+}
+
+float CTerrorPlayer::GetInjuryHandlingScale() const
+{
+	if ( !survivor_realistic_injuries.GetBool() || !IsOnASurvivorTeam() )
+		return 1.0f;
+	const float relief = IsAdrenalineActive() || m_flPainReliefUntil > gpGlobals->curtime ? 0.7f : 1.0f;
+	return 1.0f +
+	       clamp( float( m_flArmInjury ) * 0.65f * relief + float( m_flConcussion ) * 0.4f, 0.0f, 1.05f );
+}
+
+float CTerrorPlayer::GetInjuryReloadScale() const
+{
+	if ( !survivor_realistic_injuries.GetBool() || !IsOnASurvivorTeam() )
+		return 1.0f;
+	return 1.0f + clamp( float( m_flArmInjury ) * 0.45f + float( m_flConcussion ) * 0.2f, 0.0f, 0.65f );
+}
+
+bool CTerrorPlayer::HasLegInjury() const
+{
+	return survivor_realistic_injuries.GetBool() && IsOnASurvivorTeam() && float( m_flLegInjury ) > 0.05f;
+}
+
 float CTerrorPlayer::GetRunTopSpeed( void ) const
 {
 	if ( IsGhost() )
@@ -908,13 +986,13 @@ float CTerrorPlayer::GetRunTopSpeed( void ) const
 		}
 
 		const bool isWading = GetWaterLevel() >= WL_Feet;
-		const bool isLimping =  ( GetHealth() + GetHealthBuffer() ) < SurvivorLimpHealth.GetFloat();
+		const bool isLimping = survivor_limp_enabled.GetBool() && ( GetHealth() + GetHealthBuffer() ) < SurvivorLimpHealth.GetFloat();
 		if ( IsAdrenalineActive() )
 		{
 			// adrenaline gives us full speed running always
 			speed = arenaline_run_speed.GetFloat();
 		}
-		else if ( IsOnFumes() )
+		else if ( survivor_limp_enabled.GetBool() && IsOnFumes() )
 		{
 			// if "running on fumes", we're really slow		
 			speed = SURVIVOR_FUMES_RUN_SPEED;
@@ -947,17 +1025,21 @@ float CTerrorPlayer::GetRunTopSpeed( void ) const
 			speed = SURVIVOR_RUN_SPEED;
 		}
 
+		if ( !IsIncapacitated() && !IsHangingFromLedge() && !IsDominatedBySpecialInfected() && survivor_realistic_injuries.GetBool() )
+		{
+			const float baseRun = IsAdrenalineActive() ? arenaline_run_speed.GetFloat() : SURVIVOR_RUN_SPEED;
+			speed = MIN( speed, baseRun * GetInjurySpeedScale() );
+		}
+
 		if ( GetFOV() < GetDefaultFOV() )
 		{
 			// We only walk when zoomed in
 			speed = MIN( speed, SURVIVOR_WALK_SPEED );
 		}
-#ifdef GAME_DLL
-		if( m_dragTarget.Get() )
+		if ( survivor_allow_dragincap.GetBool() && IsDraggingSomeone() )
 		{
 			speed *= SurvivorDragSpeedMultiplier.GetFloat();
 		}
-#endif
 	}
 	else if (GetTeamNumber() == TEAM_ZOMBIE)
 	{
@@ -1056,19 +1138,19 @@ float CTerrorPlayer::GetWalkTopSpeed( void ) const
 
 		if ( IsAdrenalineActive() )
 		{
-			return SURVIVOR_WALK_SPEED;
+			return SURVIVOR_WALK_SPEED * ( 0.5f + 0.5f * GetInjurySpeedScale() );
 		}
-		else if ( IsOnFumes() )
+		else if ( survivor_limp_enabled.GetBool() && IsOnFumes() )
 		{
-			return SurvivorFumesWalkSpeed.GetFloat();
+			return !HasLegInjury() ? SurvivorFumesWalkSpeed.GetFloat() : MIN( SurvivorFumesWalkSpeed.GetFloat(), SURVIVOR_WALK_SPEED * ( 0.5f + 0.5f * GetInjurySpeedScale() ) );
 		}
-		else if ( IsGoingToDie() )
+		else if ( survivor_limp_enabled.GetBool() && IsGoingToDie() )
 		{
-			return SurvivorLimpWalkSpeed.GetFloat();
+			return !HasLegInjury() ? SurvivorLimpWalkSpeed.GetFloat() : MIN( SurvivorLimpWalkSpeed.GetFloat(), SURVIVOR_WALK_SPEED * ( 0.5f + 0.5f * GetInjurySpeedScale() ) );
 		}
 		else
 		{
-			return SURVIVOR_WALK_SPEED;
+			return SURVIVOR_WALK_SPEED * ( 0.5f + 0.5f * GetInjurySpeedScale() );
 		}
 	}
 	else
@@ -1109,7 +1191,7 @@ float CTerrorPlayer::GetCrouchTopSpeed( void ) const
 		return SURVIVOR_RUN_SPEED;
 #endif
 
-	return SurvivorCrouchSpeed.GetFloat();
+	return SurvivorCrouchSpeed.GetFloat() * ( 0.6f + 0.4f * GetInjurySpeedScale() );
 }
 
 
@@ -1123,7 +1205,7 @@ float CTerrorPlayer::GetCrawlTopSpeed( void ) const
 //--------------------------------------------------------------------------------------------------------
 bool CTerrorPlayer::CanCrawl( void ) const
 {
-	return SurvivorAllowCrawling.GetBool(); 
+	return !HasSurvivorFallBody() && SurvivorAllowCrawling.GetBool(); 
 }
 
 

@@ -59,6 +59,8 @@ public:
 	virtual void Operator_HandleAnimEvent( animevent_t *pEvent, CBaseCombatCharacter *pOperator );
 	virtual void OnStunned( float duration );
 	virtual unsigned int PhysicsSolidMaskForEntity( void ) const;
+	void RecordCinematicVomitHit( CTerrorPlayer *victim, int attack );
+	int GetVomitAttack() const { return m_nVomitAttack; }
 #endif
 
 private:
@@ -67,6 +69,11 @@ private:
 	CNetworkVar( bool, m_isSpraying );
 	CNetworkVarEmbedded( CountdownTimer, m_attackDuration );
 	CNetworkVarEmbedded( CountdownTimer, m_nextSpray );
+#ifndef CLIENT_DLL
+	int m_nVomitAttack = 0;
+	bool m_bVomitCinematicSubmitted = false;
+	CUtlVector<EHANDLE> m_cinematicVomitVictims;
+#endif
 };
 
 #endif // _VOMIT_H_

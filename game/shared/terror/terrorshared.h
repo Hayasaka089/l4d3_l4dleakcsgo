@@ -302,11 +302,16 @@ float GetCharacterScale( SurvivorCharacterType survivorCharacter );
 
 #ifdef GAME_DLL
 class CTerrorPlayer;
+typedef CTerrorPlayer SharedTerrorPlayerType;
 Color GetClientColor( CTerrorPlayer *player );
 #else
 class C_TerrorPlayer;
+typedef C_TerrorPlayer SharedTerrorPlayerType;
 Color GetClientColor( C_TerrorPlayer *player );
 #endif
+
+class CUserCmd;
+void TerrorFilterCinematicCommand( SharedTerrorPlayerType *player, CUserCmd &command, bool active, int &heldButtons );
 
 /**
  * Spawn mode state

@@ -28,7 +28,8 @@ public:
 
 private:
 	CHandle< CTerrorPlayer > m_patient;
-	Behavior< SurvivorBot > *m_oldLegBehavior;				// the leg behavior going on when this Action started - replace it on our way out
+	bool m_pushedHealLegs;	// Only pop an approach that this action actually pushed.
+	CountdownTimer m_reachabilityTimer;
 	bool m_isMoving;
 };
 

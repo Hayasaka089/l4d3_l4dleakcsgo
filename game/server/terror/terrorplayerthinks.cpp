@@ -211,6 +211,10 @@ extern ConVar SurvivorIncapacitatedTonguedDecayRate ;
 extern ConVar SurvivorIncapacitatedHopelessDecayRate ;
 extern ConVar SurvivorReviveDuration ;
 extern ConVar SurvivorReviveContinuousFire;
+extern ConVar survivor_allow_dragincap;
+extern ConVar SurvivorDragType;
+extern ConVar SurvivorMaxTugDistance;
+extern ConVar SurvivorMaxTugDuration;
 extern ConVar SurvivorReviveAfterDrag;
 extern ConVar SurvivorDragContinuousFire;
 
@@ -1137,7 +1141,12 @@ void CTerrorPlayer::UpdateDraggingSomeone( void )
 	CTerrorPlayer *dragTarget = m_dragTarget.Get();
 	if ( dragTarget == NULL )
 	{
-		// They could disconnect or something.
+		// A disconnected target invalidates its EHANDLE before StopDragging can see it.
+		if ( m_flDragStartTime >= 0.0f )
+		{
+			m_flDragStartTime = -1.0f;
+			ResetMaxSpeed();
+		}
 		m_dragTarget = NULL;
 		return;
 	}
@@ -1146,6 +1155,21 @@ void CTerrorPlayer::UpdateDraggingSomeone( void )
 	{
 		// Safety for someone yoinking, or something weird happening on their side to clear us
 		m_dragTarget = NULL;
+		m_flDragStartTime = -1.0f;
+		ResetMaxSpeed();
+		return;
+	}
+
+	if ( !survivor_allow_dragincap.GetBool() || SurvivorDragType.GetInt() == 0 ||
+		!IsOnASurvivorTeam() || !dragTarget->IsOnASurvivorTeam() ||
+		IsDominatedBySpecialInfected() || dragTarget->IsDominatedBySpecialInfected() ||
+		!dragTarget->GetGroundEntity() ||
+		( dragTarget->GetAbsOrigin() - GetAbsOrigin() ).LengthSqr() > Square( 112.0f ) ||
+		( SurvivorDragType.GetInt() == 1 &&
+			( gpGlobals->curtime - m_flDragStartTime >= MAX( 0.0f, SurvivorMaxTugDuration.GetFloat() ) ||
+			  ( GetAbsOrigin() - m_vecDragStartPosition ).LengthSqr() >= Square( MAX( 0.0f, SurvivorMaxTugDistance.GetFloat() ) ) ) ) )
+	{
+		StopDragging();
 		return;
 	}
 
@@ -1176,7 +1200,7 @@ void CTerrorPlayer::UpdateDraggingSomeone( void )
 		return;
 	}
 
-	if ( GetGroundEntity() == NULL || GetMoveType() == MOVETYPE_LADDER || !IsAbleToMove() || IsImmobilized() )
+	if ( GetGroundEntity() == NULL || GetMoveType() != MOVETYPE_WALK || !IsAbleToMove() || IsImmobilized() )
 	{
 		// If I jump, fall, get shoved, or get hulked, I let go.
 		StopDragging();
@@ -1186,7 +1210,7 @@ void CTerrorPlayer::UpdateDraggingSomeone( void )
 	if ( SurvivorReviveContinuousFire.GetBool() && SurvivorReviveAfterDrag.GetBool() )
 	{
 		// If we stop moving and we're in hold-button-to-revive/drag mode, switch to reviving
-		if ( (m_nButtons & (IN_FORWARD | IN_BACK | IN_MOVELEFT | IN_MOVERIGHT | IN_JUMP)) == 0 && GetAbsOrigin().IsZero() )
+		if ( (m_nButtons & (IN_FORWARD | IN_BACK | IN_MOVELEFT | IN_MOVERIGHT | IN_JUMP)) == 0 && GetAbsVelocity().Length2DSqr() < Square( 5.0f ) && gpGlobals->curtime - m_flDragStartTime > 0.25f )
 		{
 			StartReviving( dragTarget );
 			return;
@@ -1209,32 +1233,53 @@ void CTerrorPlayer::UpdateDraggingSomeone( void )
 //--------------------------------------------------------------------------------------------------------
 void CTerrorPlayer::UpdateBeingDragged( void )
 {
-	if ( !IsIncapacitatedOnGround() || m_dragOwner.Get() == NULL )
+	CTerrorPlayer *owner = m_dragOwner.Get();
+	if ( !owner )
+		return;
+	if ( !survivor_allow_dragincap.GetBool() || !IsAlive() || !IsIncapacitatedOnGround() ||
+		IsDominatedBySpecialInfected() || !GetGroundEntity() ||
+		owner->m_dragTarget.Get() != this || !owner->IsAlive() || !owner->GetGroundEntity() )
 	{
-		// They could disconnect or something.
 		StopBeingDragged();
 		return;
 	}
 
-// 	FOR_EACH_LL(m_dragPath, it)
-// 	{
-// 		NDebugOverlay::Box(m_dragPath[it], Vector(-2,-2,-2), Vector(2,2,2), 255, 0, 0, 100, 0.1f);
-// 	}
-// 
-// 	NDebugOverlay::Box( m_dragOwnerLastPosition, Vector(-3,-3,-3), Vector(3,3,3), 0, 255, 0, 200, 0.1f);
-// 
-// 	engine->Con_NPrintf( 1, "%d", m_dragPath.Count() );
-
-	if ( m_dragOwner.Get()->GetAbsOrigin() != m_dragOwnerLastPosition )
+	const Vector start = GetAbsOrigin();
+	Vector delta = owner->GetAbsOrigin() - start;
+	if ( fabsf( delta.z ) > 36.0f )
 	{
-		// They took a step, so we'll follow a step
-		Vector nextStep = m_dragPath[ m_dragPath.Head() ];
-		m_dragPath.Remove( m_dragPath.Head() );
-		m_dragPath.AddToTail( m_dragOwner.Get()->GetAbsOrigin() );
-
-		SetAbsOrigin( nextStep );
-		m_dragOwnerLastPosition = m_dragOwner.Get()->GetAbsOrigin();
+		StopBeingDragged();
+		return;
 	}
+	delta.z = 0.0f;
+	const float distance = VectorNormalize( delta );
+	const float gap = 48.0f;
+	if ( distance <= gap )
+		return;
+
+	const float step = MIN( distance - gap, MAX( 1.0f, owner->GetRunTopSpeed() ) * gpGlobals->frametime );
+	if ( step <= 0.0f )
+		return;
+
+	const Vector mins = CollisionProp()->OBBMins();
+	const Vector maxs = CollisionProp()->OBBMaxs();
+	CTraceFilterSkipTwoEntities filter( this, owner, COLLISION_GROUP_PLAYER_MOVEMENT );
+	trace_t move, ground;
+	UTIL_TraceHull( start, start + delta * step, mins, maxs, PlayerSolidMask(), &filter, &move );
+	if ( move.startsolid || move.allsolid )
+	{
+		StopBeingDragged();
+		return;
+	}
+	// Only move onto walkable ground, never over a ledge or through a wall.
+	UTIL_TraceHull( move.endpos + Vector( 0, 0, 2 ), move.endpos - Vector( 0, 0, 18 ),
+		mins, maxs, PlayerSolidMask(), &filter, &ground );
+	if ( ground.startsolid || ground.allsolid || ground.fraction >= 1.0f || ground.plane.normal.z < 0.7f )
+	{
+		StopBeingDragged();
+		return;
+	}
+	SetAbsOrigin( ground.endpos );
 }
 
 
@@ -2563,6 +2608,10 @@ void CTerrorPlayer::UpdateRunningSneakingExertionTimers( void )
 
 void CTerrorPlayer::UpdateSurvivorRespiration( void ) // coughing and choking, associated speech
 {
+	extern ConVar z_smoker_has_poisonsmoke;
+	if ( z_smoker_has_poisonsmoke.GetBool() && IsAlive() && !IsIncapacitated() &&
+		GetPoisonSmokeEndTime() > gpGlobals->curtime )
+		m_isCoughing = true;
 	// cough
 	if ( m_isCoughing && m_coughTimer.IsElapsed() && m_vocalizeTimer.IsElapsed() )
 	{

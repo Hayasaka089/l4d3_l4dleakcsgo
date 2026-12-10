@@ -22,7 +22,7 @@
 #include "tier0/memdbgon.h"
 
 
-static ConVar mat_use_compressed_hdr_textures( "mat_use_compressed_hdr_textures", "1" );
+static ConVar mat_use_compressed_hdr_textures( "mat_use_compressed_hdr_textures", "1" , FCVAR_RELEASE);
 
 static bool UseCompressedSkyTexture( IMaterialVar **params, int compressed, int split, int uncompressed )
 {

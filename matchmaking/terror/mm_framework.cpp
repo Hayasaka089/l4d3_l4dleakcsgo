@@ -45,6 +45,9 @@ static void UpdateSteamLobby( KeyValues *settings );
 static void UpdateSteamPresence( KeyValues *settings );
 static void DispatchSessionCommand( KeyValues *settings, KeyValues *command );
 static void JoinTerrorLobby( CSteamID lobby );
+// Native offline lifecycle (mm_session_offline_custom.cpp); compatibility
+// framework supplies its state and event subscription, not its own policy.
+extern void L4D2UpdateOfflineSession( KeyValues *settings, bool &ready, IMatchEventsSubscription *events );
 
 // Match the retail InitializeGameSettings policy: a random built-in mission
 // for campaign modes, and a random installed chapter for single-map modes.
@@ -1023,6 +1026,7 @@ class TerrorSession : public IMatchSession
 	{
 		if ( s_Host )
 			s_Host->PopulateSettings( m_Settings );
+		PopulateL4D2NativeSessionMetadata( m_Settings );
 		m_Settings->SetString( "game/state", "lobby" );
 	}
 	~TerrorSession()
@@ -1072,6 +1076,7 @@ class TerrorSession : public IMatchSession
 		ApplyTerrorSettingsUpdate( m_Settings, update );
 		if ( s_Host )
 			s_Host->PopulateSettings( m_Settings );
+		PopulateL4D2NativeSessionMetadata( m_Settings );
 		UpdateSteamLobby( m_Settings );
 		SessionUpdated( m_Settings );
 	}
@@ -2799,6 +2804,13 @@ class TerrorFramework : public IMatchFramework, public ITerrorMatchModule, priva
 		if ( !m_Initialized || !s_Host )
 			return;
 		m_Title.RunFrame();
+		if ( m_Session && !m_Ready &&
+		     !Q_stricmp( m_Session->GetSessionSettings()->GetString( "system/network", "offline" ), "offline" ) )
+		{
+			L4D2UpdateOfflineSession( m_Session->GetSessionSettings(), m_Ready, &s_Events );
+			// A listener may close or start the session while receiving ready.
+			return;
+		}
 		RegisterCallbacks();
 		CheckCreateResult();
 		// Overlay callbacks may arrive in either order. Consume the queued
@@ -3137,13 +3149,17 @@ class TerrorFramework : public IMatchFramework, public ITerrorMatchModule, priva
 		m_Session = new TerrorSession( settings );
 		KeyValues *normalized = m_Session->GetSessionSettings();
 		const char *network = normalized->GetString( "system/network", "offline" );
-		if ( !Q_stricmp( network, "offline" ) || !Q_stricmp( network, "lan" ) )
+		// An offline custom session completes on the next RunFrame, just as
+		// CMatchSessionOfflineCustom::Update does in the original framework.
+		if ( !Q_stricmp( network, "offline" ) )
+			return;
+		if ( !Q_stricmp( network, "lan" ) )
 		{
 			Event( "OnMatchSessionUpdate", "state", "created" );
-			if ( s_Host && !Q_stricmp( network, "lan" ) )
+			if ( s_Host && m_Session )
 			{
 				m_Ready = true;
-				s_Host->LobbyReady( normalized );
+				s_Host->LobbyReady( m_Session->GetSessionSettings() );
 			}
 			return;
 		}

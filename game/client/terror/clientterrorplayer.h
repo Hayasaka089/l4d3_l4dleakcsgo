@@ -136,6 +136,7 @@ public:
 	virtual bool CastsFlashlightShadows( void ) const;
 	virtual void GetFlashlightOffset( const Vector &vecForward, const Vector &vecRight, const Vector &vecUp, Vector *pVecOffset ) const;
 
+	float GetPoisonSmokeEndTime() const { return m_flPoisonSmokeEndTime; }
 	bool AreScreenSpaceVomitParticlesActive( void ) const;
 	void DrawScreenSpaceVomitParticles( void );
 
@@ -334,6 +335,9 @@ public:
 	virtual bool ShouldPredict( void );
 
 	bool IsGettingUp( void ) const;
+	bool HasSurvivorFallBody() const { return m_hSurvivorFallBody.Get() != NULL; }
+	bool ShouldDrawSurvivorFallBody() const;
+	bool GetSurvivorFallCamera( Vector &origin, QAngle &angles ) const;
 	KnockdownReasonType GetKnockdownReason( void ) const
 	{
 		return m_knockdownReason;
@@ -349,6 +353,11 @@ public:
 	void OnLadderDismount( void );
 
 	virtual float GetRunTopSpeed( void ) const;
+	float GetInjurySpeedScale() const;
+	bool HasTreatableInjury() const;
+	float GetInjuryHandlingScale() const;
+	float GetInjuryReloadScale() const;
+	bool HasLegInjury() const;
 	virtual float GetWalkTopSpeed( void ) const;
 	virtual float GetCrouchTopSpeed( void ) const;
 	virtual float GetCrawlTopSpeed( void ) const;
@@ -600,6 +609,7 @@ public:
 	CNetworkVar( float, m_fidgetLayerStartTime );
 
 	CNetworkVar( EHANDLE, m_hBuildableButtonUseEnt );
+	EHANDLE m_hSurvivorFallBody;
 
 	int		m_prevNetGestureActivity[GESTURE_SLOT_COUNT];
 	int		m_prevNetGestureSequence[GESTURE_SLOT_COUNT]; // Hayasaka890
@@ -892,6 +902,12 @@ private:
 
 	bool m_holdingObject;
 
+	float m_flLegInjury = 0.0f;
+	float m_flBurnInjury = 0.0f;
+	float m_flArmInjury = 0.0f;
+	float m_flConcussion = 0.0f;
+	float m_flBleeding = 0.0f;
+	float m_flPainReliefUntil = 0.0f;
 	float m_healthBuffer;							///< pain-pill induced health buffer
 	float m_healthBufferTime;						///< time the buffer was last set
 	bool m_isGoingToDie;							///< true if player will die after health buffer reaches zero
@@ -1077,6 +1093,7 @@ private:
 	CountdownTimer m_flinchTimer;							// for reacting to pain
 	IntervalTimer m_continuousFiringTimer;
 
+	float m_flPoisonSmokeEndTime;
 	float m_vomitStart;
 	float m_previousVomitStart;
 	float m_vomitFadeStart;

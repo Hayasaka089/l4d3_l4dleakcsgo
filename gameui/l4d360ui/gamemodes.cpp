@@ -44,6 +44,11 @@ GameModes::GameModes( Panel *pParent, const char *pName ) : BaseClass( pParent, 
 	m_nRightArrowY = 0;
 	m_nRightArrowOffsetX = 0;
 
+	m_bVerticalLayout = false;
+	m_nVerticalVisible = 3;
+	m_nVerticalPicX = m_nVerticalTitleGap = m_nVerticalArrowGap = m_nVerticalScrollDirection = 0;
+	m_nVerticalPreviewWide = m_nVerticalPreviewTall = 0;
+	m_flVerticalScrollStart = 0.0f;
 	m_nActive = 0;
 	m_startScrollTime = 0;
 	m_bLeftScroll = false;
@@ -96,6 +101,19 @@ void GameModes::OnKeyCodePressed( vgui::KeyCode code )
 		return BaseClass::OnKeyCodeTyped( code );
 	}
 
+	if ( m_bVerticalLayout )
+	{
+		if ( code == KEY_UP || code == KEY_XBUTTON_UP || code == KEY_XSTICK1_UP )
+		{
+			NavigateVertical( this, -1 );
+			return;
+		}
+		if ( code == KEY_DOWN || code == KEY_XBUTTON_DOWN || code == KEY_XSTICK1_DOWN )
+		{
+			NavigateVertical( this, 1 );
+			return;
+		}
+	}
 	bool bHandled = false;
 
 	switch( code )
@@ -218,6 +236,35 @@ void GameModes::ApplySettings( KeyValues *pInResourceData )
 
 	int wideAtOpen = pInResourceData->GetInt( "wideatopen", 0 );
 
+	// A resource can opt in or out at any reload. Keep the stock carousel
+	// path intact when neither the old nor the new resource opts in.
+	const char *pLayout = pInResourceData->GetString( "layout", "" );
+	const bool bVertical = IsPC() && ( !Q_stricmp( pLayout, "vertical_carousel" ) || !Q_stricmp( pLayout, "vertical" ) );
+	if ( bVertical || m_bVerticalLayout )
+	{
+		FlyoutMenu *pFlyout = FlyoutMenu::GetActiveMenu();
+		if ( pFlyout && pFlyout->GetNavFrom() && pFlyout->GetNavFrom()->GetParent() == this )
+			FlyoutMenu::CloseActiveMenu();
+		// Remove only generated mode controls, never unrelated resource controls.
+		for ( int i = 0; i < m_GameModeInfos.Count(); ++i )
+		{
+			delete m_GameModeInfos[i].m_pHybridButton;
+		}
+		m_startScrollTime = 0;
+		m_nScrollMultipleCount = 0;
+	}
+	m_bVerticalLayout = bVertical;
+	if ( m_bVerticalLayout )
+		m_nMenuTitleWide = vgui::scheme()->GetProportionalScaledValue( clamp( pInResourceData->GetInt( "vertical_titlewide", 500 ), 100, 500 ) );
+	m_nVerticalVisible = clamp( pInResourceData->GetInt( "vertical_visible", 3 ), 3, 4 );
+	m_nVerticalArrowGap = vgui::scheme()->GetProportionalScaledValue( clamp( pInResourceData->GetInt( "vertical_arrowgap", 4 ), 0, 20 ) );
+	m_nVerticalPicX = vgui::scheme()->GetProportionalScaledValue( clamp( pInResourceData->GetInt( "vertical_picx", 10 ), 4, 80 ) );
+	m_nVerticalTitleGap = vgui::scheme()->GetProportionalScaledValue( clamp( pInResourceData->GetInt( "vertical_titlegap", 6 ), 0, 30 ) );
+	m_nVerticalPreviewWide = m_nSubPicWidth;
+	m_nVerticalPreviewTall = m_nSubPicHeight;
+	m_flVerticalScrollStart = 0.0f;
+	m_nVerticalScrollDirection = 0;
+
 	// need to reset due to video mode change, alt+tab, etc
 	m_GameModeInfos.Purge();
 
@@ -247,7 +294,7 @@ void GameModes::ApplySettings( KeyValues *pInResourceData )
 		m_GameModeInfos[iIndex].m_pHybridButton = new L4D360HybridButton( 
 					this, 
 					m_GameModeInfos[iIndex].m_NameId, 
-					m_GameModeInfos[iIndex].m_TitleText, 
+					m_GameModeInfos[iIndex].m_TitleText.String(),
 					this->GetParent(), 
 					m_GameModeInfos[iIndex].m_CommandText );
 		KeyValues *pKV = new KeyValues( "BtnGameMode" );
@@ -257,11 +304,17 @@ void GameModes::ApplySettings( KeyValues *pInResourceData )
 		int buttonW = vgui::scheme()->GetProportionalNormalizedValue( m_nMenuTitleWide );
 		int buttonH = vgui::scheme()->GetProportionalNormalizedValue( m_nMenuTitleTall );
 
+		if ( m_bVerticalLayout )
+		{
+			buttonX = vgui::scheme()->GetProportionalNormalizedValue( m_nVerticalPicX );
+			buttonY = 0; // positioned below the active poster after sizing
+			buttonW = vgui::scheme()->GetProportionalNormalizedValue( m_nMenuTitleWide );
+		}
 		pKV->SetInt( "xpos", buttonX );
 		pKV->SetInt( "ypos", buttonY );
 		pKV->SetInt( "wide", buttonW );
 		pKV->SetInt( "tall", buttonH );
-		pKV->SetInt( "autoResize", 1 );
+		pKV->SetInt( "autoResize", m_bVerticalLayout ? 0 : 1 );
 		pKV->SetInt( "pinCorner", 0 );
 		pKV->SetInt( "visible", 0 );
 		pKV->SetInt( "enabled", m_GameModeInfos[iIndex].m_bEnabled );
@@ -280,6 +333,7 @@ void GameModes::ApplySettings( KeyValues *pInResourceData )
 
 		m_GameModeInfos[iIndex].m_pHybridButton->ApplySettings( pKV );
 		pKV->deleteThis();
+
 	}
 	
 	m_nMenuTitleActualTall = m_nMenuTitleTall;
@@ -302,6 +356,38 @@ void GameModes::ApplySettings( KeyValues *pInResourceData )
 	GetSize( panelWidth, panelHeight );
 	panelWidth = m_nPicOffsetX + m_nPicWidth + m_nSubPicOffsetX + ( m_nSubPics + 1 ) * m_nSubPicWidth + m_nSubPics * m_nSubPicGap;
 	panelHeight = m_nPicHeight + m_nMenuTitleY + ( m_nMenuTitleActualTall - m_nMenuTitleTall )/2 + m_nMenuTitleTall;
+	if ( m_bVerticalLayout )
+	{
+		m_nSubPics = 0;
+		// Retain retail picwidth/picheight; shrink only previews if a fourth
+		// card (or a smaller viewport) would exceed the available height.
+		const int nPreviewCount = MAX( 0, VerticalVisibleCount() - 1 );
+		const int nGap = MAX( 0, m_nSubPicGap );
+		int screenWide, screenTall, posX, posY;
+		// Use the actual VGUI parent, not a transient render-target viewport.
+		if ( GetParent() )
+			GetParent()->GetSize( screenWide, screenTall );
+		else
+			surface()->GetScreenSize( screenWide, screenTall );
+		GetPos( posX, posY );
+		if ( nPreviewCount > 0 )
+		{
+			const int nAvailable = screenTall - posY - 2 * VerticalArrowBand() - m_nPicHeight - m_nVerticalTitleGap - m_nMenuTitleActualTall - nPreviewCount * nGap - nGap;
+			const int nTall = MIN( m_nSubPicHeight, MAX( 1, nAvailable / nPreviewCount ) );
+			m_nVerticalPreviewWide = m_nSubPicHeight > 0 ? MAX( 1, m_nSubPicWidth * nTall / m_nSubPicHeight ) : 0;
+			m_nVerticalPreviewTall = nTall;
+		}
+		const int nTitleWide = m_nMenuTitleWide;
+		panelWidth = MAX( m_nVerticalPicX * 2 + MAX( m_nPicWidth, m_nVerticalPreviewWide ), m_nVerticalPicX + nTitleWide );
+		if ( screenWide > posX + m_nVerticalPicX + m_nPicWidth )
+			panelWidth = MIN( panelWidth, screenWide - posX );
+		panelHeight = 2 * VerticalArrowBand() + m_nPicHeight + m_nVerticalTitleGap + m_nMenuTitleActualTall + nPreviewCount * ( m_nVerticalPreviewTall + nGap ) + nGap;
+		for ( int i = 0; i < m_GameModeInfos.Count(); ++i )
+		{
+			L4D360HybridButton *pButton = m_GameModeInfos[i].m_pHybridButton;
+			pButton->SetWide( MAX( 1, panelWidth - m_nVerticalPicX ) );
+		}
+	}
 	SetSize( panelWidth, panelHeight );
 
 	// calc the arrow position for drawing and hit testing
@@ -349,12 +435,10 @@ void GameModes::SetActiveGameMode( int nActive, bool bKeepFocus )
 
 	g_CurrentModeIdSave = m_GameModeInfos[m_nActive].m_NameId;
 
-	for ( int i = 0; i < m_GameModeInfos.Count(); i++ )
-	{
-		m_GameModeInfos[i].m_pHybridButton->SetVisible( false );
-	}
-
-	m_GameModeInfos[m_nActive].m_pHybridButton->SetVisible( true );
+	for ( int i = 0; i < m_GameModeInfos.Count(); ++i )
+		m_GameModeInfos[i].m_pHybridButton->SetVisible( i == m_nActive );
+	if ( m_bVerticalLayout )
+		UpdateVerticalWindow();
 	if ( bKeepFocus )
 	{
 		CL4DBasePanel::GetSingletonPtr()->SafeNavigateTo( m_GameModeInfos[nPrevActive].m_pHybridButton, m_GameModeInfos[m_nActive].m_pHybridButton, false );
@@ -374,8 +458,182 @@ bool GameModes::GetLastActiveNameId( char *pOutBuffer, int nOutBufferSize )
 	return true;
 }
 
+int GameModes::VerticalVisibleCount() const
+{
+	return MIN( m_nVerticalVisible, m_GameModeInfos.Count() );
+}
+
+int GameModes::VerticalArrowBand() const
+{
+	return m_GameModeInfos.Count() > 1 ? MAX( 0, m_nArrowHeight ) + m_nVerticalArrowGap : 0;
+}
+
+int GameModes::VerticalFirstSlot() const
+{
+	return VerticalVisibleCount() >= 3 ? -1 : 0;
+}
+
+int GameModes::VerticalLastSlot() const
+{
+	return VerticalFirstSlot() + VerticalVisibleCount() - 1;
+}
+
+void GameModes::GetVerticalCardRect( int nSlot, int &x, int &y, int &w, int &h ) const
+{
+	const int nGap = MAX( 0, m_nSubPicGap );
+	const int nActiveY = VerticalArrowBand() + ( VerticalFirstSlot() < 0 ? m_nVerticalPreviewTall + nGap : 0 );
+	w = nSlot == 0 ? m_nPicWidth : m_nVerticalPreviewWide;
+	h = nSlot == 0 ? m_nPicHeight : m_nVerticalPreviewTall;
+	x = m_nVerticalPicX + ( m_nPicWidth - w ) / 2;
+	if ( nSlot < 0 )
+		y = nActiveY + nSlot * ( m_nVerticalPreviewTall + nGap );
+	else if ( nSlot == 0 )
+		y = nActiveY;
+	else
+		y = nActiveY + m_nPicHeight + m_nVerticalTitleGap + m_nMenuTitleActualTall + nGap + ( nSlot - 1 ) * ( m_nVerticalPreviewTall + nGap );
+}
+
+void GameModes::UpdateVerticalWindow()
+{
+	L4D360HybridButton *pButton = GetHybridButton( m_nActive );
+	if ( !pButton )
+		return;
+	// ApplySettings can run before the parent finishes resizing. Reconcile
+	// the real clipping width here so long localized titles and hints fit.
+	int px, py;
+	GetPos( px, py );
+	int nWide = MAX( 2 * m_nVerticalPicX + MAX( m_nPicWidth, m_nVerticalPreviewWide ), m_nVerticalPicX + m_nMenuTitleWide );
+	if ( GetParent() && GetParent()->GetWide() > px + m_nVerticalPicX + m_nPicWidth )
+		nWide = MIN( nWide, GetParent()->GetWide() - px );
+	if ( GetWide() != nWide )
+		SetWide( nWide );
+	const int nButtonWide = MAX( 1, nWide - m_nVerticalPicX );
+	if ( pButton->GetWide() != nButtonWide )
+		pButton->SetWide( nButtonWide );
+	int x, y, w, h;
+	GetVerticalCardRect( 0, x, y, w, h );
+	pButton->SetPos( x, y + h + m_nVerticalTitleGap );
+	pButton->SetAlpha( 255 );
+	pButton->SetMouseInputEnabled( !IsScrollBusy() );
+	if ( vgui::Panel *pLeft = GetNavLeft() )
+		pButton->SetNavLeft( pLeft );
+}
+
+void GameModes::ScrollVertical( int nDirection )
+{
+	if ( !nDirection || m_GameModeInfos.Count() < 2 || IsScrollBusy() )
+		return;
+	if ( FlyoutMenu::GetActiveMenu() )
+		FlyoutMenu::CloseActiveMenu( this );
+	NavigateToChild( m_GameModeInfos[m_nActive].m_pHybridButton );
+	m_nVerticalScrollDirection = nDirection;
+	m_flVerticalScrollStart = Plat_FloatTime();
+	UpdateVerticalWindow();
+	CL4DBasePanel::GetSingleton().PlayUISound( UISOUND_CLICK );
+}
+
+vgui::Panel *GameModes::NavigateVertical( vgui::Panel *pFrom, int nDirection )
+{
+	if ( !m_bVerticalLayout || !m_GameModeInfos.Count() )
+		return NULL;
+	ScrollVertical( nDirection );
+	return GetHybridButton( m_nActive );
+}
+
+void GameModes::OnThink()
+{
+	BaseClass::OnThink();
+	if ( !m_bVerticalLayout )
+		return;
+
+	if ( m_flVerticalScrollStart > 0.0f && Plat_FloatTime() - m_flVerticalScrollStart >= 0.20f )
+	{
+		const int nCount = m_GameModeInfos.Count();
+		const bool bKeepFocus = nCount && m_GameModeInfos[m_nActive].m_pHybridButton->HasFocus();
+		m_flVerticalScrollStart = 0.0f;
+		if ( nCount )
+			SetActiveGameMode( ( m_nActive + m_nVerticalScrollDirection + nCount ) % nCount, bKeepFocus );
+	}
+	UpdateVerticalWindow();
+}
+
+void GameModes::PaintVerticalCarousel()
+{
+	const int nCount = m_GameModeInfos.Count();
+	if ( !nCount )
+		return;
+	const int nFirst = VerticalFirstSlot(), nLast = VerticalLastSlot();
+	const bool bScrolling = m_flVerticalScrollStart > 0.0f;
+	const int nStep = bScrolling ? m_nVerticalScrollDirection : 0;
+	const float t = bScrolling ? clamp( float( ( Plat_FloatTime() - m_flVerticalScrollStart ) / 0.20f ), 0.0f, 1.0f ) : 0.0f;
+	L4D360HybridButton *pActive = GetHybridButton( m_nActive );
+	const bool bFocused = pActive && ( pActive->HasFocus() || pActive->GetCurrentState() == L4D360HybridButton::Focus || pActive->GetCurrentState() == L4D360HybridButton::Open );
+	// Reuse exactly the mode textures, border and tilted main poster from
+	// the retail carousel. Only the direction and card geometry differ.
+	for ( int pass = 0; pass < 2; ++pass )
+	{
+		for ( int i = 0; i < nCount; ++i )
+		{
+			int a = nLast + 1, b = nLast + 1;
+			for ( int slot = nFirst; slot <= nLast; ++slot )
+			{
+				if ( ( m_nActive + slot + nCount ) % nCount == i ) a = slot;
+				if ( ( m_nActive + nStep + slot + 2 * nCount ) % nCount == i ) b = slot;
+			}
+			const bool bOld = a <= nLast, bNew = b <= nLast;
+			if ( !bOld && !bNew ) continue;
+			const bool bMain = ( bOld && a == 0 ) || ( bNew && b == 0 );
+			if ( bMain != ( pass == 1 ) ) continue;
+			int x0, y0, w0, h0, x1, y1, w1, h1;
+			GetVerticalCardRect( bOld ? a : b, x0, y0, w0, h0 );
+			GetVerticalCardRect( bNew ? b : a, x1, y1, w1, h1 );
+			const int alpha = int( 255.0f * ( !bOld ? t : !bNew ? 1.0f - t : 1.0f ) );
+			if ( alpha <= 0 ) continue;
+			DrawTexturedRectParms_t parms;
+			parms.x0 = x0 + int( ( x1 - x0 ) * t );
+			parms.y0 = y0 + int( ( y1 - y0 ) * t );
+			parms.x1 = parms.x0 + w0 + int( ( w1 - w0 ) * t );
+			parms.y1 = parms.y0 + h0 + int( ( h1 - h0 ) * t );
+			parms.angle = -3.0f * ( ( a == 0 ? 1.0f - t : 0.0f ) + ( b == 0 ? t : 0.0f ) );
+			surface()->DrawSetColor( 255, 255, 255, alpha );
+			surface()->DrawSetTexture( m_GameModeInfos[i].m_nImageId );
+			surface()->DrawTexturedRectEx( &parms );
+			const int border = bMain && bFocused ? 255 : 0;
+			surface()->DrawSetColor( border, border, border, alpha );
+			surface()->DrawSetTexture( m_nBorderImageId );
+			surface()->DrawTexturedRectEx( &parms );
+		}
+	}
+
+	if ( VerticalArrowBand() > 0 && m_nArrowWidth > 0 && m_nArrowHeight > 0 )
+	{
+		int mx, my;
+		input()->GetCursorPos( mx, my );
+		ScreenToLocal( mx, my );
+		const int x = m_nVerticalPicX + ( m_nPicWidth - m_nArrowWidth ) / 2;
+		const int ys[2] = { 0, GetTall() - m_nArrowHeight };
+		for ( int i = 0; i < 2; ++i )
+		{
+			const bool bHover = mx >= x && mx < x + m_nArrowWidth && my >= ys[i] && my < ys[i] + m_nArrowHeight;
+			const int nColor = bHover ? 255 : 160;
+			surface()->DrawSetColor( nColor, nColor, nColor, 255 );
+			surface()->DrawSetTexture( i == 0 ? m_nLeftArrowId : m_nRightArrowId );
+			DrawTexturedRectParms_t parms;
+			parms.x0 = x; parms.y0 = ys[i];
+			parms.x1 = x + m_nArrowWidth; parms.y1 = ys[i] + m_nArrowHeight;
+			parms.angle = 90.0f;
+			surface()->DrawTexturedRectEx( &parms );
+		}
+	}
+}
+
 void GameModes::PaintBackground()
 {
+	if ( m_bVerticalLayout )
+	{
+		PaintVerticalCarousel();
+		return;
+	}
 	if ( !m_GameModeInfos.Count() )
 		return;
 
@@ -723,6 +981,12 @@ int GameModes::DrawColoredText( vgui::HFont hFont, int x, int y, Color color, co
 
 bool GameModes::ScrollLeft()
 {
+	if ( m_bVerticalLayout )
+	{
+		if ( IsScrollBusy() ) return false;
+		ScrollVertical( -1 );
+		return true;
+	}
 	if ( m_startScrollTime || !m_GameModeInfos.Count() )
 	{
 		// already scrolling
@@ -742,6 +1006,12 @@ bool GameModes::ScrollLeft()
 
 bool GameModes::ScrollRight( int nCount )
 {
+	if ( m_bVerticalLayout )
+	{
+		if ( IsScrollBusy() ) return false;
+		ScrollVertical( 1 );
+		return true;
+	}
 	if ( m_startScrollTime || !m_GameModeInfos.Count() )
 	{
 		// already scrolling
@@ -783,6 +1053,8 @@ void GameModes::SetEnabled( const char *pNameId, bool bEnabled )
 		return;
 
 	m_GameModeInfos[iIndex].m_bEnabled = bEnabled;
+	if ( m_bVerticalLayout )
+		m_GameModeInfos[iIndex].m_pHybridButton->SetEnabled( bEnabled );
 }
 
 bool GameModes::SetActive( const char *pNameId, bool bForce )
@@ -795,6 +1067,7 @@ bool GameModes::SetActive( const char *pNameId, bool bForce )
 	}
 
 	m_startScrollTime = 0;
+	m_flVerticalScrollStart = 0.0f;
 	SetActiveGameMode( nIndex, true );
 	return true;
 }
@@ -942,12 +1215,13 @@ void GameModes::OnCommand( const char *command )
 
 bool GameModes::IsScrollBusy()
 {
-	return ( m_startScrollTime != 0 );
+	return ( m_startScrollTime != 0 ) || ( m_bVerticalLayout && m_flVerticalScrollStart > 0.0f );
 }
 
 void GameModes::OnMousePressed( vgui::MouseCode code )
 {
-	BaseClass::OnMousePressed( code );
+	if ( !m_bVerticalLayout )
+		BaseClass::OnMousePressed( code );
 
 	if ( code != MOUSE_LEFT )
 		return;		
@@ -959,6 +1233,43 @@ void GameModes::OnMousePressed( vgui::MouseCode code )
 	int iPosY;
 	input()->GetCursorPos( iPosX, iPosY );
 	ScreenToLocal( iPosX, iPosY );
+
+	if ( m_bVerticalLayout )
+	{
+		if ( !m_GameModeInfos.Count() )
+			return;
+		const int ax = m_nVerticalPicX + ( m_nPicWidth - m_nArrowWidth ) / 2;
+		if ( VerticalArrowBand() > 0 && iPosX >= ax && iPosX < ax + m_nArrowWidth )
+		{
+			if ( iPosY >= 0 && iPosY < m_nArrowHeight )
+			{
+				ScrollVertical( -1 );
+				return;
+			}
+			if ( iPosY >= GetTall() - m_nArrowHeight && iPosY < GetTall() )
+			{
+				ScrollVertical( 1 );
+				return;
+			}
+		}
+		for ( int slot = VerticalFirstSlot(); slot <= VerticalLastSlot(); ++slot )
+		{
+			int x, y, w, h;
+			GetVerticalCardRect( slot, x, y, w, h );
+			if ( iPosX < x || iPosX >= x + w || iPosY < y || iPosY >= y + h )
+				continue;
+			if ( slot != 0 )
+				ScrollVertical( slot );
+			else
+			{
+				L4D360HybridButton *pButton = GetHybridButton( m_nActive );
+				if ( pButton && pButton->IsEnabled() && pButton->GetCurrentState() != L4D360HybridButton::Open )
+					pButton->DoClick();
+			}
+			break;
+		}
+		return;
+	}
 
 	if ( m_nSubPics )
 	{

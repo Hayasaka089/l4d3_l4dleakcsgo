@@ -145,6 +145,9 @@ class TERROR_MATCH_API CMatchExtTerror : public IMatchExtTerror
 
 	void ParseMissionFromFile( char const *szFile, bool bBuiltIn );
 	void MakeGameModeCopy( char const *szGameMode, char const *szCopyName );
+	void ParseMissionFromFile( char const *szFile, bool bBuiltIn, uint64 fileID );
+	void LoadGameModesFromFile( char const *szFile );
+	void LoadCustomGameModes();
 
   public:
 	CMatchExtTerror();

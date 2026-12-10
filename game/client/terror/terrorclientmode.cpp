@@ -41,6 +41,8 @@
 #include "prediction.h"
 #include "terrorshared.h"
 #include "clientterrorplayer.h"
+#include "usercmd.h"
+#include "ragdoll_interface.h"
 #include "fmtstr.h"
 #include "transitioningplayer.h"
 #include "datacache/imdlcache.h"
@@ -362,6 +364,10 @@ TerrorClientMode::TerrorClientMode()
 	m_pActiveFXVolumeColorCorrection = NULL;
 
 	m_flShowTransitionStatsTime = -1;
+	m_flCinematicTrackingStart = -1.0f;
+	m_flCinematicTrackingRealtime = 0.0f;
+	m_vecCinematicTrackedFocus = vec3_origin;
+	m_nCinematicHeldButtons = 0;
 }
 
 
@@ -3391,6 +3397,79 @@ void TerrorClientMode::OverrideView( CViewSetup *pSetup )
 	BaseClass::OverrideView( pSetup );
 
 	C_TerrorPlayer *pPlayer = C_TerrorPlayer::GetLocalTerrorPlayer();
+	const CTerrorGameRules *rules = TerrorGameRules();
+	if ( rules && rules->IsCinematicCameraActive() )
+	{
+		const float start = rules->m_flCinematicStart;
+		const float end = rules->m_flCinematicEnd;
+		const float phase = clamp( ( gpGlobals->curtime - start ) / ( end - start ), 0.0f, 1.0f );
+		Vector shooterOrigin, shooterFocus;
+		if ( rules->GetCinematicShooterView( phase, shooterOrigin, shooterFocus ) )
+		{
+			pSetup->origin = shooterOrigin;
+			VectorAngles( shooterFocus - shooterOrigin, pSetup->angles );
+			pSetup->fov = 54.0f;
+			pSetup->zNear = MIN( pSetup->zNear, 3.0f );
+			return;
+		}
+
+		const Vector impact = rules->m_vecCinematicFocus;
+		Vector desiredFocus = rules->GetCinematicFocus();
+		C_TerrorPlayer *subject = ToTerrorPlayer( rules->m_hCinematicSubject.Get() );
+		C_BaseEntity *replay = rules->m_hCinematicReplay.Get();
+		C_BaseEntity *partner = rules->m_hCinematicReplayPartner.Get();
+		if ( replay && !replay->IsDormant() )
+		{
+			desiredFocus = replay->WorldSpaceCenter();
+			if ( rules->m_nCinematicShot > CTerrorGameRules::CINEMATIC_SHOT_CHARGER_LEVEL && partner && !partner->IsDormant() )
+			{
+				const Vector separation = partner->WorldSpaceCenter() - desiredFocus;
+				if ( separation.LengthSqr() <= Square( 240.0f ) )
+					desiredFocus += separation * 0.35f;
+			}
+		}
+		else if ( subject && !subject->IsAlive() && !subject->IsDormant() )
+		{
+			if ( IRagdoll *ragdoll = subject->GetRepresentativeRagdoll() )
+			{
+				const Vector body = ragdoll->GetRagdollOrigin();
+				if ( ( body - impact ).LengthSqr() < Square( 160.0f ) )
+					desiredFocus = Lerp( 0.65f, impact, body );
+			}
+		}
+
+		if ( m_flCinematicTrackingStart != start )
+		{
+			m_flCinematicTrackingStart = start;
+			m_flCinematicTrackingRealtime = gpGlobals->realtime;
+			m_vecCinematicTrackedFocus = impact;
+		}
+		const float trackingDelta = MAX( 0.0f, gpGlobals->realtime - m_flCinematicTrackingRealtime );
+		m_flCinematicTrackingRealtime = gpGlobals->realtime;
+		const float trackingBlend = 1.0f - expf( -24.0f * trackingDelta );
+		m_vecCinematicTrackedFocus = Lerp( trackingBlend, m_vecCinematicTrackedFocus, desiredFocus );
+		Vector focus = m_vecCinematicTrackedFocus;
+		const Vector extent( 4, 4, 4 );
+		trace_t trace;
+		UTIL_TraceHull( focus, rules->GetCinematicCameraPosition( focus, phase ), -extent, extent,
+		                MASK_SOLID_BRUSHONLY, pPlayer, COLLISION_GROUP_NONE, &trace );
+		if ( trace.startsolid || ( focus - trace.endpos ).LengthSqr() <= Square( 12.0f ) )
+		{
+			focus = impact;
+			UTIL_TraceHull( focus, rules->GetCinematicCameraPosition( focus, phase ), -extent, extent,
+			                MASK_SOLID_BRUSHONLY, pPlayer, COLLISION_GROUP_NONE, &trace );
+		}
+		const Vector look = focus - trace.endpos;
+		if ( !trace.startsolid && !trace.allsolid && look.LengthSqr() > Square( 12.0f ) )
+		{
+			pSetup->origin = trace.endpos;
+			VectorAngles( look, pSetup->angles );
+			pSetup->fov = rules->GetCinematicCameraFOV( phase );
+			pSetup->zNear = MIN( pSetup->zNear, 3.0f );
+			return;
+		}
+	}
+
 	if ( !pPlayer )
 	{
 		m_viewYawOffset = 0.0f;
@@ -3429,6 +3508,19 @@ void TerrorClientMode::OverrideView( CViewSetup *pSetup )
 	{
 		m_pCrosshair->SetCrosshairAngle( -angles );
 	}
+}
+
+// Cinematic shots temporarily own the local survivor's input. Buttons held
+// during the shot stay suppressed until released after the camera returns.
+bool TerrorClientMode::CreateMove( float sampleTime, CUserCmd *cmd )
+{
+	const bool result = BaseClass::CreateMove( sampleTime, cmd );
+	if ( !cmd )
+		return result;
+	C_TerrorPlayer *local = C_TerrorPlayer::GetLocalTerrorPlayer();
+	const bool cinematic = local && local->IsAlive() && TerrorGameRules() && TerrorGameRules()->IsCinematicCameraActive();
+	TerrorFilterCinematicCommand( local, *cmd, cinematic, m_nCinematicHeldButtons );
+	return result;
 }
 
 void TerrorClientMode::ShowTransitionStatsIn( float flSeconds )

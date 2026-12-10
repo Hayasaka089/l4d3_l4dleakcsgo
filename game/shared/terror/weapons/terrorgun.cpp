@@ -36,6 +36,12 @@ extern ConVar TongueVictimAccuracyPenalty;
 ConVar ZombieGunKick( "z_gun_kick", "0", FCVAR_REPLICATED | FCVAR_CHEAT, "Firing a gun can knock the player's view this amount of the current spread" );
 ConVar ZombieGunHorizPunch( "z_gun_horiz_punch", "0", FCVAR_REPLICATED | FCVAR_CHEAT, "Toggles horizontal punchangles for guns" );
 ConVar ZombieGunVerticalPunch( "z_gun_vertical_punch", "1", FCVAR_REPLICATED | FCVAR_CHEAT, "Toggles vertical punchangles for guns" );
+static ConVar sv_weapon_recoil( "sv_weapon_recoil", "0", FCVAR_REPLICATED | FCVAR_RELEASE,
+	"Use directional, accumulating survivor firearm recoil.", true, 0.0f, true, 1.0f );
+static ConVar ammo_magazine_system( "ammo_magazine_system", "0", FCVAR_REPLICATED | FCVAR_HIDDEN,
+	"Use finite firearm reserves and discard a magazine on reload.", true, 0.0f, true, 1.0f );
+static ConVar ammo_magazine_count( "ammo_magazine_count", "3", FCVAR_REPLICATED | FCVAR_HIDDEN,
+	"Spare magazines or equivalent loose ammunition for new firearms.", true, 0.0f, true, 30.0f );
 ConVar GunDebugPlayerIndex( "z_gun_debug_player_index", "0", FCVAR_REPLICATED | FCVAR_CHEAT );
 ConVar SurvivorAccuracyUpgradeFactor( "survivor_accuracy_upgrade_factor", "0.5", FCVAR_REPLICATED | FCVAR_CHEAT );
 ConVar upgrade_laser_sight_spread_factor( "upgrade_laser_sight_spread_factor", "0.4", FCVAR_REPLICATED | FCVAR_CHEAT );
@@ -52,6 +58,8 @@ BEGIN_NETWORK_TABLE( CTerrorGun, DT_TerrorGun )
 	RecvPropBool( RECVINFO( m_reloadFromEmpty ) ),
 	RecvPropBool( RECVINFO( m_inInitialPickup ) ),
 	RecvPropInt( RECVINFO( m_partialReloadStage ) ),
+	RecvPropFloat( RECVINFO( m_flRecoilIndex ) ),
+	RecvPropTime( RECVINFO( m_fLastShotTime ) ),
 #else
 	SendPropBool( SENDINFO( m_isDualWielding ) ),
 	SendPropBool( SENDINFO( m_hasDualWeapons ) ),
@@ -59,6 +67,8 @@ BEGIN_NETWORK_TABLE( CTerrorGun, DT_TerrorGun )
 	SendPropBool( SENDINFO( m_reloadFromEmpty ) ),
 	SendPropBool( SENDINFO( m_inInitialPickup ) ),
 	SendPropInt( SENDINFO( m_partialReloadStage ), 3, SPROP_UNSIGNED ),
+	SendPropFloat( SENDINFO( m_flRecoilIndex ), 0, SPROP_NOSCALE ),
+	SendPropTime( SENDINFO( m_fLastShotTime ) ),
 #endif
 END_NETWORK_TABLE()
 
@@ -69,9 +79,13 @@ END_NETWORK_TABLE()
 		DEFINE_PRED_FIELD( m_reloadFromEmpty, FIELD_BOOLEAN, FTYPEDESC_INSENDTABLE ),
 		DEFINE_PRED_FIELD( m_inInitialPickup, FIELD_BOOLEAN, FTYPEDESC_INSENDTABLE ),
 		DEFINE_PRED_FIELD( m_partialReloadStage, FIELD_INTEGER, FTYPEDESC_INSENDTABLE ),
+		DEFINE_PRED_FIELD( m_flRecoilIndex, FIELD_FLOAT, FTYPEDESC_INSENDTABLE ),
+		DEFINE_PRED_FIELD_TOL( m_fLastShotTime, FIELD_FLOAT, FTYPEDESC_INSENDTABLE, TD_MSECTOLERANCE ),
 	END_PREDICTION_DATA()
 #else
 	BEGIN_DATADESC( CTerrorGun )
+		DEFINE_FIELD( m_flRecoilIndex, FIELD_FLOAT ),
+		DEFINE_FIELD( m_fLastShotTime, FIELD_TIME ),
 	END_DATADESC()
 #endif
 
@@ -81,6 +95,8 @@ CTerrorGun::CTerrorGun()
 {
 	m_bReloadsSingly = false;
 	m_inInitialPickup = false;
+	m_flRecoilIndex = 0.0f;
+	m_fLastShotTime = 0.0f;
 }
 
 //--------------------------------------------------------------------------------------------------------
@@ -140,6 +156,8 @@ void CTerrorGun::Spawn( void )
 	m_hasDualWeapons = false;
 	m_bReloadsSingly = IsSingleReload();
 	m_currentSpread = 0.0f;
+	m_flRecoilIndex = 0.0f;
+	m_fLastShotTime = gpGlobals->curtime;
 	m_partialReloadStage = PARTIAL_RELOAD_NOT_STARTED;
 	m_reloadFromEmpty = false;
 #ifdef GAME_DLL
@@ -147,6 +165,15 @@ void CTerrorGun::Spawn( void )
 #endif
 
 	BaseClass::Spawn();
+
+#ifdef GAME_DLL
+	if ( UsesFiniteFirearmReserve() )
+	{
+		const int capacity = GetMaxClip1();
+		const int initial = m_inInitialPickup && GetWeaponID() != WEAPON_RIFLE_M60 ? capacity : 0;
+		SetExtraAmmoCount( MIN( GetInitialSpareAmmo(), ( ( 1023 - initial ) / capacity ) * capacity ) + initial );
+	}
+#endif
 
 	if ( m_inInitialPickup )
 	{
@@ -164,6 +191,8 @@ bool CTerrorGun::Deploy( void )
 		return false;
 
 	m_currentSpread = 0.0f;
+	m_flRecoilIndex = 0.0f;
+	m_fLastShotTime = gpGlobals->curtime;
 	CTerrorPlayer *owner = GetPlayerOwner();
 	if ( !owner )
 	{
@@ -193,7 +222,8 @@ bool CTerrorGun::Deploy( void )
 		if ( m_inInitialPickup && m_partialReloadStage == PARTIAL_RELOAD_NOT_STARTED )
 		{
 #ifdef GAME_DLL
-			owner->GiveAmmo( GetMaxClip1(), GetPrimaryAmmoType() );
+				if ( !UsesFiniteFirearmReserve() )
+					owner->GiveAmmo( GetMaxClip1(), GetPrimaryAmmoType() );
 #endif
 			MDLCACHE_CRITICAL_SECTION();
 			Reload();
@@ -370,7 +400,7 @@ void CTerrorGun::UpdateDualWield( void )
 
 //--------------------------------------------------------------------------------------------------------
 #ifndef CLIENT_DLL
-bool CTerrorGun::EquipSecondWeapon( void )
+bool CTerrorGun::EquipSecondWeapon( int incomingClip )
 {
 	if ( HasDualWeapons() )
 		return false;
@@ -378,6 +408,8 @@ bool CTerrorGun::EquipSecondWeapon( void )
 	if ( m_bInReload )
 		return false;
 
+	const int existingClip = m_iClip1;
+	const int singleCapacity = GetMaxClip1();
 	m_isDualWielding = true;
 	m_hasDualWeapons = true;
 
@@ -390,7 +422,9 @@ bool CTerrorGun::EquipSecondWeapon( void )
 	SetModel( GetViewModel() );
 
 	m_inInitialPickup = false;
-	m_iClip1 = GetMaxClip1();
+	m_iClip1 = UsesFiniteFirearmReserve() && incomingClip >= 0
+		? clamp( existingClip + MIN( incomingClip, singleCapacity ), 0, GetMaxClip1() )
+		: GetMaxClip1();
 
 
 	if ( player )
@@ -560,6 +594,14 @@ void CTerrorGun::ItemPostFrame( void )
 			}
 		}
 
+		if ( sv_weapon_recoil.GetBool() )
+		{
+			// Historical recoil index decays only after the next expected shot.
+			if ( gpGlobals->curtime > m_fLastShotTime.Get() + GetRateOfFire() * 1.10f )
+				m_flRecoilIndex = m_flRecoilIndex.Get() * expf( -logf( 10.0f ) * 2.0f * TICK_INTERVAL );
+		}
+		else if ( m_flRecoilIndex.Get() != 0.0f )
+			m_flRecoilIndex = 0.0f;
 		UpdateSpread();
 	}
 
@@ -600,6 +642,36 @@ void CTerrorGun::ItemBusyFrame( void )
 #define TERROR_ZOOM_LEVEL 30
 
 //--------------------------------------------------------------------------------------------------------
+bool CTerrorGun::UsesFiniteFirearmReserve() const
+{
+	return ammo_magazine_system.GetBool() &&
+		( GetSlot() == WEAPON_SLOT_PRIMARY || GetSlot() == WEAPON_SLOT_SECONDARY ) &&
+		GetMaxClip1() > 0 && GetPrimaryAmmoType() >= 0;
+}
+
+bool CTerrorGun::UsesMagazineReserve() const
+{
+	return UsesFiniteFirearmReserve() && !IsSingleReload() &&
+		GetWeaponID() != WEAPON_RIFLE_M60 && GetWeaponID() != WEAPON_GRENADE_LAUNCHER;
+}
+
+int CTerrorGun::GetInitialSpareAmmo() const
+{
+	const int capacity = GetMaxClip1();
+	if ( !UsesFiniteFirearmReserve() || capacity <= 0 || GetWeaponID() == WEAPON_RIFLE_M60 )
+		return 0;
+	// The existing player reserve send property has ten unsigned bits.
+	return MIN( ammo_magazine_count.GetInt(), 1023 / capacity ) * capacity;
+}
+
+int CTerrorGun::GetSpareMagazineCount() const
+{
+	const CBaseCombatCharacter *owner = GetOwner();
+	return owner && UsesMagazineReserve()
+		? MAX( 0, owner->GetAmmoCount( GetPrimaryAmmoType() ) ) / GetMaxClip1()
+		: 0;
+}
+
 // Only called from guns that reload entire clips - shotguns have a separate Reload
 bool CTerrorGun::Reload( void )
 {
@@ -620,6 +692,10 @@ bool CTerrorGun::Reload( void )
 		return false;
 	}
 
+	const bool magazineMode = UsesMagazineReserve();
+	if ( magazineMode && ( m_bInReload || m_iClip1 >= GetMaxClip1() || GetSpareMagazineCount() <= 0 ) )
+		return false;
+
 	bool ret = BaseClass::Reload();
 	m_flNextSecondaryAttack = gpGlobals->curtime;
 	m_flReloadCancelTime = gpGlobals->curtime;
@@ -638,7 +714,14 @@ bool CTerrorGun::Reload( void )
 		// Move m_iClip1 into player->GetAmmoCount( m_iPrimaryAmmoType ) first,
 		// so we always have to finish a reload before firing again
 		int curCount = player->GetAmmoCount( m_iPrimaryAmmoType );
-		if ( curCount != 999 )
+		if ( magazineMode )
+		{
+			m_iClip1 = 0;
+			SetUpgradedPrimaryAmmoCount( 0 );
+			RemoveUpgrade( UPGRADE_WEAPON_INCENDIARY_AMMO );
+			RemoveUpgrade( UPGRADE_WEAPON_EXPLOSIVE_AMMO );
+		}
+		else if ( curCount != 999 )
 		{
 			player->SetAmmoCount( curCount + m_iClip1, m_iPrimaryAmmoType );
 			m_iClip1 = 0;
@@ -662,7 +745,18 @@ bool CTerrorGun::Reload( void )
 //--------------------------------------------------------------------------------------------------------
 void CTerrorGun::FinishReload( void )
 {
-	BaseClass::FinishReload();
+	if ( UsesMagazineReserve() )
+	{
+		CTerrorPlayer *owner = GetPlayerOwner();
+		if ( owner && m_bInReload && m_iClip1 == 0 && GetSpareMagazineCount() > 0 )
+		{
+			owner->SetAmmoCount( owner->GetAmmoCount( m_iPrimaryAmmoType ) - GetMaxClip1(), m_iPrimaryAmmoType );
+			m_iClip1 = GetMaxClip1();
+		}
+		m_bInReload = false;
+	}
+	else
+		BaseClass::FinishReload();
 
 	m_partialReloadStage = PARTIAL_RELOAD_NOT_STARTED;
 	m_inInitialPickup = false;
@@ -682,6 +776,13 @@ void CTerrorGun::FinishReload( void )
 void CTerrorGun::AbortReload( void )
 {
 	BaseClass::AbortReload();
+
+	if ( UsesMagazineReserve() )
+	{
+		m_partialReloadStage = PARTIAL_RELOAD_NOT_STARTED;
+		m_reloadFromEmpty = false;
+		m_reloadQueuedStartTime = 0.0f;
+	}
 
 	SendWeaponAnim( ACT_VM_IDLE );
 	CTerrorPlayer *player = GetPlayerOwner();
@@ -1077,6 +1178,26 @@ void CTerrorGun::DoViewPunch( CTerrorPlayer *player )
 	bool still = player->GetAbsVelocity().Length2D() <= 5;
 	bool ducked = FBitSet( player->GetFlags(), FL_DUCKING ) ? true : false;
 
+	if ( sv_weapon_recoil.GetBool() && player->IsOnASurvivorTeam() )
+	{
+		const int shot = (int)m_flRecoilIndex.Get();
+		m_flRecoilIndex = MIN( m_flRecoilIndex.Get() + 1.0f, 65535.0f );
+		m_fLastShotTime = gpGlobals->curtime;
+		const bool zoomed = IsOwnerZoomed();
+		float angle, magnitude;
+		info.GetRecoilOffsets( zoomed ? 1 : 0, shot, IsFullyAutomatic(), angle, magnitude );
+		const float scale = info.GetRecoilScale( inAir, ducked, !still, player->IsIncapacitated(), zoomed );
+		// Native L4D2 stores a direct punch angle, not CS:GO's separate
+		// aim-punch velocity. Undo the historical script impulse conversion
+		// and retain L4D2's original decay and roll behavior.
+		const float kick = MAX( 0.0f, magnitude ) * scale / 20.0f;
+		QAngle punch = player->GetPunchAngle();
+		punch[PITCH] -= cosf( DEG2RAD( angle ) ) * kick;
+		punch[YAW] -= sinf( DEG2RAD( angle ) ) * kick;
+		player->SetPunchAngle( punch );
+		return;
+	}
+
 	float verticalKick = info.GetVerticalPunch();
 	float horizontalKick = info.GetHorizontalPunch();
 	if ( !ZombieGunHorizPunch.GetBool() )
@@ -1323,6 +1444,7 @@ void CTerrorGun::UpdateSpread( void )
 	}
 
 	minSpread *= player->GetFOV() / player->GetDefaultFOV();
+	minSpread *= player->GetInjuryHandlingScale();
 
 	// decay current spread toward the minimum
 	const float spreadDecayThisFrame = info.GetSpreadDecay() * gpGlobals->frametime;

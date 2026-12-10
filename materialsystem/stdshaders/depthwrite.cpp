@@ -21,6 +21,7 @@
 // NOTE: This has to be the last file included!
 #include "tier0/memdbgon.h"
 
+extern ConVar mat_treesway;
 static ConVar mat_displacementmap( "mat_displacementmap", "1", FCVAR_CHEAT );
 
 BEGIN_VS_SHADER_FLAGS( DepthWrite, "Help for Depth Write", SHADER_NOT_EDITABLE )
@@ -302,9 +303,9 @@ BEGIN_VS_SHADER_FLAGS( DepthWrite, "Help for Depth Write", SHADER_NOT_EDITABLE )
 				pShaderAPI->SetVertexShaderConstant( VERTEX_SHADER_SHADER_SPECIFIC_CONST_4, flParams );
 
 				flParams[0] = GetFloatParam( TREESWAYSPEED, params, 1.0f );
-				flParams[1] = GetFloatParam( TREESWAYSTRENGTH, params, 10.0f );
+				flParams[1] = mat_treesway.GetBool() ? GetFloatParam( TREESWAYSTRENGTH, params, 10.0f ) : 0.0f;
 				flParams[2] = GetFloatParam( TREESWAYSCRUMBLEFREQUENCY, params, 12.0f );
-				flParams[3] = GetFloatParam( TREESWAYSCRUMBLESTRENGTH, params, 10.0f );
+				flParams[3] = mat_treesway.GetBool() ? GetFloatParam( TREESWAYSCRUMBLESTRENGTH, params, 10.0f ) : 0.0f;
 				pShaderAPI->SetVertexShaderConstant( VERTEX_SHADER_SHADER_SPECIFIC_CONST_5, flParams );
 
 				flParams[0] = GetFloatParam( TREESWAYSPEEDLERPSTART, params, 3.0f );
@@ -379,9 +380,9 @@ BEGIN_VS_SHADER_FLAGS( DepthWrite, "Help for Depth Write", SHADER_NOT_EDITABLE )
 			pShaderAPI->SetVertexShaderConstant( VERTEX_SHADER_SHADER_SPECIFIC_CONST_4, flParams );
 
 			flParams[0] = GetFloatParam( TREESWAYSPEED, params, 1.0f );
-			flParams[1] = GetFloatParam( TREESWAYSTRENGTH, params, 10.0f );
+			flParams[1] = mat_treesway.GetBool() ? GetFloatParam( TREESWAYSTRENGTH, params, 10.0f ) : 0.0f;
 			flParams[2] = GetFloatParam( TREESWAYSCRUMBLEFREQUENCY, params, 12.0f );
-			flParams[3] = GetFloatParam( TREESWAYSCRUMBLESTRENGTH, params, 10.0f );
+			flParams[3] = mat_treesway.GetBool() ? GetFloatParam( TREESWAYSCRUMBLESTRENGTH, params, 10.0f ) : 0.0f;
 			pShaderAPI->SetVertexShaderConstant( VERTEX_SHADER_SHADER_SPECIFIC_CONST_5, flParams );
 
 			flParams[0] = GetFloatParam( TREESWAYSPEEDLERPSTART, params, 3.0f );

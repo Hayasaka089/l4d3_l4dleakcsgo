@@ -61,8 +61,11 @@ Activity CMachineGun::WeaponTranslateMainActivity( Activity actDesired )
 		return ACT_WALK_CALM_RIFLE;
 	case ACT_RUN_CALM:
 		return ACT_RUN_CALM_RIFLE;
+	#ifdef OLD_CODE
 	case ACT_RUN_PULLED:
 		return ACT_TERROR_PULLED_RUN_RIFLE;
+	#endif
+
 	}
 
 	return actDesired;

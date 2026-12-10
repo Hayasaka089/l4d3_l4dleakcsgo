@@ -1,0 +1,43 @@
+// DX9 ps_2_0 fallback: one A8 shape slice, no erosion or raymarch loop.
+#include "common_fxc.h"
+sampler3D ShapeSampler : register(s0);
+float4 CoverageDensity : register(c0);
+float4 SizeDetailThicknessHeight : register(c1);
+float4 WindAndShading : register(c2);
+float4 EdgeBrightnessPrecipType : register(c3);
+float4 QualityAndTime : register(c4);
+float4 SunDirection : register(c5);
+float4 SunColor : register(c6);
+float4 AmbientColor : register(c7);
+float4 ViewOrigin : register(c8);
+float4 ViewForward : register(c9);
+float4 ViewRight : register(c10);
+float4 ViewUp : register(c11);
+float4 TanHalfFov : register(c12);
+struct PS_INPUT { float2 uv : TEXCOORD0; };
+float4 main(PS_INPUT i) : COLOR
+{
+    float2 ndc = i.uv * 2.0f - 1.0f;
+    // Plane intersection is invariant to ray length; no normalize needed.
+    float3 ray = ViewForward.xyz + ViewRight.xyz * ndc.x * TanHalfFov.x + ViewUp.xyz * ndc.y * TanHalfFov.y;
+    float heightDelta = SizeDetailThicknessHeight.w + SizeDetailThicknessHeight.z * 0.5f - ViewOrigin.z;
+    float valid = step(0.0f, min(ray.z - 0.001f, heightDelta));
+
+    float2 windAngle;
+    sincos(radians(WindAndShading.y), windAngle.y, windAngle.x);
+    float3 windOffset = float3(windAngle.x, windAngle.y, 0.0f) * WindAndShading.x * QualityAndTime.y;
+    // Invalid intersections are masked by valid, including negative distances.
+    float sampleDistance = heightDelta / max(0.001f, ray.z);
+    float3 worldPos = ViewOrigin.xyz + ray * sampleDistance;
+    float3 uvw = frac(worldPos * (0.0001f * max(0.01f, SizeDetailThicknessHeight.x)) + windOffset + float3(0,0,QualityAndTime.y * WindAndShading.z * 0.0001f));
+    float shape = tex3D(ShapeSampler, uvw).a;
+    float coverage = dot(CoverageDensity.xyz, float3(0.25f, 0.5f, 0.25f));
+    float density = saturate((shape - lerp(0.995f, 0.835f, coverage)) * CoverageDensity.w * 44.0f);
+    density *= lerp(1.0f, 0.65f, saturate(EdgeBrightnessPrecipType.z));
+    // Linear optical-depth approximation for the strict 64-ALU budget.
+    float opacity = saturate(density * SizeDetailThicknessHeight.z * 0.0015f) * valid;
+    float lightAmount = saturate(dot(SunDirection.xyz, ray) * 0.5f + 0.5f);
+    float3 color = lerp(AmbientColor.rgb, SunColor.rgb * SunColor.a, lightAmount);
+    color *= max(0.0f, EdgeBrightnessPrecipType.y * WindAndShading.w);
+    return float4(color * opacity, opacity);
+}

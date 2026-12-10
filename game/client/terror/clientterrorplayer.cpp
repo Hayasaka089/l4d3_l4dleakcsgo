@@ -58,6 +58,7 @@
 #include "voice_status.h"
 #include "prediction.h"
 #include "clientsurvivorrescue.h"
+#include "clientsurvivordeathmodel.h"
 #include "weapons/carriedprop.h"
 #include "ienginevgui.h"
 
@@ -95,6 +96,7 @@ extern ConVar spec_chasedistance;
 ConVar HealViewChangeDuration( "first_aid_kit_view_duration", "0.5", FCVAR_NONE, "time it takes to rotate the view when healing others", true, 0.1f, true, 2.0f );
 
 extern ConVar SurvivorReviveContinuousFire;
+extern ConVar survivor_allow_sprint;
 extern ConVar SurvivorReviveAfterDrag;
 extern ConVar SurvivorDragContinuousFire;
 ConVar SurvivorExpressions( "survivor_expressions", "1" );
@@ -106,9 +108,9 @@ ConVar ZombieInfectedFlashlightFarZ( "r_flashlightinfectedfar", "750" );
 ConVar ZombieInfectedFlashlightLinearAtten( "r_flashlightinfectedlinear", "100" );
 ConVar ZombieInfectedFlashlightTexture( "r_flashlightinfectedtexture", "effects/flashlight001_infected", FCVAR_CHEAT );
 #ifdef _X360 //tmauer
-ConVar ZombieInfectedFlashlightShadows( "r_flashlightinfectedshadows", "1" );
+ConVar ZombieInfectedFlashlightShadows( "r_flashlightinfectedshadows", "1" , FCVAR_RELEASE);
 #else
-ConVar ZombieInfectedFlashlightShadows( "r_flashlightinfectedshadows", "0" );
+ConVar ZombieInfectedFlashlightShadows( "r_flashlightinfectedshadows", "0" , FCVAR_RELEASE);
 #endif
 ConVar SurvivorITFadeOutInterval( "survivor_it_fade_out_interval", "2" );
 ConVar SurvivorITFadeInInterval( "survivor_it_fade_in_interval", "0.2" );
@@ -207,11 +209,11 @@ ConVar cl_glow_range_exp( "cl_glow_range_exp", "1.0" );
 ConVar cl_glow_range_start( "cl_glow_range_start", "100" );
 ConVar cl_glow_range_end( "cl_glow_range_end", "1500" );
 
-ConVar r_draw_flashlight_3rd_person( "r_draw_flashlight_3rd_person", "1", 0, "Draw flashlight beams for other players" );
-ConVar r_flashlight_3rd_person_range( "r_flashlight_3rd_person_range", "60", 0, "Distance to draw flashlight beams for other players" );
+ConVar r_draw_flashlight_3rd_person( "r_draw_flashlight_3rd_person", "1", FCVAR_RELEASE, "Draw flashlight beams for other players" );
+ConVar r_flashlight_3rd_person_range( "r_flashlight_3rd_person_range", "60", FCVAR_RELEASE, "Distance to draw flashlight beams for other players" );
 
-ConVar r_draw_lasersight_1st_person( "r_draw_lasersight_1st_person", "1", 0, "Draw laser sight for the local player" );
-ConVar r_draw_lasersight_3rd_person( "r_draw_lasersight_3rd_person", "1", 0, "Draw laser sights for other players" );
+ConVar r_draw_lasersight_1st_person( "r_draw_lasersight_1st_person", "1", FCVAR_RELEASE, "Draw laser sight for the local player" );
+ConVar r_draw_lasersight_3rd_person( "r_draw_lasersight_3rd_person", "1", FCVAR_RELEASE, "Draw laser sights for other players" );
 
 extern ConVar SurvivorLimpHealth;
 extern ConVar SurvivorLedgeGrabHealth;
@@ -531,6 +533,7 @@ IMPLEMENT_CLIENTCLASS_DT( C_TerrorPlayer, DT_TerrorPlayer, CTerrorPlayer )
 	RecvPropFloat( RECVINFO( m_reloadAltLayerStartTime ) ),
 
 	RecvPropEHandle( RECVINFO( m_hBuildableButtonUseEnt) ),
+	RecvPropEHandle( RECVINFO( m_hSurvivorFallBody ) ),
 
 	RecvPropArray3( RECVINFO_ARRAY( m_NetGestureSequence ), RecvPropInt( RECVINFO( m_NetGestureSequence[0] ) ) ),
 	RecvPropArray3( RECVINFO_ARRAY( m_NetGestureActivity ), RecvPropInt( RECVINFO( m_NetGestureActivity[0] ) ) ),
@@ -544,6 +547,12 @@ IMPLEMENT_CLIENTCLASS_DT( C_TerrorPlayer, DT_TerrorPlayer, CTerrorPlayer )
 	RecvPropBool( RECVINFO( m_holdingObject ) ),
 	RecvPropFloat( RECVINFO( m_healthBuffer ) ),
 	RecvPropFloat( RECVINFO( m_healthBufferTime ) ),
+	RecvPropFloat( RECVINFO( m_flLegInjury ) ),
+	RecvPropFloat( RECVINFO( m_flBurnInjury ) ),
+	RecvPropFloat( RECVINFO( m_flArmInjury ) ),
+	RecvPropFloat( RECVINFO( m_flConcussion ) ),
+	RecvPropFloat( RECVINFO( m_flBleeding ) ),
+	RecvPropFloat( RECVINFO( m_flPainReliefUntil ) ),
 	RecvPropBool( RECVINFO( m_isGoingToDie ) ),
 	RecvPropFloat( RECVINFO( m_noiseLevel ) ),
 	RecvPropInt( RECVINFO( m_noiseLevelLatch ) ),
@@ -688,6 +697,7 @@ IMPLEMENT_CLIENTCLASS_DT( C_TerrorPlayer, DT_TerrorPlayer, CTerrorPlayer )
 	RecvPropVector( RECVINFO( m_pounceStartPosition ) ),
 	RecvPropBool( RECVINFO( m_isAttemptingToPounce ) ),
 
+	RecvPropFloat( RECVINFO( m_flPoisonSmokeEndTime ) ),
 	RecvPropFloat( RECVINFO( m_vomitStart ) ),
 	RecvPropFloat( RECVINFO( m_vomitFadeStart ) ),
 
@@ -718,6 +728,7 @@ END_PREDICTION_DATA()
 //--------------------------------------------------------------------------------------------------------
 C_TerrorPlayer::C_TerrorPlayer() : m_music( this ), m_boneScaleList( 0, 4 ), m_bonePosScaleList( 0, 2 )
 {
+	m_flPoisonSmokeEndTime = 0.0f;
 	AddVar( &m_Local.m_vecPunchAngle, &m_Local.m_iv_vecPunchAngle, LATCH_SIMULATION_VAR );
 	AddVar( &m_Local.m_vecPunchAngleVel, &m_Local.m_iv_vecPunchAngleVel, LATCH_SIMULATION_VAR );
 
@@ -1332,7 +1343,7 @@ void C_TerrorPlayer::UpdateCigaretteSmoke( void )
 {
 	// No survivors smoke in L4D2.  If we add the L4D1 guys back in at some point
 	// we should re-enable this.
-#if 0
+#if 1
 	bool wantsSmoke = IsAlive() &&
 		GetTeamNumber() == TEAM_SURVIVOR &&
 		GetCharacter() == SURVIVOR_NAMVET &&
@@ -2308,8 +2319,14 @@ void C_TerrorPlayer::OnSetDormant( bool bDormant )
 //--------------------------------------------------------------------------------------------------------
 bool C_TerrorPlayer::ShouldDraw( void )
 {
+	if ( ShouldDrawSurvivorFallBody() ) return false;
 	if ( IsEffectActive(EF_NODRAW) || ( IsGhost() && C_BasePlayer::GetLocalPlayer() != this ) )
 		return false;
+	const CTerrorGameRules *rules = TerrorGameRules();
+	if ( rules && rules->IsCinematicActorReplayed( this ) )
+		return false;
+	if ( C_BasePlayer::IsLocalPlayer( this ) && IsAlive() && !IsGhost() && rules && rules->IsCinematicCameraActive() )
+		return C_BaseAnimating::ShouldDraw();
 
 	return BaseClass::ShouldDraw();
 }
@@ -3410,6 +3427,13 @@ const C_BaseAbility *C_TerrorPlayer::GetCustomAbility( void ) const
 bool C_TerrorPlayer::CreateMove( float flInputSampleTime, CUserCmd *pCmd )
 {
 	bool ret = BaseClass::CreateMove( flInputSampleTime, pCmd );
+	if ( HasSurvivorFallBody() )
+	{
+		pCmd->forwardmove = pCmd->sidemove = pCmd->upmove = 0;
+		pCmd->buttons &= ~( IN_ATTACK | IN_ATTACK2 | IN_USE | IN_RELOAD | IN_JUMP | IN_DUCK | IN_FORWARD | IN_BACK | IN_MOVELEFT | IN_MOVERIGHT );
+		pCmd->weaponselect = 0;
+		return ret;
+	}
 
 	if ( IsPounceVictim() || IsPouncing() || IsPummeling() || IsPummelVictim() )
 	{
@@ -4026,6 +4050,40 @@ void C_TerrorPlayer::CalcDeathCamView(Vector& eyeOrigin, QAngle& eyeAngles, floa
 	m_observerViewOffsetPlayer = NULL;
 	m_currentViewDistance = 0.0f;
 
+	// The defibrillator proxy owns the networked corpse, not m_pRagdoll.
+	// Follow its interpolated root using the native L4D chase distance.
+	if ( !IsAlive() && IsOnASurvivorTeam() )
+	{
+		for ( int i = 0; i < g_DeadSurvivors.Count(); ++i )
+		{
+			C_SurvivorDeathModel *death = g_DeadSurvivors[i];
+			if ( !death || death->GetPlayer() != this )
+				continue;
+			C_BaseEntity *body = death->GetCorpseRagdoll();
+			if ( !body || body->IsDormant() || body->GetModelIndex() != GetModelIndex() )
+				continue;
+			const Vector root = body->GetRenderOrigin();
+			if ( !root.IsValid() )
+				continue;
+			CTraceFilterSkipTwoEntities filter( this, body, COLLISION_GROUP_NONE );
+			const Vector hullMin( -4, -4, -4 ), hullMax( 4, 4, 4 );
+			trace_t tr;
+			UTIL_TraceHull( root, root + VEC_DEAD_VIEWHEIGHT, hullMin, hullMax, MASK_SOLID_BRUSHONLY, &filter, &tr );
+			// Keep following the corpse even if its root is momentarily embedded.
+			const Vector origin = tr.startsolid || tr.allsolid ? root + VEC_DEAD_VIEWHEIGHT : tr.endpos;
+			ResetViewAngleRoll( eyeAngles );
+			Vector forward;
+			AngleVectors( eyeAngles, &forward );
+			m_flObserverChaseDistance = clamp( m_flObserverChaseDistance + gpGlobals->frametime * 48.0f, 16.0f, CHASE_CAM_DISTANCE );
+			UTIL_TraceHull( origin, origin - forward * m_flObserverChaseDistance, hullMin, hullMax, MASK_SOLID_BRUSHONLY, &filter, &tr );
+			eyeOrigin = tr.startsolid || tr.allsolid ? origin : tr.endpos;
+			if ( !tr.startsolid && tr.fraction < 1.0f )
+				m_flObserverChaseDistance = ( eyeOrigin - origin ).Length();
+			fov = GetFOV();
+			return;
+		}
+	}
+
 	BaseClass::CalcDeathCamView( eyeOrigin, eyeAngles, fov );
 
 	// Clear roll, in case we were watching someone rolled a moment before.
@@ -4100,7 +4158,7 @@ void C_TerrorPlayer::CalcViewBob( Vector &eyeOrigin, float &fov )
 		bobcycle = cl_viewbob_cyclerate_duck.GetFloat();
 		scale = cl_viewbob_scale_duck.GetFloat();
 	}
-	else if ( C_BasePlayer::IsLocalPlayer( target ) ? ( target->m_nButtons & IN_SPEED ) != 0 :
+	else if ( C_BasePlayer::IsLocalPlayer( target ) ? ( target->m_nButtons & ( survivor_allow_sprint.GetBool() && target->IsOnASurvivorTeam() && !target->IsBot() ? IN_WALK : IN_SPEED ) ) != 0 :
 		vel.Length2D() <= target->GetWalkTopSpeed() )
 	{
 		bobcycle = cl_viewbob_cyclerate_walk.GetFloat();
@@ -4160,6 +4218,35 @@ void C_TerrorPlayer::UpdateSpeechVOIP( bool bVoice )
 
 
 //--------------------------------------------------------------------------------------------------------
+bool C_TerrorPlayer::ShouldDrawSurvivorFallBody() const
+{
+	const C_BaseAnimating *body = dynamic_cast<const C_BaseAnimating *>( m_hSurvivorFallBody.Get() );
+	return IsAlive() && body && !body->IsDormant() && body->GetModelIndex() == GetModelIndex();
+}
+
+bool C_TerrorPlayer::GetSurvivorFallCamera( Vector &origin, QAngle &angles ) const
+{
+	if ( !ShouldDrawSurvivorFallBody() ) return false;
+	C_BaseAnimating *body = dynamic_cast<C_BaseAnimating *>( m_hSurvivorFallBody.Get() );
+	if ( !body ) return false;
+	const Vector root = body->GetRenderOrigin();
+	if ( !root.IsValid() ) return false;
+	Vector eye;
+	QAngle facing;
+	if ( !body->GetAttachment( "eyes", eye, facing ) || !eye.IsValid() || !facing.IsValid() ||
+	     ( eye - root ).LengthSqr() > Square(128.0f) )
+	{
+		eye = root + Vector(0,0,15);
+		facing = angles;
+	}
+	CTraceFilterSkipTwoEntities filter( this, body, COLLISION_GROUP_NONE );
+	trace_t tr;
+	UTIL_TraceHull( root, eye, Vector(-2,-2,-2), Vector(2,2,2), MASK_SOLID_BRUSHONLY, &filter, &tr );
+	origin = !tr.startsolid && !tr.allsolid ? tr.endpos : root;
+	angles = facing;
+	return origin.IsValid();
+}
+
 void C_TerrorPlayer::CalcView( Vector &eyeOrigin, QAngle &eyeAngles, float &zNear, float &zFar, float &fov )
 {
 	if ( IsAlive() || GetObserverMode() != OBS_MODE_IN_EYE )
@@ -4180,6 +4267,11 @@ void C_TerrorPlayer::CalcView( Vector &eyeOrigin, QAngle &eyeAngles, float &zNea
 	}
 
 	BaseClass::CalcView( eyeOrigin, eyeAngles, zNear, zFar, fov );
+	C_TerrorPlayer *observed = this;
+	if ( GetObserverMode() == OBS_MODE_IN_EYE )
+		observed = ToTerrorPlayer( GetObserverTarget() );
+	if ( observed && !::input->CAM_IsThirdPerson() && observed->GetSurvivorFallCamera( eyeOrigin, eyeAngles ) )
+		return;
 
 	if ( IsAlive() || GetObserverMode() == OBS_MODE_IN_EYE )
 	{
@@ -4214,6 +4306,19 @@ void C_TerrorPlayer::CalcViewModifications( Vector &eyeOrigin, QAngle &eyeAngles
 	AngleVectors( eyeAngles, &forward );
 	forward.NormalizeInPlace();
 	float idealOffset = GetIdealViewDistance();
+	// The server rule extends the native player camera only when no action
+	// owns it. Observer, ghost, mounted weapon and scripted views retain priority.
+	static ConVarRef forcedShoulder( "sv_thirdpersonshoulder", true );
+	static ConVarRef shoulderDistance( "sv_thirdpersonshoulder_distance", true );
+	static ConVarRef shoulderOffset( "sv_thirdpersonshoulder_offset", true );
+	static ConVarRef shoulderHeight( "sv_thirdpersonshoulder_height", true );
+	const bool shoulderView = idealOffset == 0.0f && IsLocalPlayer( this ) &&
+		IsAlive() && GetObserverMode() == OBS_MODE_NONE && !IsGhost() &&
+		GetViewEntity() == NULL && !GetMountedWeapon() &&
+		forcedShoulder.IsValid() && forcedShoulder.GetBool() &&
+		shoulderDistance.IsValid() && shoulderOffset.IsValid() && shoulderHeight.IsValid();
+	if ( shoulderView )
+		idealOffset = -shoulderDistance.GetFloat();
 	float zoomInSpeed = 58.0f;
 	float zoomOutSpeed = 256.0f;
 	if ( IsA( ZOMBIE_TANK ) )
@@ -4248,7 +4353,15 @@ void C_TerrorPlayer::CalcViewModifications( Vector &eyeOrigin, QAngle &eyeAngles
 		m_currentViewDistance -= gpGlobals->frametime*zoomInSpeed;
 		m_currentViewDistance = clamp( m_currentViewDistance, idealOffset, m_currentViewDistance );
 	}
+	const Vector aimForward = forward;
 	forward *= m_currentViewDistance;
+	if ( shoulderView )
+	{
+		Vector right, up;
+		AngleVectors( eyeAngles, NULL, &right, &up );
+		const float blend = clamp( m_currentViewDistance / idealOffset, 0.0f, 1.0f );
+		forward += ( right * shoulderOffset.GetFloat() + up * shoulderHeight.GetFloat() ) * blend;
+	}
 
 	// Move the view between players being healed so we can be cinematic and players are clear on who is being healed
 	Vector targetOffset( vec3_origin );
@@ -4318,10 +4431,25 @@ void C_TerrorPlayer::CalcViewModifications( Vector &eyeOrigin, QAngle &eyeAngles
 
 		if (trace.fraction < 1.0)
 		{
-			m_currentViewDistance = MIN( -0.1, -VectorLength(trace.endpos - eyeOrigin) );
+			if ( shoulderView )
+				m_currentViewDistance = MIN( -0.1f, m_currentViewDistance * trace.fraction );
+			else
+				m_currentViewDistance = MIN( -0.1, -VectorLength(trace.endpos - eyeOrigin) );
 		}
 
 		eyeOrigin = trace.endpos;
+		if ( shoulderView )
+		{
+			// Converge on the actual aim hit, without changing the user's command
+			// angles or the authoritative weapon origin.
+			trace_t aimTrace;
+			const Vector aimOrigin = EyePosition();
+			UTIL_TraceLine( aimOrigin, aimOrigin + aimForward * MAX_TRACE_LENGTH,
+				MASK_SHOT, this, COLLISION_GROUP_NONE, &aimTrace );
+			const Vector direction = aimTrace.endpos - eyeOrigin;
+			if ( direction.LengthSqr() > 1.0f && DotProduct( direction, aimForward ) > 0.0f )
+				VectorAngles( direction, eyeAngles );
+		}
 	}
 }
 
@@ -5691,7 +5819,11 @@ bool C_TerrorPlayer::OnInternalDrawModel( ClientModelRenderInfo_t *pInfo )
 //--------------------------------------------------------------------------------------------------------
 int C_TerrorPlayer::DrawModel( int flags, const RenderableInstance_t &instance )
 {
+	if ( ShouldDrawSurvivorFallBody() ) return 0;
 	ASSERT_LOCAL_PLAYER_RESOLVABLE();
+	const CTerrorGameRules *rules = TerrorGameRules();
+	if ( rules && rules->IsCinematicActorReplayed( this ) )
+		return 0;
 	int nSlot = GET_ACTIVE_SPLITSCREEN_SLOT();
 
 	if ( ( flags & STUDIO_RENDER ) && ( flags & STUDIO_SHADOWDEPTHTEXTURE ) == 0 )
@@ -6502,7 +6634,7 @@ void C_TerrorPlayer::UseDoor( C_BasePropDoor *door )
 //-----------------------------------------------------------------------------
 // Prevent too many decals per frame on the 360... it's too expensive
 //-----------------------------------------------------------------------------
-static ConVar cl_player_max_decal_count( "cl_player_max_decal_count", "2", FCVAR_DEVELOPMENTONLY );
+static ConVar cl_player_max_decal_count( "cl_player_max_decal_count", "2", FCVAR_RELEASE );
 
 void C_TerrorPlayer::AddDecal( const Vector& rayStart, const Vector& rayEnd,
 	const Vector& decalCenter, int hitbox, int decalIndex, bool doTrace, trace_t& tr, int maxLODToDecal )

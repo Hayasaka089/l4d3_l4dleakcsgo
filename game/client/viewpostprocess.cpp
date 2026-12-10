@@ -70,12 +70,12 @@ bool g_bFlashlightIsOn = false;
 extern bool IsWallhackVisionActive( int teamNumber );
 
 // hdr parameters
-ConVar mat_bloomscale( "mat_bloomscale", "1" );
+ConVar mat_bloomscale( "mat_bloomscale", "1" , FCVAR_RELEASE);
 #ifdef TERROR
 static ConVar mat_terror_bloom( "mat_terror_bloom", "1", FCVAR_ARCHIVE, "Use CS:GO RGB bloom on compatible PC views with a separate retail bile mask." );
 #endif
 
-ConVar mat_hdr_level( "mat_hdr_level", "2" );
+ConVar mat_hdr_level( "mat_hdr_level", "2" , FCVAR_RELEASE);
 ConVar mat_bloomamount_rate( "mat_bloomamount_rate", "0.05f", FCVAR_CHEAT );
 static ConVar debug_postproc( "mat_debug_postprocessing_effects", "0", FCVAR_NONE, "0 = off, 1 = show post-processing passes in quadrants of the screen, 2 = only apply post-processing to the centre of the screen" );
 static ConVar mat_dynamic_tonemapping( "mat_dynamic_tonemapping", "1", FCVAR_CHEAT );
@@ -102,28 +102,29 @@ static bool ShouldUseTonemapStencil()
 }
 
 #ifdef TERROR
-	static ConVar mat_autoexposure_max( "mat_autoexposure_max", "8" );
-	static ConVar mat_autoexposure_min( "mat_autoexposure_min", "0.1" );
+	static ConVar mat_autoexposure_max( "mat_autoexposure_max", "8" , FCVAR_RELEASE);
+	static ConVar mat_autoexposure_min( "mat_autoexposure_min", "0.1" , FCVAR_RELEASE);
 #else
-	static ConVar mat_autoexposure_max( "mat_autoexposure_max", "2" );
-	static ConVar mat_autoexposure_min( "mat_autoexposure_min", "0.5" );
+	static ConVar mat_autoexposure_max( "mat_autoexposure_max", "2" , FCVAR_RELEASE);
+	static ConVar mat_autoexposure_min( "mat_autoexposure_min", "0.5" , FCVAR_RELEASE);
 #endif
 
+static ConVar mat_autoexposure_max_multiplier( "mat_autoexposure_max_multiplier", "1.0", FCVAR_CHEAT, "Multiplier for maximum HDR exposure.", true, 0.01f, true, 16.0f );
 static ConVar mat_show_histogram( "mat_show_histogram", "0" );
 ConVar mat_hdr_uncapexposure( "mat_hdr_uncapexposure", "0", FCVAR_CHEAT );
 ConVar mat_force_bloom("mat_force_bloom","0", FCVAR_CHEAT);
 
-ConVar mat_disable_bloom("mat_disable_bloom","0");
+ConVar mat_disable_bloom("mat_disable_bloom","0", FCVAR_RELEASE);
 ConVar mat_debug_bloom("mat_debug_bloom","0", FCVAR_CHEAT);
-ConVar mat_colorcorrection( "mat_colorcorrection", "1", FCVAR_DEVELOPMENTONLY );
+ConVar mat_colorcorrection( "mat_colorcorrection", "1", FCVAR_CHEAT );
 
 ConVar mat_accelerate_adjust_exposure_down( "mat_accelerate_adjust_exposure_down", "3.0", FCVAR_CHEAT );
-ConVar mat_hdr_manual_tonemap_rate( "mat_hdr_manual_tonemap_rate", "1.0" );
+ConVar mat_hdr_manual_tonemap_rate( "mat_hdr_manual_tonemap_rate", "1.0" , FCVAR_RELEASE);
 
 // fudge factor to make non-hdr bloom more closely match hdr bloom. Because of auto-exposure, high
 // bloomscales don't blow out as much in hdr. this factor was derived by comparing images in a
 // reference scene.
-ConVar mat_non_hdr_bloom_scalefactor("mat_non_hdr_bloom_scalefactor",".3");
+ConVar mat_non_hdr_bloom_scalefactor("mat_non_hdr_bloom_scalefactor",".3", FCVAR_RELEASE);
 
 // Apply addition scale to the final bloom scale
 static ConVar mat_bloom_scalefactor_scalar( "mat_bloom_scalefactor_scalar", "1.0", FCVAR_RELEASE );
@@ -142,13 +143,13 @@ ConVar mat_force_tonemap_scale( "mat_force_tonemap_scale", "0.0", FCVAR_CHEAT );
 ConVar mat_fullbright( "mat_fullbright", "0", FCVAR_CHEAT );
 
 #ifdef TERROR
-	ConVar mat_grain_enable( "mat_grain_enable", "1" );
-	ConVar mat_vignette_enable( "mat_vignette_enable", "1" );
-	ConVar mat_local_contrast_enable( "mat_local_contrast_enable", "1" );
+	ConVar mat_grain_enable( "mat_grain_enable", "1" , FCVAR_RELEASE);
+	ConVar mat_vignette_enable( "mat_vignette_enable", "1" , FCVAR_RELEASE);
+	ConVar mat_local_contrast_enable( "mat_local_contrast_enable", "1" , FCVAR_RELEASE);
 #else
-	ConVar mat_grain_enable( "mat_grain_enable", "0" );
-	ConVar mat_vignette_enable( "mat_vignette_enable", "0" );
-	ConVar mat_local_contrast_enable( "mat_local_contrast_enable", "0" );
+	ConVar mat_grain_enable( "mat_grain_enable", "0" , FCVAR_RELEASE);
+	ConVar mat_vignette_enable( "mat_vignette_enable", "0" , FCVAR_RELEASE);
+	ConVar mat_local_contrast_enable( "mat_local_contrast_enable", "0" , FCVAR_RELEASE);
 #endif
 
 static void SetRenderTargetAndViewPort(ITexture *rt)
@@ -643,6 +644,7 @@ static void GetExposureRange( float *pflAutoExposureMin, float *pflAutoExposureM
 		*pflAutoExposureMax = mat_autoexposure_max.GetFloat();
 	}
 
+	*pflAutoExposureMax *= mat_autoexposure_max_multiplier.GetFloat();
 	// Override
 	if ( mat_hdr_uncapexposure.GetInt() )
 	{
@@ -1266,21 +1268,21 @@ EXPOSE_MATERIAL_PROXY( CBloomAddMaterialProxy, BloomAdd );
 // Engine_Post material proxy ============================================================================================
 //=====================================================================================================================
 
-static ConVar mat_software_aa_strength( "mat_software_aa_strength", "-1.0", 0, "Software AA - perform a software anti-aliasing post-process (an alternative/supplement to MSAA). This value sets the strength of the effect: (0.0 - off), (1.0 - full)" );
-static ConVar mat_software_aa_quality( "mat_software_aa_quality", "0", 0, "Software AA quality mode: (0 - 5-tap filter), (1 - 9-tap filter)" );
-static ConVar mat_software_aa_edge_threshold( "mat_software_aa_edge_threshold", "1.0", 0, "Software AA - adjusts the sensitivity of the software AA shader's edge detection (default 1.0 - a lower value will soften more edges, a higher value will soften fewer)" );
-static ConVar mat_software_aa_blur_one_pixel_lines( "mat_software_aa_blur_one_pixel_lines", "0.5", 0, "How much software AA should blur one-pixel thick lines: (0.0 - none), (1.0 - lots)" );
-static ConVar mat_software_aa_tap_offset( "mat_software_aa_tap_offset", "1.0", 0, "Software AA - adjusts the displacement of the taps used by the software AA shader (default 1.0 - a lower value will make the image sharper, higher will make it blurrier)" );
+static ConVar mat_software_aa_strength( "mat_software_aa_strength", "-1.0", FCVAR_RELEASE, "Software AA - perform a software anti-aliasing post-process (an alternative/supplement to MSAA). This value sets the strength of the effect: (0.0 - off), (1.0 - full)" );
+static ConVar mat_software_aa_quality( "mat_software_aa_quality", "0", FCVAR_RELEASE, "Software AA quality mode: (0 - 5-tap filter), (1 - 9-tap filter)" );
+static ConVar mat_software_aa_edge_threshold( "mat_software_aa_edge_threshold", "1.0", FCVAR_RELEASE, "Software AA - adjusts the sensitivity of the software AA shader's edge detection (default 1.0 - a lower value will soften more edges, a higher value will soften fewer)" );
+static ConVar mat_software_aa_blur_one_pixel_lines( "mat_software_aa_blur_one_pixel_lines", "0.5", FCVAR_RELEASE, "How much software AA should blur one-pixel thick lines: (0.0 - none), (1.0 - lots)" );
+static ConVar mat_software_aa_tap_offset( "mat_software_aa_tap_offset", "1.0", FCVAR_RELEASE, "Software AA - adjusts the displacement of the taps used by the software AA shader (default 1.0 - a lower value will make the image sharper, higher will make it blurrier)" );
 static ConVar mat_software_aa_debug( "mat_software_aa_debug", "0", 0, "Software AA debug mode: (0 - off), (1 - show number of 'unlike' samples: 0->black, 1->red, 2->green, 3->blue), (2 - show anti-alias blend strength), (3 - show averaged 'unlike' colour)" );
-static ConVar mat_software_aa_strength_vgui( "mat_software_aa_strength_vgui", "-1.0", 0, "Same as mat_software_aa_strength, but forced to this value when called by the post vgui AA pass." );
+static ConVar mat_software_aa_strength_vgui( "mat_software_aa_strength_vgui", "-1.0", FCVAR_RELEASE, "Same as mat_software_aa_strength, but forced to this value when called by the post vgui AA pass." );
 
-static ConVar mat_fxaa_subpixel_C( "mat_fxaa_subpixel_C", "0.5", 0, "Effects sub-pixel AA quality and inversely sharpness (only used on FXAA Console): (0.33 - sharper), (0.5 - default)" );
-static ConVar mat_fxaa_edge_sharpness_C( "mat_fxaa_edge_sharpness_C", "8.0", 0, "Does not affect PS3 which uses FXAA_CONSOLE_PS3_EDGE_SHARPNESS define due to being ALU bound (and only safe values are 2, 4, 8). On X360, (2.0 - really soft, good for vector graphics inputs), (4.0 - is softer), (8.0 - is sharper, default)" );
-static ConVar mat_fxaa_edge_threshold_C( "mat_fxaa_edge_threshold_C", "0.125", 0, "Does not affect PS3 which uses FXAA_CONSOLE_PS3_EDGE_THRESHOLD define due to being ALU bound (and only safe values are 1/4, 1/8). On X360, (0.125 - default, leaves less aliasing, but is softer, 0.25 - leaves more aliasing and is sharper)" );
-static ConVar mat_fxaa_edge_threshold_min_C( "mat_fxaa_edge_threshold_min_C", "0.0", 0, "Trims the algorithm from processing darks. Does not affect PS3 due to being ALU bound. (0.04 - slower and less aliasing in darks, 0.05 - default, 0.06 - faster but more aliasing in darks). Special note: when using FXAA_GREEN_AS_LUMA likely want to set this to zero" );
-static ConVar mat_fxaa_subpixel_Q( "mat_fxaa_subpixel_Q", "0.75", 0, "Effects sub-pixel AA quality and inversely sharpness (only used on FXAA Quality): (0.0 - off), (1.0 - upper limit, softer), default = 0.75" );
-static ConVar mat_fxaa_edge_threshold_Q( "mat_fxaa_edge_threshold_Q", IsGameConsole() ? "0.166" : ".35", 0, "The minimum amount of local contrast required to apply algorithm: (0.063 - overkill, slower), (0.125 - high quality), (0.166 - default), (0.250 - low quality), (0.333 - too little, faster)" );
-static ConVar mat_fxaa_edge_threshold_min_Q( "mat_fxaa_edge_threshold_min_Q", "0.0", 0, "Trims the algorithm from processing darks: (0.0312 - visible limit, slower), (0.0625 - high quality, faster), (0.0833 - upper limit, the start of fisible unfiltered edges). Special note: when using FXAA_GREEN_AS_LUMA, likely want to set this to zero" );
+static ConVar mat_fxaa_subpixel_C( "mat_fxaa_subpixel_C", "0.5", FCVAR_RELEASE, "Effects sub-pixel AA quality and inversely sharpness (only used on FXAA Console): (0.33 - sharper), (0.5 - default)" );
+static ConVar mat_fxaa_edge_sharpness_C( "mat_fxaa_edge_sharpness_C", "8.0", FCVAR_RELEASE, "Does not affect PS3 which uses FXAA_CONSOLE_PS3_EDGE_SHARPNESS define due to being ALU bound (and only safe values are 2, 4, 8). On X360, (2.0 - really soft, good for vector graphics inputs), (4.0 - is softer), (8.0 - is sharper, default)" );
+static ConVar mat_fxaa_edge_threshold_C( "mat_fxaa_edge_threshold_C", "0.125", FCVAR_RELEASE, "Does not affect PS3 which uses FXAA_CONSOLE_PS3_EDGE_THRESHOLD define due to being ALU bound (and only safe values are 1/4, 1/8). On X360, (0.125 - default, leaves less aliasing, but is softer, 0.25 - leaves more aliasing and is sharper)" );
+static ConVar mat_fxaa_edge_threshold_min_C( "mat_fxaa_edge_threshold_min_C", "0.0", FCVAR_RELEASE, "Trims the algorithm from processing darks. Does not affect PS3 due to being ALU bound. (0.04 - slower and less aliasing in darks, 0.05 - default, 0.06 - faster but more aliasing in darks). Special note: when using FXAA_GREEN_AS_LUMA likely want to set this to zero" );
+static ConVar mat_fxaa_subpixel_Q( "mat_fxaa_subpixel_Q", "0.75", FCVAR_RELEASE, "Effects sub-pixel AA quality and inversely sharpness (only used on FXAA Quality): (0.0 - off), (1.0 - upper limit, softer), default = 0.75" );
+static ConVar mat_fxaa_edge_threshold_Q( "mat_fxaa_edge_threshold_Q", IsGameConsole() ? "0.166" : ".35", FCVAR_RELEASE, "The minimum amount of local contrast required to apply algorithm: (0.063 - overkill, slower), (0.125 - high quality), (0.166 - default), (0.250 - low quality), (0.333 - too little, faster)" );
+static ConVar mat_fxaa_edge_threshold_min_Q( "mat_fxaa_edge_threshold_min_Q", "0.0", FCVAR_RELEASE, "Trims the algorithm from processing darks: (0.0312 - visible limit, slower), (0.0625 - high quality, faster), (0.0833 - upper limit, the start of fisible unfiltered edges). Special note: when using FXAA_GREEN_AS_LUMA, likely want to set this to zero" );
 
 class CEnginePostMaterialProxy : public CEntityMaterialProxy
 {
@@ -1313,6 +1315,7 @@ private:
 	IMaterialVar *m_pMaterialParam_GrainStrength;
 	IMaterialVar *m_pMaterialParam_TopVignetteStrength;
 	IMaterialVar *m_pMaterialParam_VomitEnable;
+	IMaterialVar *m_pMaterialParam_VomitLegacy;
 	IMaterialVar *m_pMaterialParam_FadeColor;
 	IMaterialVar *m_pMaterialParam_FadeType;
 
@@ -1363,6 +1366,7 @@ CEnginePostMaterialProxy::CEnginePostMaterialProxy()
 	m_pMaterialParam_GrainStrength				= NULL;
 	m_pMaterialParam_TopVignetteStrength		= NULL;
 	m_pMaterialParam_VomitEnable = NULL;
+	m_pMaterialParam_VomitLegacy = NULL;
 	m_pMaterialParam_FadeColor = NULL;
 	m_pMaterialParam_FadeType = NULL;
 }
@@ -1397,6 +1401,7 @@ bool CEnginePostMaterialProxy::Init( IMaterial *pMaterial, KeyValues *pKeyValues
 	m_pMaterialParam_GrainStrength = pMaterial->FindVar( "$noiseScale", &bFoundVar, false );
 	m_pMaterialParam_TopVignetteStrength = pMaterial->FindVar( "$topVignetteScale", &bFoundVar, false );
 	m_pMaterialParam_VomitEnable = pMaterial->FindVar( "$vomitEnable", &bFoundVar, false );
+	m_pMaterialParam_VomitLegacy = pMaterial->FindVar( "$vomitLegacy", &bFoundVar, false );
 	m_pMaterialParam_FadeColor = pMaterial->FindVar( "$fadeColor", &bFoundVar, false );
 	m_pMaterialParam_FadeType = pMaterial->FindVar( "$fade", &bFoundVar, false );
 	return true;
@@ -1455,6 +1460,24 @@ void CEnginePostMaterialProxy::OnBind( C_BaseEntity *pEnt )
 	C_TerrorPlayer* pLocalPlayer = C_TerrorPlayer::GetLocalOrInEyeTerrorPlayer();
 	if ( m_pMaterialParam_VomitEnable )
 		m_pMaterialParam_VomitEnable->SetIntValue( ( pLocalPlayer && pLocalPlayer->AreScreenSpaceVomitParticlesActive() ) ? 1 : 0 );
+	if ( m_pMaterialParam_VomitLegacy )
+	{
+		extern ConVar z_vomit_legacy_overlay;
+		extern ConVar ZombieVomitSlideRate;
+		extern ConVar ZombieVomitSlideMult;
+		extern ConVar ZombieVomitFadeDuration;
+		float legacy[4] = { 0.0f, 0.0f, 1.0f, 0.0f };
+		if ( z_vomit_legacy_overlay.GetBool() && pLocalPlayer && pLocalPlayer->GetVomitStartTime() > 0.0f )
+		{
+			const float age = MAX( 0.0f, gpGlobals->curtime - pLocalPlayer->GetVomitStartTime() );
+			legacy[0] = clamp( age * ZombieVomitSlideRate.GetFloat(), -1.0f, 1.0f );
+			legacy[1] = clamp( legacy[0] * ZombieVomitSlideMult.GetFloat(), -1.0f, 1.0f );
+			legacy[2] = 1.0f - clamp( ( gpGlobals->curtime - pLocalPlayer->GetVomitFadeTime() ) /
+				MAX( 0.01f, ZombieVomitFadeDuration.GetFloat() ), 0.0f, 1.0f );
+			legacy[3] = 1.0f;
+		}
+		m_pMaterialParam_VomitLegacy->SetVecValue( legacy, 4 );
+	}
 
 	if ( m_pMaterialParam_FadeType )
 	{
@@ -2446,14 +2469,14 @@ EXPOSE_MATERIAL_PROXY( CMotionBlurMaterialProxy, MotionBlur );
 //=====================================================================================================================
 // Image-space Motion Blur ============================================================================================
 //=====================================================================================================================
-ConVar mat_motion_blur_enabled( "mat_motion_blur_enabled", "1" );
-ConVar mat_motion_blur_forward_enabled( "mat_motion_blur_forward_enabled", "0" );
-ConVar mat_motion_blur_falling_min( "mat_motion_blur_falling_min", "10.0" );
-ConVar mat_motion_blur_falling_max( "mat_motion_blur_falling_max", "20.0" );
-ConVar mat_motion_blur_falling_intensity( "mat_motion_blur_falling_intensity", "1.0" );
+ConVar mat_motion_blur_enabled( "mat_motion_blur_enabled", "1" , FCVAR_RELEASE);
+ConVar mat_motion_blur_forward_enabled( "mat_motion_blur_forward_enabled", "0" , FCVAR_RELEASE);
+ConVar mat_motion_blur_falling_min( "mat_motion_blur_falling_min", "10.0" , FCVAR_RELEASE);
+ConVar mat_motion_blur_falling_max( "mat_motion_blur_falling_max", "20.0" , FCVAR_RELEASE);
+ConVar mat_motion_blur_falling_intensity( "mat_motion_blur_falling_intensity", "1.0" , FCVAR_RELEASE);
 //ConVar mat_motion_blur_roll_intensity( "mat_motion_blur_roll_intensity", "1.0" );
-ConVar mat_motion_blur_rotation_intensity( "mat_motion_blur_rotation_intensity", "1.0" );
-ConVar mat_motion_blur_strength( "mat_motion_blur_strength", "1.0" );
+ConVar mat_motion_blur_rotation_intensity( "mat_motion_blur_rotation_intensity", "1.0" , FCVAR_RELEASE);
+ConVar mat_motion_blur_strength( "mat_motion_blur_strength", "1.0" , FCVAR_RELEASE);
 
 struct MotionBlurHistory_t
 {
@@ -2882,15 +2905,15 @@ void DoImageSpaceMotionBlur( const CViewSetup &view )
 //=====================================================================================================================
 // Depth of field =====================================================================================================
 //=====================================================================================================================
-ConVar mat_dof_enabled( "mat_dof_enabled", "1" );
-ConVar mat_dof_override( "mat_dof_override", "0" );
-ConVar mat_dof_near_blur_depth( "mat_dof_near_blur_depth", "20.0" );
-ConVar mat_dof_near_focus_depth( "mat_dof_near_focus_depth", "100.0" );
-ConVar mat_dof_far_focus_depth( "mat_dof_far_focus_depth", "250.0" );
-ConVar mat_dof_far_blur_depth( "mat_dof_far_blur_depth", "1000.0" );
-ConVar mat_dof_near_blur_radius( "mat_dof_near_blur_radius", "10.0" );
-ConVar mat_dof_far_blur_radius( "mat_dof_far_blur_radius", "5.0" );
-ConVar mat_dof_quality( "mat_dof_quality", "0" );
+ConVar mat_dof_enabled( "mat_dof_enabled", "1" , FCVAR_RELEASE);
+ConVar mat_dof_override( "mat_dof_override", "0" , FCVAR_RELEASE);
+ConVar mat_dof_near_blur_depth( "mat_dof_near_blur_depth", "20.0" , FCVAR_RELEASE);
+ConVar mat_dof_near_focus_depth( "mat_dof_near_focus_depth", "100.0" , FCVAR_RELEASE);
+ConVar mat_dof_far_focus_depth( "mat_dof_far_focus_depth", "250.0" , FCVAR_RELEASE);
+ConVar mat_dof_far_blur_depth( "mat_dof_far_blur_depth", "1000.0" , FCVAR_RELEASE);
+ConVar mat_dof_near_blur_radius( "mat_dof_near_blur_radius", "10.0" , FCVAR_RELEASE);
+ConVar mat_dof_far_blur_radius( "mat_dof_far_blur_radius", "5.0" , FCVAR_RELEASE);
+ConVar mat_dof_quality( "mat_dof_quality", "0" , FCVAR_RELEASE);
 
 static float GetNearBlurDepth()
 {

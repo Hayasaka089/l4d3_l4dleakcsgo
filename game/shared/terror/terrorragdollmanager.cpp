@@ -30,11 +30,11 @@ ConVar g_ragdoll_min_fps( "g_ragdoll_min_fps", "10", FCVAR_REPLICATED, "Clients 
 #define RAGDOLL_CONVAR_PREFIX "sv_"
 #endif
 
-ConVar g_ragdoll_maxcount_gib( RAGDOLL_CONVAR_PREFIX "ragdoll_maxcount_gib",			( !IsX360() ) ? "30" : "5",		FCVAR_DEVELOPMENTONLY, "Clients will only show this many gib ragdolls" );
-ConVar g_ragdoll_maxcount_generic(RAGDOLL_CONVAR_PREFIX "ragdoll_maxcount_generic",		( !IsX360() ) ? "45" : "10",	FCVAR_DEVELOPMENTONLY, "Clients will only show this many generic infected ragdolls" );
-ConVar g_ragdoll_maxcount_special(RAGDOLL_CONVAR_PREFIX "ragdoll_maxcount_special",		( !IsX360() ) ? "9"	 : "2",		FCVAR_DEVELOPMENTONLY, "Clients will only show this many special ragdolls" );
-ConVar g_ragdoll_maxcount_boss(RAGDOLL_CONVAR_PREFIX "ragdoll_maxcount_boss",			"3",							FCVAR_DEVELOPMENTONLY, "Clients will only show this many boss ragdolls" );
-ConVar g_ragdoll_maxcount_survivor(RAGDOLL_CONVAR_PREFIX "ragdoll_maxcount_survivor",	"3",							FCVAR_DEVELOPMENTONLY, "Clients will only show this many survivor ragdolls" );
+ConVar g_ragdoll_maxcount_gib( RAGDOLL_CONVAR_PREFIX "ragdoll_maxcount_gib",			( !IsX360() ) ? "30" : "5",		FCVAR_RELEASE, "Clients will only show this many gib ragdolls" );
+ConVar g_ragdoll_maxcount_generic(RAGDOLL_CONVAR_PREFIX "ragdoll_maxcount_generic",		( !IsX360() ) ? "45" : "10",	FCVAR_RELEASE, "Clients will only show this many generic infected ragdolls" );
+ConVar g_ragdoll_maxcount_special(RAGDOLL_CONVAR_PREFIX "ragdoll_maxcount_special",		( !IsX360() ) ? "9"	 : "2",		FCVAR_RELEASE, "Clients will only show this many special ragdolls" );
+ConVar g_ragdoll_maxcount_boss(RAGDOLL_CONVAR_PREFIX "ragdoll_maxcount_boss",			"3",							FCVAR_RELEASE, "Clients will only show this many boss ragdolls" );
+ConVar g_ragdoll_maxcount_survivor(RAGDOLL_CONVAR_PREFIX "ragdoll_maxcount_survivor",	"3",							FCVAR_RELEASE, "Clients will only show this many survivor ragdolls" );
 
 ConVar *g_RagdolMaxByType[] = 
 {
@@ -45,7 +45,7 @@ ConVar *g_RagdolMaxByType[] =
 	&g_ragdoll_maxcount_survivor,
 };
 
-ConVar g_ragdoll_maxcount(RAGDOLL_CONVAR_PREFIX "ragdoll_maxcount", ( !IsX360() ) ? "75" : "8", FCVAR_DEVELOPMENTONLY, "Clients will only show this many ragdolls overall" );
+ConVar g_ragdoll_maxcount(RAGDOLL_CONVAR_PREFIX "ragdoll_maxcount", ( !IsX360() ) ? "75" : "8", FCVAR_RELEASE, "Clients will only show this many ragdolls overall" );
 
 //--------------------------------------------------------------------------------------------------------
 CRagdollLRURetirement s_RagdollLRU( "CRagdollLRURetirement" );

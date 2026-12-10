@@ -18,6 +18,8 @@
 #include "ammodef.h"
 #include "prophealthcabinet.h"
 #include "terrorgamerules.h"
+#include "tier1/checksum_crc.h"
+#include "vstdlib/random.h"
 
 #if defined( CLIENT_DLL )
 
@@ -82,7 +84,8 @@ ConVar ZombieGunSurvivorFriendPush("z_gun_survivor_friend_push", "1", FCVAR_CHEA
 ConVar SurvivorUpgradeReloadDuration( "survivor_upgrade_reload_duration", "0.5", FCVAR_REPLICATED, "Upgraded survivors reload in this fraction of the base time.", true, 0.1f, true, 1.0f );
 ConVar ZombieKnockOffDeath( "z_zombie_knockoff_death", "0", FCVAR_CHEAT | FCVAR_REPLICATED, "Knocking off a pouncing zombie instantly kills them." );
 #ifdef GAME_DLL
-ConVar ZombieStompAlways( "z_stomp_always", "0", FCVAR_CHEAT, "Force melee attacks on single infected to always be stomps." );
+ConVar survivor_allow_stomp( "survivor_allow_stomp", "0", FCVAR_REPLICATED | FCVAR_RELEASE, "Enable contextual stomps on common infected." );
+ConVar ZombieStompAlways( "z_stomp_always", "0", FCVAR_CHEAT | FCVAR_RELEASE, "Force melee attacks on single infected to always be stomps." );
 ConVar ZombieGunForce( "z_gun_force", "300", FCVAR_CHEAT );
 ConVar ZombieGunSurvivorForce( "z_gun_survivor_force", "200", FCVAR_CHEAT );
 ConVar ZombieGunPhysicsForce( "z_gun_physics_force", "25", FCVAR_CHEAT, "How hard we push things that aren't players or doors." );
@@ -437,7 +440,7 @@ float CTerrorWeapon::GetReloadDurationModifier( void )
 		targetDuration = baseDuration;
 	}
 
-	float modifier = targetDuration / baseDuration;
+	float modifier = targetDuration / baseDuration * player->GetInjuryReloadScale();
 
 	if( player->IsIncapacitated() )
 		return modifier * SurvivorIncapacitatedReloadMultiplier.GetFloat();
@@ -827,6 +830,10 @@ void CTerrorWeapon::TrySwing( float attackInterval, float swingDuration, float r
 
 
 //--------------------------------------------------------------------------------------------------------
+extern ConVar survivor_allow_dragincap;
+extern ConVar SurvivorDragContinuousFire;
+extern ConVar SurvivorDragType;
+
 void CTerrorWeapon::SecondaryAttack( void )
 {
 	CTerrorPlayer *player = GetPlayerOwner();
@@ -839,6 +846,37 @@ void CTerrorWeapon::SecondaryAttack( void )
 
 	if ( !player->CanAttack() )
 		return;
+
+	if ( survivor_allow_dragincap.GetBool() && SurvivorDragType.GetInt() != 0 &&
+		player->IsOnASurvivorTeam() && !player->IsBot() && HasSecondaryMelee() )
+	{
+		if ( player->IsDraggingSomeone() )
+		{
+#ifdef GAME_DLL
+			if ( !SurvivorDragContinuousFire.GetBool() && ( player->m_afButtonPressed & IN_ATTACK2 ) )
+				player->StopDragging();
+#endif
+			return;
+		}
+		if ( player->GetGroundEntity() && player->GetMoveType() == MOVETYPE_WALK &&
+			!player->IsDominatedBySpecialInfected() && !player->IsPerformingAction() &&
+			( player->m_afButtonPressed & IN_ATTACK2 ) )
+		{
+			CTerrorPlayer *target = ToTerrorPlayer( player->FindUseEntity( 96.0f, 96.0f, 0.0f, NULL, true ) );
+			if ( target && target != player && target->IsAlive() && target->IsOnASurvivorTeam() &&
+				target->IsIncapacitatedOnGround() && !target->IsDominatedBySpecialInfected() &&
+				!target->IsBeingRevived() )
+			{
+#ifdef GAME_DLL
+				if ( SurvivorDragType.GetInt() == 1 )
+					player->StartTug( target );
+				else
+					player->StartDragging( target );
+#endif
+				return;
+			}
+		}
+	}
 
 	if ( HelpingHandSecondaryAttack() )
 		return;
@@ -1183,7 +1221,7 @@ void CTerrorWeapon::OnSwingStart( void )
 					// Single infected, wandering or alert.  We can ambush him.  :)
 
 					const float StompHeight = StepHeight * 2.0f;
-					if ( ( body->GetActualPosture() == IBody::LIE && infected->GetAbsOrigin().z < owner->GetAbsOrigin().z + StompHeight ) || ZombieStompAlways.GetBool() )
+					if ( survivor_allow_stomp.GetBool() && owner->IsOnASurvivorTeam() && ( ( body->GetActualPosture() == IBody::LIE && infected->GetAbsOrigin().z < owner->GetAbsOrigin().z + StompHeight ) || ZombieStompAlways.GetBool() ) )
 					{
 						bool isCrouched = owner->IsDucked() || owner->IsDucking();
 						bool isRunning = owner->GetAbsVelocity().IsLengthGreaterThan( owner->GetWalkTopSpeed() * 1.1f );
@@ -1422,6 +1460,14 @@ void CTerrorWeapon::OnSwingEnd( bool hitAnything )
 		if (attacker == NULL)
 			return;
 
+		// Revalidate the optional stomp at impact; never kill a distant target.
+		if ( !survivor_allow_stomp.GetBool() || !struck->IsAlive() ||
+			( struck->WorldSpaceCenter() - attacker->WorldSpaceCenter() ).LengthSqr() > Square( 150.0f ) )
+			return;
+		trace_t stompTrace;
+		UTIL_TraceLine( attacker->EyePosition(), struck->WorldSpaceCenter(), MASK_SOLID_BRUSHONLY, attacker, COLLISION_GROUP_NONE, &stompTrace );
+		if ( stompTrace.DidHit() )
+			return;
 		// stomp kills!
 		float damage = struck->GetHealth() + 1.0f;
 		CTakeDamageInfo info( attacker, attacker, damage, DMG_CLUB );
@@ -2311,6 +2357,9 @@ CBaseEntity::UseType GetUseTypeForWeapon( CBaseEntity *pActivator, CSWeaponID we
 	// WEAPON_AMMO is not really a weapon...
 	if ( weaponID == WEAPON_AMMO )
 	{
+		ConVarRef magazineSystem( "ammo_magazine_system", true );
+		if ( magazineSystem.IsValid() && magazineSystem.GetBool() )
+			return CBaseEntity::USE_DUPLICATE;
 		CTerrorWeapon *pPrimaryWeapon = ToTerrorWeapon( player->Weapon_GetSlot( WEAPON_SLOT_PRIMARY ) );
 		if ( pPrimaryWeapon && pPrimaryWeapon->UsesPrimaryAmmo() )
 		{
@@ -2384,7 +2433,7 @@ CBaseEntity::UseType GetUseTypeForWeapon( CBaseEntity *pActivator, CSWeaponID we
 				CCSWeaponInfo *info = GetWeaponInfo( weaponToDrop );
 				if ( info )
 				{
-					int playerAmmo = player->GetAmmoCount( info->iAmmoType );
+					int playerAmmo = info->iAmmoType >= 0 ? player->GetAmmoCount( info->iAmmoType ) : 0;
 					if ( ( playerAmmo + pMyWeapon->m_iClip1 ) < ( extraAmmo + ammoInWeapon ) )
 					{
 						return CBaseEntity::USE_NORMAL;
@@ -2473,6 +2522,19 @@ CTerrorWeaponInfo::CTerrorWeaponInfo()
 	m_verticalPunch = 1.0f;
 	m_horizontalPunch = 0.5f;
 	m_horizontalPunchDirChance = 10.0f;
+	m_iRecoilSeed = 0;
+	for ( int mode = 0; mode < 2; ++mode )
+	{
+		m_fRecoilAngle[mode] = 0.0f;
+		m_fRecoilAngleVariance[mode] = 22.0f;
+		m_fRecoilMagnitude[mode] = 20.0f;
+		m_fRecoilMagnitudeVariance[mode] = 0.0f;
+	}
+	m_flRecoilScale = m_flRecoilIncapacitatedScale = m_flRecoilZoomScale = 1.0f;
+	m_flRecoilAirScale = 2.0f;
+	m_flRecoilMoveScale = 1.25f;
+	m_flRecoilCrouchScale = 0.5f;
+	m_flRecoilCrouchMoveScale = 0.9f;
 	m_spreadPerShot = 1.0f;
 	m_maxSpread = 30.0f;
 	m_spreadDecay = 5.0f;
@@ -2508,6 +2570,37 @@ CTerrorWeaponInfo::CTerrorWeaponInfo()
 
 
 //--------------------------------------------------------------------------------------------------------
+// CS:GO's 64-shot seeded recoil pattern, evaluated using a private RNG so
+// prediction does not consume the shared gameplay random stream.
+void CTerrorWeaponInfo::GetRecoilOffsets( int mode, int index, bool fullAuto, float &angle, float &magnitude ) const
+{
+	mode = clamp( mode, 0, 1 );
+	index = MAX( 0, index ) % 64;
+	CUniformRandomStream recoilRandom;
+	recoilRandom.SetSeed( m_iRecoilSeed );
+	angle = magnitude = 0.0f;
+	for ( int shot = 0; shot <= index; ++shot )
+	{
+		float nextAngle = m_fRecoilAngle[mode] + recoilRandom.RandomFloat( -m_fRecoilAngleVariance[mode], m_fRecoilAngleVariance[mode] );
+		float nextMagnitude = m_fRecoilMagnitude[mode] + recoilRandom.RandomFloat( -m_fRecoilMagnitudeVariance[mode], m_fRecoilMagnitudeVariance[mode] );
+		angle = fullAuto && shot > 0 ? Lerp( 0.55f, angle, nextAngle ) : nextAngle;
+		magnitude = fullAuto && shot > 0 ? Lerp( 0.55f, magnitude, nextMagnitude ) : nextMagnitude;
+		if ( fullAuto && shot < 4 )
+			magnitude *= Lerp( shot / 4.0f, 0.75f, 1.0f );
+	}
+}
+
+float CTerrorWeaponInfo::GetRecoilScale( bool inAir, bool ducked, bool moving, bool incapacitated, bool zoomed ) const
+{
+	float scale = m_flRecoilScale;
+	if ( inAir ) scale *= m_flRecoilAirScale;
+	else if ( ducked ) scale *= moving ? m_flRecoilCrouchMoveScale : m_flRecoilCrouchScale;
+	else if ( moving ) scale *= m_flRecoilMoveScale;
+	if ( incapacitated ) scale *= m_flRecoilIncapacitatedScale;
+	if ( zoomed ) scale *= m_flRecoilZoomScale;
+	return scale;
+}
+
 void CTerrorWeaponInfo::RemoveViewmodels( void )
 {
 	ViewmodelMap::IndexType_t i;
@@ -2535,6 +2628,28 @@ void CTerrorWeaponInfo::Parse( KeyValues *pKeyValuesData, const char *szWeaponNa
 	m_verticalPunch				= pKeyValuesData->GetFloat( "VerticalPunch", m_verticalPunch );
 	m_horizontalPunch			= pKeyValuesData->GetFloat( "HorizontalPunch", m_horizontalPunch );
 	m_horizontalPunchDirChance	= pKeyValuesData->GetFloat( "HorizontalPunchDirChance", m_horizontalPunchDirChance );
+
+	// Historical CS:GO recoil script keys; legacy L4D2 weapons retain their authored kick.
+	m_iRecoilSeed = pKeyValuesData->GetInt( "RecoilSeed", 0 );
+	if ( !m_iRecoilSeed )
+		m_iRecoilSeed = CRC32_ProcessSingleBuffer( szWeaponName, Q_strlen( szWeaponName ) ) & 0xFFFF;
+	const float defaultVariance = !pKeyValuesData->FindKey( "RecoilMagnitude", false ) &&
+		!pKeyValuesData->FindKey( "RecoilAngle", false ) ? 22.0f : 0.0f;
+	m_fRecoilAngle[0] = pKeyValuesData->GetFloat( "RecoilAngle", 0.0f );
+	m_fRecoilAngleVariance[0] = MAX( 0.0f, pKeyValuesData->GetFloat( "RecoilAngleVariance", defaultVariance ) );
+	m_fRecoilMagnitude[0] = MAX( 0.0f, pKeyValuesData->GetFloat( "RecoilMagnitude", MAX( 0.0f, m_verticalPunch ) * 20.0f ) );
+	m_fRecoilMagnitudeVariance[0] = MAX( 0.0f, pKeyValuesData->GetFloat( "RecoilMagnitudeVariance", 0.0f ) );
+	m_fRecoilAngle[1] = pKeyValuesData->GetFloat( "RecoilAngleAlt", m_fRecoilAngle[0] );
+	m_fRecoilAngleVariance[1] = MAX( 0.0f, pKeyValuesData->GetFloat( "RecoilAngleVarianceAlt", m_fRecoilAngleVariance[0] ) );
+	m_fRecoilMagnitude[1] = MAX( 0.0f, pKeyValuesData->GetFloat( "RecoilMagnitudeAlt", m_fRecoilMagnitude[0] ) );
+	m_fRecoilMagnitudeVariance[1] = MAX( 0.0f, pKeyValuesData->GetFloat( "RecoilMagnitudeVarianceAlt", m_fRecoilMagnitudeVariance[0] ) );
+	m_flRecoilScale = MAX( 0.0f, pKeyValuesData->GetFloat( "RecoilScale", 1.0f ) );
+	m_flRecoilAirScale = MAX( 0.0f, pKeyValuesData->GetFloat( "RecoilAirScale", 2.0f ) );
+	m_flRecoilMoveScale = MAX( 0.0f, pKeyValuesData->GetFloat( "RecoilMoveScale", 1.25f ) );
+	m_flRecoilCrouchScale = MAX( 0.0f, pKeyValuesData->GetFloat( "RecoilCrouchScale", 0.5f ) );
+	m_flRecoilCrouchMoveScale = MAX( 0.0f, pKeyValuesData->GetFloat( "RecoilCrouchMoveScale", 0.9f ) );
+	m_flRecoilIncapacitatedScale = MAX( 0.0f, pKeyValuesData->GetFloat( "RecoilIncapacitatedScale", 1.0f ) );
+	m_flRecoilZoomScale = MAX( 0.0f, pKeyValuesData->GetFloat( "RecoilZoomScale", 1.0f ) );
 	m_spreadPerShot				= pKeyValuesData->GetFloat( "SpreadPerShot", m_spreadPerShot );
 	m_maxSpread					= pKeyValuesData->GetFloat( "MaxSpread", m_maxSpread );
 	m_spreadDecay				= pKeyValuesData->GetFloat( "SpreadDecay", m_spreadDecay );

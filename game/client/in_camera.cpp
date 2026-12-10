@@ -911,6 +911,17 @@ CAM_IsThirdPerson
 */
 int CInput::CAM_IsThirdPerson( int nSlot /*=-1*/ )
 {
+#ifdef TERROR
+	// Only suppress the local survivor's personal camera while the server
+	// supplies the shoulder view. Spectator and infected camera state remains native.
+	C_BasePlayer *pLocalPlayer = C_BasePlayer::GetLocalPlayer( nSlot );
+	static ConVarRef forcedShoulder( "sv_thirdpersonshoulder", true );
+	if ( pLocalPlayer && pLocalPlayer->IsAlive() &&
+	     ( pLocalPlayer->GetTeamNumber() == TEAM_SURVIVOR || pLocalPlayer->GetTeamNumber() == TEAM_L4D1_SURVIVOR ) &&
+	     pLocalPlayer->GetObserverMode() == OBS_MODE_NONE &&
+	     forcedShoulder.IsValid() && forcedShoulder.GetBool() )
+		return false;
+#endif
 	if ( CTerrorGameRules::HasPlayerControlledZombies() )
 		return false;
 

@@ -17,6 +17,7 @@
 #include "filesystem.h"
 #include "fmtstr.h"
 #include "vgui/isurface.h"
+#include "vgui/isystem.h"
 #include "vgui/iborder.h"
 #include "vgui_controls/label.h"
 #include "vgui_controls/button.h"
@@ -391,7 +392,8 @@ BaseClass( parent, panelName, false, true )
 Addons::~Addons()
 {
 	delete m_GplAddons;
-	m_pAddonList->deleteThis();
+	if ( m_pAddonList )
+		m_pAddonList->deleteThis();
 	GameUI().AllowEngineHideGameUI();
 	
 	ClearPreviewImage();
@@ -415,6 +417,11 @@ Addons::~Addons()
 void Addons::GetPersonaNameForSteamID( wchar_t *pDest, size_t nDestSize, uint64 unSteamID )
 {
 	// Setup our author name
+	if ( !pDest || !nDestSize )
+		return;
+	pDest[0] = 0;
+	if ( !steamapicontext || !steamapicontext->SteamUtils() || !steamapicontext->SteamFriends() )
+		return;
 	CSteamID steamID( unSteamID, steamapicontext->SteamUtils()->GetConnectedUniverse(), k_EAccountTypeIndividual );
 	g_pVGuiLocalize->ConvertANSIToUnicode( steamapicontext->SteamFriends()->GetFriendPersonaName( steamID ), pDest, nDestSize );
 }
@@ -454,6 +461,8 @@ void Addons::BuildTagString( AddonInfo &info )
 bool Addons::LoadWorkshopAddOn( const char *lpszAddonName, PublishedFileId_t nFileID, AddonInfo &info )
 {
 	// First, find this in our store
+	if ( !workshop || !workshop->WorkshopManager() || !nFileID )
+		return false;
 	const PublishedFileInfo_t *pInfo = workshop->GetPublishedFileInfoByID( nFileID );
 	if ( pInfo == NULL )
 	{
@@ -478,6 +487,7 @@ bool Addons::LoadWorkshopAddOn( const char *lpszAddonName, PublishedFileId_t nFi
 	g_pVGuiLocalize->ConvertANSIToUnicode( pInfo->m_rgchDescription, info.szDescription, ARRAYSIZE(info.szDescription) );
 
 	// Setup the basic information
+	info.bIsVPK = true;
 	info.nWorkshopId	= nFileID;
 	info.szVersion[0]	= NULL;	// FIXME: This isn't represented by the Workshop metadata!
 	info.nAuthorId		= pInfo->m_ulSteamIDOwner;
@@ -563,8 +573,8 @@ void Addons::Activate()
 	
 #if !defined( NO_STEAM )
 
-	// If you hit this assert, then the game hasn't finished downloading its Workshop content but you're trying to browse them
-	Assert( workshop->AddOnQueryComplete() );
+	// This port permits opening Addons before Workshop enumeration completes.
+	// Keep cached VPK entries available without requiring an active Steam query.
 
 #endif // !NO_STEAM
 
@@ -592,7 +602,7 @@ void Addons::Activate()
 			char szAddonDirName[60];
 			bool bIsVPK = true;
 
-			Addons::AddonInfo addonInfo;
+			Addons::AddonInfo addonInfo = {};
 			
 			// Start out assuming we don't conflict with other VPKs
 			addonInfo.bInConflict = false;
@@ -604,6 +614,7 @@ void Addons::Activate()
 
 #if !defined( NO_STEAM )
 
+			PublishedFileId_t cachedWorkshopId = 0;
 			// const char *lpszWorkshopDir = "workshop";
 			char szWorkshopDir[MAX_PATH];
 			V_snprintf( szWorkshopDir, sizeof(szWorkshopDir), "workshop%c", CORRECT_PATH_SEPARATOR );
@@ -612,32 +623,18 @@ void Addons::Activate()
 			// FIXME: This needs to really be the first few characters of the name, not just in the name
 			if ( !V_strncmp( szAddonName, szWorkshopDir, nDirectoryLength ) )
 			{			
-				PublishedFileId_t nFileID = 0;
 				const char *lpszIDStart = szAddonName + nDirectoryLength;
-				sscanf( lpszIDStart, "%llu.vpk", &nFileID );
+				sscanf( lpszIDStart, "%llu.vpk", &cachedWorkshopId );
 
-				// It must be something we're still subscribed to
-				if ( workshop->GetPublishedFileInfoByID( nFileID ) == NULL )
-				{
-					pCur->Clear();
-					continue;
-				}
-
-				// Now, go load this from Workshop instead of doing the rest of the code below
-				if ( LoadWorkshopAddOn( szAddonName, nFileID, addonInfo ) )
+				// Prefer native Workshop metadata; otherwise read the cached VPK locally.
+				if ( LoadWorkshopAddOn( szAddonName, cachedWorkshopId, addonInfo ) )
 				{
 					// Mark enabled state by our base manifest information
 					addonInfo.bEnabled = pCur->GetInt() != 0;
-
 					m_addonInfoList.AddToTail( addonInfo );
-				}								
-				else
-				{
-					// In this case, there was a problem with the Workshop add-on or it was unsubscribed from
-					pCur->Clear();
+					continue;
 				}
-				
-				continue;
+				// Preserve the manifest entry when remote metadata is temporarily absent.
 			}
 
 #endif // !NO_STEAM
@@ -661,6 +658,10 @@ void Addons::Activate()
 
 			char vpkFilename[MAX_PATH];
 			V_snprintf( vpkFilename, sizeof( vpkFilename ), "%s%s%c%s", modPath, ADDONS_DIRNAME, CORRECT_PATH_SEPARATOR, szAddonName );
+#if !defined( NO_STEAM )
+			if ( cachedWorkshopId && !g_pFullFileSystem->FileExists( vpkFilename ) )
+				continue;
+#endif
 			
 			// Because we want to scope our file reading to a specific VPK later, it must be mounted into the file system, even if currently disabled
 			bUnmountVPK = false;
@@ -685,8 +686,8 @@ void Addons::Activate()
 				V_strncpy( addonInfo.szDirectory, szAddonName, sizeof( addonInfo.szDirectory ) ); 
 			
 #if !defined( NO_STEAM )
-				// This didn't come from the Workshop
-				addonInfo.nWorkshopId = 0;
+				// Preserve the Workshop ID for cached local content.
+				addonInfo.nWorkshopId = cachedWorkshopId;
 				addonInfo.nAuthorId = 0;
 #endif // !NO_STEAM
 
@@ -716,8 +717,11 @@ void Addons::Activate()
 			}
 			else
 			{
-				// There was an issue with this .VPK
-				pCur->Clear();
+				// A missing Workshop cache is not proof of an unsubscribe.
+#if !defined( NO_STEAM )
+				if ( !cachedWorkshopId )
+#endif
+					pCur->Clear();
 				
 				if ( bUnmountVPK )
 				{
@@ -1037,55 +1041,37 @@ const Addons::AddonInfo *Addons::GetCurrentlySelectedAddonInfo( void ) const
 //-----------------------------------------------------------------------------
 bool ViewAddOnInWorkshop( PublishedFileId_t nFileID )
 {
-	if ( steamapicontext && steamapicontext->SteamUser() && steamapicontext->SteamUtils() && steamapicontext->SteamFriends() && steamapicontext->SteamUtils() )
+	if ( !nFileID )
+		return false;
+
+	char szDestURL[MAX_PATH];
+	V_snprintf( szDestURL, sizeof( szDestURL ), "https://steamcommunity.com/sharedfiles/filedetails/?id=%llu", nFileID );
+	if ( steamapicontext && steamapicontext->SteamUtils() && steamapicontext->SteamFriends() && steamapicontext->SteamUtils()->IsOverlayEnabled() )
 	{
-		// Overlay is disabled
-		if( !steamapicontext->SteamUtils()->IsOverlayEnabled() )
-			return false;
-
-		EUniverse eUniverse = steamapicontext && steamapicontext->SteamUtils()
-			? steamapicontext->SteamUtils()->GetConnectedUniverse()
-			: k_EUniverseInvalid;
-
-		if ( eUniverse == k_EUniverseInvalid )
-			return false;
-
-		char szDestURL[MAX_PATH];
-		const char *lpszDomanPrefix = ( eUniverse == k_EUniverseBeta ) ? "beta" : "www";
-		V_snprintf( szDestURL, ARRAYSIZE(szDestURL), "http://%s.steamcommunity.com/sharedfiles/filedetails/?id=%llu", lpszDomanPrefix, nFileID );
-
 		steamapicontext->SteamFriends()->ActivateGameOverlayToWebPage( szDestURL );
-
 		return true;
-	}	
-
+	}
+	if ( IsPC() )
+	{
+		vgui::system()->ShellExecute( "open", szDestURL );
+		return true;
+	}
 	return false;
 }
 
-//-----------------------------------------------------------------------------
-// Purpose: Pop up the overlay showing the requested community map page
-//-----------------------------------------------------------------------------
+// Browse the historical L4D2 Workshop catalog, not the compatibility AppID.
+void BrowseL4D2Workshop()
+{
+	const char *szURL = "https://steamcommunity.com/app/550/workshop/";
+	if ( steamapicontext && steamapicontext->SteamUtils() && steamapicontext->SteamFriends() && steamapicontext->SteamUtils()->IsOverlayEnabled() )
+		steamapicontext->SteamFriends()->ActivateGameOverlayToWebPage( szURL );
+	else if ( IsPC() )
+		vgui::system()->ShellExecute( "open", szURL );
+}
+
 void Addons::BrowseWorkshop( void )
 {
-	if ( steamapicontext && steamapicontext->SteamUser() && steamapicontext->SteamUtils() && steamapicontext->SteamFriends() && steamapicontext->SteamUtils() )
-	{
-		// Overlay is disabled
-		if( !steamapicontext->SteamUtils()->IsOverlayEnabled() )
-			return;
-
-		EUniverse eUniverse = steamapicontext && steamapicontext->SteamUtils()
-			? steamapicontext->SteamUtils()->GetConnectedUniverse()
-			: k_EUniverseInvalid;
-
-		if ( eUniverse == k_EUniverseInvalid )
-			return;
-
-		char szDestURL[MAX_PATH];
-		const char *lpszDomanPrefix = ( eUniverse == k_EUniverseBeta ) ? "beta" : "www";
-		V_snprintf( szDestURL, ARRAYSIZE(szDestURL), "http://%s.steamcommunity.com/workshop/browse?appid=%d", lpszDomanPrefix, steamapicontext->SteamUtils()->GetAppID() );
-
-		steamapicontext->SteamFriends()->ActivateGameOverlayToWebPage( szDestURL );
-	}	
+	BrowseL4D2Workshop();
 }
 
 #endif // !NO_STEAM
@@ -1261,7 +1247,7 @@ void Addons::SetDetailsUIForSelectedAddon( void )
 	m_PendingPreviewImageID = 0;
 
 	// At this point, we need to load the jpeg off the disk (or wait for it to download)
-	if ( pAddonInfo->nWorkshopId == 0 )
+	if ( pAddonInfo->nWorkshopId == 0 || pAddonInfo->nAuthorId == 0 )
 	{
 		char szVPKPath[MAX_PATH] = {0};
 		if ( pAddonInfo->bIsVPK )
@@ -1476,7 +1462,7 @@ void Addons::AddOnLoadComplete( void )
 bool Addons::StartAsyncWorkshopPreviewImageLoad( PublishedFileId_t unWorkshopID )
 {
 	// If this is a Workshop file, we need to first verify that it's down on disk
-	if ( unWorkshopID != 0 )
+	if ( workshop && workshop->WorkshopManager() && unWorkshopID != 0 )
 	{
 		const PublishedFileInfo_t *pFileInfo = workshop->GetPublishedFileInfoByID( unWorkshopID );
 		Assert( pFileInfo );

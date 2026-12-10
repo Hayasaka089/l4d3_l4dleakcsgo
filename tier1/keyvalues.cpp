@@ -2471,6 +2471,9 @@ bool KeyValues::LoadFromBuffer( char const *resourceName, const char *pBuffer, I
 		return false;
 	}
 
+	// Text editors may save KeyValues scripts as UTF-8 with a BOM.
+	if ( (uint8)pBuffer[0] == 0xEF && (uint8)pBuffer[1] == 0xBB && (uint8)pBuffer[2] == 0xBF )
+		pBuffer += 3;
 	int nLen = V_strlen( pBuffer );
 	CUtlBuffer buf( pBuffer, nLen, CUtlBuffer::READ_ONLY | CUtlBuffer::TEXT_BUFFER );
 	// Translate Unicode files into UTF-8 before proceeding

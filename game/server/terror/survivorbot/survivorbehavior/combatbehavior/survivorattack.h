@@ -30,6 +30,8 @@ public:
 
 private:
 	bool m_triggerToggle;
+	bool m_bShootingTongue;
+	bool TryShootTongue( SurvivorBot *me, CBaseCombatCharacter *threat );
 
 	void EquipBestWeapon( SurvivorBot *me ) const;
 	CountdownTimer m_saccadeTimer;		// for updating aim

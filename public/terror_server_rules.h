@@ -13,7 +13,7 @@ inline int ServerValue( int index )
 	                                   "director_allow_cs_weapons",
 	                                   "survivor_friendly_fire_mode",
 	                                   "survivor_set_override",
-	                                   "director_fill_teams_with_bots",
+	                                   "director_no_survivor_bots",
 	                                   "survivor_can_pass_throwers",
 	                                   "survivor_can_be_incapacitated",
 	                                   "survivor_allow_crawling",
@@ -45,6 +45,18 @@ inline int ServerValue( int index )
 	                                   "director_allow_all_melee_weapons",
                                    "sv_anticheatz" };
 	COMPILE_TIME_ASSERT( ARRAYSIZE( variables ) == ARRAYSIZE( options ) );
+	// The mouth animation option is a client preference, not a server rule.
+	if ( index == 16 )
+		return -1;
+	// Reuse the native independent bot controls rather than a duplicate rule.
+	if ( index == 6 )
+	{
+		ConVarRef survivors( "director_no_survivor_bots", true );
+		ConVarRef infected( "director_allow_infected_bots", true );
+		if ( !survivors.IsValid() || !infected.IsValid() )
+			return -1;
+		return !survivors.GetBool() && infected.GetBool();
+	}
 	ConVarRef value( variables[index], true );
 	if ( !value.IsValid() )
 		return -1; // Unknown must never masquerade as a default.

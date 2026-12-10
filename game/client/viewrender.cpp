@@ -7,6 +7,17 @@
 #include "cbase.h"
 #ifdef TERROR
 #include "c_env_cascade_light.h"
+#include "terror/c_env_procedural_sky.h"
+extern ConVar cl_csm_disable_culling;
+extern ConVar cl_csm_world_shadows;
+extern ConVar cl_csm_world_shadows_in_viewmodelcascade;
+extern ConVar cl_csm_shadows;
+extern ConVar cl_csm_translucent_shadows;
+extern ConVar cl_csm_translucent_shadows_using_opaque_path;
+extern ConVar cl_csm_rope_shadows;
+static const int DF_TERROR_FAST_REFLECTION = 0x800000;
+static ConVar r_flashlightdepth_drawtranslucents( "r_flashlightdepth_drawtranslucents", "0", FCVAR_RELEASE );
+extern void BuildCSMRenderablesList( const struct SetupRenderInfo_t &info, const CVolumeCuller *pCuller );
 #endif
 #include "view.h"
 #include "iviewrender.h"
@@ -109,7 +120,7 @@ ConVar r_entityclips( "r_entityclips", "1" ); //FIXME: Nvidia drivers before 81.
 // Matches the version in the engine
 static ConVar r_drawopaqueworld( "r_drawopaqueworld", "1", FCVAR_CHEAT );
 static ConVar r_drawtranslucentworld( "r_drawtranslucentworld", "1", FCVAR_CHEAT );
-static ConVar r_3dsky( "r_3dsky","1", 0, "Enable the rendering of 3d sky boxes" );
+static ConVar r_3dsky( "r_3dsky","1", FCVAR_RELEASE, "Enable the rendering of 3d sky boxes" );
 static ConVar r_3dskyonly( "r_3dskyonly", "0", FCVAR_CHEAT, "Only draw the 3d skybox. . skip the rest of the world." );
 static ConVar r_skybox( "r_skybox","1", FCVAR_CHEAT, "Enable the rendering of sky boxes" );
 ConVar r_drawviewmodel( "r_drawviewmodel","1", FCVAR_CHEAT );
@@ -121,9 +132,9 @@ ConVar r_flashlightvolumetricsdrawnatend( "r_flashlightvolumetricsdrawnatend", "
 
 
 // FIXME: This is not static because we needed to turn it off for TF2 playtests
-ConVar r_DrawDetailProps( "r_DrawDetailProps", "1", FCVAR_NONE, "0=Off, 1=Normal, 2=Wireframe" );
+ConVar r_DrawDetailProps( "r_DrawDetailProps", "1", FCVAR_RELEASE, "0=Off, 1=Normal, 2=Wireframe" );
 
-ConVar r_worldlistcache( "r_worldlistcache", "1" );
+ConVar r_worldlistcache( "r_worldlistcache", "1" , FCVAR_RELEASE);
 static ConVar r_threaded_buildWRlist( "r_threaded_buildWRlist", "1", FCVAR_DEVELOPMENTONLY, "Thread world render-list construction per view" );
 
 //-----------------------------------------------------------------------------
@@ -191,12 +202,12 @@ static void FogOverrideCallback( IConVar *pConVar, char const *pOldString, float
 //-----------------------------------------------------------------------------
 static ConVar r_debugcheapwater( "r_debugcheapwater", "0", FCVAR_CHEAT );
 #ifndef _X360
-static ConVar r_waterforceexpensive( "r_waterforceexpensive", "0" );
+static ConVar r_waterforceexpensive( "r_waterforceexpensive", "0" , FCVAR_RELEASE);
 #endif
-static ConVar r_waterforcereflectentities( "r_waterforcereflectentities", "0" );
-static ConVar r_WaterDrawRefraction( "r_WaterDrawRefraction", "1", 0, "Enable water refraction" );
-static ConVar r_WaterDrawReflection( "r_WaterDrawReflection", "1", 0, "Enable water reflection" );
-static ConVar r_ForceWaterLeaf( "r_ForceWaterLeaf", "1", 0, "Enable for optimization to water - considers view in leaf under water for purposes of culling" );
+static ConVar r_waterforcereflectentities( "r_waterforcereflectentities", "0" , FCVAR_RELEASE);
+static ConVar r_WaterDrawRefraction( "r_WaterDrawRefraction", "1", FCVAR_RELEASE, "Enable water refraction" );
+static ConVar r_WaterDrawReflection( "r_WaterDrawReflection", "1", FCVAR_RELEASE, "Enable water reflection" );
+static ConVar r_ForceWaterLeaf( "r_ForceWaterLeaf", "1", FCVAR_RELEASE, "Enable for optimization to water - considers view in leaf under water for purposes of culling" );
 static ConVar mat_drawwater( "mat_drawwater", "1", FCVAR_CHEAT );
 static ConVar mat_clipz( "mat_clipz", "1" );
 
@@ -236,7 +247,7 @@ float g_flFreezeFlash[ MAX_SPLITSCREEN_PLAYERS ];
 
 //-----------------------------------------------------------------------------
 
-CON_COMMAND( r_cheapwaterstart,  "" )
+CON_COMMAND_F( r_cheapwaterstart, "Set cheap water start distance.", FCVAR_RELEASE )
 {
 	if( args.ArgC() == 2 )
 	{
@@ -251,7 +262,7 @@ CON_COMMAND( r_cheapwaterstart,  "" )
 	}
 }
 
-CON_COMMAND( r_cheapwaterend,  "" )
+CON_COMMAND_F( r_cheapwaterend, "Set cheap water end distance.", FCVAR_RELEASE )
 {
 	if( args.ArgC() == 2 )
 	{
@@ -844,7 +855,7 @@ unsigned char *SetAreaTo3dsky( const sky3dparams_t &skyboxParams )
 	return savebits;
 }
 
-ConVar mat_skybox_water_reflection( "mat_skybox_water_reflection", "1" );
+ConVar mat_skybox_water_reflection( "mat_skybox_water_reflection", "1" , FCVAR_RELEASE);
 ConVar mat_skybox_reflection_clip( "mat_skybox_reflection_clip", "0" );
 
 class CAboveWaterSkyboxView : public CSkyboxView
@@ -1019,12 +1030,13 @@ class CShadowDepthView : public CRendering3dView
 public:
 	CShadowDepthView(CViewRender *pMainView) : CRendering3dView( pMainView ) {}
 
-	void Setup( const CViewSetup &shadowViewIn, ITexture *pRenderTarget, ITexture *pDepthTexture );
+	void Setup( const CViewSetup &shadowViewIn, ITexture *pRenderTarget, ITexture *pDepthTexture, bool bRenderViewModels = false );
 	void Draw();
 
 private:
 	ITexture *m_pRenderTarget;
 	ITexture *m_pDepthTexture;
+	bool m_bRenderViewModels;
 };
 
 //-----------------------------------------------------------------------------
@@ -1132,7 +1144,7 @@ public:
 	public:
 		CReflectionView(CViewRender *pMainView) : CBaseWorldView( pMainView ) {}
 
-		void Setup( bool bReflectEntities, bool bReflect2DSkybox );
+		void Setup( bool bReflectEntities, bool bReflect2DSkybox, bool bReflectOnlyMarkedEntities );
 		void Draw();
 
 	private:
@@ -1763,6 +1775,9 @@ void CViewRender::DrawViewModels( const CViewSetup &view, bool drawViewmodel )
 		}
 	}
 
+#ifdef TERROR
+	g_CascadeLightManager.BeginViewModelRendering();
+#endif
 	// Update refract for opaque models & draw
 	bool bUpdatedRefractForOpaque = UpdateRefractIfNeededByList( opaqueList );
 	DrawRenderablesInList( opaqueList );
@@ -1773,6 +1788,9 @@ void CViewRender::DrawViewModels( const CViewSetup &view, bool drawViewmodel )
 		UpdateRefractIfNeededByList( translucentList );
 	}
 	DrawRenderablesInList( translucentList, STUDIO_TRANSPARENCY );
+#ifdef TERROR
+	g_CascadeLightManager.EndViewModelRendering();
+#endif
 
 	// Reset the depth range to the original values
 	if( bUseDepthHack )
@@ -2011,6 +2029,36 @@ bool CViewRender::UpdateShadowDepthTexture( ITexture *pRenderTarget, ITexture *p
 	return true;
 }
 
+#ifdef TERROR
+// Keep the IViewRender ABI unchanged: only the CSM manager uses this entry point.
+bool CViewRender::UpdateCSMShadowDepthTexture( ITexture *pRenderTarget, ITexture *pDepthTexture, const CViewSetup &shadowViewIn, bool bRenderViewModels )
+{
+	CRefPtr<CShadowDepthView> pShadowDepthView = new CShadowDepthView( this );
+	pShadowDepthView->Setup( shadowViewIn, pRenderTarget, pDepthTexture, bRenderViewModels );
+	AddViewToScene( pShadowDepthView );
+	return true;
+}
+
+void CViewRender::DrawViewModelsShadowDepth()
+{
+	const bool bPlayer = ShouldDrawViewModel( true );
+	const bool bTools = ToolsEnabled();
+	if ( !bPlayer && !bTools )
+		return;
+	CViewModelRenderablesList list;
+	ClientLeafSystem()->CollateViewModelRenderables( &list );
+	CViewModelRenderablesList::RenderGroups_t &opaque = list.m_RenderGroups[CViewModelRenderablesList::VM_GROUP_OPAQUE];
+	for ( int i = opaque.Count() - 1; i >= 0; --i )
+	{
+		IClientRenderable *pRenderable = opaque[i].m_pRenderable;
+		const bool bEntity = pRenderable->GetIClientUnknown()->GetBaseEntity() != NULL;
+		if ( ( bEntity && !bPlayer ) || ( !bEntity && !bTools ) )
+			opaque.FastRemove( i );
+	}
+	DrawRenderablesInList( opaque, STUDIO_SHADOWDEPTHTEXTURE );
+}
+#endif
+
 //-----------------------------------------------------------------------------
 // Purpose: Renders world and all entities, etc.
 //-----------------------------------------------------------------------------
@@ -2025,6 +2073,9 @@ void CViewRender::ViewDrawScene( bool bDrew3dSkybox, SkyboxVisibility_t nSkyboxV
 	// (e.g. once for a monitor scene and once for the main scene)
 	g_viewscene_refractUpdateFrame = gpGlobals->framecount - 1;
 
+#ifdef TERROR
+	g_CascadeLightManager.PreRender();
+#endif
 	g_pClientShadowMgr->PreRender();
 
 	// Shadowed flashlights supported on ps_2_b and up...
@@ -2032,12 +2083,11 @@ void CViewRender::ViewDrawScene( bool bDrew3dSkybox, SkyboxVisibility_t nSkyboxV
 	{
 		// On the 360, we call this even when we don't have shadow depth textures enabled, so that
 		// the flashlight state gets set up properly
-		g_pClientShadowMgr->ComputeShadowDepthTextures( view );
 #ifdef TERROR
-		// Unmodified L4D maps retain their baked lighting.
-		if ( engine->MapHasLightMapAlphaData() )
-			g_CascadeLightManager.ComputeShadowDepthTextures( view );
+		// The manager resets state even on maps that only have baked lighting.
+		g_CascadeLightManager.ComputeShadowDepthTextures( view );
 #endif
+		g_pClientShadowMgr->ComputeShadowDepthTextures( view );
 	}
 
 	m_BaseDrawFlags = baseDrawFlags;
@@ -3535,6 +3585,7 @@ void CViewRender::DetermineWaterRenderInfo( const VisibleFogVolumeInfo_t &fogVol
 	info.m_bRefract = false;
 	info.m_bReflect = false;
 	info.m_bReflectEntities = false;
+	info.m_bReflectOnlyMarkedEntities = false;
 	info.m_bDrawWaterSurface = false;
 	info.m_bOpaqueWater = true;
 	info.m_bReflectSkyboxOnly = false;
@@ -3634,6 +3685,12 @@ void CViewRender::DetermineWaterRenderInfo( const VisibleFogVolumeInfo_t &fogVol
 		{
 			IMaterialVar *pReflectEntitiesVar = pWaterMaterial->FindVar( "$reflectentities", NULL, false );
 			info.m_bReflectEntities = pReflectEntitiesVar && (pReflectEntitiesVar->GetIntValueFast() != 0);
+			if ( !info.m_bReflectEntities )
+			{
+				bool bFound = false;
+				IMaterialVar *pMarked = pWaterMaterial->FindVar( "$reflectonlymarkedentities", &bFound, false );
+				info.m_bReflectOnlyMarkedEntities = bFound && pMarked && pMarked->GetIntValueFast() != 0;
+			}
 		}
 
 		IMaterialVar *pReflectSkyboxOnly = pWaterMaterial->FindVar( "$reflectskyboxonly", NULL, false );
@@ -4368,7 +4425,22 @@ void CRendering3dView::SetupRenderablesList( int viewID )
 	setupInfo.m_nDetailBuildFrame = m_pMainView->BuildWorldListsNumber();	//
 	setupInfo.m_pRenderList = m_pRenderablesList;
 	setupInfo.m_bDrawDetailObjects = GetClientMode()->ShouldDrawDetailObjects() && r_DrawDetailProps.GetInt();
+#ifdef TERROR
+	setupInfo.m_bFastEntityRendering = ( m_DrawFlags & DF_TERROR_FAST_REFLECTION ) != 0;
+	if ( setupInfo.m_bFastEntityRendering )
+		setupInfo.m_bDrawDetailObjects = false;
+#endif
 	setupInfo.m_bDrawTranslucentObjects = (viewID != VIEW_SHADOW_DEPTH_TEXTURE);
+#ifdef TERROR
+	setupInfo.m_bDrawTranslucentObjects = r_flashlightdepth_drawtranslucents.GetBool() || ( viewID != VIEW_SHADOW_DEPTH_TEXTURE );
+	if ( m_bCSMView )
+	{
+		setupInfo.m_bDrawTranslucentObjects = cl_csm_translucent_shadows.GetBool() &&
+			g_CascadeLightManager.GetCSMQualityMode() >= CSMQUALITY_MEDIUM;
+		BuildCSMRenderablesList( setupInfo, m_pCSMVolumeCuller );
+		return;
+	}
+#endif
 	setupInfo.m_nViewID = viewID;
 	setupInfo.m_vecRenderOrigin = origin;
 	setupInfo.m_vecRenderForward = CurrentViewForward();
@@ -4530,8 +4602,20 @@ void CRendering3dView::BuildRenderableRenderLists( int viewID )
 //-----------------------------------------------------------------------------
 //
 //-----------------------------------------------------------------------------
+#ifdef TERROR
+void CRendering3dView::DrawWorld( float waterZAdjust, const Vector *pSkyWorldOrigin )
+#else
 void CRendering3dView::DrawWorld( float waterZAdjust )
+#endif
 {
+#ifdef TERROR
+	if ( r_drawopaqueworld.GetBool() && ( m_DrawFlags & DF_DRAWSKYBOX ) &&
+		!( m_DrawFlags & ( DF_SKIP_WORLD | DF_SHADOW_DEPTH_MAP ) ) &&
+		IsCurrentViewAccessAllowed() && CurrentViewID() != VIEW_SHADOW_DEPTH_TEXTURE )
+	{
+		RenderProceduralSkyForCurrentView( pSkyWorldOrigin );
+	}
+#endif
 	EnsureWorldListReady();
 	VPROF_INCREMENT_COUNTER( "RenderWorld", 1 );
 	VPROF_BUDGET( "DrawWorld", VPROF_BUDGETGROUP_WORLD_RENDERING );
@@ -5180,7 +5264,10 @@ void CRendering3dView::DrawOpaqueRenderables( bool bShadowDepth )
 	//
 	// Ropes and particles
 	//
-	RopeManager()->DrawRenderCache( bShadowDepth );
+#ifdef TERROR
+	if ( !m_bCSMView || ( cl_csm_rope_shadows.GetBool() && cl_csm_shadows.GetBool() ) )
+#endif
+		RopeManager()->DrawRenderCache( bShadowDepth );
 	g_pParticleSystemMgr->DrawRenderCache( pRenderContext, bShadowDepth );
 }
 
@@ -5947,6 +6034,11 @@ void CSkyboxView::DrawInternal( view_id_t iSkyBoxViewID, bool bInvokePreAndPostR
 		}
 	}
 
+#ifdef TERROR
+	// Cloud altitudes and noise coordinates are defined in full-size map units.
+	// Preserve this view's eye position before entering scaled 3D-sky space.
+	const Vector skyWorldOrigin = origin;
+#endif
 	// scale origin by sky scale
 	if ( m_pSky3dParams->scale > 0 )
 	{
@@ -5989,7 +6081,11 @@ void CSkyboxView::DrawInternal( view_id_t iSkyBoxViewID, bool bInvokePreAndPostR
 	render->EndUpdateLightmaps();
 
 
+#ifdef TERROR
+	DrawWorld( 0.0f, &skyWorldOrigin );
+#else
 	DrawWorld( 0.0f );
+#endif
 
 	// Iterate over all leaves and render objects in those leaves
 	DrawOpaqueRenderables( false );
@@ -6337,11 +6433,12 @@ void CAperturePhotoView::Draw()
 //-----------------------------------------------------------------------------
 // 
 //-----------------------------------------------------------------------------
-void CShadowDepthView::Setup( const CViewSetup &shadowViewIn, ITexture *pRenderTarget, ITexture *pDepthTexture )
+void CShadowDepthView::Setup( const CViewSetup &shadowViewIn, ITexture *pRenderTarget, ITexture *pDepthTexture, bool bRenderViewModels )
 {
 	BaseClass::Setup( shadowViewIn );
 	m_pRenderTarget = pRenderTarget;
 	m_pDepthTexture = pDepthTexture;
+	m_bRenderViewModels = bRenderViewModels;
 }
 
 
@@ -6400,13 +6497,15 @@ void CShadowDepthView::Draw()
 			render->TopViewNoVisCheck( true );
 			render->TopViewBounds( Vector2D( -MAX_COORD_FLOAT, -MAX_COORD_FLOAT ),
 			                       Vector2D( MAX_COORD_FLOAT, MAX_COORD_FLOAT ) );
-			render->SetTopViewVolumeCuller( m_pCSMVolumeCuller );
+			render->SetTopViewVolumeCuller( cl_csm_disable_culling.GetBool() ? NULL : m_pCSMVolumeCuller );
 		}
 #endif
 		BuildWorldRenderLists( true, -1, !m_bCSMView, true );
 #ifdef TERROR
 		if ( m_bCSMView )
 		{
+			// Finish the queued world-list job before resetting the engine's top-view state.
+			EnsureWorldListReady();
 			render->SetTopViewVolumeCuller( NULL );
 			render->TopViewNoBackfaceCulling( false );
 			render->TopViewNoVisCheck( false );
@@ -6430,7 +6529,11 @@ void CShadowDepthView::Draw()
 		if ( m_bCSMView )
 			render->DrawTopView( true );
 #endif
-		DrawWorld( 0.0f );
+#ifdef TERROR
+		if ( !m_bCSMView || ( cl_csm_shadows.GetBool() && cl_csm_world_shadows.GetBool() &&
+			( !m_bRenderViewModels || cl_csm_world_shadows_in_viewmodelcascade.GetBool() ) ) )
+#endif
+			DrawWorld( 0.0f );
 #ifdef TERROR
 		if ( m_bCSMView )
 			render->DrawTopView( false );
@@ -6445,6 +6548,49 @@ void CShadowDepthView::Draw()
 		VPROF_BUDGET( "DrawOpaqueRenderables", VPROF_BUDGETGROUP_SHADOW_DEPTH_TEXTURING );
 		DrawOpaqueRenderables( true );
 	}
+
+#ifdef TERROR
+	if ( m_bCSMView )
+	{
+		if ( m_bRenderViewModels && cl_csm_shadows.GetBool() )
+			m_pMainView->DrawViewModelsShadowDepth();
+
+	}
+	// Depth passes do not need screen-effect copies or particle singletons.
+	const bool bDrawTranslucentDepth = m_bCSMView ?
+		( cl_csm_translucent_shadows.GetBool() && g_CascadeLightManager.GetCSMQualityMode() >= CSMQUALITY_MEDIUM ) :
+		r_flashlightdepth_drawtranslucents.GetBool();
+	if ( bDrawTranslucentDepth )
+	{
+		const int nCount = m_pRenderablesList->m_RenderGroupCounts[RENDER_GROUP_TRANSLUCENT];
+		CClientRenderablesList::CEntry *pEntries = m_pRenderablesList->m_RenderGroups[RENDER_GROUP_TRANSLUCENT];
+		CUtlVector< ModelRenderSystemData_t > modelCasters;
+		if ( m_bCSMView && cl_csm_translucent_shadows_using_opaque_path.GetBool() )
+			modelCasters.EnsureCapacity( nCount );
+		for ( int i = 0; i < nCount; ++i )
+		{
+			IClientRenderable *pRenderable = pEntries[i].m_pRenderable;
+			if ( !pRenderable )
+				continue;
+			IClientModelRenderable *pModelRenderable = pRenderable->GetClientModelRenderable();
+			if ( m_bCSMView && cl_csm_translucent_shadows_using_opaque_path.GetBool() &&
+				cl_modelfastpath.GetBool() && pModelRenderable &&
+				pEntries[i].m_nModelType != RENDERABLE_MODEL_BRUSH )
+			{
+				ModelRenderSystemData_t data;
+				data.m_pRenderable = pRenderable;
+				data.m_pModelRenderable = pModelRenderable;
+				data.m_InstanceData = pEntries[i].m_InstanceData;
+				modelCasters.AddToTail( data );
+				continue;
+			}
+			DrawTranslucentRenderable( pRenderable, pEntries[i].m_InstanceData, pEntries[i].m_TwoPass != 0, true );
+		}
+		if ( modelCasters.Count() )
+			g_pModelRenderSystem->DrawModels( modelCasters.Base(), modelCasters.Count(), MODEL_RENDER_MODE_CSM_TRANSLUCENT_DEPTH );
+		render->SetBlend( 1 );
+	}
+#endif
 
 	modelrender->ForcedMaterialOverride( 0 );
 
@@ -7145,7 +7291,7 @@ void CAboveWaterView::Draw()
 	{
 		if ( !m_waterInfo.m_bReflectSkyboxOnly )
 		{
-			m_ReflectionView.Setup( m_waterInfo.m_bReflectEntities, m_waterInfo.m_bReflect2DSkybox );
+			m_ReflectionView.Setup( m_waterInfo.m_bReflectEntities, m_waterInfo.m_bReflect2DSkybox, m_waterInfo.m_bReflectOnlyMarkedEntities );
 			m_pMainView->AddViewToScene( &m_ReflectionView );
 		}
 	}
@@ -7165,7 +7311,7 @@ void CAboveWaterView::Draw()
 //-----------------------------------------------------------------------------
 // 
 //-----------------------------------------------------------------------------
-void CAboveWaterView::CReflectionView::Setup( bool bReflectEntities, bool bReflect2DSkybox )
+void CAboveWaterView::CReflectionView::Setup( bool bReflectEntities, bool bReflect2DSkybox, bool bReflectOnlyMarkedEntities )
 {
 	BaseClass::Setup( *GetOuter() );
 
@@ -7189,6 +7335,12 @@ void CAboveWaterView::CReflectionView::Setup( bool bReflectEntities, bool bRefle
 	{
 		m_DrawFlags |= DF_DRAW_ENTITITES;
 	}
+#ifdef TERROR
+	else if ( bReflectOnlyMarkedEntities )
+	{
+		m_DrawFlags |= DF_DRAW_ENTITITES | DF_TERROR_FAST_REFLECTION;
+	}
+#endif
 }
 
 
@@ -7201,6 +7353,11 @@ void CAboveWaterView::CReflectionView::Draw()
 	g_pPortalRender->WaterRenderingHandler_PreReflection();
 #endif
 
+#ifdef TERROR
+	g_CascadeLightManager.BeginReflectionView();
+	const Vector vecOldOrigin = CurrentViewOrigin();
+	const QAngle vecOldAngles = CurrentViewAngles();
+#endif
 	// Store off view origin and angles and set the new view
 	int nSaveViewID = CurrentViewID();
 	SetupCurrentView( origin, angles, VIEW_REFLECTION );
@@ -7222,7 +7379,12 @@ void CAboveWaterView::CReflectionView::Draw()
 #endif
 
 	// finish off the view and restore the previous view.
+#ifdef TERROR
+	SetupCurrentView( vecOldOrigin, vecOldAngles, ( view_id_t )nSaveViewID );
+	g_CascadeLightManager.EndReflectionView();
+#else
 	SetupCurrentView( origin, angles, ( view_id_t )nSaveViewID );
+#endif
 
 	// This is here for multithreading
 	CMatRenderContextPtr pRenderContext( materials );

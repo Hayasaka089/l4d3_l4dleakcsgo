@@ -211,8 +211,27 @@ void Witch::OnModelChanged( void )
 //----------------------------------------------------------------------------------------------------------
 int	Witch::OnTakeDamage_Alive( const CTakeDamageInfo &info )
 {
+	static ConVar director_cinematic_witch_crown( "director_cinematic_witch_crown", "1", FCVAR_RELEASE,
+	    "Show a cinematic when a shotgun blast kills a full-health Witch." );
+	CTerrorPlayer *shooter = ToTerrorPlayer( info.GetAttacker() );
+	// Capture the pre-hit state. The base damage call may kill the Witch and
+	// consume the health needed to distinguish a one-shot crown.
+	const bool crown = director_cinematic_witch_crown.GetBool() && shooter && shooter->IsOnASurvivorTeam() &&
+	    GetHealth() == GetMaxHealth() && info.GetDamage() >= GetHealth() &&
+	    ( info.GetDamageType() & DMG_BUCKSHOT ) && !( info.GetDamageType() & DMG_BLAST );
 	int healthPrev = GetHealth();
 	int ret = BaseClass::OnTakeDamage_Alive( info );
+	if ( crown && !IsAlive() && TerrorGameRules() )
+	{
+		CTerrorGameRules::CinematicImpact impact;
+		impact.bullet = true;
+		impact.origin = WorldSpaceCenter();
+		impact.source = shooter->Weapon_ShootPosition();
+		impact.bloodColor = BloodColor();
+		TerrorGameRules()->QueueCinematicCamera( CTerrorGameRules::CINEMATIC_HIGH,
+		    CTerrorGameRules::CINEMATIC_SHOT_WITCH_CROWN, WorldSpaceCenter(),
+		    GetAbsOrigin() - shooter->GetAbsOrigin(), this, shooter, &impact );
+	}
 	const int healthAfter = GetHealth();
 	CTerrorPlayer *player = ToTerrorPlayer( info.GetAttacker() );
 	const int iInflictorUserID = player ? player->GetUserID() : -1;

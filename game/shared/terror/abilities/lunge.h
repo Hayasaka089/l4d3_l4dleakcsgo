@@ -73,6 +73,7 @@ private:
 
 	CountdownTimer m_cooldownTimer;
 	bool m_didLungeIntoPlayer;
+	bool m_didLungeIntoSpecial;
 	bool m_didLungeIntoDoor;
 };
 

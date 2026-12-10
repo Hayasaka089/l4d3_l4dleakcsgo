@@ -86,7 +86,7 @@ ConVar cl_disable_ragdolls( "cl_disable_ragdolls", "0", FCVAR_CHEAT );
 
 ConVar z_gib_despawn_time( "z_gib_despawn_time", "10.0f", FCVAR_CHEAT );
 
-ConVar cl_ejectbrass( "cl_ejectbrass", "1" );
+ConVar cl_ejectbrass( "cl_ejectbrass", "1" , FCVAR_RELEASE);
 
 #ifdef TERROR
 extern ConVar spec_keep_team_glows;
@@ -5303,7 +5303,7 @@ ConVar afMaxFriction( "afMaxFriction", "500.0" );
 #endif
 
 
-ConVar cl_ragdoll_default_scale( "cl_ragdoll_default_scale", "1.0" );
+ConVar cl_ragdoll_default_scale( "cl_ragdoll_default_scale", "1.0" , FCVAR_RELEASE);
 
 bool C_BaseAnimating::InitAsClientRagdoll( const matrix3x4_t * pDeltaBones0, const matrix3x4_t *pDeltaBones1, const matrix3x4_t *pCurrentBonePosition, float boneDt )
 {

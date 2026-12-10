@@ -18,11 +18,13 @@
 SurvivorActionResult SurvivorHealSelf::OnStart( SurvivorBot *me, SurvivorAction *priorAction )
 {
 	m_waitTimer.Start( 10.0f );
+	m_pushedWaitLegs = false;
+	if ( !me || !me->GetIntentionInterface() )
+		return Done( "Cannot access survivor intention" );
 
-	// stop moving
-	me->GetIntentionInterface()->PushLegsStack( new SurvivorLegsWait );
-	
-	return Continue();
+	// Stop moving only if this action successfully owns a legs-stack entry.
+	m_pushedWaitLegs = me->GetIntentionInterface()->PushLegsStack( new SurvivorLegsWait );
+	return m_pushedWaitLegs ? Continue() : Done( "Could not push heal wait behavior" );
 }
 
 
@@ -46,12 +48,12 @@ SurvivorActionResult SurvivorHealSelf::Update( SurvivorBot *me, float interval )
 		return Done( "Done waiting" );
 	}
 
-	if ( !me->IsAlive() || 
-		 me->IsIncapacitated() || 
-		 me->IsDominatedBySpecialInfected() || 
-		 // Hayasaka890
-		 me->IsIT() ||
-		 me->GetTimeSinceAttackedByEnemy() < 3.0f )
+	const bool finishingHeal = me->IsPerformingActionOnSelf( USE_ACTION_HEALING ) &&
+		me->GetHealth() + me->GetHealthBuffer() > 25.0f && me->GetProgressBarPercent() >= 0.25f;
+	if ( !me->IsAlive() ||
+		 me->IsIncapacitated() ||
+		 me->IsDominatedBySpecialInfected() ||
+		 ( !finishingHeal && ( me->IsIT() || me->GetTimeSinceAttackedByEnemy() < 3.0f ) ) )
 	{
 		return Done( "I am dead, dying, or at the mercy of the infected" );
 	}
@@ -84,7 +86,13 @@ SurvivorActionResult SurvivorHealSelf::Update( SurvivorBot *me, float interval )
 //------------------------------------------------------------------------------
 void SurvivorHealSelf::OnEnd( SurvivorBot *me, SurvivorAction *nextAction )
 {
-	me->GetIntentionInterface()->PopLegsStack();
+	me->ReleaseFireButton();
+	if ( m_pushedWaitLegs )
+	{
+		m_pushedWaitLegs = false;
+		if ( me->GetIntentionInterface() )
+			me->GetIntentionInterface()->PopLegsStack();
+	}
 	me->EquipWeapon();
 	// Hayasaka890
 }
@@ -99,6 +107,10 @@ SurvivorEventDesiredResult SurvivorHealSelf::OnInjured( SurvivorBot *me, const C
 		return TryContinue();
 	}
 
+	if ( me->IsPerformingActionOnSelf( USE_ACTION_HEALING ) && !me->IsIncapacitated() &&
+		 me->GetHealth() + me->GetHealthBuffer() > 25.0f &&
+		 me->GetProgressBarPercent() >= 0.25f && info.GetDamage() < 15.0f )
+		return TryToSustain();
 	return TryDone( RESULT_CRITICAL, "Injured while healing myself" );
 }
 
@@ -119,9 +131,7 @@ SurvivorActionResult SurvivorTakePills::OnStart( SurvivorBot *me, SurvivorAction
 {
 	m_waitTimer.Start( 4.0f );
 
-	// stop moving
-	me->GetIntentionInterface()->PushLegsStack( new SurvivorLegsWait );
-
+	// Pills/adrenaline do not require us to stop following the team.
 	return Continue();
 }
 
@@ -165,8 +175,7 @@ SurvivorActionResult SurvivorTakePills::Update( SurvivorBot *me, float interval 
 //------------------------------------------------------------------------------
 void SurvivorTakePills::OnEnd( SurvivorBot *me, SurvivorAction *nextAction )
 {
-	// allow legs to move again
-	me->GetIntentionInterface()->PopLegsStack();
+	me->ReleaseFireButton();
 	me->EquipWeapon();
 	// Hayasaka890
 }

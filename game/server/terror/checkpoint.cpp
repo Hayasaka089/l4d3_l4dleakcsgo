@@ -311,7 +311,7 @@ public:
 	{
 		if (player->GetTeamNumber() == TEAM_SURVIVOR)
 		{
-			if (!player->IsAlive())
+			if ( !player->IsAlive() && !player->ShouldPreserveCheckpointDeath() )
 			{
 				player->CheckpointRespawn( m_checkpoint );
 			}

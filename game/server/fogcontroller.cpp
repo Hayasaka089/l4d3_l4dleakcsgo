@@ -6,6 +6,9 @@
 
 #include "cbase.h"
 #include "fogcontroller.h"
+#ifdef TERROR
+#include "fogvolume.h"
+#endif
 #include "entityinput.h"
 #include "entityoutput.h"
 #include "eventqueue.h"
@@ -396,6 +399,9 @@ void CFogController::SetLerpValues( void )
 void CFogSystem::LevelInitPreEntity( void )
 {
 	m_hMasterController = NULL;
+#ifdef TERROR
+	m_hEnvironmentController = NULL;
+#endif
 	ListenForGameEvent( "round_start" );
 }
 
@@ -403,6 +409,36 @@ void CFogSystem::LevelInitPreEntity( void )
 // Purpose: Find the master controller.  If no controller is 
 //			set as Master, use the first controller found.
 //-----------------------------------------------------------------------------
+#ifdef TERROR
+void CFogSystem::SetEnvironmentController( CFogController *pFogController )
+{
+	CFogController *pPrevious = GetMasterFogController();
+	m_hEnvironmentController = pFogController;
+	CFogController *pCurrent = GetMasterFogController();
+	if ( pPrevious == pCurrent )
+		return;
+
+	// Update players using the map fog while preserving local fog volumes
+	// and explicit player overrides.
+	for ( int i = 1; i <= gpGlobals->maxClients; ++i )
+	{
+		CBasePlayer *pPlayer = UTIL_PlayerByIndex( i );
+		if ( !pPlayer )
+			continue;
+
+		CFogController *pPlayerFog = pPlayer->m_PlayerFog.m_hCtrl.Get();
+		if ( pPlayerFog && pPlayerFog != pPrevious )
+			continue;
+
+		CBaseEntity *pViewEntity = pPlayer->GetViewEntity();
+		const Vector eye = pViewEntity ? pViewEntity->GetAbsOrigin() : pPlayer->EyePosition();
+		CFogVolume *pVolume = CFogVolume::FindFogVolumeForPosition( eye );
+		if ( !pVolume || !pVolume->GetFogController() )
+			pPlayer->m_PlayerFog.m_hCtrl.Set( pCurrent );
+	}
+}
+#endif
+
 void CFogSystem::InitMasterController( void )
 {
 	CFogController *pFogController = NULL;

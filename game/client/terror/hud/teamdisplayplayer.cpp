@@ -24,6 +24,7 @@
 #include "iconpanel.h"
 #include "cdll_client_int.h"
 #include "vguimatsurface/imatsystemsurface.h"
+#include "terror/TerrorControlResource.h"
 
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -52,6 +53,7 @@ CTeammateVoicePanel::CTeammateVoicePanel( Panel *parent ) : vgui::Panel( parent,
 {
 	m_pVoiceIcon = NULL;
 	m_clrIcon = Color(255,255,255,255);
+	SetPaintBackgroundEnabled( false );
 }
 
 
@@ -120,6 +122,15 @@ TeamDisplayPlayer::TeamDisplayPlayer( vgui::Panel *parent, const char *panelName
 	m_playerNameLabel = NULL;
 
 	m_playerIndex = 0;
+	m_team = TEAM_UNASSIGNED;
+	m_character = SURVIVOR_GAMBLER;
+	m_isAlive = m_isIncapacitated = m_isGoingToDie = m_isWaitingForRescue = false;
+	m_health = m_healthBuffer = 0;
+	m_maxHealth = 100;
+	m_alpha = 255;
+	m_playerName[0] = 0;
+	m_weaponInPillsSlot = m_weaponInFirstAidSlot = m_weaponInGrenadeSlot = WEAPON_NONE;
+	m_Cached.m_bIncapacitated = false;
 	Reset();
 
 	m_iBackground = 0;
@@ -176,6 +187,10 @@ vgui::Panel *TeamDisplayPlayer::CreateControlByName( const char *controlName )
 		CTeammateVoicePanel *pPanel = new CTeammateVoicePanel( this );
 		return pPanel;
 	}
+	else if ( !Q_stricmp( "ImagePanel", controlName ) )
+	{
+		return new CSurvivorPortrait( this, NULL );
+	}
 	else
 	{
 		return BaseClass::CreateControlByName( controlName );
@@ -187,18 +202,25 @@ void TeamDisplayPlayer::ApplySchemeSettings( vgui::IScheme *pScheme )
 {
 	CEG_PROTECT_VIRTUAL( TeamDisplayPlayer_ApplySchemeSettings );
 
-	CacheKeyValuesForFile( "resource/UI/HUD/LocalPlayerPanel_Incap.res" );
-	CacheKeyValuesForFile( "resource/UI/HUD/LocalPlayerPanel.res" );
-	CacheKeyValuesForFile( "resource/UI/HUD/TeammatePanel_Incap.res" );
-	CacheKeyValuesForFile( "resource/UI/HUD/TeammatePanel.res" );
-
-	// load control settings...
-	KeyValues *pCachedKeyValues = CacheKeyValuesForFile( GetResourceFilename() );
-	LoadControlSettings( GetResourceFilename(), NULL, pCachedKeyValues );
+	// BuildGroup reuses controls by name, regardless of their authored class.
+	// Replace a plain Voice panel left by the old L4D1 resource.
+	if ( vgui::Panel *voice = FindChildByName( "Voice", false ) )
+	{
+		if ( !dynamic_cast<CTeammateVoicePanel *>( voice ) )
+		{
+			voice->SetVisible( false );
+			voice->SetParent( static_cast<vgui::Panel *>( NULL ) );
+			voice->MarkForDeletion();
+		}
+	}
+	// Resource selection belongs to UiStyleManager, not the canonical KV cache.
+	if ( !LoadTerrorControlResource( this, GetResourceFilename() ) )
+		LoadControlSettings( GetResourceFilename() );
 
 	BaseClass::ApplySchemeSettings( pScheme );
 
 	m_Cached.m_bDirty = true;
+	m_Cached.m_bIncapacitated = IsIncapacitated();
 
 	m_backgroundPanel = dynamic_cast<vgui::ImagePanel *>( FindChildByName( "BackgroundImage" ) );
 
@@ -277,6 +299,29 @@ void TeamDisplayPlayer::ApplySchemeSettings( vgui::IScheme *pScheme )
 	m_pPillsSlotIcon = dynamic_cast< CIconPanel * > ( FindChildByName( "IconForSlot_Pills" ) );
 	m_pFirstAidSlotIcon = dynamic_cast< CIconPanel * > ( FindChildByName( "IconForSlot_First_Aid" ) );
 	m_pGrenadeSlotIcon = dynamic_cast< CIconPanel * > ( FindChildByName( "IconForSlot_Grenade" ) );
+	if ( UseTerrorClassicSurvivorCards() )
+	{
+		// L4D1 authors its inventory in the Items label, not L4D2 slot controls.
+		m_pPillsSlotIcon = m_pFirstAidSlotIcon = m_pGrenadeSlotIcon = NULL;
+		// Resource defaults are editor defaults, not live player state.
+		// Until UpdateData binds the current player, no transient control
+		// may appear just because the scheme was reloaded.
+		const char *const stateControls[] = {
+			"Head", "Incapacitated", "Dead", "Voice", "Health", "HealthIcon",
+			"HealthNumber", "HealthbarTextureTop", "HealthbarTextureBottom",
+			"DuckingIcon", "Items", "Status" };
+		for ( int i = 0; i < ARRAYSIZE( stateControls ); ++i )
+			SetControlVisible( stateControls[i], false );
+		if ( !IsValid() )
+			SetVisible( false );
+		if ( m_isLocalPlayer )
+		{
+			m_backgroundPanel = NULL;
+			m_voicePanel = NULL;
+			m_playerNameLabel = NULL;
+			m_deadPanel = NULL;
+		}
+	}
 }
 
 //--------------------------------------------------------------------------------------------------------
@@ -305,7 +350,13 @@ char *GetPlayerName( CBaseEntity *pPlayer, char *szName, int iNameSize )
 void TeamDisplayPlayer::SetPlayerData( int iTeam, int iPlayerIndex )
 {
 	if ( m_playerIndex != iPlayerIndex || m_team != iTeam )
+	{
+		SetVisible( false );
+		m_weaponInFirstAidSlot = m_weaponInPillsSlot = m_weaponInGrenadeSlot = WEAPON_NONE;
+		m_isAlive = m_isIncapacitated = m_isGoingToDie = m_isWaitingForRescue = false;
+		m_character = INVALID_SURVIVOR_CHARACTER;
 		Reset();
+	}
 
 	m_team = iTeam;
 	m_playerIndex = iPlayerIndex;
@@ -469,7 +520,10 @@ void TeamDisplayPlayer::UpdateData( void )
 
 	C_TerrorPlayerResource *playerResource = TerrorPlayerResource();
 	if ( !playerResource )
+	{
+		SetVisible( false );
 		return;
+	}
 
 	m_isWaitingForRescue = false;
 
@@ -507,6 +561,12 @@ void TeamDisplayPlayer::UpdateData( void )
 		{
 			m_isGoingToDie = false;
 		}
+		if ( m_team == TEAM_SURVIVOR && m_character == INVALID_SURVIVOR_CHARACTER )
+		{
+			// A newly assigned dormant entity has no reliable portrait yet.
+			SetVisible( false );
+			return;
+		}
 
 		const char *oldName = playerResource->GetPlayerName( m_playerIndex );
 		int bufsize = strlen(oldName) * 2 + 1;
@@ -537,7 +597,7 @@ void TeamDisplayPlayer::UpdateData( void )
 		else
 		{
 			m_isAlive = playerResource->IsAlive( m_playerIndex ) && !playerResource->IsGhost( m_playerIndex );
-			m_isIncapacitated = playerResource->IsIncapacitated( m_playerIndex );
+			m_isIncapacitated = m_isAlive && playerResource->IsIncapacitated( m_playerIndex );
 			m_maxHealth = playerResource->GetMaxHealth( m_playerIndex );
 			UpdateHealth( health, healthBuffer );
 		}
@@ -570,9 +630,10 @@ void TeamDisplayPlayer::UpdateData( void )
 				SetControlString( "Status", "#L4D_Scoreboard_s_Loading" );
 
 				UpdateHealth( transitioningPlayer->GetHealth(), transitioningPlayer->GetHealthBuffer() );
-				m_isIncapacitated = transitioningPlayer->IsIncapacitated();
 				m_character = transitioningPlayer->GetCharacter();
 				m_isAlive = transitioningPlayer->IsAlive();
+				m_isIncapacitated = m_isAlive && transitioningPlayer->IsIncapacitated();
+				m_weaponInFirstAidSlot = m_weaponInPillsSlot = m_weaponInGrenadeSlot = WEAPON_NONE;
 				m_maxHealth = 100;
 				m_isGoingToDie = transitioningPlayer->IsGoingToDie();
 				//m_hasFirstAidKit = transitioningPlayer->HasFirstAidKit();
@@ -629,13 +690,21 @@ void TeamDisplayPlayer::SetBackground( int iBackground )
 
 	if ( m_backgroundPanel )
 	{
-		if ( IsIncapacitated() )
+		if ( IsIncapacitated() && !UseTerrorClassicSurvivorCards() )
 		{
-			m_backgroundPanel->SetImage( GetCharacterIncapacitatedImage( m_character ) );
+			m_backgroundPanel->SetImage( GetTerrorHudPortrait( GetCharacterIncapacitatedImage( m_character ) ) );
 		}
 		else if ( !m_isLocalPlayer )
 		{
-			m_backgroundPanel->SetImage( g_pszBackgroundImages[m_iBackground] );
+			if ( UseTerrorClassicSurvivorCards() )
+			{
+				static const char *const classicBackgrounds[] = {
+					"hud/l4d1/healthbar_bg_1", "hud/l4d1/healthbar_bg_2",
+					"hud/l4d1/healthbar_bg_3", "hud/l4d1/healthbar_bg_1" };
+				m_backgroundPanel->SetImage( classicBackgrounds[m_iBackground] );
+			}
+			else
+				m_backgroundPanel->SetImage( g_pszBackgroundImages[m_iBackground] );
 		}
 	}
 }
@@ -643,6 +712,12 @@ void TeamDisplayPlayer::SetBackground( int iBackground )
 //--------------------------------------------------------------------------------------------------------
 void TeamDisplayPlayer::UpdateDisplay( void )
 {
+	const bool classicCard = UseTerrorClassicSurvivorCards();
+	// Classic cards use the same resource in both states. Modern cards
+	// must reload before applying visibility, not halfway through it.
+	if ( !classicCard && m_Cached.m_bIncapacitated != IsIncapacitated() )
+		InvalidateLayout( true, true );
+
 	bool isTalking = ( GetPlayerIndex() <= MAX_PLAYERS && GetClientVoiceMgr()->IsPlayerSpeaking( GetPlayerIndex() ) );
 
 	C_TerrorPlayer *pPlayer = ToTerrorPlayer( UTIL_PlayerByIndex( GetPlayerIndex() ) );
@@ -697,16 +772,28 @@ void TeamDisplayPlayer::UpdateDisplay( void )
 		m_voicePanel->SetVisible( isTalking );
 	}
 
-	UpdateImagePanel( m_headPanel, GetCharacterImage( m_character ), m_alpha, !IsIncapacitated() );
+	UpdateImagePanel( m_headPanel, GetTerrorHudPortrait( GetCharacterImage( m_character ) ), m_alpha,
+	                  !IsIncapacitated() && ( !classicCard || IsAlive() ) );
+	if ( classicCard )
+		UpdateImagePanel( m_incapacitatedPanel, GetTerrorHudPortrait( GetCharacterIncapacitatedImage( m_character ) ),
+		                  m_alpha, IsAlive() && IsIncapacitated() );
+	else if ( m_incapacitatedPanel )
+		m_incapacitatedPanel->SetVisible( false );
 
 	if ( m_headPanel )
 	{
-		m_headPanel->SetDrawColor( IsAlive() ? Color( 255, 255, 255, 255 ) : Color( 255, 0, 0, 200 ) );
+		m_headPanel->SetDrawColor( classicCard || IsAlive() ? Color( 255, 255, 255, 255 ) : Color( 255, 0, 0, 200 ) );
 	}
 
 	if ( m_deadPanel )
 	{
-		m_deadPanel->SetVisible( !IsAlive() );
+		if ( classicCard )
+		{
+			UpdateImagePanel( m_deadPanel, "hud/l4d1/s_panel_dead", m_alpha, !IsAlive() );
+			m_deadPanel->SetDrawColor( Color( 255, 255, 255, 255 ) );
+		}
+		else
+			m_deadPanel->SetVisible( !IsAlive() );
 	}
  
 	if ( m_playerHealthPanel )
@@ -716,6 +803,19 @@ void TeamDisplayPlayer::UpdateDisplay( void )
 		m_playerHealthPanel->UpdateHealth( m_health, m_healthBuffer, m_maxHealth, m_isGoingToDie, m_isIncapacitated, m_isLocalPlayer );
 
 		Color healthColor = m_playerHealthPanel->GetCurrentHealthColor();
+		if ( classicCard && m_isLocalPlayer )
+		{
+			const char *const scratches[] = { "HealthbarTextureTop", "HealthbarTextureBottom" };
+			for ( int i = 0; i < ARRAYSIZE( scratches ); ++i )
+			{
+				vgui::ImagePanel *image = dynamic_cast<vgui::ImagePanel *>( FindChildByName( scratches[i], false ) );
+				if ( image )
+				{
+					image->SetDrawColor( healthColor );
+					image->SetVisible( IsAlive() );
+				}
+			}
+		}
 		if ( m_healthIconPanel )
 		{
 			m_healthIconPanel->SetFgColor( healthColor );
@@ -741,13 +841,7 @@ void TeamDisplayPlayer::UpdateDisplay( void )
 	newState.m_bDucking = false;
 	newState.m_bIncapacitated = IsIncapacitated();
 
-	if ( m_Cached.m_bIncapacitated != IsIncapacitated() )
-	{
-		// Load a different res file, we have changed incap states
-		InvalidateLayout( true, true );
-	}
-
-	if ( m_isLocalPlayer && pPlayer )
+	if ( m_isLocalPlayer && pPlayer && ( !classicCard || ( IsAlive() && !IsIncapacitated() ) ) )
 	{
 		newState.m_bDucking = ( pPlayer->IsDucking() || pPlayer->IsDucked() ) && 
 								( pPlayer->GetFlags() & FL_ONGROUND ) &&
@@ -835,6 +929,31 @@ void TeamDisplayPlayer::UpdateDisplay( void )
 
 	CCSWeaponInfo *pInfo;
 
+	if ( classicCard && !m_isLocalPlayer &&
+	     ( m_Cached.m_bDirty || m_Cached.m_weaponInPillsSlot != m_weaponInPillsSlot ||
+	       m_Cached.m_weaponInFirstAidSlot != m_weaponInFirstAidSlot ||
+	       m_Cached.m_weaponInGrenadeSlot != m_weaponInGrenadeSlot ) )
+	{
+		// These names resolve the original glyphs from scripts/hud_textures.txt.
+		const char *aliases[] = {
+			m_weaponInFirstAidSlot == WEAPON_FIRST_AID_KIT ? "FirstAidKit" : NULL,
+			m_weaponInPillsSlot == WEAPON_PAIN_PILLS ? "PainPills" : NULL,
+			m_weaponInGrenadeSlot == WEAPON_MOLOTOV ? "Molotov" :
+				m_weaponInGrenadeSlot == WEAPON_PIPE_BOMB ? "PipeBomb" : NULL
+		};
+		char items[4];
+		int count = 0;
+		for ( int i = 0; i < ARRAYSIZE( aliases ); ++i )
+			if ( aliases[i] )
+				if ( CHudTexture *icon = HudIcons().GetIcon( aliases[i] ) )
+					if ( icon->bRenderUsingFont )
+						items[count++] = icon->cCharacterInFont;
+		items[count] = '\0';
+		SetControlString( "Items", items );
+	}
+	if ( classicCard )
+		SetControlVisible( "Items", IsAlive() && !IsIncapacitated() );
+
 	if ( m_pPillsSlotIcon && ( m_Cached.m_bDirty || m_Cached.m_weaponInPillsSlot != m_weaponInPillsSlot ) )
 	{
 		m_pPillsSlotIcon->SetVisible( m_weaponInPillsSlot != WEAPON_NONE );
@@ -863,8 +982,10 @@ void TeamDisplayPlayer::UpdateDisplay( void )
 	{
 		SetControlString( "Status", newState.m_szStatus );
 	}
+	if ( classicCard )
+		SetControlVisible( "Status", newState.m_szStatus[0] != '\0' && IsAlive() );
 
-	if ( m_Cached.m_bDirty || m_Cached.m_bDucking != newState.m_bDucking )
+	if ( classicCard || m_Cached.m_bDirty || m_Cached.m_bDucking != newState.m_bDucking )
 	{
 		SetControlVisible( "DuckingIcon", newState.m_bDucking );
 	}

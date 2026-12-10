@@ -1,0 +1,7 @@
+terror_procedural_sky_ps20.fxc
+terror_procedural_sky_ps2x.fxc
+terror_procedural_sky_ps30.fxc
+terror_procedural_sky_vs20.fxc
+terror_procedural_clouds_ps20.fxc
+terror_procedural_clouds_ps2x.fxc
+terror_procedural_clouds_ps30.fxc

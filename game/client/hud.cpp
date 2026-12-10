@@ -26,6 +26,9 @@
 #include <vgui_controls/animationcontroller.h>
 #include <vgui/isurface.h>
 #include "hud_lcd.h"
+#ifdef TERROR
+#include "terror/UiStyleManager.h"
+#endif
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -79,7 +82,8 @@ void LoadHudTextures( CUtlDict< CHudTexture *, int >& list, char *szFilenameWith
 	}
 
 	// Failed for some reason. Delete the Key data and abort.
-	pKeyValuesData->deleteThis();
+	if ( pKeyValuesData )
+		pKeyValuesData->deleteThis();
 }
 
 //-----------------------------------------------------------------------------
@@ -97,6 +101,44 @@ void FreeHudTextureList( CUtlDict< CHudTexture *, int >& list )
 	}
 	list.RemoveAll();
 }
+
+#ifdef TERROR
+// Overlay only the selected HUD icon definitions. Keep sequel/port-specific
+// icons from the base list when the retail style does not define them.
+static void LoadStyledHudTextures( CUtlDict< CHudTexture *, int > &list )
+{
+	char file[MAX_PATH], path[MAX_PATH];
+	CUtlDict< CHudTexture *, int > styled;
+	if ( CUiStyleManager::Get().ResolveStyleResource( filesystem,
+	     "scripts/hud_textures.txt", "GAME", file, sizeof( file ) ) )
+	{
+		V_StripExtension( file, path, sizeof( path ) );
+		LoadHudTextures( styled, path, NULL );
+	}
+	const char *root = CUiStyleManager::Get().GetStyleRootName();
+	if ( root )
+	{
+		V_snprintf( path, sizeof( path ), "resource/hudstyles/%s/weapon_icons", root );
+		V_snprintf( file, sizeof( file ), "%s.txt", path );
+		if ( filesystem->FileExists( file, "GAME" ) )
+			LoadHudTextures( styled, path, NULL );
+	}
+	for ( int i = 0; i < styled.Count(); ++i )
+	{
+		CHudTexture *source = styled[i];
+		int index = list.Find( source->szShortName );
+		if ( index == list.InvalidIndex() )
+		{
+			CHudTexture *copy = new CHudTexture;
+			*copy = *source;
+			list.Insert( copy->szShortName, copy );
+		}
+		else
+			*list[index] = *source;
+	}
+	FreeHudTextureList( styled );
+}
+#endif
 
 // Globally-used fonts
 vgui::HFont g_hFontTrebuchet24 = vgui::INVALID_FONT;
@@ -1118,6 +1160,9 @@ void CHudIcons::Init()
 
 	// check to see if we have sprites for this res; if not, step down
 	LoadHudTextures( textureList, "scripts/hud_textures", NULL );
+#ifdef TERROR
+	LoadStyledHudTextures( textureList );
+#endif
 	LoadHudTextures( textureList, "scripts/mod_textures", NULL );
 
 	int c = textureList.Count();
@@ -1209,6 +1254,9 @@ void CHudIcons::SetupNewHudTexture( CHudTexture *t )
 	if ( t->bRenderUsingFont )
 	{
 		vgui::HScheme scheme = vgui::scheme()->GetScheme( "ClientScheme" );
+#ifdef TERROR
+		scheme = GetTerrorHudScheme( scheme );
+#endif
 		t->hFont = vgui::scheme()->GetIScheme(scheme)->GetFont( t->szTextureFile, true );
 		t->rc.top = 0;
 		t->rc.left = 0;
@@ -1223,6 +1271,10 @@ void CHudIcons::SetupNewHudTexture( CHudTexture *t )
 
 		int wide, tall;
 		vgui::surface()->DrawGetTextureSize( t->textureId, wide, tall );
+#ifdef TERROR
+		wide = MAX( 1, wide );
+		tall = MAX( 1, tall );
+#endif
 
 		t->texCoords[ 0 ] = (float)(t->rc.left + 0.5f) / (float)wide;
 		t->texCoords[ 1 ] = (float)(t->rc.top + 0.5f) / (float)tall;
@@ -1246,6 +1298,9 @@ void CHudIcons::RefreshHudTextures()
 
 	// check to see if we have sprites for this res; if not, step down
 	LoadHudTextures( textureList, "scripts/hud_textures", NULL );
+#ifdef TERROR
+	LoadStyledHudTextures( textureList );
+#endif
 	LoadHudTextures( textureList, "scripts/mod_textures", NULL );
 
 	// fix up all the texture icons first
@@ -1257,7 +1312,28 @@ void CHudIcons::RefreshHudTextures()
 
 		CHudTexture *icon = GetIcon( tex->szShortName );
 		if ( !icon )
+		{
+#ifdef TERROR
+			AddSearchableHudIconToList( *tex );
+#endif
 			continue;
+		}
+
+#ifdef TERROR
+		// Existing HUD owners keep their CHudTexture pointers across a style
+		// switch, even when an authored icon changes from a sprite to a glyph.
+		if ( icon->bRenderUsingFont != tex->bRenderUsingFont )
+		{
+			if ( !icon->bRenderUsingFont && icon->textureId > 0 )
+				vgui::surface()->DestroyTextureID( icon->textureId );
+			*icon = *tex;
+			icon->bPrecached = false;
+			SetupNewHudTexture( icon );
+			continue;
+		}
+		icon->cCharacterInFont = tex->cCharacterInFont;
+		icon->bPrecached = false;
+#endif
 
 		// Update file
 		Q_strncpy( icon->szTextureFile, tex->szTextureFile, sizeof( icon->szTextureFile ) );
@@ -1273,6 +1349,10 @@ void CHudIcons::RefreshHudTextures()
 			// Get new texture dimensions in case it changed
 			int wide, tall;
 			vgui::surface()->DrawGetTextureSize( icon->textureId, wide, tall );
+#ifdef TERROR
+			wide = MAX( 1, wide );
+			tall = MAX( 1, tall );
+#endif
 
 			// Assign coords
 			icon->texCoords[ 0 ] = (float)(icon->rc.left + 0.5f) / (float)wide;
@@ -1286,6 +1366,9 @@ void CHudIcons::RefreshHudTextures()
 
 	// fixup all the font icons
 	vgui::HScheme scheme = vgui::scheme()->GetScheme( "ClientScheme" );
+#ifdef TERROR
+	scheme = GetTerrorHudScheme( scheme );
+#endif
 	for (int i = m_Icons.First(); m_Icons.IsValidIndex(i); i = m_Icons.Next(i))
 	{
 		CHudTexture *icon = m_Icons[i];

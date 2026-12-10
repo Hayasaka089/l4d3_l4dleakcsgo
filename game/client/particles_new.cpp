@@ -78,7 +78,7 @@ CNewParticleEffect::CNewParticleEffect( CBaseEntity *pOwner, int nPrecacheIndex 
 	Construct();
 }
 
-static ConVar cl_aggregate_particles( "cl_aggregate_particles", "1" );
+static ConVar cl_aggregate_particles( "cl_aggregate_particles", "1" , FCVAR_RELEASE);
 
 CNewParticleEffect *CNewParticleEffect::CreateOrAggregate( CBaseEntity *pOwner, CParticleSystemDefinition *pDef,
 																	 Vector const &vecAggregatePosition, const char *pDebugName,

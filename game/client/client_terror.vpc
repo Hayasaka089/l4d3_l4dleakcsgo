@@ -84,16 +84,10 @@ $Project "Client (Terror)"
 		$Folder "Weapons"
 		{
 			$File "$SRCDIR\game\shared\terror\weapons\flare.cpp"
-			{
-				$Configuration "Debug" { $ExcludedFromBuild "Yes" }
-				$Configuration "Release" { $ExcludedFromBuild "Yes" }
-			}
+
 			$File "$SRCDIR\game\shared\terror\weapons\flare.h"
 			$File "$SRCDIR\game\shared\terror\weapons\flash.cpp"
-			{
-				$Configuration "Debug" { $ExcludedFromBuild "Yes" }
-				$Configuration "Release" { $ExcludedFromBuild "Yes" }
-			}
+
 			$File "$SRCDIR\game\shared\terror\weapons\flash.h"
 			$File "$SRCDIR\game\shared\terror\weapons\lawrocket.cpp"
 			{
@@ -102,22 +96,13 @@ $Project "Client (Terror)"
 			}
 			$File "$SRCDIR\game\shared\terror\weapons\lawrocket.h"
 			$File "$SRCDIR\game\shared\terror\weapons\lawrocketlauncher.cpp"
-			{
-				$Configuration "Debug" { $ExcludedFromBuild "Yes" }
-				$Configuration "Release" { $ExcludedFromBuild "Yes" }
-			}
+
 			$File "$SRCDIR\game\shared\terror\weapons\lawrocketlauncher.h"
 			$File "$SRCDIR\game\shared\terror\weapons\machinegun.cpp"
-			{
-				$Configuration "Debug" { $ExcludedFromBuild "Yes" }
-				$Configuration "Release" { $ExcludedFromBuild "Yes" }
-			}
+
 			$File "$SRCDIR\game\shared\terror\weapons\machinegun.h"
 			$File "$SRCDIR\game\shared\terror\weapons\survivorfist.cpp"
-			{
-				$Configuration "Debug" { $ExcludedFromBuild "Yes" }
-				$Configuration "Release" { $ExcludedFromBuild "Yes" }
-			}
+
 			$File "$SRCDIR\game\shared\terror\weapons\survivorfist.h"
 		}
 
@@ -132,6 +117,14 @@ $Project "Client (Terror)"
     $File "c_spatialentity.h"
     $File "spatialentitymgr.h"
   }
+	$Folder "Procedural Sky"
+	{
+		$File "terror\c_env_procedural_sky.cpp"
+		$File "terror\c_env_procedural_sky.h"
+		$File "terror\procedural_sky_hosek_wilkie.cpp"
+		$File "terror\procedural_sky_hosek_wilkie.h"
+		$File "$SRCDIR\game\shared\terror\procedural_sky_shared.h"
+	}
 	$Folder "Cascaded Shadows"
 	{
 		$File "c_env_cascade_light.cpp"
@@ -498,7 +491,7 @@ $Project "Client (Terror)"
 
 			$File	"terror\terrorclientmode.cpp"
 
-			$File	"terror\terrorclientmode.h"
+				$File	"terror\terrorclientmode.h"				$File	"terror\UiStyleManager.cpp"				$File	"terror\UiStyleManager.h"
 
 			$File	"$SRCDIR\game\shared\terror\terrorgamemovement.cpp"
 

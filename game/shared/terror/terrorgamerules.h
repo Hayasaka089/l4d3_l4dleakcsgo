@@ -237,6 +237,41 @@ public:
 	void ClearSacrificeEscapees( void );
 #endif
 
+	// Synchronized cinematic cameras. Network fields and shot profiles follow the
+	// historical L4D3 implementation so every client evaluates the same camera.
+	enum CinematicShot
+	{
+		CINEMATIC_SHOT_HEADSHOT,
+		CINEMATIC_SHOT_SKEET,
+		CINEMATIC_SHOT_CHARGER_LEVEL,
+		CINEMATIC_SHOT_CHARGER_RAM,
+		CINEMATIC_SHOT_CHARGER_INSTA,
+		CINEMATIC_SHOT_BOOMER,
+		CINEMATIC_SHOT_EXPLOSION,
+		CINEMATIC_SHOT_WITCH_CROWN,
+		CINEMATIC_SHOT_HUNTER_POUNCE,
+		CINEMATIC_SHOT_COUNT
+	};
+	bool IsCinematicCameraActive() const;
+	float GetCinematicCameraFOV( float phase ) const;
+	CNetworkVar( int, m_nCinematicShot );
+	CNetworkVar( int, m_nCinematicAngle );
+	Vector GetCinematicCameraPosition( const Vector &focus, float phase ) const;
+	Vector GetCinematicFocus() const;
+	bool GetCinematicShooterView( float phase, Vector &origin, Vector &focus ) const;
+#ifdef CLIENT_DLL
+	bool IsCinematicActorReplayed( const CBaseEntity *actor ) const;
+#endif
+	CNetworkVar( float, m_flCinematicStart );
+	CNetworkVar( float, m_flCinematicEnd );
+	CNetworkVector( m_vecCinematicFocus );
+	CNetworkVector( m_vecCinematicDirection );
+	CNetworkHandle( CBaseEntity, m_hCinematicSubject );
+	CNetworkHandle( CBaseEntity, m_hCinematicReplay );
+	CNetworkHandle( CBaseEntity, m_hCinematicReplayPartner );
+	CNetworkHandle( CBaseEntity, m_hCinematicPartner );
+	CNetworkVector( m_vecCinematicSubjectStart );
+
 #ifdef CLIENT_DLL
 	DECLARE_CLIENTCLASS_NOBASE(); // This makes datatables able to access our private vars.
 
@@ -318,6 +353,83 @@ public:
 public:
 #if !defined(NO_STEAM)
 	STEAM_GAMESERVER_CALLBACK( CTerrorGameRules, OnGSGetGameplayStatsResponse, GSGameplayStats_t, m_CallbackGSGetGameplayStatsResponse );
+#endif
+
+#ifndef CLIENT_DLL
+	bool IsCinematicCameraEnabled() const;
+	enum CinematicPriority
+	{
+		CINEMATIC_NORMAL,
+		CINEMATIC_HIGH,
+		CINEMATIC_HIGHEST,
+		CINEMATIC_PRIORITY_COUNT
+	};
+	struct CinematicImpact
+	{
+		bool bullet = false;
+		Vector origin = vec3_origin;
+		Vector source = vec3_origin;
+		int bloodColor = 0;
+		char sound[128] = {};
+		char particle[128] = {};
+		QAngle angles = vec3_angle;
+	};
+	void QueueCinematicCamera( CinematicPriority priority, CinematicShot shot, const Vector &focus, const Vector &direction,
+	                           CBaseEntity *subject = NULL, CBaseEntity *partner = NULL,
+	                           const CinematicImpact *impact = NULL );
+	void UpdateCinematicQueue();
+	struct CinematicCandidate
+	{
+		int tick = -1;
+		CinematicShot shot = CINEMATIC_SHOT_HEADSHOT;
+		Vector focus;
+		Vector direction;
+		EHANDLE subject, partner;
+		Vector subjectStart, partnerStart;
+		CinematicImpact impact;
+	};
+	bool StartCinematicCamera( const CinematicCandidate &candidate );
+	CinematicCandidate m_cinematicCandidates[CINEMATIC_PRIORITY_COUNT];
+	enum { CINEMATIC_HISTORY_FRAMES = 12, CINEMATIC_REPLAY_POSE_PARAMETERS = 24 };
+	struct CinematicFrame
+	{
+		float time;
+		Vector origin;
+		QAngle angles;
+		int sequence;
+		float cycle;
+		float pose[CINEMATIC_REPLAY_POSE_PARAMETERS] = {};
+	};
+	struct CinematicTrack
+	{
+		EHANDLE subject;
+		int model = 0;
+		int next = 0;
+		int count = 0;
+		CinematicFrame frames[CINEMATIC_HISTORY_FRAMES];
+	};
+	void RecordCinematicHistory();
+	void StartCinematicReplay( const CinematicCandidate &candidate );
+	void UpdateCinematicReplay();
+	void ClearCinematicReplay();
+	struct CinematicPlayback
+	{
+		CinematicFrame frames[CINEMATIC_HISTORY_FRAMES];
+		int count = 0;
+	};
+	CBaseEntity *CreateCinematicReplayActor( CBaseEntity *entity, const Vector &start,
+	                                         float eventTime, CinematicPlayback &playback );
+	void UpdateCinematicReplayActor( CBaseEntity *entity, const CinematicPlayback &playback, float time );
+	CinematicTrack m_cinematicHistory[MAX_PLAYERS + 1];
+	CinematicPlayback m_cinematicReplay, m_cinematicReplayPartner;
+	float m_flCinematicReplayEventTime = 0.0f;
+	CinematicImpact m_cinematicReplayImpact;
+	float m_flNextCinematicSample = 0.0f;
+	void EndCinematicCamera();
+	double m_flNextCinematicRealtime;
+	float m_flCinematicAppliedTimescale;
+	float m_flCinematicReleaseTime = 0.0f;
+	bool m_bCinematicReleasing = false;
 #endif
 
 private:

@@ -39,6 +39,12 @@
 	#include "nextbotmanager.h"
 	#include "zombiebot/infected/infected.h"
 	#include "in_buttons.h"
+		#include "game_timescale_shared.h"
+		#include "datacache/imdlcache.h"
+		#include "particle_parse.h"
+		#include "te_effect_dispatch.h"
+		#include "engine/IEngineSound.h"
+		#include "terror/LogicDayNightCycleManager.h"
 	#include "props.h"
 	#include "weapons/terrorgun.h"
 	#include "eventqueue.h"
@@ -72,6 +78,64 @@
 ConVar sv_gametypes( "sv_gametypes", "", FCVAR_RELEASE, "Allowable game types, usually set on server launch command line." );
 ConVar mp_roundlimit( "mp_roundlimit", "3", FCVAR_RELEASE, "Maximum number of rounds" );
 #endif
+
+// L4D3: proximity voice uses the native L4D voice helper and existing engine mixer.
+ConVar sv_voice_proximity( "sv_voice_proximity", "0", FCVAR_REPLICATED | FCVAR_RELEASE,
+    "0=normal, 1=proximity, 2=proximity with dead teammate echo.", true, 0.0f, true, 2.0f );
+ConVar sv_voice_proximity_range( "sv_voice_proximity_range", "1500", FCVAR_REPLICATED | FCVAR_RELEASE,
+    "Maximum proximity voice distance.", true, 64.0f, true, 10000.0f );
+ConVar sv_voice_dead_echo_delay( "sv_voice_dead_echo_delay", "0.18", FCVAR_REPLICATED | FCVAR_RELEASE,
+    "Dead voice echo delay.", true, 0.05f, true, 0.5f );
+ConVar sv_voice_dead_echo_gain( "sv_voice_dead_echo_gain", "0.3", FCVAR_REPLICATED | FCVAR_RELEASE,
+    "Dead voice echo gain.", true, 0.0f, true, 0.6f );
+
+// L4D3 optional survivor rules. Defaults retain native L4D2 behavior.
+ConVar sv_thirdpersonshoulder( "sv_thirdpersonshoulder", "0", FCVAR_REPLICATED | FCVAR_NOTIFY | FCVAR_RELEASE,
+    "Use the survivor shoulder camera.", true, 0.0f, true, 1.0f );
+ConVar sv_thirdpersonshoulder_distance( "sv_thirdpersonshoulder_distance", "85", FCVAR_REPLICATED | FCVAR_RELEASE,
+    "Survivor shoulder camera distance.", true, 24.0f, true, 120.0f );
+ConVar sv_thirdpersonshoulder_offset( "sv_thirdpersonshoulder_offset", "24", FCVAR_REPLICATED | FCVAR_RELEASE,
+    "Survivor shoulder camera lateral offset.", true, -32.0f, true, 32.0f );
+ConVar sv_thirdpersonshoulder_height( "sv_thirdpersonshoulder_height", "8", FCVAR_REPLICATED | FCVAR_RELEASE,
+    "Survivor shoulder camera vertical offset.", true, 0.0f, true, 24.0f );
+ConVar survivor_hitgroup_damage( "survivor_hitgroup_damage", "0", FCVAR_REPLICATED | FCVAR_RELEASE,
+    "Scale survivor bullet damage by hitgroup: head 4, stomach 1.25, legs 0.75, other 1.", true, 0.0f, true, 1.0f );
+ConVar survivor_permanent_death( "survivor_permanent_death", "0", FCVAR_REPLICATED | FCVAR_RELEASE,
+    "Keep dead survivors dead across campaign chapters.", true, 0.0f, true, 1.0f );
+ConVar director_allow_cs_weapons( "director_allow_cs_weapons", "1", FCVAR_REPLICATED | FCVAR_RELEASE,
+    "Allow Counter-Strike weapons in campaigns that support them.", true, 0.0f, true, 1.0f );
+#ifdef GAME_DLL
+static void OnCinematicCameraSettingChanged( IConVar *variable, const char *, float previousValue )
+{
+	const CTerrorGameRules *rules = TerrorGameRules();
+	if ( previousValue != 0.0f && rules && rules->IsCinematicCameraActive() )
+	{
+		const ConVarRef value( variable );
+		if ( !value.GetBool() )
+			variable->SetValue( previousValue );
+	}
+}
+
+static ConVar director_cinematic_camera( "director_cinematic_camera", "0", FCVAR_REPLICATED | FCVAR_RELEASE,
+	"Enable synchronized cinematic cameras for special kills.", OnCinematicCameraSettingChanged );
+static ConVar director_cinematic_duration( "director_cinematic_duration", "4.0", FCVAR_RELEASE,
+	"Duration of a cinematic in real seconds.", true, 0.5f, true, 10.0f );
+static ConVar director_cinematic_timescale( "director_cinematic_timescale", "0.25", FCVAR_RELEASE,
+	"Simulation speed during a cinematic.", true, 0.1f, true, 1.0f );
+static ConVar director_cinematic_cooldown( "director_cinematic_cooldown", "35", FCVAR_RELEASE,
+	"Minimum real seconds between cinematics.", true, 0.0f, true, 300.0f );
+#endif
+ConVar survivor_friendly_fire_mode( "survivor_friendly_fire_mode", "1", FCVAR_REPLICATED | FCVAR_RELEASE,
+    "Friendly fire: 0=off, 1=all, 2=gunfire, 3=fire, 4=explosions.", true, 0.0f, true, 4.0f );
+ConVar survivor_set_override( "survivor_set_override", "0", FCVAR_REPLICATED | FCVAR_RELEASE,
+    "Select the survivor cast before starting a map: 0=campaign, 1=L4D1, 2=L4D2.", true, 0.0f, true, 2.0f );
+
+ConVar survivor_can_be_incapacitated( "survivor_can_be_incapacitated", "1", FCVAR_REPLICATED | FCVAR_RELEASE,
+    "Allow survivor incapacitation instead of immediate death.", true, 0.0f, true, 1.0f );
+ConVar survivor_can_hang( "survivor_can_hang", "1", FCVAR_REPLICATED | FCVAR_RELEASE,
+    "Allow survivors to catch ledges.", true, 0.0f, true, 1.0f );
+ConVar survivor_limp_enabled( "survivor_limp_enabled", "1", FCVAR_REPLICATED | FCVAR_RELEASE,
+    "Apply health-dependent survivor movement penalties.", true, 0.0f, true, 1.0f );
 
 ConVar vs_survival_bonus( "vs_survival_bonus", "25", FCVAR_CHEAT | FCVAR_REPLICATED, "Bonus score per survivor for completing a chapter" );
 ConVar vs_incap_bonus( "vs_incap_bonus", "10", FCVAR_CHEAT | FCVAR_REPLICATED, "Bonus score for infected, per incap in a chapter" );
@@ -122,6 +186,31 @@ static void SendProxy_String_tToString( const SendProp *pProp, const void *pStru
 
 //--------------------------------------------------------------------------------------------------------
 BEGIN_NETWORK_TABLE_NOBASE( CTerrorGameRules, DT_TerrorGameRules )
+	#ifdef CLIENT_DLL
+		RecvPropInt( RECVINFO( m_nCinematicShot ) ),
+		RecvPropInt( RECVINFO( m_nCinematicAngle ) ),
+		RecvPropFloat( RECVINFO( m_flCinematicStart ) ),
+		RecvPropFloat( RECVINFO( m_flCinematicEnd ) ),
+		RecvPropVector( RECVINFO( m_vecCinematicFocus ) ),
+		RecvPropVector( RECVINFO( m_vecCinematicDirection ) ),
+		RecvPropEHandle( RECVINFO( m_hCinematicSubject ) ),
+		RecvPropEHandle( RECVINFO( m_hCinematicReplay ) ),
+		RecvPropEHandle( RECVINFO( m_hCinematicReplayPartner ) ),
+		RecvPropEHandle( RECVINFO( m_hCinematicPartner ) ),
+		RecvPropVector( RECVINFO( m_vecCinematicSubjectStart ) ),
+	#else
+		SendPropInt( SENDINFO( m_nCinematicShot ), 4, SPROP_UNSIGNED ),
+		SendPropInt( SENDINFO( m_nCinematicAngle ), 2, SPROP_UNSIGNED ),
+		SendPropFloat( SENDINFO( m_flCinematicStart ), 0, SPROP_NOSCALE ),
+		SendPropFloat( SENDINFO( m_flCinematicEnd ), 0, SPROP_NOSCALE ),
+		SendPropVector( SENDINFO( m_vecCinematicFocus ), -1, SPROP_COORD ),
+		SendPropVector( SENDINFO( m_vecCinematicDirection ), -1, SPROP_NOSCALE ),
+		SendPropEHandle( SENDINFO( m_hCinematicSubject ) ),
+		SendPropEHandle( SENDINFO( m_hCinematicReplay ) ),
+		SendPropEHandle( SENDINFO( m_hCinematicReplayPartner ) ),
+		SendPropEHandle( SENDINFO( m_hCinematicPartner ) ),
+		SendPropVector( SENDINFO( m_vecCinematicSubjectStart ), -1, SPROP_COORD ),
+	#endif
 	#ifdef CLIENT_DLL
 		RecvPropBool( RECVINFO( m_bFreezePeriod ) ),
 		RecvPropInt( RECVINFO( m_iRoundTime ) ),
@@ -222,6 +311,128 @@ BEGIN_NETWORK_TABLE_NOBASE( CTerrorGameRules, DT_TerrorGameRules )
 		SendPropArray( SendPropString( SENDINFO_ARRAY( m_szScriptedHUDStringSet ) ), m_szScriptedHUDStringSet ),
 	#endif
 END_NETWORK_TABLE()
+
+//--------------------------------------------------------------------------------------------------------
+bool CTerrorGameRules::IsCinematicCameraActive() const
+{
+	return m_flCinematicEnd > m_flCinematicStart && gpGlobals->curtime < m_flCinematicEnd;
+}
+
+#ifdef CLIENT_DLL
+bool CTerrorGameRules::IsCinematicActorReplayed( const CBaseEntity *actor ) const
+{
+	if ( !actor || !IsCinematicCameraActive() )
+		return false;
+	C_BaseEntity *replay = m_hCinematicSubject.Get() == actor ? m_hCinematicReplay.Get() :
+	    ( m_hCinematicPartner.Get() == actor ? m_hCinematicReplayPartner.Get() : NULL );
+	return replay && !replay->IsDormant();
+}
+#endif
+
+Vector CTerrorGameRules::GetCinematicFocus() const
+{
+	const Vector focus = m_vecCinematicFocus;
+	CBaseEntity *subject = m_hCinematicSubject.Get();
+	if ( !subject || !subject->IsAlive() )
+		return focus;
+#ifdef CLIENT_DLL
+	if ( subject->IsDormant() )
+		return focus;
+#endif
+	const Vector displacement = subject->WorldSpaceCenter() - m_vecCinematicSubjectStart.Get();
+	return displacement.LengthSqr() < Square( 192.0f ) ? focus + displacement : focus;
+}
+
+namespace
+{
+struct CinematicShotProfile
+{
+	float startDistance, endDistance;
+	float startHeight, endHeight;
+	float startOrbit, endOrbit;
+	float startFOV, endFOV;
+};
+const CinematicShotProfile s_cinematicShots[] = {
+	{  86,  72, 15, 12, -0.38f, -0.18f, 57, 52 }, // Headshot push-in
+	{ 128, 117, 25, 20, -0.52f, -0.27f, 65, 61 }, // Skeet side tracking
+	{ 126, 112, 16, 20, -0.48f, -0.21f, 66, 62 }, // Stopped charge
+	{ 165, 184, 36, 48, -0.70f, -0.22f, 72, 77 }, // Ram pull-back
+	{ 148, 174, 54, 68, -0.52f,  0.22f, 72, 76 }, // Carry kill
+	{ 146, 176, 42, 62, -0.65f,  0.32f, 73, 78 }, // Entire team in the spray
+	{ 200, 232, 60, 86, -0.35f,  0.38f, 77, 82 }, // Explosion reveal
+	{ 108,  82, 22, 14, -0.55f, -0.20f, 63, 54 }, // Witch crown
+	{ 158, 130, 48, 26, -0.65f, -0.25f, 73, 64 }, // Hunter landing
+};
+COMPILE_TIME_ASSERT( ARRAYSIZE( s_cinematicShots ) == CTerrorGameRules::CINEMATIC_SHOT_COUNT );
+
+Vector CinematicShotPosition( int shot, const Vector &focus, const Vector &axis, float phase )
+{
+	const CinematicShotProfile &profile = s_cinematicShots[shot];
+	const Vector side( -axis.y, axis.x, 0.0f );
+	const float blend = SimpleSpline( phase );
+	const float orbit = Lerp( blend, profile.startOrbit, profile.endOrbit );
+	const float distance = Lerp( blend, profile.startDistance, profile.endDistance );
+	return focus + ( side * cosf( orbit ) + axis * sinf( orbit ) ) * distance +
+	       Vector( 0, 0, Lerp( blend, profile.startHeight, profile.endHeight ) );
+}
+}
+
+Vector CTerrorGameRules::GetCinematicCameraPosition( const Vector &focus, float phase ) const
+{
+	const int shot = clamp( int( m_nCinematicShot ), 0, int( CINEMATIC_SHOT_COUNT ) - 1 );
+	return CinematicShotPosition( shot, focus, m_vecCinematicDirection.Get(), phase );
+}
+
+float CTerrorGameRules::GetCinematicCameraFOV( float phase ) const
+{
+	const int shot = clamp( int( m_nCinematicShot ), 0, int( CINEMATIC_SHOT_COUNT ) - 1 );
+	const CinematicShotProfile &profile = s_cinematicShots[shot];
+	return Lerp( SimpleSpline( phase ), profile.startFOV, profile.endFOV );
+}
+
+bool CTerrorGameRules::GetCinematicShooterView( float phase, Vector &origin, Vector &focus ) const
+{
+	if ( phase < 0.60f || m_nCinematicShot > CINEMATIC_SHOT_CHARGER_LEVEL )
+		return false;
+
+	CBaseEntity *shooter = m_hCinematicPartner.Get();
+	if ( !shooter || !shooter->IsAlive() )
+		return false;
+#ifdef CLIENT_DLL
+	if ( shooter->IsDormant() )
+		return false;
+#endif
+
+	focus = Lerp( 0.50f, shooter->WorldSpaceCenter(), shooter->EyePosition() );
+	Vector forward = m_vecCinematicFocus.Get() - focus;
+	forward.z = 0.0f;
+	if ( VectorNormalize( forward ) <= 0.0f )
+		return false;
+
+	const int variant = clamp( int( m_nCinematicAngle ), 0, 3 );
+	const float preferredSide = ( variant & 1 ) ? -1.0f : 1.0f;
+	const Vector side( -forward.y, forward.x, 0.0f );
+	const bool profile = variant >= 2;
+	const float drift = SimpleSpline( RemapValClamped( phase, 0.60f, 1.0f, 0.0f, 1.0f ) );
+	const Vector extent( 4, 4, 4 );
+	for ( int sign = 1; sign >= -1; sign -= 2 )
+	{
+		const float forwardDistance = profile ? 20.0f : 72.0f;
+		const float sideDistance = profile ? Lerp( drift, 112.0f, 104.0f ) : Lerp( drift, 78.0f, 70.0f );
+		const Vector target = focus + forward * forwardDistance +
+		                      side * ( preferredSide * sign * sideDistance ) + Vector( 0, 0, profile ? 2.0f : 7.0f );
+		trace_t trace;
+		UTIL_TraceHull( focus, target, -extent, extent, MASK_SOLID_BRUSHONLY, shooter, COLLISION_GROUP_NONE, &trace );
+		if ( !trace.startsolid && trace.fraction >= 0.75f )
+		{
+			origin = trace.endpos;
+			// Include the extended weapon and leave space in the firing direction.
+			focus += forward * 16.0f;
+			return true;
+		}
+	}
+	return false;
+}
 
 //--------------------------------------------------------------------------------------------------------
 LINK_ENTITY_TO_CLASS( terror_gamerules, CTerrorGameRulesProxy );
@@ -479,7 +690,19 @@ CTerrorGameRules::CTerrorGameRules()
 :	m_CallbackGSGetGameplayStatsResponse( this, &CTerrorGameRules::OnGSGetGameplayStatsResponse )
 #endif
 {
+	m_flCinematicStart = m_flCinematicEnd = 0.0f;
+	m_nCinematicShot = CINEMATIC_SHOT_HEADSHOT;
+	m_nCinematicAngle = 0;
+	m_vecCinematicFocus = vec3_origin;
+	m_vecCinematicDirection = vec3_origin;
+	m_hCinematicSubject = NULL;
+	m_hCinematicReplay = NULL;
+	m_hCinematicReplayPartner = NULL;
+	m_hCinematicPartner = NULL;
+	m_vecCinematicSubjectStart = vec3_origin;
 #ifdef GAME_DLL
+	m_flNextCinematicRealtime = 0.0;
+	m_flCinematicAppliedTimescale = 0.0f;
 	m_flRestartRoundTime = 0.0f; // Don't actually restart the round
 
 	m_hSurvivalExploiter = NULL;
@@ -919,36 +1142,28 @@ ConVar fall_speed_safe( "fall_speed_safe", "560", FCVAR_NONE, "", false, 0, fals
 
 	class CVoiceGameMgrHelper : public IVoiceGameMgrHelper
 	{
-		float m_lastPASUpdate;
-		EHANDLE m_lastTalker;
-		CPlayerBitVec m_playerbits;
-
 	public:
 		virtual bool CanPlayerHearPlayer( CBasePlayer *pListener, CBasePlayer *pTalker, bool &bProximity )
 		{
 			bProximity = false;
-
-			return ( pListener->InSameTeam( pTalker ) );
-
-			// Zombies will play a growl for all non-zombies to hear instead
-	/*		if ( pTalker->GetTeamNumber() == TEAM_ZOMBIE && pListener->GetTeamNumber() != TEAM_ZOMBIE )
-			{
-				bProximity = false;
+			if ( !pListener || !pTalker )
 				return false;
-			}
-
-			// Cache off the player bits, so we don't compute extra data
-			if ( m_lastPASUpdate != gpGlobals->curtime || pTalker != m_lastTalker )
-			{
-				m_lastPASUpdate = gpGlobals->curtime;
-				m_lastTalker = pTalker;
-				engine->Message_DetermineMulticastRecipients( true, pTalker->GetAbsOrigin(), m_playerbits );
-			}
-
-			bProximity = pTalker->IsAlive() && ToTerrorPlayer(pListener)->GetClientSettings()->GetInt( "voice_spatialize", 0 );
-
-			int index = pListener->entindex() - 1;
-			return m_playerbits.IsBitSet( index );*/
+			// Normal mode retains the original L4D2 team policy.
+			const int mode = sv_voice_proximity.GetInt();
+			if ( mode == 0 )
+				return pListener->InSameTeam( pTalker );
+			if ( !pListener->InSameTeam( pTalker ) )
+				return false;
+			if ( !pTalker->IsAlive() )
+				return mode == 2;
+			if ( !pListener->IsAlive() )
+				return false;
+			const float distance = sv_voice_proximity_range.GetFloat();
+			const Vector delta = pListener->EyePosition() - pTalker->EyePosition();
+			if ( !IsFinite( distance ) || !delta.IsValid() || delta.LengthSqr() > distance * distance )
+				return false;
+			bProximity = true;
+			return true;
 		}
 	};
 	CVoiceGameMgrHelper g_VoiceGameMgrHelper;
@@ -1566,6 +1781,7 @@ ConVar fall_speed_safe( "fall_speed_safe", "560", FCVAR_NONE, "", false, 0, fals
 	//--------------------------------------------------------------------------------------------------------
 	void CTerrorGameRules::RestartRound( void )
 	{
+		EndCinematicCamera();
 		// Reset game variables
 		m_flIntermissionEndTime = 0;
 		m_flRestartRoundTime = 0.0;
@@ -1947,8 +2163,359 @@ ConVar fall_speed_safe( "fall_speed_safe", "560", FCVAR_NONE, "", false, 0, fals
 	};
 
 	//--------------------------------------------------------------------------------------------------------
-	void CTerrorGameRules::Think( void )
+	#ifndef CLIENT_DLL
+bool CTerrorGameRules::IsCinematicCameraEnabled() const
+{
+	return director_cinematic_camera.GetBool();
+}
+
+void CTerrorGameRules::QueueCinematicCamera( CinematicPriority priority, CinematicShot shot, const Vector &focus, const Vector &direction,
+                                            CBaseEntity *subject, CBaseEntity *partner,
+                                            const CinematicImpact *impact )
+{
+	if ( !IsCinematicCameraEnabled() || m_flCinematicEnd > 0.0f ||
+	     Plat_FloatTime() < m_flNextCinematicRealtime || IsInIntro() || IsTransitioningToNextMap() ||
+	     static_cast<unsigned>( priority ) >= CINEMATIC_PRIORITY_COUNT ||
+	     static_cast<unsigned>( shot ) >= CINEMATIC_SHOT_COUNT || !focus.IsValid() || !direction.IsValid() )
+		return;
+
+	CinematicCandidate &candidate = m_cinematicCandidates[priority];
+	if ( candidate.tick >= 0 )
+		return;
+	candidate.tick = gpGlobals->tickcount;
+	candidate.shot = shot;
+	candidate.focus = focus;
+	candidate.direction = direction;
+	candidate.subject = subject;
+	candidate.subjectStart = subject ? subject->WorldSpaceCenter() : vec3_origin;
+	candidate.partner = subject != partner ? partner : NULL;
+	candidate.partnerStart = partner ? partner->WorldSpaceCenter() : vec3_origin;
+	candidate.impact = impact ? *impact : CinematicImpact();
+}
+
+void CTerrorGameRules::UpdateCinematicQueue()
+{
+	// The current tick can still submit events. Resolve the oldest closed tick first.
+	int oldestTick = gpGlobals->tickcount;
+	for ( int i = 0; i < CINEMATIC_PRIORITY_COUNT; ++i )
 	{
+		const int tick = m_cinematicCandidates[i].tick;
+		if ( tick >= 0 && tick < oldestTick )
+			oldestTick = tick;
+	}
+	if ( oldestTick == gpGlobals->tickcount )
+		return;
+
+	for ( int i = CINEMATIC_HIGHEST; i >= CINEMATIC_NORMAL; --i )
+	{
+		CinematicCandidate &candidate = m_cinematicCandidates[i];
+		if ( candidate.tick != oldestTick )
+			continue;
+		candidate.tick = -1;
+		if ( StartCinematicCamera( candidate ) )
+		{
+			for ( int pending = 0; pending < CINEMATIC_PRIORITY_COUNT; ++pending )
+				m_cinematicCandidates[pending].tick = -1;
+			return;
+		}
+	}
+}
+
+static ConVar director_cinematic_replay( "director_cinematic_replay", "1", FCVAR_RELEASE,
+                                         "Replay the main actor visually before a live cinematic shot." );
+
+void CTerrorGameRules::RecordCinematicHistory()
+{
+	if ( !IsCinematicCameraEnabled() || !director_cinematic_replay.GetBool() ||
+	     gpGlobals->curtime < m_flNextCinematicSample )
+		return;
+	m_flNextCinematicSample = gpGlobals->curtime + 0.04f;
+	for ( int i = 1; i <= MIN( MAX_PLAYERS, gpGlobals->maxClients ); ++i )
+	{
+		CTerrorPlayer *player = ToTerrorPlayer( UTIL_PlayerByIndex( i ) );
+		CinematicTrack &track = m_cinematicHistory[i];
+		// Retain the last living samples until the next tick selects the death shot.
+		if ( !player || !player->IsAlive() || player->IsGhost() || player->GetModelIndex() <= 0 )
+			continue;
+		CStudioHdr *hdr = player->GetModelPtr();
+		if ( !hdr )
+			continue;
+		if ( track.subject.Get() != player || track.model != player->GetModelIndex() ||
+		     ( track.count > 0 && ( player->GetAbsOrigin() -
+		       track.frames[( track.next + CINEMATIC_HISTORY_FRAMES - 1 ) % CINEMATIC_HISTORY_FRAMES].origin ).LengthSqr() >
+		       Square( 96.0f ) ) )
+		{
+			track.subject = player;
+			track.model = player->GetModelIndex();
+			track.count = 0;
+		}
+		CinematicFrame &frame = track.frames[track.next];
+		frame.time = gpGlobals->curtime;
+		frame.origin = player->GetAbsOrigin();
+		frame.angles = player->GetAbsAngles();
+		frame.sequence = player->GetSequence();
+		frame.cycle = player->GetCycle();
+		const int count = MIN( int( CINEMATIC_REPLAY_POSE_PARAMETERS ), hdr->GetNumPoseParameters() );
+		for ( int pose = 0; pose < count; ++pose )
+			frame.pose[pose] = player->GetPoseParameter( pose );
+		track.next = ( track.next + 1 ) % CINEMATIC_HISTORY_FRAMES;
+		track.count = MIN( track.count + 1, int( CINEMATIC_HISTORY_FRAMES ) );
+	}
+}
+
+void CTerrorGameRules::StartCinematicReplay( const CinematicCandidate &candidate )
+{
+	if ( !director_cinematic_replay.GetBool() )
+		return;
+	m_flCinematicReplayEventTime = TICKS_TO_TIME( candidate.tick );
+	m_cinematicReplayImpact = candidate.impact;
+	m_hCinematicReplay = CreateCinematicReplayActor( candidate.subject.Get(), candidate.subjectStart,
+	                                                  m_flCinematicReplayEventTime, m_cinematicReplay );
+	m_hCinematicReplayPartner = CreateCinematicReplayActor( candidate.partner.Get(), candidate.partnerStart,
+	                                                         m_flCinematicReplayEventTime, m_cinematicReplayPartner );
+	UpdateCinematicReplay();
+}
+
+CBaseEntity *CTerrorGameRules::CreateCinematicReplayActor( CBaseEntity *source, const Vector &startPosition,
+                                                          float eventTime, CinematicPlayback &playback )
+{
+	CTerrorPlayer *subject = ToTerrorPlayer( source );
+	if ( !subject || subject->entindex() > MAX_PLAYERS ||
+	     subject->GetModelName() == NULL_STRING )
+		return NULL;
+	const CinematicTrack &track = m_cinematicHistory[subject->entindex()];
+	if ( track.subject.Get() != subject || track.model != subject->GetModelIndex() || track.count < 2 )
+		return NULL;
+
+	playback.count = 0;
+	for ( int i = track.count; i > 0; --i )
+	{
+		const CinematicFrame &frame = track.frames[( track.next + CINEMATIC_HISTORY_FRAMES - i ) % CINEMATIC_HISTORY_FRAMES];
+		if ( frame.time >= eventTime - 0.45f && frame.time <= eventTime &&
+		     ( frame.origin - startPosition ).LengthSqr() <= Square( 192.0f ) )
+			playback.frames[playback.count++] = frame;
+	}
+	if ( playback.count < 2 )
+		return NULL;
+
+	const CinematicFrame &first = playback.frames[0];
+	CBaseEntity *entity = CreateEntityByName( "prop_dynamic_override" );
+	if ( !entity )
+		return NULL;
+	entity->KeyValue( "model", STRING( subject->GetModelName() ) );
+	entity->KeyValue( "solid", "0" );
+	entity->KeyValue( "skin", CFmtStr( "%d", subject->GetSkin() ).Get() );
+	entity->SetAbsOrigin( first.origin );
+	entity->SetAbsAngles( first.angles );
+	DispatchSpawn( entity );
+	CBaseAnimating *actor = entity->GetBaseAnimating();
+	if ( !actor || actor->IsMarkedForDeletion() )
+	{
+		UTIL_Remove( entity );
+		return NULL;
+	}
+	actor->m_takedamage = DAMAGE_NO;
+	actor->SetSolid( SOLID_NONE );
+	actor->SetMoveType( MOVETYPE_NONE );
+	actor->SetThink( NULL );
+	actor->SetNextThink( TICK_NEVER_THINK );
+	actor->SetModelScale( subject->GetModelScale(), 0.0f );
+	return actor;
+}
+
+void CTerrorGameRules::ClearCinematicReplay()
+{
+	if ( m_hCinematicReplay.Get() )
+		UTIL_Remove( m_hCinematicReplay.Get() );
+	if ( m_hCinematicReplayPartner.Get() )
+		UTIL_Remove( m_hCinematicReplayPartner.Get() );
+	m_hCinematicReplay = NULL;
+	m_hCinematicReplayPartner = NULL;
+	m_cinematicReplay.count = m_cinematicReplayPartner.count = 0;
+	m_cinematicReplayImpact = CinematicImpact();
+}
+
+void CTerrorGameRules::UpdateCinematicReplay()
+{
+	if ( !m_hCinematicReplay.Get() && !m_hCinematicReplayPartner.Get() &&
+	     !m_cinematicReplayImpact.sound[0] && !m_cinematicReplayImpact.particle[0] )
+		return;
+	const float phase = ( gpGlobals->curtime - m_flCinematicStart ) / ( m_flCinematicEnd - m_flCinematicStart );
+	const float replayPortion = 0.38f;
+	if ( phase >= replayPortion )
+	{
+		const CinematicImpact &impact = m_cinematicReplayImpact;
+		CBroadcastRecipientFilter recipients;
+		const bool showBullet = m_hCinematicReplay.Get() && impact.bullet;
+		if ( impact.sound[0] && ( !impact.bullet || showBullet ) )
+			CBaseEntity::EmitSound( recipients, SOUND_FROM_WORLD, impact.sound, &impact.source );
+		if ( impact.particle[0] )
+			DispatchParticleEffect( impact.particle, impact.origin, impact.angles, PATTACH_CUSTOMORIGIN, NULL, -1 );
+		if ( showBullet )
+		{
+			if ( impact.bloodColor != DONT_BLEED )
+			{
+				CEffectData effect;
+				effect.m_vOrigin = impact.origin;
+				effect.m_vNormal = impact.origin - impact.source;
+				VectorNormalize( effect.m_vNormal );
+				effect.m_flScale = 5.0f;
+				effect.m_nColor = impact.bloodColor;
+				DispatchEffect( recipients, 0.0f, "bloodimpact", effect );
+			}
+		}
+		ClearCinematicReplay();
+		return;
+	}
+	// Sample both actors at the same historical instant, even if their tracks differ.
+	const float time = m_flCinematicReplayEventTime - 0.45f * ( 1.0f - clamp( phase / replayPortion, 0.0f, 1.0f ) );
+	UpdateCinematicReplayActor( m_hCinematicReplay.Get(), m_cinematicReplay, time );
+	UpdateCinematicReplayActor( m_hCinematicReplayPartner.Get(), m_cinematicReplayPartner, time );
+}
+
+void CTerrorGameRules::UpdateCinematicReplayActor( CBaseEntity *entity, const CinematicPlayback &playback, float t )
+{
+	if ( !entity || playback.count < 2 )
+		return;
+	CBaseAnimating *actor = entity->GetBaseAnimating();
+	if ( !actor )
+		return;
+	int next = 1;
+	while ( next + 1 < playback.count && playback.frames[next].time < t )
+		++next;
+	const CinematicFrame &a = playback.frames[next - 1];
+	const CinematicFrame &b = playback.frames[next];
+	const float blend = RemapValClamped( t, a.time, b.time, 0.0f, 1.0f );
+	actor->SetAbsOrigin( Lerp( blend, a.origin, b.origin ) );
+	QAngle angles;
+	for ( int i = 0; i < 3; ++i )
+		angles[i] = a.angles[i] + AngleDiff( b.angles[i], a.angles[i] ) * blend;
+	actor->SetAbsAngles( angles );
+
+	const CinematicFrame &pose = blend < 1.0f ? a : b;
+	if ( actor->GetSequence() != pose.sequence )
+	{
+		actor->SetSequence( pose.sequence );
+		actor->ResetSequenceInfo();
+	}
+	actor->SetPlaybackRate( 0.0f );
+	float cycle = pose.cycle;
+	if ( a.sequence == b.sequence )
+	{
+		const float endCycle = b.cycle < a.cycle && a.cycle - b.cycle > 0.5f ? b.cycle + 1.0f : b.cycle;
+		cycle = Lerp( blend, a.cycle, endCycle );
+		if ( cycle > 1.0f )
+			cycle -= 1.0f;
+	}
+	actor->SetCycle( cycle );
+	CStudioHdr *hdr = actor->GetModelPtr();
+	if ( hdr )
+		for ( int i = 0; i < MIN( int( CINEMATIC_REPLAY_POSE_PARAMETERS ), hdr->GetNumPoseParameters() ); ++i )
+			actor->SetPoseParameter( i, pose.pose[i] );
+}
+
+static const float CINEMATIC_SLOWDOWN_SECONDS = 0.12f;
+static const float CINEMATIC_RELEASE_SECONDS = 0.20f;
+
+bool CTerrorGameRules::StartCinematicCamera( const CinematicCandidate &candidate )
+{
+	const Vector &focus = candidate.focus;
+	const Vector &direction = candidate.direction;
+	if ( !director_cinematic_camera.GetBool() || m_flCinematicEnd > 0.0f ||
+	     Plat_FloatTime() < m_flNextCinematicRealtime || IsInIntro() || IsTransitioningToNextMap() ||
+	     GameTimescale()->GetCurrentTimescale() != 1.0f || GameTimescale()->GetDesiredTimescale() != 1.0f )
+		return false;
+
+	Vector axis( direction.x, direction.y, 0.0f );
+	if ( VectorNormalize( axis ) <= 0.0f )
+		axis.Init( 1.0f, 0.0f, 0.0f );
+	const Vector extent( 4, 4, 4 );
+	const Vector sides[] = { axis, -axis };
+	float bestClearance = 0.0f;
+	Vector bestAxis = axis;
+	for ( int side = 0; side < ARRAYSIZE( sides ); ++side )
+	{
+		float clearance = 1.0f;
+		for ( int step = 0; step < 3; ++step )
+		{
+			const Vector position = CinematicShotPosition( candidate.shot, focus, sides[side], step * 0.5f );
+			trace_t trace;
+			UTIL_TraceHull( focus, position, -extent, extent, MASK_SOLID_BRUSHONLY, NULL, COLLISION_GROUP_NONE, &trace );
+			clearance = MIN( clearance, trace.startsolid ? 0.0f : trace.fraction );
+		}
+		if ( clearance > bestClearance )
+		{
+			bestClearance = clearance;
+			bestAxis = sides[side];
+		}
+	}
+	if ( bestClearance < 0.25f )
+		return false;
+
+	m_vecCinematicFocus = focus;
+	m_hCinematicSubject = candidate.subject.Get();
+	m_hCinematicPartner = candidate.partner.Get();
+	m_vecCinematicSubjectStart = candidate.subjectStart;
+	m_vecCinematicDirection = bestAxis;
+	m_nCinematicShot = candidate.shot;
+	m_nCinematicAngle = RandomInt( 0, 3 );
+	m_flCinematicAppliedTimescale = director_cinematic_timescale.GetFloat();
+	m_flCinematicStart = gpGlobals->curtime;
+	// Convert each part of the real-time shot to simulation time. Linear
+	// ramps run at the average of their start and end speeds.
+	const float averageRampSpeed = ( 1.0f + m_flCinematicAppliedTimescale ) * 0.5f;
+	const float holdSeconds = director_cinematic_duration.GetFloat() -
+	                          CINEMATIC_SLOWDOWN_SECONDS - CINEMATIC_RELEASE_SECONDS;
+	m_flCinematicReleaseTime = m_flCinematicStart + CINEMATIC_SLOWDOWN_SECONDS * averageRampSpeed +
+	                           holdSeconds * m_flCinematicAppliedTimescale;
+	m_flCinematicEnd = m_flCinematicReleaseTime + CINEMATIC_RELEASE_SECONDS * averageRampSpeed;
+	m_bCinematicReleasing = false;
+	m_flNextCinematicRealtime = Plat_FloatTime() + director_cinematic_cooldown.GetFloat();
+	StartCinematicReplay( candidate );
+	GameTimescale()->SetDesiredTimescale( m_flCinematicAppliedTimescale, CINEMATIC_SLOWDOWN_SECONDS );
+	return true;
+}
+
+void CTerrorGameRules::EndCinematicCamera()
+{
+	for ( int i = 0; i < CINEMATIC_PRIORITY_COUNT; ++i )
+		m_cinematicCandidates[i].tick = -1;
+	const float expectedTimescale = m_bCinematicReleasing ? 1.0f : m_flCinematicAppliedTimescale;
+	if ( m_flCinematicEnd > 0.0f && GameTimescale()->GetDesiredTimescale() == expectedTimescale )
+		GameTimescale()->SetCurrentTimescale( 1.0f );
+	m_flCinematicEnd = 0.0f;
+	m_flCinematicReleaseTime = 0.0f;
+	m_bCinematicReleasing = false;
+	ClearCinematicReplay();
+	m_hCinematicSubject = NULL;
+	m_hCinematicPartner = NULL;
+	m_flCinematicAppliedTimescale = 0.0f;
+}
+#endif // !CLIENT_DLL
+
+void CTerrorGameRules::Think( void )
+	{
+	#ifndef CLIENT_DLL
+	if ( m_flCinematicEnd > 0.0f )
+	{
+		const float expectedTimescale = m_bCinematicReleasing ? 1.0f : m_flCinematicAppliedTimescale;
+		if ( !IsCinematicCameraActive() || !director_cinematic_camera.GetBool() ||
+		     IsInIntro() || IsTransitioningToNextMap() ||
+	     GameTimescale()->GetDesiredTimescale() != expectedTimescale )
+		{
+			EndCinematicCamera();
+		}
+		else if ( !m_bCinematicReleasing && gpGlobals->curtime >= m_flCinematicReleaseTime )
+		{
+			m_bCinematicReleasing = true;
+			GameTimescale()->SetDesiredTimescale( 1.0f, CINEMATIC_RELEASE_SECONDS );
+		}
+	}
+	UpdateCinematicQueue();
+	UpdateCinematicReplay();
+	RecordCinematicHistory();
+	#endif
+
 		// add EF_NOINTERP to players who just teleported.
 		for ( int i=m_teleportedPlayers.Count()-1; i>=0; --i )
 		{
@@ -2308,6 +2875,7 @@ ConVar fall_speed_safe( "fall_speed_safe", "560", FCVAR_NONE, "", false, 0, fals
 	//--------------------------------------------------------------------------------------------------------
 	void CTerrorGameRules::CleanUpMap( void )
 	{
+		EndCinematicCamera();
 		// don't need to clean up map unless we are restarting the same map we've been playing
 		if ( !TheDirector->IsMapRestart() )
 			return;
@@ -2429,6 +2997,13 @@ ConVar fall_speed_safe( "fall_speed_safe", "560", FCVAR_NONE, "", false, 0, fals
 
 		extern void ApplyCommentaryModifications();
 		ApplyCommentaryModifications();
+
+		// Reapply the map-authored day/night preset after its manager entity has
+		// been reconstructed and activated for the restarted round.
+		LogicDayNightCycleManager *dayNight = dynamic_cast<LogicDayNightCycleManager *>(
+			gEntList.FindEntityByClassname( NULL, "logic_daynightcycle_manager" ) );
+		if ( dayNight )
+			dayNight->OnRoundRestart();
 	}
 
 
@@ -3529,23 +4104,30 @@ bool CTerrorGameRules::IsWeaponPrecacheAllowed( const char *pWeaponName )
 }
 
 //--------------------------------------------------------------------------------------------------------
+static int ResolveCampaignSurvivorSet()
+{
+	KeyValues *mission = CTerrorGameRules::GetMissionInfo();
+	return mission && mission->GetInt( "survivor_set", L4D2_SURVIVORS ) == L4D1_SURVIVORS
+		? L4D1_SURVIVORS : L4D2_SURVIVORS;
+}
+
 int CTerrorGameRules::GetSurvivorSet( void )
 {
-	int iSurvivorSet = L4D2_SURVIVORS;
-	KeyValues *pMissionInfo = GetMissionInfo();
-	if ( pMissionInfo )
-	{
-		iSurvivorSet = pMissionInfo->GetInt( "survivor_set", iSurvivorSet );
-	}
-	return iSurvivorSet;
+	const int selected = survivor_set_override.GetInt();
+	if ( selected == L4D1_SURVIVORS || selected == L4D2_SURVIVORS )
+		return selected;
+	return ResolveCampaignSurvivorSet();
 }
 
 //--------------------------------------------------------------------------------------------------------
 int CTerrorGameRules::FastGetSurvivorSet( void )
 {
+	const int selected = survivor_set_override.GetInt();
+	if ( selected == L4D1_SURVIVORS || selected == L4D2_SURVIVORS )
+		return selected;
 	if ( s_iSurvivorSet == 0 )
 	{
-		s_iSurvivorSet = GetSurvivorSet();
+		s_iSurvivorSet = ResolveCampaignSurvivorSet();
 	}
 	return s_iSurvivorSet;
 }

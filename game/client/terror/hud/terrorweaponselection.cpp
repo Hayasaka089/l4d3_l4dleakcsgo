@@ -12,6 +12,8 @@
 
 #include "clientterrorplayer.h"
 #include "weapons/terrorweapon.h"
+#include "weapons/terrorgun.h"
+#include "weapons/terrormeleeweapon.h"
 #include "weapons/meleeweaponinfo.h"
 
 #include <keyvalues.h>
@@ -28,6 +30,7 @@
 #include "terrorshared.h"
 
 #include "terrorweaponselection.h"
+#include "terror/UiStyleManager.h"
 
 // NOTE: This has to be the last file included!
 #include "tier0/memdbgon.h"
@@ -71,7 +74,7 @@ CHudWeaponSelection::CHudWeaponSelection( const char *pElementName ) : CBaseHudW
 
 	SetHiddenBits( HIDEHUD_WEAPONSELECTION | HIDEHUD_PLAYERDEAD );
 
-	for ( int slot=0; slot<MAX_WEAPONS; ++slot )
+	for ( int slot=0; slot<ARRAYSIZE( m_flSlotPercent ); ++slot )
 	{
 		m_flSlotPercent[slot] = 0;
 	}
@@ -135,15 +138,7 @@ void CHudWeaponSelection::OnThink()
 	int iActiveSlot = -1;
 	if ( pSelectedWeapon )
 	{
-		for ( int i = 0; i < WEAPON_MAX; ++i )
-		{
-			C_TerrorWeapon *weapon = assert_cast< C_TerrorWeapon * >(pPlayer->GetWeapon( i ));
-			if ( weapon == pSelectedWeapon )
-			{
-				iActiveSlot = i;
-				break;
-			}
-		}
+		iActiveSlot = pSelectedWeapon->GetSlot();
 	}
 
 	for ( int slot=0; slot<WEAPON_MAX; ++slot )
@@ -201,7 +196,7 @@ bool CHudWeaponSelection::ShouldDraw()
 	if ( pPlayer->GetTeamNumber() == TEAM_SURVIVOR && pPlayer->IsAlive() )
 		return true;
 
-	return ( m_bSelectionVisible ) ? true : false;
+	return false;
 }
 
 //-----------------------------------------------------------------------------
@@ -365,6 +360,13 @@ static void BuildLocalPlayerWeaponListForSlot( CUtlVector< WeaponData > &weapons
 
 void CHudWeaponSelection::DrawBackgroundBox( int x, int y, int w, int h )
 {
+	if ( CUiStyleManager::Get().IsStyle( CUiStyleManager::UI_L4D1 ) && m_pIconInactiveBg )
+	{
+		m_pIconInactiveBg->DrawSelf( x, y, w, h, Color( 255, 255, 255, 255 ) );
+		return;
+	}
+	if ( !m_pBlankBackground )
+		return;
 	float flExpand = XRES(2);
 
 	Color c(255,255,255,180);
@@ -373,10 +375,43 @@ void CHudWeaponSelection::DrawBackgroundBox( int x, int y, int w, int h )
 
 void CHudWeaponSelection::DrawBackgroundBox_Selected( int x, int y, int w, int h )
 {
+	if ( CUiStyleManager::Get().IsStyle( CUiStyleManager::UI_L4D1 ) && m_pIconActiveBg )
+	{
+		// The retail active image includes a soft white glow extending
+		// outside the dark inactive rectangle.
+		const int expand = YRES(4);
+		m_pIconActiveBg->DrawSelfScalableCorners( x - expand, y - expand,
+			w + 2 * expand, h + 2 * expand, 16, 16, expand * 2, expand * 2,
+			Color( 255, 255, 255, 255 ) );
+		return;
+	}
+	if ( !m_pBackground )
+		return;
 	float flExpand = XRES(4);
 
 	Color c(255,255,255,180);
 	m_pBackground->DrawSelfScalableCorners( x - flExpand, y - flExpand, w + flExpand * 2, h + flExpand * 2, 16, 16, XRES(8), XRES(8), c );
+}
+
+// Retail icon tables are namespaced by style. Never replace a gameplay
+// weapon's shared sprite pointer: other HUD styles and custom weapons use it.
+static const CHudTexture *GetStyledWeaponIcon( C_TerrorWeapon *weapon, const char *suffix,
+                                              const CHudTexture *fallback )
+{
+	if ( !weapon )
+		return fallback;
+	const CUiStyleManager::UIStyle_t style = CUiStyleManager::Get().GetStyle();
+	if ( style != CUiStyleManager::UI_L4D1 && style != CUiStyleManager::UI_L4D2 )
+		return fallback;
+	char alias[64];
+	CTerrorMeleeWeapon *melee = dynamic_cast<CTerrorMeleeWeapon *>( weapon );
+	if ( melee && style == CUiStyleManager::UI_L4D2 && !Q_stricmp( suffix, "weapon" ) )
+		V_snprintf( alias, sizeof( alias ), "retail2_melee_%s", melee->GetResponseRulesWeaponName() );
+	else
+		V_snprintf( alias, sizeof( alias ), "retail%d_%s_%s", style == CUiStyleManager::UI_L4D1 ? 1 : 2,
+		            weapon->GetName(), suffix );
+	const CHudTexture *icon = HudIcons().GetIcon( alias );
+	return icon ? icon : fallback;
 }
 
 void CHudWeaponSelection::Paint( void )
@@ -389,10 +424,11 @@ void CHudWeaponSelection::Paint( void )
 		return;
 
 	Color cWhite( 255, 255, 255, 255 );
+	const bool classic = CUiStyleManager::Get().IsStyle( CUiStyleManager::UI_L4D1 );
 
 	int wide, tall;
 	int xpos, ypos;
-	wchar_t wcAmmo[8];
+	wchar_t wcAmmo[16];
 
 	int panelWidth = GetWide();
 	int panelTall = GetTall();
@@ -400,11 +436,13 @@ void CHudWeaponSelection::Paint( void )
 	xpos = panelWidth - m_iPrimaryWeaponBoxWide - m_flRightSideIndent;
 	ypos = m_iPrimaryWeaponsYPos;
 
-	int iActiveSlot = 0;
+	int iActiveSlot = -1;
 	CUtlVector< WeaponData > weapons;
 	BuildLocalPlayerWeaponList( weapons );
 
-	C_BaseCombatWeapon *pActiveWeapon = pPlayer->GetActiveWeapon();
+	C_BaseCombatWeapon *pActiveWeapon = IsInSelectionMode() ? GetSelectedWeapon() : pPlayer->GetActiveWeapon();
+	if ( !pActiveWeapon )
+		pActiveWeapon = pPlayer->GetActiveWeapon();
 
 	for ( int i=0; i<weapons.Count(); ++i )
 	{
@@ -422,7 +460,7 @@ void CHudWeaponSelection::Paint( void )
 
 	// Primary Weapon Box
 	C_TerrorWeapon *pPrimaryWeapon = ToTerrorWeapon( GetFirstWeaponInSlot( WEAPON_SLOT_PRIMARY ) );
-	if ( pPrimaryWeapon )
+	if ( pPrimaryWeapon && ( !classic || !pPlayer->IsIncapacitated() ) )
 	{
 		// background
 
@@ -449,7 +487,7 @@ void CHudWeaponSelection::Paint( void )
 			reserveAmmoColor[3] = m_flPulseAlpha;
 		}
 
-		const CHudTexture *pWeaponTexture = pPrimaryWeapon->GetSpriteInactive();	
+		const CHudTexture *pWeaponTexture = GetStyledWeaponIcon( pPrimaryWeapon, "weapon", pPrimaryWeapon->GetSpriteInactive() );
 
 		if ( !pPrimaryWeapon->UsesPrimaryAmmo() )
 		{
@@ -462,8 +500,13 @@ void CHudWeaponSelection::Paint( void )
 		{
 			if ( pWeaponTexture )
 			{
-				float flWidth = (float)pWeaponTexture->Width() * ( (float)m_iPrimaryWeaponTall / (float)pWeaponTexture->Height() );
+				float flWidth = (float)pWeaponTexture->Width() * ( (float)m_iPrimaryWeaponTall / (float)MAX( 1, pWeaponTexture->Height() ) );
 				float flHeight =  m_iPrimaryWeaponTall;
+				if ( classic && pWeaponTexture->bRenderUsingFont )
+				{
+					flWidth = pWeaponTexture->Width();
+					flHeight = pWeaponTexture->Height();
+				}
 				int iWeaponPos = panelWidth - flWidth - m_flRightSideIndent;
 
 				pWeaponTexture->DrawSelf( iWeaponPos, ypos - flHeight/2, (int)flWidth, (int)flHeight, slotColor );
@@ -488,6 +531,12 @@ void CHudWeaponSelection::Paint( void )
 
 			int iAmmoY = ypos + m_iPrimaryAmmoYPos;		
 			int iAmmoX = xpos + m_iPrimaryAmmoXPos - wide;
+			if ( classic )
+			{
+				// L4D1 authored PrimaryWeaponAmmoX as a right-side indent.
+				iAmmoX = panelWidth - m_flRightSideIndent - m_iPrimaryAmmoXPos - wide + XRES(8);
+				iAmmoY = ypos + ( flPrimaryBoxTall - tall ) / 2;
+			}
 
 			// Never has reserve ammo, and has to show 3 digits. Move it down a bit
 			if ( pPrimaryWeapon->GetWeaponID() == WEAPON_RIFLE_M60 )
@@ -500,6 +549,9 @@ void CHudWeaponSelection::Paint( void )
 			surface()->DrawUnicodeString( wcAmmo );
 
 			int iReserveAmmo = pPlayer->GetAmmoCount( pPrimaryWeapon->GetPrimaryAmmoType() );
+				CTerrorGun *gun = ToTerrorGun( pPrimaryWeapon );
+				if ( gun && gun->UsesMagazineReserve() )
+					iReserveAmmo = gun->GetSpareMagazineCount();
 			if ( iReserveAmmo > 0 && !pPrimaryWeapon->HasUpgrade( UPGRADE_WEAPON_INCENDIARY_AMMO ) && !pPrimaryWeapon->HasUpgrade( UPGRADE_WEAPON_EXPLOSIVE_AMMO ) )
 			{
 				V_snwprintf( wcAmmo, sizeof(wcAmmo), L"%d", iReserveAmmo );
@@ -508,7 +560,13 @@ void CHudWeaponSelection::Paint( void )
 				surface()->GetTextSize( m_hReserveAmmoFont, wcAmmo, wide, tall );
 				iAmmoY = ypos + m_iReserveAmmoYPos;
 
-				surface()->DrawSetTextPos( xpos + m_iReserveAmmoXPos - wide, iAmmoY );
+				if ( classic )
+				{
+					iAmmoY = ypos + ( flPrimaryBoxTall - tall ) / 2;
+					surface()->DrawSetTextPos( panelWidth - m_flRightSideIndent - m_iReserveAmmoXPos + XRES(13), iAmmoY );
+				}
+				else
+					surface()->DrawSetTextPos( xpos + m_iReserveAmmoXPos - wide, iAmmoY );
 				surface()->DrawUnicodeString( wcAmmo );
 			}
 
@@ -532,10 +590,10 @@ void CHudWeaponSelection::Paint( void )
 					m_pExplosiveAmmoTexture->DrawSelf( xpos + m_iSpecialAmmoXPos, iIconY, m_iAmmoIconSize, m_iAmmoIconSize, slotColor );
 				}
 			}
-			else
+			else if ( !classic )
 			{
 				// normal ammo icon
-				const CHudTexture *pAmmoTexture = pPrimaryWeapon->GetSpriteAmmo();
+				const CHudTexture *pAmmoTexture = GetStyledWeaponIcon( pPrimaryWeapon, "ammo", pPrimaryWeapon->GetSpriteAmmo() );
 				if ( pAmmoTexture )
 				{
 					int iIconY = ypos + m_iAmmoIconYPos;
@@ -572,7 +630,9 @@ void CHudWeaponSelection::Paint( void )
 		bool bUsesAmmo = pSecondaryWeapon->UsesPrimaryAmmo();
 		bool bChainsaw = ( pSecondaryWeapon->GetWeaponID() == WEAPON_CHAINSAW );
 	
-		const CHudTexture *pWeaponTexture = ( pSecondaryWeapon->IsDualWielding() ) ? pSecondaryWeapon->GetSpriteDualInactive() : pSecondaryWeapon->GetSpriteInactive();
+		const CHudTexture *pWeaponTexture = GetStyledWeaponIcon( pSecondaryWeapon,
+			pSecondaryWeapon->IsDualWielding() ? "weapon_dual" : "weapon",
+			pSecondaryWeapon->IsDualWielding() ? pSecondaryWeapon->GetSpriteDualInactive() : pSecondaryWeapon->GetSpriteInactive() );
 		if ( pWeaponTexture )
 		{
 			if ( m_iPulseSlot == WEAPON_SLOT_SECONDARY && gpGlobals->curtime < m_flPulseExpireTime )
@@ -591,7 +651,13 @@ void CHudWeaponSelection::Paint( void )
 			else
 			{
 				xpos = panelWidth - m_flRightSideIndent - flPistolBoxTall - XRES(1);
-				pWeaponTexture->DrawSelf( xpos, ypos, flPistolBoxTall, flPistolBoxTall, slotColor );
+					if ( classic && pWeaponTexture->bRenderUsingFont )
+					{
+						xpos = panelWidth - m_flRightSideIndent - pWeaponTexture->Width();
+						pWeaponTexture->DrawSelf( xpos, ypos + ( flPistolBoxTall - pWeaponTexture->Height() ) / 2, slotColor );
+					}
+					else
+						pWeaponTexture->DrawSelf( xpos, ypos, flPistolBoxTall, flPistolBoxTall, slotColor );
 			}
 		}
 
@@ -605,7 +671,7 @@ void CHudWeaponSelection::Paint( void )
 			int iClip = pSecondaryWeapon->Clip1();
 			int iMaxClip = pSecondaryWeapon->GetMaxClip1();
 
-			float flPercent = (float)iClip / (float)iMaxClip;
+			float flPercent = iMaxClip > 0 ? clamp( (float)iClip / (float)iMaxClip, 0.0f, 1.0f ) : 0.0f;
 
 			int barTall = (int)( (float)( m_iChainsawBarTall - 4 ) * flPercent );
 			int barGap = ( m_iChainsawBarTall - 4 ) - barTall;
@@ -623,7 +689,11 @@ void CHudWeaponSelection::Paint( void )
 		else if ( bUsesAmmo )
 		{
 			int iPistolAmmo = pSecondaryWeapon->Clip1();
-			V_snwprintf( wcAmmo, sizeof(wcAmmo), L"%d", iPistolAmmo );
+			CTerrorGun *gun = ToTerrorGun( pSecondaryWeapon );
+			if ( gun && gun->UsesMagazineReserve() )
+				V_snwprintf( wcAmmo, sizeof(wcAmmo), L"%d/%d", iPistolAmmo, gun->GetSpareMagazineCount() );
+			else
+				V_snwprintf( wcAmmo, sizeof(wcAmmo), L"%d", iPistolAmmo );
 			surface()->DrawSetTextFont( m_hPistolAmmoFont );
 			surface()->DrawSetTextColor( slotColor );
 			surface()->GetTextSize( m_hPistolAmmoFont, wcAmmo, wide, tall );
@@ -724,9 +794,11 @@ void CHudWeaponSelection::DrawTextureForSlot( int iSlot, int x, int y, int w, in
 	bool bHasWeapon = false;
 
 	C_TerrorWeapon *pWeapon = ToTerrorWeapon( GetFirstWeaponInSlot( iSlot ) );
-	if ( pWeapon )
+	const bool classic = CUiStyleManager::Get().IsStyle( CUiStyleManager::UI_L4D1 );
+	C_TerrorPlayer *local = C_TerrorPlayer::GetLocalTerrorPlayer();
+	if ( pWeapon && ( !classic || !local || !local->IsIncapacitated() ) )
 	{
-		pTex = pWeapon->GetSpriteInactive();
+		pTex = GetStyledWeaponIcon( pWeapon, "weapon", pWeapon->GetSpriteInactive() );
 		bHasWeapon = true;
 	}
 	else
@@ -772,7 +844,10 @@ void CHudWeaponSelection::DrawTextureForSlot( int iSlot, int x, int y, int w, in
 
 	if ( pTex )
 	{
-		pTex->DrawSelf( x, y, w, h, slotColor );
+		if ( classic && pTex->bRenderUsingFont )
+			pTex->DrawSelf( x + ( w - pTex->Width() ) / 2, y + ( h - pTex->Height() ) / 2, slotColor );
+		else
+			pTex->DrawSelf( x, y, w, h, slotColor );
 	}
 }
 

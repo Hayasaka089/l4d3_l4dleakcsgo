@@ -26,6 +26,8 @@
 
 //-----------------------------------------------------------------------------
 // FileWeaponInfo_t implementation.
+static ConVar director_allow_all_melee_weapons( "director_allow_all_melee_weapons", "0",
+    FCVAR_REPLICATED | FCVAR_RELEASE, "Include the full melee manifest in addition to campaign weapons.", true, 0.0f, true, 1.0f );
 //-----------------------------------------------------------------------------
 
 CMeleeWeaponInfo::CMeleeWeaponInfo( const char *pszWeaponName, KeyValues *pKeyValuesData )
@@ -352,6 +354,13 @@ void CMeleeWeaponInfoStore::LoadScripts( bool bReload )
 	else
 	{
 		LoadScriptsFromDir( &vecAllowedWeapons );
+		// Preserve addon weapons, and do not override forced mutation/commentary loadouts.
+		if ( director_allow_all_melee_weapons.GetBool() && !engine->IsInCommentaryMode() &&
+			Q_stricmp( TheDirector->GetGameMode(), "mutation5" ) )
+		{
+			CUtlStringList allWeapons;
+			LoadScriptsFromManifest( &allWeapons );
+		}
 	}
 #else
 	LoadScriptsFromStringTable();
@@ -398,7 +407,8 @@ void CMeleeWeaponInfoStore::LoadScriptsFromManifest( CUtlStringList *pVecAllowed
 					if ( !TheDirector->GetItemManager()->IsMeleeWeaponAllowedToExist( fileBase ) )
 						continue;
 
-					g_pStringTableMeleeWeapons->AddString( true, fileBase );
+					if ( GetInfoHandle( fileBase ) != GetInvalidHandle() )
+						continue; // Already registered by the campaign list.
 
 					KeyValues *pkvMeleeWeapon = new KeyValues( "meleeweapon" );
 					if ( pkvMeleeWeapon )
@@ -406,6 +416,7 @@ void CMeleeWeaponInfoStore::LoadScriptsFromManifest( CUtlStringList *pVecAllowed
 						if ( pkvMeleeWeapon->LoadFromFile( filesystem, sub->GetString(), "GAME" ) )
 						{
 							RegisterMeleeWeaponType( fileBase, pkvMeleeWeapon );
+							g_pStringTableMeleeWeapons->AddString( true, fileBase );
 						}
 
 						pkvMeleeWeapon->deleteThis();

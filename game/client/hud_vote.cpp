@@ -21,6 +21,10 @@
 #include <vgui_controls/editablepanel.h>
 #include <vgui_controls/label.h>
 
+#ifdef TERROR
+#include "terror/TerrorControlResource.h"
+#endif
+
 #ifndef	NO_STEAM
 #include	"CegClientWrapper.h"
 #endif
@@ -111,6 +115,16 @@ CHudVote::CHudVote( const char *pElementName ) : CHudElement( pElementName ), Ba
 
 	m_voteBar = new VoteBarPanel( m_pVoteActive, "VoteBar" );
 
+	m_voteActive = false;
+	m_bVotePassed = false;
+	m_bMyVoteWasRegistered = false;
+	m_flVoteResultCycleTime = -1;
+	m_flHideTime = -1;
+	m_pVoteActive->SetVisible( false );
+	m_pVoteFailed->SetVisible( false );
+	m_pVotePassed->SetVisible( false );
+	m_pCallVoteFailed->SetVisible( false );
+
 	SetProportional( true );
 
 	RegisterForRenderGroup( "vote" );
@@ -121,7 +135,39 @@ void CHudVote::ApplySchemeSettings( vgui::IScheme *pScheme )
 {
 	BaseClass::ApplySchemeSettings( pScheme );
 
-	LoadControlSettings( "Resource/UI/HUD/VoteHud.res" );
+	const bool active = m_pVoteActive->IsVisible();
+	const bool failed = m_pVoteFailed->IsVisible();
+	const bool passed = m_pVotePassed->IsVisible();
+	const bool callFailed = m_pCallVoteFailed->IsVisible();
+#ifdef TERROR
+	// L4D1 authors [$!ENGLISH] and conditional control blocks. The
+	// generic VGUI loader does not understand that legacy syntax.
+	if ( !LoadTerrorControlResource( this, "Resource/UI/HUD/VoteHud.res" ) )
+#endif
+		LoadControlSettings( "Resource/UI/HUD/VoteHud.res" );
+
+	// Applying a resource is not a vote event. Preserve the current phase.
+	const bool showing = m_voteActive || ( gpGlobals && m_flHideTime > gpGlobals->curtime );
+	m_pVoteActive->SetVisible( showing && active );
+	m_pVoteFailed->SetVisible( showing && failed );
+	m_pVotePassed->SetVisible( showing && passed );
+	m_pCallVoteFailed->SetVisible( showing && callFailed );
+#ifdef TERROR
+	if ( CUiStyleManager::Get().IsStyle( CUiStyleManager::UI_L4D1 ) )
+	{
+		// BuildGroup retains controls from the previously applied resource.
+		// The L4D1 PC layout has neither the sequel caller label nor Xbox glyphs.
+		const char *const absent[] = { "HeaderCaller", "YesLeftLabel", "YesIcon",
+			"YesRightLabel", "NoLeftLabel", "NoIcon", "NoRightLabel" };
+		for ( int i = 0; i < ARRAYSIZE( absent ); ++i )
+			m_pVoteActive->SetControlVisible( absent[i], false );
+		m_pVoteActive->SetControlString( "Header", "#L4D_vote_header" );
+		const char *const backgrounds[] = { "YesBackground_Selected", "NoBackground_Selected" };
+		for ( int i = 0; i < ARRAYSIZE( backgrounds ); ++i )
+			if ( vgui::Panel *panel = m_pVoteActive->FindChildByName( backgrounds[i] ) )
+				panel->SetAlpha( 0 );
+	}
+#endif
 }
 
 //-----------------------------------------------------------------------------------------------------------------------------
@@ -148,6 +194,13 @@ void CHudVote::LevelInit( void )
 
 	m_flVoteResultCycleTime = -1;
 	m_flHideTime = -1;
+	m_bVotePassed = false;
+	m_bMyVoteWasRegistered = false;
+	m_pVoteActive->SetVisible( false );
+	m_pVoteFailed->SetVisible( false );
+	m_pVotePassed->SetVisible( false );
+	m_pCallVoteFailed->SetVisible( false );
+	m_voteBar->SetVoteDetails( 0, 0, 0 );
 }
 
 //-----------------------------------------------------------------------------------------------------------------------------
@@ -258,7 +311,15 @@ void CHudVote::MsgFunc_VoteStart( bf_read &msg )
 
 	uint8 invalidTeam = (uint8)TEAM_INVALID;
 
+#ifdef TERROR
+	ConVarRef spectatorVotes( "sv_vote_count_spectator_votes" );
+	const int localTeam = localPlayer->GetTeamNumber();
+	const bool spectatorBallot = localTeam == TEAM_SPECTATOR && spectatorVotes.GetBool();
+	if ( ( localTeam != TEAM_SURVIVOR && localTeam != TEAM_ZOMBIE && !spectatorBallot ) ||
+	     ( iTeam != invalidTeam && iTeam != localTeam && !spectatorBallot ) )
+#else
 	if ( iTeam != invalidTeam && iTeam != localPlayer->GetTeamNumber() )
+#endif
 	{
 		return;
 	}
@@ -284,6 +345,10 @@ void CHudVote::MsgFunc_VoteStart( bf_read &msg )
 
 	m_bMyVoteWasRegistered = false;
 
+	m_flVoteResultCycleTime = -1;
+	m_flHideTime = -1;
+	m_bVotePassed = false;
+	m_voteBar->SetVoteDetails( 0, 0, 0 );
 	SetVoteActive( true );
 
 	m_pVoteActive->SetVisible( true );
@@ -350,7 +415,11 @@ void CHudVote::MsgFunc_VoteStart( bf_read &msg )
 	// display it in the header. 
 	if ( m_pVoteActive )
 	{
-		if ( szVoteCaller[0] )
+		if ( szVoteCaller[0]
+#ifdef TERROR
+		     && !CUiStyleManager::Get().IsStyle( CUiStyleManager::UI_L4D1 )
+#endif
+		   )
 		{
 			// Convert caller name to unicode
 			g_pVGuiLocalize->ConvertANSIToUnicode( szVoteCaller, wcParam, sizeof( wcParam ) );
@@ -399,6 +468,10 @@ void CHudVote::MsgFunc_VoteStart( bf_read &msg )
 void CHudVote::MsgFunc_VotePass( bf_read &msg )
 {
 	int iTeam = msg.ReadByte();
+#ifdef TERROR
+	if ( !m_voteActive )
+		return;
+#endif
 
 	char szResult[256];
 	szResult[0] = 0;
@@ -472,6 +545,10 @@ void CHudVote::MsgFunc_VotePass( bf_read &msg )
 void CHudVote::MsgFunc_VoteFail( bf_read &msg )
 {
 	int iTeam = msg.ReadByte();
+#ifdef TERROR
+	if ( !m_voteActive )
+		return;
+#endif
 
 	SetVoteActive( false );
 
@@ -545,7 +622,8 @@ void CHudVote::OnThink()
  */
 bool CHudVote::ShouldDraw( void )
 {
-	return ( m_voteActive || m_flHideTime > gpGlobals->curtime ) && !gameui_ingame_menu_active.GetBool();
+	return ( m_voteActive || m_flHideTime > gpGlobals->curtime ) &&
+		!gameui_ingame_menu_active.GetBool() && CHudElement::ShouldDraw();
 }
 
 //-----------------------------------------------------------------------------

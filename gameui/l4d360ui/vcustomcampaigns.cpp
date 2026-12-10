@@ -39,6 +39,11 @@
 using namespace vgui;
 using namespace L4D360UI;
 
+#if !defined( NO_STEAM )
+extern bool ViewAddOnInWorkshop( PublishedFileId_t nFileID );
+extern void BrowseL4D2Workshop();
+#endif
+
 #define ADDONLIST_FILENAME			"addonlist.txt"
 #define ADDONINFO_FILENAME			"addoninfo.txt"
 #define ADDONS_DIRNAME				"addons"
@@ -218,6 +223,7 @@ CustomCampaigns::CustomCampaigns( Panel *parent, const char *panelName ):
 	m_lblWebsite = NULL;
 	m_lblDescription = NULL;
 	m_btnSelect = NULL;
+	m_btnCancel = NULL;
 	m_lblNoCustomCampaigns = NULL;
 }
 
@@ -253,13 +259,14 @@ void CustomCampaigns::Activate()
 	m_ActiveControl = m_GplCustomCampaigns;
 
 	m_GplCustomCampaigns->RemoveAllPanelItems();
+	m_hasAddonCampaign = m_SomeAddonNoSupport = m_bValidCampaignsFound = false;
 
 	// Build a list of campaigns
-	KeyValues *pAllMissions = g_pIMatchExtL4D->GetAllMissions();
+	KeyValues *pAllMissions = g_pIMatchExtL4D ? g_pIMatchExtL4D->GetAllMissions() : NULL;
 	if ( !pAllMissions )
 		return;
 
-	char const *szGameMode = m_pDataSettings->GetString( "Game/mode", "coop" );
+	char const *szGameMode = m_pDataSettings ? m_pDataSettings->GetString( "Game/mode", "coop" ) : "coop";
 	m_bValidCampaignsFound = false;
 
 	for ( KeyValues *pMission = pAllMissions->GetFirstTrueSubKey(); pMission; pMission = pMission->GetNextTrueSubKey() )
@@ -296,6 +303,8 @@ void CustomCampaigns::Activate()
 	{
 		m_GplCustomCampaigns->SortPanelItems( CampaignSortFunc );
 	}
+	// Refresh the native scheme after the list is rebuilt.
+	InvalidateLayout( false, true );
 }
 
 //=============================================================================
@@ -303,6 +312,12 @@ void CustomCampaigns::ApplySchemeSettings(vgui::IScheme *pScheme)
 {
 	BaseClass::ApplySchemeSettings(pScheme);
 	SetupAsDialogStyle();
+#if !defined( NO_STEAM )
+	SetControlVisible( "BtnBrowseWorkshop", IsPC() );
+#else
+	SetControlVisible( "BtnBrowseWorkshop", false );
+#endif
+	SetControlVisible( "BtnVisitWorkshop", false );
 
 	m_btnCancel = dynamic_cast< L4D360UI::L4D360HybridButton* >( FindChildByName( "BtnCancel" ) );
 	m_btnSelect = dynamic_cast< L4D360UI::L4D360HybridButton* >( FindChildByName( "BtnSelect" ) );
@@ -320,7 +335,7 @@ void CustomCampaigns::ApplySchemeSettings(vgui::IScheme *pScheme)
 		{
 			if ( m_SomeAddonNoSupport )
 			{
-				char const *szGameMode = m_pDataSettings->GetString( "Game/mode", "coop" );
+				char const *szGameMode = m_pDataSettings ? m_pDataSettings->GetString( "Game/mode", "coop" ) : "coop";
 				m_lblNoCustomCampaigns->SetVisible( true );
 				if ( !GameModeIsMutation( szGameMode ) )
 				{
@@ -353,7 +368,7 @@ void CustomCampaigns::ApplySchemeSettings(vgui::IScheme *pScheme)
 
 			if ( m_hasAddonCampaign )
 			{
-				char const *szGameMode = m_pDataSettings->GetString( "Game/mode", "coop" );
+				char const *szGameMode = m_pDataSettings ? m_pDataSettings->GetString( "Game/mode", "coop" ) : "coop";
 
 				m_lblNoCustomCampaigns->SetVisible( true );
 				if ( g_pVGuiLocalize->Find( CFmtStr( "#L4D360UI_No_CustomCampaigns_Installed_%s", szGameMode ) ) )
@@ -397,6 +412,7 @@ void CustomCampaigns::ApplySchemeSettings(vgui::IScheme *pScheme)
 	{
 		m_GplCustomCampaigns->NavigateTo();
 		m_GplCustomCampaigns->SelectPanelItem( 0, GenericPanelList::SD_DOWN );
+		OnItemSelected( "" );
 	}
 }
 
@@ -410,14 +426,14 @@ void CustomCampaigns::PaintBackground()
 void CustomCampaigns::Select()
 {
 	CustomCampaignListItem *pSelectedItem = static_cast< CustomCampaignListItem * >( m_GplCustomCampaigns->GetSelectedPanelItem() );
-	if ( !pSelectedItem )
+	if ( !pSelectedItem || !pSelectedItem->IsEnabled() )
 		return;
 
-	KeyValues *pAllMissions = g_pIMatchExtL4D->GetAllMissions();
+	KeyValues *pAllMissions = g_pIMatchExtL4D ? g_pIMatchExtL4D->GetAllMissions() : NULL;
 	if ( !pAllMissions )
 		return;
 
-	char const *szGameMode = m_pDataSettings->GetString( "Game/mode", "coop" );
+	char const *szGameMode = m_pDataSettings ? m_pDataSettings->GetString( "Game/mode", "coop" ) : "coop";
 
 	KeyValues *pFirstChapter = pAllMissions->FindKey( CFmtStr( "%s/Modes/%s/1", pSelectedItem->GetCampaignContext(), szGameMode ) );
 	if ( !pFirstChapter )
@@ -431,6 +447,7 @@ void CustomCampaigns::Select()
 	pEvent->SetString( "campaign", pSelectedItem->GetCampaignContext() );
 	pEvent->SetInt( "chapter", 0 );
 	PostMessage( pFrame, pEvent );
+	OnKeyCodePressed( KEY_XBUTTON_B );
 }
 
 //=============================================================================
@@ -439,11 +456,22 @@ void CustomCampaigns::OnCommand(const char *command)
 	if( V_strcmp( command, "Select" ) == 0 )
 	{
 		Select();
-
-		// Act as though 360 back button was pressed
-		OnKeyCodePressed( KEY_XBUTTON_B );
 	}
-	if( V_strcmp( command, "Back" ) == 0 )
+#if !defined( NO_STEAM )
+	else if ( !V_strcmp( command, "BrowseWorkshop" ) )
+	{
+		BrowseL4D2Workshop();
+	}
+	else if ( !V_strcmp( command, "VisitWorkshop" ) )
+	{
+		CustomCampaignListItem *item = static_cast< CustomCampaignListItem * >( m_GplCustomCampaigns->GetSelectedPanelItem() );
+		KeyValues *missions = g_pIMatchExtL4D ? g_pIMatchExtL4D->GetAllMissions() : NULL;
+		KeyValues *mission = item && missions ? missions->FindKey( item->GetCampaignContext() ) : NULL;
+		if ( mission )
+			ViewAddOnInWorkshop( mission->GetUint64( "workshopid", 0 ) );
+	}
+#endif
+	else if( V_strcmp( command, "Back" ) == 0 )
 	{
 		// Act as though 360 back button was pressed
 		OnKeyCodePressed( KEY_XBUTTON_B );
@@ -458,19 +486,34 @@ void CustomCampaigns::OnCommand(const char *command)
 void CustomCampaigns::OnItemSelected( const char* panelName )
 {
 	CustomCampaignListItem *pSelectedItem = static_cast< CustomCampaignListItem * >( m_GplCustomCampaigns->GetSelectedPanelItem() );
+	SetControlVisible( "BtnVisitWorkshop", false );
+	if ( m_btnSelect )
+		m_btnSelect->SetEnabled( pSelectedItem && pSelectedItem->IsEnabled() );
 	if ( !pSelectedItem )
 		return;
 
-	KeyValues *pAllMissions = g_pIMatchExtL4D->GetAllMissions();
+	KeyValues *pAllMissions = g_pIMatchExtL4D ? g_pIMatchExtL4D->GetAllMissions() : NULL;
 	if ( !pAllMissions )
 		return;
 
-	char const *szGameMode = m_pDataSettings->GetString( "Game/mode", "coop" );
+	char const *szGameMode = m_pDataSettings ? m_pDataSettings->GetString( "Game/mode", "coop" ) : "coop";
 
 	KeyValues *pMission = pAllMissions->FindKey( pSelectedItem->GetCampaignContext() );
+#if !defined( NO_STEAM )
+	const bool canVisitWorkshop = IsPC() && pMission && pMission->GetUint64( "workshopid", 0 ) != 0;
+	SetControlVisible( "BtnVisitWorkshop", canVisitWorkshop );
+	if ( Panel *browse = FindChildByName( "BtnBrowseWorkshop" ) )
+		browse->SetNavDown( canVisitWorkshop ? FindChildByName( "BtnVisitWorkshop" ) : m_GplCustomCampaigns );
+#endif
 	KeyValues *pFirstChapter = pAllMissions->FindKey( CFmtStr( "%s/Modes/%s/1", pSelectedItem->GetCampaignContext(), szGameMode ) );
 	if ( !pFirstChapter || !pMission )
+	{
+		if ( m_imgLevelImage ) m_imgLevelImage->SetVisible( false );
+		if ( m_lblName ) m_lblName->SetVisible( false );
+		if ( m_lblAuthor ) m_lblAuthor->SetVisible( false );
+		if ( m_lblDescription ) m_lblDescription->SetVisible( false );
 		return;
+	}
 
 	const char *missionImage = pFirstChapter->GetString( "image" );
 	const char *missionDesc = pMission->GetString( "Description" );
@@ -482,6 +525,7 @@ void CustomCampaigns::OnItemSelected( const char* panelName )
 
 	if( m_lblName )
 	{
+		m_lblName->SetVisible( true );
 		m_lblName->SetText( pMission->GetString( "DisplayTitle" ) );
 	}
 

@@ -192,7 +192,9 @@ void CTerrorGameMovement::CheckForLedges( void )
 		return;
 	}
 
-	m_grabType = m_terrorPlayer->IsOnASurvivorTeam() ? GRAB_ALL : GRAB_LADDERS;
+	// Disable ledges without disabling the original automatic ladder grab.
+	static ConVarRef allowLedge( "survivor_can_hang" );
+	m_grabType = m_terrorPlayer->IsOnASurvivorTeam() && allowLedge.GetBool() ? GRAB_ALL : GRAB_LADDERS;
 
 	/*
 	float dangerousFallingDamage = ((int)((m_terrorPlayer->GetHealth() + m_terrorPlayer->GetHealthBuffer()))) * 0.95f;

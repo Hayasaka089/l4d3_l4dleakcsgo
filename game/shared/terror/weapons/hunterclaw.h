@@ -33,9 +33,11 @@ public:
 	DECLARE_DATADESC();
 #endif
 
-	CHunterClaw() {}
+	CHunterClaw() { m_flClawChargeStart = -1.0f; m_flClawChargeDamageScale = 1.0f; m_flClawNextGrowl = 0.0f; }
 
 	virtual void Spawn( void );
+	virtual void SecondaryAttack( void );
+	virtual void ItemPostFrame( void );
 	virtual void TrySwing( float attackInterval, float swingDuration, float range );	// try to start a swing in PrimaryAttack/SecondaryAttack.  returns true if a swing starts.
 
 	virtual CSWeaponID GetWeaponID( void ) const		{ return WEAPON_HUNTER_CLAW; }
@@ -54,6 +56,9 @@ private:
 	CHunterClaw( const CHunterClaw & ) {}
 
 	CountdownTimer m_surpressLungeShoveAnim;
+	CNetworkVar( float, m_flClawChargeStart );
+	CNetworkVar( float, m_flClawChargeDamageScale );
+	float m_flClawNextGrowl;
 };
 
 #endif // _HUNTER_CLAW_H_

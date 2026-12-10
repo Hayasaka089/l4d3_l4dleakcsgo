@@ -26,6 +26,9 @@
 #include "clientalphaproperty.h"
 #include "collisionutils.h"
 #include "con_nprint.h"
+#ifdef TERROR
+#include "mathlib/volumeculler.h"
+#endif
 //#include "tier0/miniprofiler.h" 
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -46,7 +49,20 @@ static ConVar r_portalsopenall( "r_portalsopenall", "0", FCVAR_CHEAT, "Open all 
 
 static ConVar r_shadows_on_renderables_enable( "r_shadows_on_renderables_enable", "0", 0, "Support casting RTT shadows onto other renderables" );
 
+static ConVar r_fastreflectionfastpath( "r_fastreflectionfastpath", "1", FCVAR_RELEASE, "Filter marked reflection entities before bounds and fading." );
+static ConVar r_alphafade_usefov( "r_alphafade_usefov", "1", FCVAR_CHEAT );
+static ConVar r_disable_distance_fade_on_big_props( "r_disable_distance_fade_on_big_props", "0", FCVAR_CHEAT );
+static ConVar r_disable_distance_fade_on_big_props_thresh( "r_disable_distance_fade_on_big_props_thresh", "48000", FCVAR_CHEAT );
 static ConVar cl_leafsystemvis( "cl_leafsystemvis", "0", FCVAR_CHEAT );
+#ifdef TERROR
+extern ConVar cl_csm_disable_culling;
+extern ConVar cl_csm_shadows;
+extern ConVar cl_csm_entity_shadows;
+extern ConVar cl_csm_static_prop_shadows;
+extern ConVar cl_csm_sprite_shadows;
+extern ConVar cl_csm_ignore_disable_shadow_depth_rendering;
+extern ConVar cl_csm_optimize_static_props;
+#endif
 
 DEFINE_FIXEDSIZE_ALLOCATOR( CClientRenderablesList, 1, CUtlMemoryPool::GROW_SLOW );
 
@@ -122,6 +138,9 @@ public:
 	virtual void RenderableChanged( ClientRenderHandle_t handle );
 	virtual void CollateViewModelRenderables( CViewModelRenderablesList *pList );
 	virtual void BuildRenderablesList( const SetupRenderInfo_t &info );
+#ifdef TERROR
+	void BuildRenderablesListForCSMView( const SetupRenderInfo_t &info, const CVolumeCuller *pCuller );
+#endif
 	virtual void DrawStaticProps( bool enable );
 	virtual void DrawSmallEntities( bool enable );
 	virtual void EnableAlternateSorting( ClientRenderHandle_t handle, bool bEnable );
@@ -2035,7 +2054,7 @@ void CClientLeafSystem::ComputeDistanceFade( const SetupRenderInfo_t &info, int 
 	// Distance fade computations
 	float flDistFactorSq = 1.0f;
 	C_BasePlayer *pLocal = C_BasePlayer::GetLocalPlayer();
-	if ( pLocal )
+	if ( pLocal && r_alphafade_usefov.GetBool() )
 	{
 		flDistFactorSq = pLocal->GetFOVDistanceAdjustFactor();
 		flDistFactorSq *= flDistFactorSq;
@@ -2058,7 +2077,9 @@ void CClientLeafSystem::ComputeDistanceFade( const SetupRenderInfo_t &info, int 
 		bool bUsingStandardFades = true;
 		float flDistFadeStartSq = flDistFadeRenderStartSq;
 		float flDistFadeEndSq = flDistFadeRenderEndSq;
-		if ( pAlphaProp->m_nDistFadeEnd != 0 )
+		const bool bSkipAuthoredFade = r_disable_distance_fade_on_big_props.GetBool() &&
+			( pRLInfo[i].m_vecMaxs - pRLInfo[i].m_vecMins ).LengthSqr() > r_disable_distance_fade_on_big_props_thresh.GetFloat();
+		if ( pAlphaProp->m_nDistFadeEnd != 0 && !bSkipAuthoredFade )
 		{
 			float flDistFadeSq = pAlphaProp->m_nDistFadeStart;
 			flDistFadeSq *= flDistFadeSq;
@@ -2624,6 +2645,79 @@ void CClientLeafSystem::AddRenderablesToRenderLists( const SetupRenderInfo_t &in
 
 static ConVar r_drawallrenderables( "r_drawallrenderables", "0", FCVAR_CHEAT, "Draw all renderables, even ones inside solid leaves." );
 
+#ifdef TERROR
+// Adapt CS:GO's CSM caster traversal to the L4D renderable list contract.
+// A caster outside the player's PVS can still cast a visible shadow.
+void CClientLeafSystem::BuildRenderablesListForCSMView( const SetupRenderInfo_t &info, const CVolumeCuller *pCuller )
+{
+	ASSERT_NO_REENTRY();
+	info.m_pRenderList->m_nBoneSetupDependencyCount = 0;
+	if ( !cl_csm_shadows.GetBool() )
+		return;
+	const bool bCull = !cl_csm_disable_culling.GetBool() && pCuller;
+	const bool bEntities = cl_csm_entity_shadows.GetBool();
+	const bool bStaticProps = m_DrawStaticProps && cl_csm_static_prop_shadows.GetBool();
+	const bool bSprites = cl_csm_sprite_shadows.GetBool();
+	const bool bIgnoreDisabled = cl_csm_ignore_disable_shadow_depth_rendering.GetBool();
+	const bool bOptimizeStaticProps = cl_csm_optimize_static_props.GetBool();
+	const bool bSplit = IsSplitScreenSupported() && engine->IsSplitScreenActive();
+	const int nSlotMask = bSplit ? ( 1 << GET_ACTIVE_SPLITSCREEN_SLOT() ) : 0;
+	for ( int i = m_Renderables.Head(); i != m_Renderables.InvalidIndex(); i = m_Renderables.Next( i ) )
+	{
+		RenderableInfo_t &entry = m_Renderables[i];
+		if ( entry.m_Flags & ( RENDER_FLAGS_DISABLE_RENDERING | RENDER_FLAGS_RENDER_WITH_VIEWMODELS ) )
+			continue;
+		if ( bSplit && !( entry.m_nSplitscreenEnabled & nSlotMask ) )
+			continue;
+		IClientUnknown *pUnknown = entry.m_pRenderable->GetIClientUnknown();
+		C_BaseEntity *pEntity = pUnknown ? pUnknown->GetBaseEntity() : NULL;
+		if ( !bIgnoreDisabled && ( pEntity ? pEntity->IsEffectActive( EF_NOSHADOWDEPTH | EF_NOCSM ) :
+			( entry.m_bDisableShadowDepthRendering || ( bOptimizeStaticProps && entry.m_bDisableCSMRendering ) ) ) )
+			continue;
+		if ( entry.m_nModelType == RENDERABLE_MODEL_STATIC_PROP ? !bStaticProps : !bEntities )
+			continue;
+		if ( !bSprites && entry.m_pRenderable->GetModel() &&
+			modelinfo->GetModelType( entry.m_pRenderable->GetModel() ) == mod_sprite )
+			continue;
+		if ( entry.m_nRenderFrame == info.m_nRenderFrame )
+			continue;
+		entry.m_nRenderFrame = info.m_nRenderFrame;
+
+		// Preserve L4D's bounds invalidation for animated/parented renderables.
+		if ( !( entry.m_Flags & RENDER_FLAGS_BOUNDS_VALID ) )
+		{
+			CalcRenderableWorldSpaceAABB( entry.m_pRenderable, entry.m_vecAbsMins, entry.m_vecAbsMaxs );
+			if ( !( entry.m_Flags & RENDER_FLAGS_BOUNDS_ALWAYS_RECOMPUTE ) )
+			{
+				C_BaseEntity *pEnt = entry.m_pRenderable->GetIClientUnknown()->GetBaseEntity();
+				if ( !pEnt || !pEnt->GetMoveParent() )
+					entry.m_Flags |= RENDER_FLAGS_BOUNDS_VALID;
+			}
+		}
+		if ( bCull && !pCuller->CheckBox( entry.m_vecAbsMins, entry.m_vecAbsMaxs ) )
+			continue;
+
+		CClientAlphaProperty *pAlpha = entry.m_pAlphaProperty;
+		const int nAlpha = pAlpha ? pAlpha->ComputeRenderAlpha() : 255;
+		if ( nAlpha <= 0 )
+			continue;
+		const bool bTwoPass = entry.m_nTranslucencyType == RENDERABLE_IS_TWO_PASS && nAlpha == 255;
+		const bool bTranslucent = nAlpha != 255 || entry.m_nTranslucencyType != RENDERABLE_IS_OPAQUE;
+		if ( !bTranslucent || bTwoPass )
+			AddRenderableToRenderList( *info.m_pRenderList, entry.m_pRenderable, 0,
+				RENDER_GROUP_OPAQUE, entry.m_nModelType, 255, bTwoPass );
+		if ( bTranslucent && info.m_bDrawTranslucentObjects && !( pAlpha && pAlpha->IgnoresZBuffer() ) )
+			AddRenderableToRenderList( *info.m_pRenderList, entry.m_pRenderable, 0,
+				RENDER_GROUP_TRANSLUCENT, entry.m_nModelType, nAlpha, bTwoPass );
+	}
+}
+
+void BuildCSMRenderablesList( const SetupRenderInfo_t &info, const CVolumeCuller *pCuller )
+{
+	CClientLeafSystem::s_ClientLeafSystem.BuildRenderablesListForCSMView( info, pCuller );
+}
+#endif
+
 //-----------------------------------------------------------------------------
 // Main entry point to build renderable lists
 //-----------------------------------------------------------------------------
@@ -2675,11 +2769,68 @@ void CClientLeafSystem::BuildRenderablesList( const SetupRenderInfo_t &info )
 	nCount = ExtractDuplicates( info.m_nRenderFrame, nCount, ppRenderables );
 	nCount = ExtractStaticProps( nCount, ppRenderables );
 	nCount = ExtractSplitscreenRenderables( nCount, ppRenderables );
+	// Keep leaf markers for the translucent sort; resolve parent effects live.
+	auto filterMarked = [this]( int count, RenderableInfo_t **items )
+	{
+		int keep = 0;
+		for ( int i = 0; i < count; ++i )
+		{
+			RenderableInfo_t *pInfo = items[i];
+			if ( IsLeafMarker( pInfo ) )
+			{
+				items[keep++] = pInfo;
+				continue;
+			}
+			bool marked = pInfo->m_bRenderInFastReflection;
+			IClientUnknown *pUnknown = pInfo->m_pRenderable->GetIClientUnknown();
+			C_BaseEntity *pEnt = pUnknown ? pUnknown->GetBaseEntity() : NULL;
+			if ( pEnt )
+			{
+				marked = false;
+				for ( C_BaseEntity *p = pEnt; p; p = p->GetMoveParent() )
+				{
+					if ( p->IsEffectActive( EF_MARKED_FOR_FAST_REFLECTION ) )
+					{
+						marked = true;
+						break;
+					}
+				}
+			}
+			if ( marked )
+				items[keep++] = pInfo;
+		}
+		return keep;
+	};
+	if ( info.m_bFastEntityRendering && r_fastreflectionfastpath.GetBool() )
+		nCount = filterMarked( nCount, ppRenderables );
+#ifdef TERROR
+	if ( info.m_nViewID == VIEW_SHADOW_DEPTH_TEXTURE )
+	{
+		int nKeep = 0;
+		for ( int i = 0; i < nCount; ++i )
+		{
+			RenderableInfo_t *pInfo = ppRenderables[i];
+			if ( IsLeafMarker( pInfo ) )
+			{
+				ppRenderables[nKeep++] = pInfo;
+				continue;
+			}
+			IClientUnknown *pUnknown = pInfo->m_pRenderable->GetIClientUnknown();
+			C_BaseEntity *pEnt = pUnknown ? pUnknown->GetBaseEntity() : NULL;
+			if ( pEnt ? !pEnt->IsEffectActive( EF_NOSHADOWDEPTH ) : !pInfo->m_bDisableShadowDepthRendering )
+				ppRenderables[nKeep++] = pInfo;
+		}
+		nCount = nKeep;
+	}
+#endif
 
 	if ( !info.m_bDrawTranslucentObjects )
 	{
 		nCount = ExtractTranslucentRenderables( nCount, ppRenderables );
 	}
+
+	if ( info.m_bFastEntityRendering && !r_fastreflectionfastpath.GetBool() )
+		nCount = filterMarked( nCount, ppRenderables );
 
 	CUtlVectorFixedGrowable< BuildRenderListInfo_t, 2048 > RLInfo;
 	RLInfo.SetCount( nCount );

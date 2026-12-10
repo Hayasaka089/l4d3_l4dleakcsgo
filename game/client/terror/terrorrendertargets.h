@@ -30,6 +30,7 @@ class CTerrorRenderTargets : public CBaseClientRenderTargets
 public:
 	virtual void InitClientRenderTargets( IMaterialSystem* pMaterialSystem, IMaterialSystemHardwareConfig* pHardwareConfig );
 	virtual void ShutdownClientRenderTargets();
+	ITexture* GetProceduralSkyCloudsTexture() { return m_ProceduralSkyCloudsTexture; }
 
 	ITexture* GetPortal1Texture( void );
 	ITexture* GetPortal2Texture( void );
@@ -46,6 +47,8 @@ private:
 
 	CTextureReference m_WaterRefractionTextures[2];
 	CTextureReference m_WaterReflectionTextures[2];
+	// Low-resolution, single-sample target for the optional client-side sky pass.
+	CTextureReference m_ProceduralSkyCloudsTexture;
 
 	ITexture* InitPortal1Texture ( IMaterialSystem* pMaterialSystem );
 	ITexture* InitPortal2Texture ( IMaterialSystem* pMaterialSystem );

@@ -772,6 +772,7 @@ void __cdecl operator delete[] ( void *pMem ) throw()
 // NOTE: These have to be here for release + debug builds in case we
 // link to a debug static lib!!!
 //-----------------------------------------------------------------------------
+#ifdef OLD_CODE
 #ifndef _STATIC_LINKED
 #ifdef _WIN32
 
@@ -1231,10 +1232,12 @@ int __cdecl _CrtReportBlockType(const void * pUserData)
 #endif
 
 #endif
+#endif // OLD_CODE: legacy MSVC debug-CRT allocation hooks
 
 // Extras added prevent dbgheap.obj from being included - DAL
 #ifdef _WIN32
 
+#ifdef OLD_CODE
 extern "C"
 {
 size_t __crtDebugFillThreshold = 0;
@@ -1421,6 +1424,7 @@ wchar_t * __cdecl _wcsdup ( const wchar_t * string )
 }
 #endif
 } // end extern "C"
+#endif // OLD_CODE: legacy dbgheap shims
 
 #if _MSC_VER >= 1400
 

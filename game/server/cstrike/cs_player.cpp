@@ -3049,6 +3049,11 @@ bool CCSPlayer::CSWeaponDrop( CBaseCombatWeapon *pWeapon, bool bDropShield /* = 
 					int iAmmoToDrop = GetAmmoCount( iAmmoIndex );
 
 					//Add this much to the dropped weapon
+#ifdef TERROR
+					ConVarRef magazineSystem( "ammo_magazine_system", true );
+					if ( pWeapon->GetTerrorGun() && magazineSystem.IsValid() && magazineSystem.GetBool() )
+						iAmmoToDrop = 0;
+#endif
 					pCSWeapon->SetExtraAmmoCount( iAmmoToDrop );
 
 					//Remove all ammo of this type from the player
