@@ -2,6 +2,13 @@
 //
 //=============================================================================
 #include "cbase.h"
+#ifdef TERROR
+#ifdef CLIENT_DLL
+#include "terror/c_FuncVehicle.h"
+#else
+#include "terror/FuncVehicle.h"
+#endif
+#endif
 #include "gamemovement.h"
 #include "in_buttons.h"
 #include <stdarg.h>
@@ -5264,6 +5271,26 @@ void CGameMovement::PlayerMove( void )
 	MoveHelper( )->ResetTouchList();                    // Assume we don't touch anything
 
 	ReduceTimers();
+#ifdef TERROR
+	if ( player->GetMoveType() == MOVETYPE_NONE )
+	{
+#ifdef CLIENT_DLL
+		C_FuncVehicle *vehicle = C_FuncVehicle::GetLocalDrivenVehicle( player );
+		bool anchored = vehicle && player->GetMoveParent() == vehicle;
+#else
+		CFuncVehicle *vehicle = dynamic_cast<CFuncVehicle *>( player->GetMoveParent() );
+		bool anchored = vehicle && vehicle->IsDriver( player );
+#endif
+		if ( anchored )
+		{
+			// Parent transform already supplies world motion; move data is relative.
+			mv->m_vecVelocity.Init();
+			mv->m_flForwardMove = mv->m_flSideMove = mv->m_flUpMove = 0;
+			player->m_Local.m_flFallVelocity = 0;
+			return;
+		}
+	}
+#endif
 
 	int ec = CFuncElevator::GetElevatorCount();
 	for ( int i = 0; i < ec; ++i )

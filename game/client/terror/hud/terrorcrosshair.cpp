@@ -80,7 +80,21 @@ void CHudTerrorCrosshair::SetCrosshairMode( CrosshairModeType crosshairMode )
 		break;
 
 	case L4D_CROSSHAIR_SURVIVOR:
-		SetCrosshair( m_pItemCrosshair, Color( 0, 0, 0, 0 ) );
+		// The native survivor mode intentionally hides the crosshair in L4D
+		// first person. SvS shoulder view is a third-person aiming mode, so keep
+		// the normal item crosshair visible only for that exact local-player case.
+		{
+			C_TerrorPlayer *pPlayer = C_TerrorPlayer::GetLocalTerrorPlayer();
+			if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() && pPlayer &&
+				pPlayer->IsInForcedShoulderView() )
+			{
+				SetCrosshair( m_pItemCrosshair, Color( 255, 255, 255, 255 ) );
+			}
+			else
+			{
+				SetCrosshair( m_pItemCrosshair, Color( 0, 0, 0, 0 ) );
+			}
+		}
 		break;
 	}
 }

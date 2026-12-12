@@ -32,6 +32,9 @@
 #include "te_effect_dispatch.h"
 #include "sprite.h"
 #include "precipitation_shared.h"
+#ifdef TERROR
+#include "bspflags.h"
+#endif
 #include "shot_manipulator.h"
 #include "modelentities.h"
 #include "fmtstr.h"
@@ -1491,6 +1494,12 @@ public:
 	CNetworkVar( PrecipitationType_t, m_nPrecipType );
 	CNetworkVar( float, m_minSpeed );
 	CNetworkVar( float, m_maxSpeed );
+
+#if defined( TERROR )
+	CNetworkVar( bool, m_bDisabled );
+	void InputEnable( inputdata_t &input ) { m_bDisabled = false; }
+	void InputDisable( inputdata_t &input ) { m_bDisabled = true; }
+#endif
 };
 
 LINK_ENTITY_TO_CLASS( func_precipitation, CPrecipitation );
@@ -1499,6 +1508,11 @@ BEGIN_DATADESC( CPrecipitation )
 	DEFINE_KEYFIELD( m_nPrecipType, FIELD_INTEGER, "preciptype" ),
 	DEFINE_KEYFIELD( m_minSpeed, FIELD_FLOAT, "minSpeed" ),
 	DEFINE_KEYFIELD( m_maxSpeed, FIELD_FLOAT, "maxSpeed" ),
+#if defined( TERROR )
+	DEFINE_KEYFIELD( m_bDisabled, FIELD_BOOLEAN, "StartDisabled" ),
+	DEFINE_INPUTFUNC( FIELD_VOID, "Enable", InputEnable ),
+	DEFINE_INPUTFUNC( FIELD_VOID, "Disable", InputDisable ),
+#endif
 END_DATADESC()
 
 // Just send the normal entity crap
@@ -1506,6 +1520,9 @@ IMPLEMENT_SERVERCLASS_ST( CPrecipitation, DT_Precipitation)
 	SendPropInt( SENDINFO( m_nPrecipType ), Q_log2( NUM_PRECIPITATION_TYPES ) + 1, SPROP_UNSIGNED ),
 	SendPropFloat( SENDINFO( m_minSpeed ) ),
 	SendPropFloat( SENDINFO( m_maxSpeed ) ),
+#if defined( TERROR )
+	SendPropBool( SENDINFO( m_bDisabled ) ),
+#endif
 END_SEND_TABLE()
 
 
@@ -1534,7 +1551,11 @@ void CPrecipitation::Spawn( void )
 
 	SetMoveType( MOVETYPE_NONE );
 	SetModel( STRING( GetModelName() ) );		// Set size
-	if ( m_nPrecipType == PRECIPITATION_TYPE_PARTICLERAIN )
+	if ( m_nPrecipType == PRECIPITATION_TYPE_PARTICLERAIN
+#if defined( TERROR )
+	     || m_nPrecipType == PRECIPITATION_TYPE_PARTICLERAINSTORM
+#endif
+	   )
 	{
 		SetSolid( SOLID_VPHYSICS );
 		AddSolidFlags( FSOLID_NOT_SOLID );
@@ -1613,6 +1634,42 @@ public:
 };
 
 LINK_ENTITY_TO_CLASS( func_detail_blocker, CDetailBlocker );
+
+#ifdef TERROR
+float GetDestructionRainExposure( const Vector &point )
+{
+	float exposure = 0;
+	float ceiling = point.z;
+	for ( CBaseEntity *entity = gEntList.FindEntityByClassname( NULL, "func_precipitation" ); entity;
+	      entity = gEntList.FindEntityByClassname( entity, "func_precipitation" ) )
+	{
+		CPrecipitation *rain = static_cast<CPrecipitation *>( entity );
+		const auto type = rain->m_nPrecipType.Get();
+		if ( rain->IsMarkedForDeletion() || rain->m_bDisabled || !rain->GetRenderAlpha() ||
+		     ( type != PRECIPITATION_TYPE_RAIN && type != PRECIPITATION_TYPE_PARTICLERAIN &&
+		       type != PRECIPITATION_TYPE_PARTICLERAINSTORM ) )
+			continue;
+		Vector mins, maxs;
+		entity->CollisionProp()->WorldSpaceAABB( &mins, &maxs );
+		if ( point.x < mins.x || point.x > maxs.x || point.y < mins.y || point.y > maxs.y ||
+		     point.z < mins.z || point.z >= maxs.z )
+			continue;
+		exposure = MAX( exposure, clamp( rain->GetRenderAlpha() / 100.0f, 0.0f, 1.0f ) );
+		ceiling = MAX( ceiling, maxs.z );
+	}
+	if ( exposure <= 0 )
+		return 0;
+	for ( CBaseEntity *entity = gEntList.FindEntityByClassname( NULL, "func_precipitation_blocker" ); entity;
+	      entity = gEntList.FindEntityByClassname( entity, "func_precipitation_blocker" ) )
+		if ( !entity->IsMarkedForDeletion() && entity->CollisionProp()->IsPointInBounds( point ) )
+			return 0;
+	trace_t roof;
+	UTIL_TraceLine( point, Vector( point.x, point.y, ceiling ), MASK_SOLID, NULL, COLLISION_GROUP_NONE, &roof );
+	if ( roof.startsolid || ( roof.fraction < 1.0f && !( roof.surface.flags & ( SURF_SKY | SURF_SKY2D ) ) ) )
+		return 0;
+	return exposure;
+}
+#endif
 
 //-----------------------------------------------------------------------------
 // EnvWind - global wind info

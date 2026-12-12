@@ -6,10 +6,20 @@
 //=============================================================================//
 
 #include "cbase.h"
+#ifdef TERROR
+#ifdef CLIENT_DLL
+#include "terror/c_FuncVehicle.h"
+#else
+#include "terror/FuncVehicle.h"
+#endif
+#endif
 #include "movevars_shared.h"
 #include "util_shared.h"
 #include "datacache/imdlcache.h"
 #include "collisionutils.h"
+#ifdef TERROR
+#include "terror/terrorshared.h"
+#endif
 
 #if defined( CLIENT_DLL )
 
@@ -51,6 +61,21 @@
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
+
+#ifdef TERROR
+// A parented driver travels with the brush, not on foot.
+static bool IsBrushVehicleDriver( CBasePlayer *player, bool weaponsBlocked = false )
+{
+#ifdef CLIENT_DLL
+	C_FuncVehicle *vehicle = dynamic_cast<C_FuncVehicle *>( player->GetMoveParent() );
+	if ( !vehicle ) vehicle = C_FuncVehicle::GetLocalDrivenVehicle( player );
+#else
+	CFuncVehicle *vehicle = dynamic_cast<CFuncVehicle *>( player->GetMoveParent() );
+	if ( !vehicle ) vehicle = dynamic_cast<CFuncVehicle *>( player->GetGroundEntity() );
+#endif
+	return vehicle && vehicle->IsDriver( player ) && ( !weaponsBlocked || vehicle->BlocksDriverWeapons( player ) );
+}
+#endif
 
 // TERROR:
 ConVar ZombieUseTolerance( "z_use_tolerance", "0.82", FCVAR_REPLICATED | FCVAR_CHEAT );
@@ -123,6 +148,9 @@ void CBasePlayer::ItemPreFrame()
 {
 	// Handle use events
 	PlayerUse();
+#ifdef TERROR
+	if ( IsBrushVehicleDriver( this, true ) ) return;
+#endif
 
 	CBaseCombatWeapon *pActive = GetActiveWeapon();
 
@@ -188,6 +216,20 @@ bool CBasePlayer::UsingStandardWeaponsInVehicle( void )
 //-----------------------------------------------------------------------------
 void CBasePlayer::ItemPostFrame()
 {
+#ifdef TERROR
+#ifdef CLIENT_DLL
+	C_FuncVehicle *brushVehicle = C_FuncVehicle::GetLocalDrivenVehicle( this );
+#else
+	CFuncVehicle *brushVehicle = dynamic_cast<CFuncVehicle *>( GetGroundEntity() );
+	if ( !brushVehicle )
+		brushVehicle = dynamic_cast<CFuncVehicle *>( GetMoveParent() );
+#endif
+	if ( brushVehicle && brushVehicle->BlocksDriverWeapons( this ) )
+	{
+		m_nButtons &= ~( IN_ATTACK | IN_ATTACK2 | IN_RELOAD );
+		return;
+	}
+#endif
 	VPROF( "CBasePlayer::ItemPostFrame" );
 
 	// Put viewmodels into basically correct place based on new player origin
@@ -505,6 +547,9 @@ surfacedata_t *CBasePlayer::GetLadderSurface( const Vector &origin )
 
 void CBasePlayer::UpdateStepSound( surfacedata_t *psurface, const Vector &vecOrigin, const Vector &vecVelocity )
 {
+#ifdef TERROR
+	if ( IsBrushVehicleDriver( this ) ) return;
+#endif
 	bool bWalking;
 	float fvol;
 	Vector knee;
@@ -610,6 +655,21 @@ void CBasePlayer::UpdateStepSound( surfacedata_t *psurface, const Vector &vecOri
 		if ( !psurface )
 			return;
 
+		float dynamicFootstepVolumeScale = 1.0f;
+#ifdef TERROR
+		DynamicSurfaceSample_t dynamicSurface;
+		if ( DynamicSurface_GetSample( m_surfaceProps, feet, dynamicSurface ) )
+		{
+			dynamicFootstepVolumeScale = dynamicSurface.m_flFootstepVolumeScale;
+			if ( dynamicSurface.m_nSoundSurfaceProps >= 0 )
+			{
+				surfacedata_t *pSoundSurface = physprops->GetSurfaceData( dynamicSurface.m_nSoundSurfaceProps );
+				if ( pSoundSurface )
+					psurface = pSoundSurface;
+			}
+		}
+#endif
+
 		SetStepSoundTime( STEPSOUNDTIME_NORMAL, bWalking );
 
 		switch ( psurface->game.material )
@@ -643,6 +703,8 @@ void CBasePlayer::UpdateStepSound( surfacedata_t *psurface, const Vector &vecOri
 			fvol = bWalking ? 0.2 : 0.5;
 			break;
 		}
+
+		fvol *= dynamicFootstepVolumeScale;
 	}
 	
 	// play the sound
@@ -663,6 +725,9 @@ void CBasePlayer::UpdateStepSound( surfacedata_t *psurface, const Vector &vecOri
 //-----------------------------------------------------------------------------
 void CBasePlayer::PlayStepSound( Vector &vecOrigin, surfacedata_t *psurface, float fvol, bool force )
 {
+#ifdef TERROR
+	if ( IsBrushVehicleDriver( this ) ) return;
+#endif
 	if ( gpGlobals->maxClients > 1 && !sv_footsteps.GetFloat() )
 		return;
 
@@ -819,6 +884,17 @@ void CBasePlayer::Weapon_SetLast( CBaseCombatWeapon *pWeapon )
 //-----------------------------------------------------------------------------
 bool CBasePlayer::Weapon_Switch( CBaseCombatWeapon *pWeapon, int viewmodelindex /*=0*/ ) 
 {
+#ifdef TERROR
+#ifdef CLIENT_DLL
+	C_FuncVehicle *vehicle = C_FuncVehicle::GetLocalDrivenVehicle( this );
+#else
+	CFuncVehicle *vehicle = dynamic_cast<CFuncVehicle *>( GetGroundEntity() );
+	if ( !vehicle )
+		vehicle = dynamic_cast<CFuncVehicle *>( GetMoveParent() );
+#endif
+	if ( vehicle && vehicle->BlocksDriverWeapons( this ) )
+		return false;
+#endif
 	CBaseCombatWeapon *pLastWeapon = GetActiveWeapon();
 
 	if ( BaseClass::Weapon_Switch( pWeapon, viewmodelindex ))
@@ -1325,7 +1401,12 @@ void CBasePlayer::PlayerUse ( CBaseEntity *pUseEntity )
 				if ( pTrain && !(m_nButtons & IN_JUMP) && (GetFlags() & FL_ONGROUND) && (pTrain->ObjectCaps() & FCAP_DIRECTIONAL_USE) && pTrain->OnControls(this) )
 				{
 					m_afPhysicsFlags |= PFLAG_DIROVERRIDE;
+#ifdef TERROR
+					CFuncVehicle *vehicle = dynamic_cast<CFuncVehicle *>( pTrain );
+					m_iTrain = TrainSpeed( pTrain->m_flSpeed, vehicle ? vehicle->GetMaxSpeed() : ((CFuncTrackTrain*)pTrain)->GetMaxSpeed() );
+#else
 					m_iTrain = TrainSpeed(pTrain->m_flSpeed, ((CFuncTrackTrain*)pTrain)->GetMaxSpeed());
+#endif
 					m_iTrain |= TRAIN_NEW;
 					EmitSound( "Player.UseTrain" );
 					return;
@@ -1589,6 +1670,9 @@ void CBasePlayer::CalcViewModelView( const Vector& eyeOrigin, const QAngle& eyeA
 
 void CBasePlayer::CalcPlayerView( Vector& eyeOrigin, QAngle& eyeAngles, float& fov )
 {
+#ifdef CLIENT_DLL
+	bool brushVehicleView = false;
+#endif
 #if defined( CLIENT_DLL )
 	if ( !prediction->InPrediction() )
 	{
@@ -1609,8 +1693,13 @@ void CBasePlayer::CalcPlayerView( Vector& eyeOrigin, QAngle& eyeAngles, float& f
 		VectorCopy( EyeAngles(), eyeAngles );
 	}
 
-#if defined( CLIENT_DLL )
+#if defined(TERROR) && defined(CLIENT_DLL)
 	if ( !prediction->InPrediction() )
+		if ( C_FuncVehicle *vehicle = C_FuncVehicle::GetLocalDrivenVehicle( this ) )
+			brushVehicleView = vehicle->GetDriverEyeOrigin( this, eyeOrigin );
+#endif
+#if defined( CLIENT_DLL )
+	if ( !prediction->InPrediction() && !brushVehicleView )
 #endif
 	{
 		SmoothViewOnStairs( eyeOrigin );
@@ -1648,7 +1737,8 @@ void CBasePlayer::CalcPlayerView( Vector& eyeOrigin, QAngle& eyeAngles, float& f
 	// Apply a smoothing offset to smooth out prediction errors.
 	Vector vSmoothOffset;
 	GetPredictionErrorSmoothingVector( vSmoothOffset );
-	eyeOrigin += vSmoothOffset;
+	if ( !brushVehicleView )
+		eyeOrigin += vSmoothOffset;
 	m_flObserverChaseDistance = 0.0;
 
 #endif

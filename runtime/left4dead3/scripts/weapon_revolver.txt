@@ -2,6 +2,26 @@
 
 WeaponData
 {
+
+	// Per-weapon gameplay recoil and spare clip equivalents. MagazineCount -1 uses global default.
+	"RecoilAngle"		"0.0"
+	"RecoilAngleVariance"		"5.0"
+	"RecoilMagnitude"		"100.0"
+	"RecoilMagnitudeVariance"		"0.0"
+	"RecoilAngleAlt"		"0.0"
+	"RecoilAngleVarianceAlt"		"5.0"
+	"RecoilMagnitudeAlt"		"100.0"
+	"RecoilMagnitudeVarianceAlt"		"0.0"
+	"RecoilScale"		"1.0"
+	"RecoilAirScale"		"2.0"
+	"RecoilMoveScale"		"1.25"
+	"RecoilCrouchScale"		"0.5"
+	"RecoilCrouchMoveScale"		"0.9"
+	"RecoilIncapacitatedScale"		"1.0"
+	"RecoilZoomScale"		"1.0"
+	"RecoilSeed"		"0"
+	"MagazineCount"		"3"
+
 	"printname"		"Revolver"
 	"DisplayName"		"Revolver"
 	"DisplayNameAllCaps"	"REVOLVER"

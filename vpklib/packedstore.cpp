@@ -208,6 +208,8 @@ CFilePartDescr const *CFileHeaderFixedData::FileData( int nPart ) const
 
 void CPackedStore::Init( void )
 {
+	m_pFileTracker = NULL;
+	m_PackFileID = 0;
 	m_nHighestChunkFileIndex = -1;
 	m_bUseDirFile = false;
 	m_pszFileBaseName[0] = 0;
@@ -825,6 +827,7 @@ CPackedStore::ESignatureCheckResult CPackedStore::CheckSignature( int nSignature
 CPackedStoreReadCache::CPackedStoreReadCache( IBaseFileSystem *pFS ):m_treeCachedVPKRead( CachedVPKRead_t::Less )
 {
 	m_pPackedStore = NULL;
+	m_pFileTracker = NULL;
 	m_cItemsInCache = 0;
 	m_pFileSystem = pFS;
 	m_cubReadFromCache = 0;
@@ -847,6 +850,10 @@ bool CPackedStoreReadCache::BCanSatisfyFromReadCache( uint8 *pOutData, CPackedSt
 	return false;
 #else
 	nRead = 0;
+	// Standalone VPK readers (GameUI, tools) have no filesystem MD5 tracker.
+	// Use the existing direct I/O fallback; mounted packs retain normal validation.
+	if ( !m_pFileTracker )
+		return false;
 	// the request might straddle multiple chunks - we make sure we have all of the data, if we are missing any, we fail
 	while ( nNumBytes > 0 )
 	{
@@ -1083,6 +1090,8 @@ void CPackedStoreReadCache::RecheckBadCacheLine( CachedVPKRead_t &cachedVPKRead 
 // this is currently only for gathering information, doesnt do anything to repair the cache
 void CPackedStoreReadCache::RetryAllBadCacheLines()
 {
+	if ( !m_pFileTracker )
+		return;
 	while( m_queueCachedVPKReadsRetry.Count() )
 	{
 		CachedVPKRead_t cachedVPKRead;

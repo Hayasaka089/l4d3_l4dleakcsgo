@@ -5,6 +5,7 @@
 #include "cbase.h"
 #include "vprof.h"
 #include "terrorgamerules.h"
+#include "terrorshared.h"
 #include "terrorammodef.h"
 #include "weapon_csbase.h"
 #include "cs_shareddefs.h"
@@ -136,6 +137,12 @@ ConVar survivor_can_hang( "survivor_can_hang", "1", FCVAR_REPLICATED | FCVAR_REL
     "Allow survivors to catch ledges.", true, 0.0f, true, 1.0f );
 ConVar survivor_limp_enabled( "survivor_limp_enabled", "1", FCVAR_REPLICATED | FCVAR_RELEASE,
     "Apply health-dependent survivor movement penalties.", true, 0.0f, true, 1.0f );
+// SvS starting-loadout ConVars must be registered at DLL load so the gamemode
+// config can set them before the first player spawn.
+static ConVar svs_spawn_smg_ammo( "svs_spawn_smg_ammo", "60", FCVAR_RELEASE,
+    "Starting reserve SMG ammunition in Survivors vs Survivors.", true, 0.0f, true, 300.0f );
+static ConVar svs_spawn_medkit( "svs_spawn_medkit", "0", FCVAR_RELEASE,
+    "Give each faction survivor a first aid kit on spawn.", true, 0.0f, true, 1.0f );
 
 ConVar vs_survival_bonus( "vs_survival_bonus", "25", FCVAR_CHEAT | FCVAR_REPLICATED, "Bonus score per survivor for completing a chapter" );
 ConVar vs_incap_bonus( "vs_incap_bonus", "10", FCVAR_CHEAT | FCVAR_REPLICATED, "Bonus score for infected, per incap in a chapter" );
@@ -247,6 +254,9 @@ BEGIN_NETWORK_TABLE_NOBASE( CTerrorGameRules, DT_TerrorGameRules )
 		RecvPropBool( RECVINFO( m_bIsTransitioningToNextMap ) ),
 		RecvPropBool( RECVINFO( m_bIsVersusVoteRestarting ) ),
 		RecvPropBool( RECVINFO( m_bChallengeModeActive ) ),
+		RecvPropInt( RECVINFO( m_iSvSLivesRed ) ),
+		RecvPropInt( RECVINFO( m_iSvSLivesBlue ) ),
+		RecvPropInt( RECVINFO( m_iSvSWinner ) ),
 		RecvPropInt( RECVINFO( m_iSacrificeEscapees ) ),
 		RecvPropFloat( RECVINFO( m_flHoldoutCooldownEndTime ) ),
 		RecvPropArray3( RECVINFO_ARRAY( m_iScriptedHUDInts ), RecvPropInt( RECVINFO( m_iScriptedHUDInts[0] ) ) ),
@@ -296,6 +306,9 @@ BEGIN_NETWORK_TABLE_NOBASE( CTerrorGameRules, DT_TerrorGameRules )
 		SendPropBool( SENDINFO( m_bIsTransitioningToNextMap ) ),
 		SendPropBool( SENDINFO( m_bIsVersusVoteRestarting ) ),		
 		SendPropBool( SENDINFO( m_bChallengeModeActive ) ),
+		SendPropInt( SENDINFO( m_iSvSLivesRed ), 8, SPROP_UNSIGNED ),
+		SendPropInt( SENDINFO( m_iSvSLivesBlue ), 8, SPROP_UNSIGNED ),
+		SendPropInt( SENDINFO( m_iSvSWinner ), 3, SPROP_UNSIGNED ),
 		SendPropInt( SENDINFO( m_iSacrificeEscapees ), -1, SPROP_UNSIGNED ),
 		SendPropFloat( SENDINFO( m_flHoldoutCooldownEndTime ) ),
 		SendPropArray3( SENDINFO_ARRAY3( m_iScriptedHUDInts ), SendPropInt( SENDINFO_ARRAY( m_iScriptedHUDInts ), 16 ) ),
@@ -690,6 +703,9 @@ CTerrorGameRules::CTerrorGameRules()
 :	m_CallbackGSGetGameplayStatsResponse( this, &CTerrorGameRules::OnGSGetGameplayStatsResponse )
 #endif
 {
+	m_iSvSLivesRed = 0;
+	m_iSvSLivesBlue = 0;
+	m_iSvSWinner = 0;
 	m_flCinematicStart = m_flCinematicEnd = 0.0f;
 	m_nCinematicShot = CINEMATIC_SHOT_HEADSHOT;
 	m_nCinematicAngle = 0;
@@ -794,6 +810,7 @@ CTerrorGameRules::CTerrorGameRules()
 void CTerrorGameRules::LevelInitPreEntity()
 {
 	BaseClass::LevelInitPreEntity();
+	DynamicSurface_InitMapConfig();
 
 	InitVersusCompletionScore();
 
@@ -1205,6 +1222,19 @@ ConVar fall_speed_safe( "fall_speed_safe", "560", FCVAR_NONE, "", false, 0, fals
 		pPlayer->m_bHasNightVision = false;
 		pPlayer->m_bNightVisionOn = false;
 		pPlayer->RemoveDefuser();
+		if ( IsSurvivorsVsSurvivorsMode() && ( pPlayer->GetTeamNumber() == TEAM_SURVIVOR1 || pPlayer->GetTeamNumber() == TEAM_SURVIVOR2 ) )
+		{
+			pPlayer->RemoveAllWeapons();
+			pPlayer->RemoveAllAmmo();
+			pPlayer->GiveNamedItem( "weapon_pistol" );
+			pPlayer->GiveNamedItem( "weapon_smg" );
+			pPlayer->RemoveAllAmmo();
+			pPlayer->GiveAmmo( svs_spawn_smg_ammo.GetInt(), AMMO_TYPE_SMG );
+			pPlayer->GiveAmmo( GetAmmoDef()->MaxCarry( GetAmmoDef()->Index( AMMO_TYPE_PISTOL ), pPlayer ), AMMO_TYPE_PISTOL );
+			if ( svs_spawn_medkit.GetBool() )
+				pPlayer->GiveNamedItem( "first_aid_kit" );
+			return;
+		}
 		if ( !pPlayer->IsTransitioned() || TheDirector->IsTransitionScenarioRestart() )
 		{
 			// Transitions handle weapons themselves.
@@ -1699,7 +1729,7 @@ ConVar fall_speed_safe( "fall_speed_safe", "560", FCVAR_NONE, "", false, 0, fals
 
 	int CTerrorGameRules::GetMaxHumanPlayers() const
 	{
-		if ( HasPlayerControlledZombies() )
+	if ( IsSurvivorsVsSurvivorsMode() || HasPlayerControlledZombies() )
 		{
 			return 8;
 		}
@@ -1809,7 +1839,7 @@ ConVar fall_speed_safe( "fall_speed_safe", "560", FCVAR_NONE, "", false, 0, fals
 
 		m_iTotalRoundsPlayed++;
 		
-		m_bFreezePeriod = true;
+		m_bFreezePeriod = !IsSurvivorsVsSurvivorsMode();
 
 		ClearSacrificeEscapees();
 
@@ -1869,7 +1899,7 @@ ConVar fall_speed_safe( "fall_speed_safe", "560", FCVAR_NONE, "", false, 0, fals
 			MEM_ALLOC_CREDIT();
 			event->SetInt("timelimit", m_iRoundTime );
 			event->SetInt("fraglimit", 0 );
-			event->SetString("objective","ESCAPE");
+			event->SetString("objective", IsSurvivorsVsSurvivorsMode() ? "ELIMINATION" : "ESCAPE");
 			gameeventmanager->FireEvent( event );
 		}
 
@@ -2740,6 +2770,15 @@ void CTerrorGameRules::Think( void )
 	bool CTerrorGameRules::TeamFull( int team_id )
 	{
 		CheckLevelInitialized();
+		if ( IsSurvivorsVsSurvivorsMode() )
+		{
+			if ( team_id == TEAM_SURVIVOR1 || team_id == TEAM_SURVIVOR2 )
+			{
+				CTeam *team = GetGlobalTeam( team_id );
+				return !team || team->GetNumPlayers() >= 4;
+			}
+			return team_id != TEAM_SPECTATOR && team_id != TEAM_UNASSIGNED;
+		}
 
 		switch ( team_id )
 		{
@@ -2758,6 +2797,9 @@ void CTerrorGameRules::Think( void )
 	//--------------------------------------------------------------------------------------------------------
 	bool CTerrorGameRules::FPlayerCanRespawn( CBasePlayer *pBasePlayer )
 	{
+		// The faction director owns all paid respawns.
+		if ( IsSurvivorsVsSurvivorsMode() )
+			return false;
 		CCSPlayer *pPlayer = ToCSPlayer( pBasePlayer );
 		if ( !pPlayer )
 			Error( "FPlayerCanRespawn: pPlayer=0" );
@@ -3150,6 +3192,19 @@ void CTerrorGameRules::Think( void )
 		// get valid spawn point
 		QAngle angles( vec3_angle );
 		Vector spot( vec3_origin );
+		if ( IsSurvivorsVsSurvivorsMode() && ( pPlayer->GetTeamNumber() == TEAM_SURVIVOR1 || pPlayer->GetTeamNumber() == TEAM_SURVIVOR2 ) )
+		{
+			CTerrorPlayer *player = ToTerrorPlayer( pPlayer );
+			if ( !player || !TheDirector->GetSurvivorsVsSurvivorsSpawnPosition( player, &spot, &angles ) )
+			{
+				Warning( "SvS: no valid faction spawn for team %d\n", pPlayer->GetTeamNumber() );
+				return NULL;
+			}
+			pPlayer->Teleport( &spot, &angles, &vec3_origin );
+			pPlayer->m_Local.m_vecPunchAngle = vec3_angle;
+			OnPlayerTeleported( player );
+			return NULL;
+		}
 		if (pPlayer->GetTeamNumber() == TEAM_ZOMBIE)
 		{
 			if ( TheZombieManager->IsZombieSpawnPosValid() )
@@ -3356,6 +3411,7 @@ void CTerrorGameRules::Think( void )
 				pszFormat = "L4D_Chat_Infected";
 				break;
 			case TEAM_SURVIVOR:
+			case TEAM_SURVIVOR2:
 				pszFormat = "L4D_Chat_Survivor";
 				break;
 			case TEAM_SPECTATOR:
@@ -3372,6 +3428,7 @@ void CTerrorGameRules::Think( void )
 			{
 			case TEAM_ZOMBIE:
 			case TEAM_SURVIVOR:
+			case TEAM_SURVIVOR2:
 				pszFormat = "L4D_Chat_All";
 				break;
 			case TEAM_SPECTATOR:
@@ -3859,11 +3916,11 @@ void CTerrorGameRules::Think( void )
 #endif	// GAME_DLL
 
 //--------------------------------------------------------------------------------------------------------
-ConVar ammo_turret_survivor_damage( "ammo_turret_survivor_damage", "1", FCVAR_REPLICATED, "Turret damage per shot against survivors (turret fires at 10Hz)" );
-ConVar ammo_turret_pz_damage( "ammo_turret_pz_damage", "8", FCVAR_REPLICATED, "Turret damage per shot against player zombies (turret fires at 10Hz)" );
-ConVar ammo_turret_tank_damage( "ammo_turret_tank_damage", "40", FCVAR_REPLICATED, "Turret damage per shot against tanks (turret fires at 10Hz)" );
-ConVar ammo_turret_witch_damage( "ammo_turret_witch_damage", "16", FCVAR_REPLICATED, "Turret damage per shot against witches (turret fires at 10Hz)" );
-ConVar ammo_turret_infected_damage( "ammo_turret_infected_damage", "15", FCVAR_REPLICATED, "Turret damage per shot against the horde (turret fires at 10Hz)" );
+ConVar ammo_turret_survivor_damage( "ammo_turret_survivor_damage", "1", FCVAR_REPLICATED | FCVAR_RELEASE, "Turret damage per shot against survivors (turret fires at 10Hz)" );
+ConVar ammo_turret_pz_damage( "ammo_turret_pz_damage", "8", FCVAR_REPLICATED | FCVAR_RELEASE, "Turret damage per shot against player zombies (turret fires at 10Hz)" );
+ConVar ammo_turret_tank_damage( "ammo_turret_tank_damage", "40", FCVAR_REPLICATED | FCVAR_RELEASE, "Turret damage per shot against tanks (turret fires at 10Hz)" );
+ConVar ammo_turret_witch_damage( "ammo_turret_witch_damage", "16", FCVAR_REPLICATED | FCVAR_RELEASE, "Turret damage per shot against witches (turret fires at 10Hz)" );
+ConVar ammo_turret_infected_damage( "ammo_turret_infected_damage", "15", FCVAR_REPLICATED | FCVAR_RELEASE, "Turret damage per shot against the horde (turret fires at 10Hz)" );
 
 //-----------------------------------------------------------------------------
 // Purpose: Returns how much damage the given ammo type should do to the victim
@@ -3918,9 +3975,11 @@ CON_COMMAND_F( sv_crash, "Causes a server crash for testing", FCVAR_CHEAT )
 }
 
 
-ConVar ZombieRoundStartAttackPrevention("z_round_start_attack_prevention", "1", FCVAR_REPLICATED, "How many seconds after round start until a player is allowed to use a weapon.");
+ConVar ZombieRoundStartAttackPrevention("z_round_start_attack_prevention", "1", FCVAR_REPLICATED | FCVAR_RELEASE, "How many seconds after round start until a player is allowed to use a weapon.");
 bool CTerrorGameRules::PlayersAllowedToAttack( void ) const
 {
+	if ( IsSurvivorsVsSurvivorsMode() && m_iSvSWinner != 0 )
+		return false;
 	if ( IsFreezePeriod() )
 		return false;
 
@@ -4009,6 +4068,27 @@ bool CTerrorGameRules::IsSoloMode( void )
 	return gameMode && gameMode->GetInt( "maxplayers", 0 ) == 1;
 }
 
+bool CTerrorGameRules::IsSurvivorsVsSurvivorsMode()
+{
+	return Q_stricmp( mp_gamemode.GetString(), "survivorsvssurvivors" ) == 0;
+}
+
+int CTerrorGameRules::GetSvSLives( int team ) const
+{
+	if ( team == TEAM_SURVIVOR1 ) return m_iSvSLivesRed;
+	if ( team == TEAM_SURVIVOR2 ) return m_iSvSLivesBlue;
+	return 0;
+}
+
+#ifdef GAME_DLL
+void CTerrorGameRules::SetSvSLives( int team, int lives )
+{
+	lives = clamp( lives, 0, 255 );
+	if ( team == TEAM_SURVIVOR1 ) m_iSvSLivesRed = lives;
+	else if ( team == TEAM_SURVIVOR2 ) m_iSvSLivesBlue = lives;
+}
+#endif
+
 //--------------------------------------------------------------------------------------------------------
 bool CTerrorGameRules::HasPlayerControlledZombies()
 {
@@ -4061,7 +4141,7 @@ bool CTerrorGameRules::HasConfigurableDifficultySetting()
 }
 
 //--------------------------------------------------------------------------------------------------------
-bool CTerrorGameRules::IsInIntro()
+bool CTerrorGameRules::IsInIntro() const
 {
 	return m_bInIntro;
 }
@@ -4775,6 +4855,8 @@ void CTerrorGameRules::SetTeamRoundTime( int iTeam, float flTime )
 //--------------------------------------------------------------------------------------------------------
 int CTerrorGameRules::GetVersusTeamFor( int iTeamNumber ) const
 {
+	if ( IsSurvivorsVsSurvivorsMode() )
+		return iTeamNumber == TEAM_SURVIVOR2 ? 2 : 1;
 	if ( !CTerrorGameRules::HasPlayerControlledZombies() )
 		return 1; // Team survivor
 

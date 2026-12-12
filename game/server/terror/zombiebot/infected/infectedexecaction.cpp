@@ -56,7 +56,7 @@ void SpawnGib( CBaseAnimating *me, const char *attachmentName, const char *model
 	}
 }
 
-ConVar z_minigun_atomize( "z_minigun_atomize", "0", FCVAR_NONE, "minigun should atomize zombies" );
+ConVar z_minigun_atomize( "z_minigun_atomize", "0", FCVAR_RELEASE, "minigun should atomize zombies" );
 
 //----------------------------------------------------------------------------------------------
 /**

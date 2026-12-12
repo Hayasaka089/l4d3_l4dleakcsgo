@@ -78,6 +78,8 @@
 	bakedlight_dusk(string) : "Dusk baked light RGB intensity" : "165 183 255 145" : "Linear baked irradiance multiplier; 255 255 255 255 is neutral."
 	fog_dusk(target_destination) : "Dusk fog" :  : "Optional exterior env_fog_controller."
 	sky_camera_dusk(target_destination) : "Dusk 3D sky camera" :  : "Optional sky_camera with its own fog."
+	input SetRGB(string) : "Set direct and baked RGB without changing preset (R G B [intensity], default 255)."
+	input SetLight(string) : "Set direct sun RGB without changing preset (R G B [intensity], default 255)."
 	input SetBakedLight(string) : "Change baked lighting RGB and intensity immediately (R G B intensity)."
 	input ResetBakedLight(void) : "Restore original baked RGB without changing the direct sun."
 	input SetPreset(integer) : "Select a numeric preset ID."

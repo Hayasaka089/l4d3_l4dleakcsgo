@@ -306,6 +306,21 @@ void CBaseCombatWeapon::Precache( void )
 //-----------------------------------------------------------------------------
 // Purpose: Get my data in the file weapon info array
 //-----------------------------------------------------------------------------
+#if defined( TERROR ) && defined( CLIENT_DLL )
+bool CBaseCombatWeapon::LoadSIWIWeaponData( const char *scriptName )
+{
+	WEAPON_FILE_INFO_HANDLE handle = GetInvalidWeaponInfoHandle();
+	if ( !scriptName || !ReadWeaponDataFromFileForSlot( filesystem, scriptName, &handle, GetEncryptionKey() ) ||
+		 handle == GetInvalidWeaponInfoHandle() )
+		return false;
+	m_hWeaponFileInfo = handle;
+#ifdef CLIENT_DLL
+	gWR.LoadWeaponSprites( handle );
+#endif
+	return true;
+}
+#endif
+
 const FileWeaponInfo_t &CBaseCombatWeapon::GetWpnData( void ) const
 {
 	return *GetFileWeaponInfoFromHandle( m_hWeaponFileInfo );

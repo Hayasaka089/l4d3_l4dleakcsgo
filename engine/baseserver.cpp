@@ -227,6 +227,17 @@ ConVar			sv_allow_wait_command( "sv_allow_wait_command", "1", FCVAR_REPLICATED |
 #if !defined( CSTRIKE15 )
 // We are switching CStrike to always have lobbies associated with servers for community matchmaking
 ConVar			sv_allow_lobby_connect_only( "sv_allow_lobby_connect_only", "1",  FCVAR_RELEASE, "If set, players may only join this server from matchmaking lobby, may not connect directly." );
+
+static bool IsServerUnavailableForConnect()
+{
+#ifdef TERROR
+	// Normal listen-map commands need only the command and map arguments.
+	return g_pLaunchOptions && !V_strcmp( g_pLaunchOptions->GetString( "Arg2", "" ), "server_is_unavailable" );
+#else
+	return !V_strcmp( g_pLaunchOptions->GetFirstSubKey()->GetNextKey()->GetNextKey()->GetString(), "server_is_unavailable" );
+#endif
+}
+
 #endif
 static ConVar   sv_reservation_timeout( "sv_reservation_timeout", "45", FCVAR_RELEASE, "Time in seconds before lobby reservation expires.", true, 5.0f, true, 180.0f );
 static ConVar   sv_reservation_grace( "sv_reservation_grace", "5", 0, "Time in seconds given for a lobby reservation.", true, 3.0f, true, 30.0f );
@@ -579,7 +590,11 @@ IClient *CBaseServer::ConnectClient ( const ns_address &adr, int protocol, int c
 	bool bIsLocalConnection = adr.IsLocalhost() || adr.IsLoopback();
 
 #ifndef NO_STEAM
-	if ( IsExclusiveToLobbyConnections() && !IsReserved() && !bIsLocalConnection )
+	bool bSteamLobbyPeer = false;
+#ifdef TERROR_STEAM_MESSAGES
+	bSteamLobbyPeer = NET_IsSteamLobbyPeerAddress( adr, STEAM_P2P_GAME_SERVER );
+#endif
+	if ( IsExclusiveToLobbyConnections() && !IsReserved() && !bIsLocalConnection && !bSteamLobbyPeer )
 	{
 		RejectConnection( adr, "Server only accepting connections from game lobby %s %d.\n", sAdr.String(), challenge );
 		return NULL;
@@ -1064,7 +1079,7 @@ bool CBaseServer::ProcessConnectionlessPacket(netpacket_t * packet)
 									}
 
 									// Check if we are running with a special flag and not advertise to Steam
-									if ( !V_strcmp( g_pLaunchOptions->GetFirstSubKey()->GetNextKey()->GetNextKey()->GetString(), "server_is_unavailable" ) )
+									if ( IsServerUnavailableForConnect() )
 									{
 										DevMsg( "Rejecting connection request from %s (reservation cookie 0x%llx), server is reserved with reservation cookie 0x%llx "
 											"for %.1f more seconds, running with tag server_is_unavailable\n", ns_address_render( packet->from ).String(), nReservationCookie, m_nReservationCookie, 
@@ -1646,8 +1661,13 @@ void CBaseServer::ReplyChallenge( const ns_address &adr, bf_read &inmsg )
 		// Silently swallow the challenge request
 		return;
 
+	bool bSteamLobbyPeer = false;
+#ifdef TERROR_STEAM_MESSAGES
+	bSteamLobbyPeer = NET_IsSteamLobbyPeerAddress( adr, STEAM_P2P_GAME_SERVER );
+#endif
+
 	// Check if we are running with a special flag and not advertise to Steam
-	if ( !V_strcmp( g_pLaunchOptions->GetFirstSubKey()->GetNextKey()->GetNextKey()->GetString(), "server_is_unavailable" ) )
+	if ( IsServerUnavailableForConnect() )
 	{
 		DevMsg( "Server running with server_is_unavailable, ignoring challenge from %s\n", ns_address_render( adr ).String() );
 		return;
@@ -1774,7 +1794,15 @@ void CBaseServer::ReplyChallenge( const ns_address &adr, bf_read &inmsg )
 						}
 					}
 				}
-				else
+					else if ( bSteamLobbyPeer )
+					{
+						// SteamNetworkingMessages already authenticated this peer as a
+						// member of the active listen lobby; no legacy GC reservation is needed.
+						msg.WriteString( context );
+						DevMsg( "[Steam P2P] Authorized lobby peer %s; bypassing legacy reservation.\n",
+						        ns_address_render( adr ).String() );
+					}
+					else
 				{
 					#if ENGINE_CONNECT_VIA_MMS
 					msg.WriteString( "connect-granted" );
@@ -1986,7 +2014,7 @@ void CBaseServer::ReplyReservationRequest( const ns_address &adr, bf_read &msgIn
 		DevMsg( "Reservation request from %s rejected: server not empty\n", 
 			ns_address_render( adr ).String() );
 	}
-	else if ( !V_strcmp( g_pLaunchOptions->GetFirstSubKey()->GetNextKey()->GetNextKey()->GetString(), "server_is_unavailable" ) )
+	else if ( IsServerUnavailableForConnect() )
 	{
 		DevMsg( "Reservation request from %s rejected: server is running with flag server_is_unavailable\n", 
 			ns_address_render( adr ).String() );

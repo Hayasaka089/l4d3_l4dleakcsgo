@@ -5,6 +5,7 @@
 #include "cbase.h"
 
 #include "basetempentity.h"
+#include "weapon_parse.h"
 
 // NOTE: This has to be the last file included!
 #include "tier0/memdbgon.h"
@@ -30,6 +31,7 @@ public:
 	CNetworkVar( int, m_iMode );
 	CNetworkVar( int, m_iSeed );
 	CNetworkVar( float, m_flSoundTime );
+	CNetworkString( m_szSIWIScript, MAX_WEAPON_STRING );
 
 };
 
@@ -56,6 +58,7 @@ IMPLEMENT_SERVERCLASS_ST_NOBASE( CTEBullets, DT_TEBullets )
 	SendPropInt( SENDINFO( m_iSeed ), NUM_BULLET_SEED_BITS, SPROP_UNSIGNED ),
 	SendPropInt( SENDINFO( m_iPlayer ), 5, SPROP_UNSIGNED ), 	// max 32 players, see MAX_PLAYERS
 	SendPropFloat( SENDINFO( m_flSoundTime ) ),
+	SendPropString( SENDINFO( m_szSIWIScript ) ),
 END_SEND_TABLE()
 
 
@@ -71,7 +74,7 @@ void TE_FireBullets(
 	int	iWeaponID,
 	int	iMode,
 	int iSeed,
-	float soundTime )
+	float soundTime, const char *siwiScript )
 {
 	CPASFilter filter( vOrigin );
 	filter.UsePredictionRules();
@@ -83,6 +86,7 @@ void TE_FireBullets(
 	g_TEBullets.m_iMode = iMode;
 	g_TEBullets.m_iWeaponID = iWeaponID;
 	g_TEBullets.m_flSoundTime = soundTime;
+	Q_strncpy( g_TEBullets.m_szSIWIScript.GetForModify(), siwiScript ? siwiScript : "", MAX_WEAPON_STRING );
 
 #if NUM_BULLET_SEED_BITS
 	Assert( iSeed < (1 << NUM_BULLET_SEED_BITS) );

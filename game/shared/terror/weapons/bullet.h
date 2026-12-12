@@ -20,7 +20,7 @@ void FireTerrorBullets( int iPlayerIndex,
 					   CSWeaponID weaponID,
 					   int iMode,
 					   int iSeed,
-					   float flSoundTime );
+					   float flSoundTime, const char *siwiScript = NULL );
 
 
 #endif // BULLET_H

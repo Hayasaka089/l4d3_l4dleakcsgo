@@ -313,6 +313,10 @@ void CBaseViewModel::RemoveEffects( int nEffects )
 //-----------------------------------------------------------------------------
 void CBaseViewModel::SetWeaponModel( const char *modelname, CBaseCombatWeapon *weapon )
 {
+#if defined( TERROR ) && !defined( CLIENT_DLL )
+	CTerrorWeapon *newTerrorWeapon = assert_cast< CTerrorWeapon * >( weapon );
+	const bool siwiWeaponChanged = m_hWeapon.Get() != weapon && newTerrorWeapon && newTerrorWeapon->GetSIWIScriptName();
+#endif
 	m_nSkin = 0;
 	m_hWeapon = weapon;
 
@@ -329,7 +333,13 @@ void CBaseViewModel::SetWeaponModel( const char *modelname, CBaseCombatWeapon *w
 		{
 			idleActivity = terrorWeapon->TranslateViewmodelActivity( idleActivity );
 		}
-		SetSequence( SelectHeaviestSequence( hdr, idleActivity ) );
+		int idleSequence = SelectHeaviestSequence( hdr, idleActivity );
+#ifdef TERROR
+		if ( idleSequence < 0 && terrorWeapon && terrorWeapon->GetSIWIScriptName() )
+			idleSequence = SelectHeaviestSequence( hdr, ACT_VM_IDLE );
+#endif
+		if ( idleSequence >= 0 )
+			SetSequence( idleSequence );
 	}
 #else
 	string_t str;
@@ -342,7 +352,11 @@ void CBaseViewModel::SetWeaponModel( const char *modelname, CBaseCombatWeapon *w
 		str = NULL_STRING;
 	}
 
-	if ( str != m_sVMName )
+	if ( str != m_sVMName
+#ifdef TERROR
+		 || siwiWeaponChanged
+#endif
+		 )
 	{
 		// Msg( "SetWeaponModel %s at %f\n", modelname, gpGlobals->curtime );
 		m_sVMName = str;
@@ -364,7 +378,13 @@ void CBaseViewModel::SetWeaponModel( const char *modelname, CBaseCombatWeapon *w
 			{
 				idleActivity = terrorWeapon->TranslateViewmodelActivity( idleActivity );
 			}
-			SetSequence( SelectHeaviestSequence( idleActivity ) );
+			int idleSequence = SelectHeaviestSequence( idleActivity );
+#ifdef TERROR
+			if ( idleSequence < 0 && terrorWeapon && terrorWeapon->GetSIWIScriptName() )
+				idleSequence = SelectHeaviestSequence( ACT_VM_IDLE );
+#endif
+			if ( idleSequence >= 0 )
+				SetSequence( idleSequence );
 		}
 	}
 #endif
@@ -441,7 +461,10 @@ void CBaseViewModel::SendViewModelMatchingSequence( int sequence )
 
 	if ( translatedActivity != originalActivity )
 	{
-		sequence = SelectWeightedSequence( translatedActivity );
+        const int translatedSequence = SelectWeightedSequence( translatedActivity );
+        // SIWI models may provide the base sequence but no optional layer.
+        if ( translatedSequence >= 0 || !terrorWeapon || !terrorWeapon->GetSIWIScriptName() )
+            sequence = translatedSequence;
 	}
 
 	if ( GetNumAnimOverlays() != VIEWMODEL_NUM_LAYERS )

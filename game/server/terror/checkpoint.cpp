@@ -23,7 +23,7 @@
 
 const Checkpoint *g_RespawningCheckpoint = NULL;
 ConVar ZombieCheckpointDebug( "z_checkpoint_debug", "0" );
-ConVar ZombieSurvivorRespawnHealth("z_survivor_respawn_health", "50", 0, "How much health does a respawned survivor get?");
+ConVar ZombieSurvivorRespawnHealth("z_survivor_respawn_health", "50", FCVAR_RELEASE, "How much health does a respawned survivor get?");
 
 //-----------------------------------------------------------------------------------------------------------------------------
 Checkpoint::Checkpoint( void )

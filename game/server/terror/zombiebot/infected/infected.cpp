@@ -1132,7 +1132,7 @@ void Infected::RandomizeColor( void )
 }
 
 
-ConVar sv_infected_scale_min( "sv_infected_scale_min", "1" ), sv_infected_scale_max( "sv_infected_scale_max", "1" );
+ConVar sv_infected_scale_min( "sv_infected_scale_min", "1", FCVAR_RELEASE ), sv_infected_scale_max( "sv_infected_scale_max", "1" );
 
 ConVar sv_infected_ceda_vomitjar_probability( "sv_infected_ceda_vomitjar_probability", "0.1", FCVAR_CHEAT );
 ConVar sv_infected_riot_control_tonfa_probability( "sv_infected_riot_control_tonfa_probability", "0.15", FCVAR_CHEAT );
@@ -1613,12 +1613,12 @@ ConVar ZombieNonHeadDamageFactorHard( "z_non_head_damage_factor_hard", "0.75", F
 ConVar ZombieNonHeadDamageFactorExpert( "z_non_head_damage_factor_expert", "0.5", FCVAR_CHEAT, "Damage to zombie from non-headshots is multiplied by this factor" );
 ConVar z_experimental_blast_damage_probability( "z_experimental_blast_damage_probability", "100", FCVAR_CHEAT, "Damage to zombie from explosion will use new cutouts - probability, %" );
 ConVar z_fatal_blast_incineration_probability( "z_fatal_blast_incineration_probability", IsX360() ? "75" : "0" );
-ConVar z_fatal_blast_min_ragdolls("z_fatal_blast_min_ragdolls", "2" );
-ConVar z_fatal_blast_max_ragdolls("z_fatal_blast_max_ragdolls", "16" );
+ConVar z_fatal_blast_min_ragdolls("z_fatal_blast_min_ragdolls", "2", FCVAR_RELEASE );
+ConVar z_fatal_blast_max_ragdolls("z_fatal_blast_max_ragdolls", "16", FCVAR_RELEASE );
 //ConVar z_experimental_blast_damage_fatal( "z_experimental_blast_damage_fatal" , "1", FCVAR_CHEAT, "This flag prevents blasting half-bodies after non-fatal damage");
-ConVar ZombieNonHeadDamageFactorMultiplier( "z_non_head_damage_factor_multiplier", "1.0", FCVAR_NONE, "Damage to zombie from non-headshots is multiplied by this factor. Used in realism mode." );
-ConVar z_head_damage_causes_wounds( "z_head_damage_causes_wounds", "0", FCVAR_NONE, "Head damage with any weapon can cause wounds. Used in realism mode." );
-ConVar ZombieUseNextDifficultyDamageFactor( "z_use_next_difficulty_damage_factor", "0", FCVAR_NONE, "If set, uses the next higher difficulty mode for the purposes of damage factoring." );
+ConVar ZombieNonHeadDamageFactorMultiplier( "z_non_head_damage_factor_multiplier", "1.0", FCVAR_RELEASE, "Damage to zombie from non-headshots is multiplied by this factor. Used in realism mode." );
+ConVar z_head_damage_causes_wounds( "z_head_damage_causes_wounds", "0", FCVAR_RELEASE, "Head damage with any weapon can cause wounds. Used in realism mode." );
+ConVar ZombieUseNextDifficultyDamageFactor( "z_use_next_difficulty_damage_factor", "0", FCVAR_RELEASE, "If set, uses the next higher difficulty mode for the purposes of damage factoring." );
 
 //--------------------------------------------------------------------------------------------------------
 // A little helper for the Riot Control uncommon. Requires a CHEST attachment!

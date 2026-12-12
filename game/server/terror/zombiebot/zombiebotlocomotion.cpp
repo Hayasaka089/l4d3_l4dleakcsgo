@@ -32,6 +32,14 @@
 #pragma warning( disable : 4355 )			// warning 'this' used in base member initializer list - we're using it safely
 
 
+static ConVar z_apocalypse_common_speed( "z_apocalypse_common_speed", "225", FCVAR_RELEASE,
+	"Common infected running speed in Apocalypse. Full-health survivors normally run at 210.", true, 1.0f, true, 500.0f );
+
+float ZombieBotLocomotion::GetRunSpeed() const
+{
+	return IsApocalypseDifficulty() ? z_apocalypse_common_speed.GetFloat() : m_maxRunSpeed;
+}
+
 ConVar NextBotPlayerWalk( "nb_player_walk", "0", FCVAR_CHEAT, "Force bots to walk" );
 ConVar NextBotPlayerCrouch( "nb_player_crouch", "0", FCVAR_CHEAT, "Force bots to crouch" );
 ConVar NextBotPlayerMove( "nb_player_move", "1", FCVAR_CHEAT, "Prevents bots from moving" );

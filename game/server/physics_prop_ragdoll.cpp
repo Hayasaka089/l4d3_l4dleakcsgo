@@ -5,6 +5,9 @@
 //=============================================================================//
 
 #include "cbase.h"
+#ifdef TERROR
+#include "terror/Destructible.h"
+#endif
 #include "baseanimating.h"
 #include "studio.h"
 #include "physics.h"
@@ -1641,6 +1644,12 @@ void CSurvivorFallBody::VPhysicsCollision( int index, gamevcollisionevent_t *eve
 		const Vector relativeVelocity = event->preVelocity[index] - event->preVelocity[!index];
 		const float normalSpeed = MAX( 0.0f, -relativeVelocity.z ) * fabsf( normal.z );
 		RegisterSupport( normalSpeed );
+		if ( CDestructible *brush = dynamic_cast<CDestructible *>( other ) )
+		{
+			const Vector outward = DotProduct( normal, position - contact ) < 0.0f ? -normal : normal;
+			const float closingSpeed = MAX( 0.0f, -DotProduct( relativeVelocity, outward ) );
+			brush->QueuePhysicsImpact( this, GetOwnerEntity(), contact, relativeVelocity, closingSpeed, m_bodyMass );
+		}
 	}
 	// Major landings belong to the normal fall damage curve. Other impacts
 	// include clipping a curb, hitting a wall or colliding with a moving prop.
@@ -1680,6 +1689,14 @@ void CSurvivorFallBody::SweepFloor( CTraceFilterSkipTwoEntities &filter, float e
 			const Vector velocity = ( position - previous ) / elapsed;
 			const float normalSpeed = -velocity.z * trace.plane.normal.z;
 			RegisterSupport( normalSpeed );
+			if ( CDestructible *brush = dynamic_cast<CDestructible *>( trace.m_pEnt ) )
+			{
+				const Vector &normal = trace.plane.normal;
+				const float planeDistance = DotProduct( trace.endpos, normal ) - trace.plane.dist;
+				const Vector contact = trace.endpos - normal * planeDistance;
+				const float closingSpeed = MAX( 0.0f, -DotProduct( velocity, normal ) );
+				brush->QueuePhysicsImpact( this, GetOwnerEntity(), contact, velocity, closingSpeed, m_bodyMass );
+			}
 		}
 	}
 	if ( lift <= 0.0f )

@@ -672,6 +672,16 @@ void CUIGameData::OnDeviceAttached()
 	ExecuteAsync( new CAsyncCtxUIOnDeviceAttached( m_iStorageController ) );
 }
 
+void UpdateDlcExpressionSymbols()
+{
+	const uint64 uiDlcInstalledMask = GetDlcInstalledMask();
+	for ( int i = 1; i < 64; ++i )
+	{
+		CFmtStr name( "DLC%d_INSTALLED", i );
+		KeyValuesSystem()->SetKeyValuesExpressionSymbol( name, ( uiDlcInstalledMask & ( 1ull << i ) ) != 0 );
+	}
+}
+
 //=============================================================================
 void CUIGameData::OnCompletedAsyncDeviceAttached( CAsyncCtxUIOnDeviceAttached * job )
 {
@@ -701,12 +711,7 @@ void CUIGameData::OnCompletedAsyncDeviceAttached( CAsyncCtxUIOnDeviceAttached * 
 #endif
 	}
 
-	uint64 uiDlcInstalledMask = GetDlcInstalledMask();
-	for ( uint64 k = 1; k < sizeof( uiDlcInstalledMask )*8 - 1; ++ k )
-	{
-		CFmtStr sDlc( "DLC%llu_INSTALLED", k );
-		KeyValuesSystem()->SetKeyValuesExpressionSymbol( sDlc, !!( uiDlcInstalledMask & ( 1ull << k ) ) );
-	}
+	UpdateDlcExpressionSymbols();
 
 	uint nRet = job ? job->GetContainerOpenResult() : ERROR_SUCCESS;
 	if ( nRet != ERROR_SUCCESS )

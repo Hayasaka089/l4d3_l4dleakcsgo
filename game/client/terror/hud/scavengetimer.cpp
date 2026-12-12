@@ -85,6 +85,57 @@ PRECACHE_REGISTER_END()
 
 DECLARE_HUDELEMENT_FLAGS( CHudScavengeTimer, HUDELEMENT_SS_FULLSCREEN_ONLY );
 
+// Separate HUD owner keeps Scavenge controls and events isolated from SvS.
+class CHudSvSLives : public vgui::EditablePanel, public CHudElement
+{
+	DECLARE_CLASS_SIMPLE( CHudSvSLives, vgui::EditablePanel );
+public:
+	CHudSvSLives( const char *name ) : BaseClass( NULL, "HudSvSLives" ), CHudElement( name )
+	{
+		SetParent( GetFullscreenClientMode()->GetViewport() );
+		SetProportional( true );
+		SetPaintBackgroundEnabled( false );
+		SetHiddenBits( HIDEHUD_MISCSTATUS );
+		SetVisible( false );
+		vgui::ivgui()->AddTickSignal( GetVPanel(), 100 );
+	}
+	bool ShouldDraw() OVERRIDE
+	{
+		return TerrorGameRules() && CTerrorGameRules::IsSurvivorsVsSurvivorsMode() && CHudElement::ShouldDraw();
+	}
+	void OnTick() OVERRIDE
+	{
+		if ( !ShouldDraw() )
+			return;
+		CTerrorGameRules *rules = TerrorGameRules();
+		SetChildText( "RedLives", CFmtStr( "%d", rules->GetSvSLives( TEAM_SURVIVOR1 ) ) );
+		SetChildText( "BlueLives", CFmtStr( "%d", rules->GetSvSLives( TEAM_SURVIVOR2 ) ) );
+		const int winner = rules->GetSvSWinner();
+		vgui::Panel *red = FindChildByName( "RedWinner" );
+		vgui::Panel *blue = FindChildByName( "BlueWinner" );
+		if ( red )
+			red->SetVisible( winner == TEAM_SURVIVOR1 );
+		if ( blue )
+			blue->SetVisible( winner == TEAM_SURVIVOR2 );
+	}
+protected:
+	void ApplySchemeSettings( vgui::IScheme *scheme ) OVERRIDE
+	{
+		BaseClass::ApplySchemeSettings( scheme );
+		if ( !LoadTerrorControlResource( this, "Resource/UI/HUD/HudSvSLives.res" ) )
+			LoadControlSettings( "Resource/UI/HUD/HudSvSLives.res" );
+		SetPaintBackgroundEnabled( false );
+	}
+private:
+	void SetChildText( const char *name, const char *value )
+	{
+		vgui::Label *label = dynamic_cast<vgui::Label *>( FindChildByName( name ) );
+		if ( label )
+			label->SetText( value );
+	}
+};
+DECLARE_HUDELEMENT_FLAGS( CHudSvSLives, HUDELEMENT_SS_FULLSCREEN_ONLY );
+
 ConVar hud_scavenge_timer_warning_range( "hud_scavenge_timer_warning_range", "10" );
 
 

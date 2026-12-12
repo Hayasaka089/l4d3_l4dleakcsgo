@@ -74,7 +74,8 @@ IMPLEMENT_ACTTABLE( CFirstAidKit );
 
 bool CFirstAidKit::ShouldStartAction( BackpackItemActionType actionType, CTerrorPlayer *player, CBaseEntity *target )
 {
-	if ( !target || !ToTerrorPlayer( target ) ) // Hayasaka890
+	if ( !player || !target || !ToTerrorPlayer( target ) ||
+		AreOpposingSurvivorTeams( player->GetTeamNumber(), target->GetTeamNumber() ) ) // Hayasaka890
 		return false;
 
 	if ( target->GetHealth() >= FirstAidKitMaxHeal.GetInt() - 1 && !ToTerrorPlayer( target )->HasTreatableInjury() )
@@ -132,6 +133,7 @@ TerrorPlayerUseAction CFirstAidKit::GetUseAction( void ) const
 bool CFirstAidKit::ShouldContinueAction( CTerrorPlayer *player, CBaseEntity *target, int iButtonState )
 {
 	bool bShouldContinue = BaseClass::ShouldContinueAction( player, target, iButtonState );
+	if ( bShouldContinue && AreOpposingSurvivorTeams( player->GetTeamNumber(), target->GetTeamNumber() ) ) bShouldContinue = false;
 	// Hayasaka890: use the same origin and hull-distance metric as FindUseEntity.
 	if ( bShouldContinue && target != player )
 	{
@@ -170,6 +172,7 @@ void CFirstAidKit::OnActionComplete( CTerrorPlayer *player, CBaseEntity *target 
 	CTerrorPlayer *pTargetPlayer = ToTerrorPlayer( target );
 	Assert( pTargetPlayer );
 
+	if ( !pTargetPlayer || !player || AreOpposingSurvivorTeams( player->GetTeamNumber(), pTargetPlayer->GetTeamNumber() ) ) return;
 	pTargetPlayer->TreatRealisticInjuries();
 	float restored = GetProposedHealAmount( player, pTargetPlayer );
 

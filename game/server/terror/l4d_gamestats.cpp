@@ -362,6 +362,7 @@ void CL4DGameStats::Event_MobSpawned( void )
 */
 void CL4DGameStats::Event_SpawnZombie( ZombieClassType type, int cnt )
 {
+	if ( type == ZOMBIE_SIWI ) return; // Retail telemetry layout is fixed.
 	Assert( ((int)type) < ((int)L4D_STATS::ZOMBIE_DATA_COUNT) );
 
 	if ( type < NUM_ZOMBIE_CLASSES )

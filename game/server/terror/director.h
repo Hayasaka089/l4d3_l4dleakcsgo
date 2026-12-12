@@ -22,6 +22,7 @@ class CDirectorSessionManager;
 class CDirectorScriptedEventManager;
 class CDirectorVersusMode;
 class CDirectorSurvivalMode;
+class CDirectorSurvivorVsSurvivor;
 class CDirectorScavengeMode;
 class CDirectorChallengeMode;
 
@@ -223,6 +224,7 @@ class SurvivorResponseCachedInfo
 public:
 	SurvivorResponseCachedInfo();
 	void Update( void );
+
 	inline float GetDistanceBetweenSurvivors( SurvivorCharacterType a, SurvivorCharacterType b ) RESTRICT const;
 	SurvivorCharacterType GetClosestSurvivorTo( const SurvivorCharacterType surv );
 
@@ -336,6 +338,7 @@ class CDirector : public CGameEventListener, public CMemZeroOnNew
 	friend class CDirectorScriptedEventManager;
 	friend class CDirectorVersusMode;
 	friend class CDirectorSurvivalMode;
+	friend class CDirectorSurvivorVsSurvivor;
 	friend class CDirectorScavengeMode;
 	friend class CDirectorChallengeMode;
 public:
@@ -358,6 +361,13 @@ public:
 	CDirectorVersusMode *GetVersusMode()  const						{ return const_cast<CDirectorVersusMode *>( m_pVersusMode ); }
 	CDirectorSurvivalMode *GetSurvivalMode()  const					{ return const_cast<CDirectorSurvivalMode *>( m_pSurvivalMode ); }
 	CDirectorScavengeMode *GetScavengeMode()  const					{ return const_cast<CDirectorScavengeMode *>( m_pScavengeMode ); }
+	CDirectorSurvivorVsSurvivor *GetSurvivorVsSurvivorMode() const { return m_pSurvivorVsSurvivorMode; }
+
+	// Survivors vs Survivors reserves and faction-specific spawn selection.
+	int GetSurvivorsVsSurvivorsLives( int team ) const;
+	bool GetSurvivorsVsSurvivorsSpawnPosition( CTerrorPlayer *player, Vector *position, QAngle *angles ) const;
+	bool CanSurvivorsVsSurvivorsJoin( int team ) const;
+
 	void SetScriptScavengeItemsRemaining( int count ) { m_nScavengeItemsRemaining = count; }
 	CDirectorChallengeMode *GetChallengeMode()  const				{ return const_cast<CDirectorChallengeMode *>( m_pChallengeMode ); }
 
@@ -973,6 +983,7 @@ protected: // private:
 	int m_nScavengeItemsRemaining;							// Current number of scavenge items in the map
 	EHANDLE m_hLastPourActivator;
 
+	void UpdateZombieCounts( void );
 	void UpdateMobSpawns( void );								// spawn mobs of enemies that rush toward the Survivors
 	void UpdateTankSpawns( void );								// spawn tanks that have accepted offers
 protected:
@@ -1083,6 +1094,7 @@ private:
 	CDirectorScriptedEventManager *m_pScriptedEventManager;
 	CDirectorVersusMode *m_pVersusMode;
 	CDirectorSurvivalMode *m_pSurvivalMode;
+	CDirectorSurvivorVsSurvivor *m_pSurvivorVsSurvivorMode;
 	CDirectorScavengeMode *m_pScavengeMode;
 	CDirectorChallengeMode *m_pChallengeMode;
 };
@@ -1101,6 +1113,7 @@ public:
 	CDirectorVersusMode *GetVersusMode()  const						{ return GetOuter()->GetVersusMode(); }
 	CDirectorSurvivalMode *GetSurvivalMode()  const					{ return GetOuter()->GetSurvivalMode(); }
 	CDirectorScavengeMode *GetScavengeMode()  const					{ return GetOuter()->GetScavengeMode(); }
+	CDirectorSurvivorVsSurvivor *GetSurvivorVsSurvivorMode() const	{ return GetOuter()->GetSurvivorVsSurvivorMode(); }
 };
 
 class CInfoDirector : public CPointEntity

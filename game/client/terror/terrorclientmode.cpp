@@ -3,6 +3,7 @@
 
 #include "cbase.h"
 #include "terrorclientmode.h"
+#include "TerrorVisualFilters.h"
 
 #include "hud.h"
 #include "cdll_client_int.h"
@@ -135,7 +136,7 @@ ConVar ThirdStrikeItemGlowColorBlindRed( "cl_glow_thirdstrike_item_colorblind_r"
 ConVar ThirdStrikeItemGlowColorBlindGreen( "cl_glow_thirdstrike_item_colorblind_g", "1.0", FCVAR_RELEASE );
 ConVar ThirdStrikeItemGlowColorBlindBlue( "cl_glow_thirdstrike_item_colorblind_b", "1.0", FCVAR_RELEASE );
 
-ConVar sv_glowenable( "sv_glowenable", "1", FCVAR_REPLICATED, "Turns on and off the terror glow highlight effects" );
+ConVar sv_glowenable( "sv_glowenable", "1", FCVAR_REPLICATED | FCVAR_RELEASE, "Turns on and off the terror glow highlight effects" );
 
 extern ConVar sv_disable_glow_survivors;
 extern ConVar sv_disable_glow_faritems;
@@ -167,7 +168,7 @@ extern ConVar AbilityGlowColorBlindBlue;
 extern ConVar spec_keep_team_cc;
 extern ConVar spec_keep_team_glows;
 
-ConVar cl_transition_blur_fade_time( "cl_transition_blur_fade_time", "2.0" );
+ConVar cl_transition_blur_fade_time( "cl_transition_blur_fade_time", "2.0", FCVAR_RELEASE );
 
 #define GLOW_MASK 0xFA // bit 0 is used for tone mapping, and bit 2 is used for the deferred shadow mask, so ignore them
 
@@ -347,6 +348,8 @@ TerrorClientMode::TerrorClientMode()
 
 	m_bBlurFadeActive = false;
 	m_bHoldBlurFade = false;
+	m_bSvSDeathFadePending = false;
+	m_bSvSDeathPostProcessActive = false;
 	m_bIsInTransition = false;
 	m_BlurFadeScale = 0;
 
@@ -553,6 +556,7 @@ void TerrorClientMode::Init( void )
 	ListenForGameEvent( "heal_success" );
 	ListenForGameEvent( "player_death" );
 	ListenForGameEvent( "player_team" );
+	ListenForGameEvent( "player_spawn" );
 
 	HOOK_MESSAGE( ShowStats );
 	HOOK_MESSAGE( BlurFade );
@@ -631,6 +635,9 @@ void TerrorClientMode::LevelInit( const char *newmap )
 
 	m_bBlurFadeActive = false;
 	m_bHoldBlurFade = false;
+	m_bSvSDeathFadePending = false;
+	m_bSvSDeathPostProcessActive = false;
+	m_svSDeathFadeTimer.Invalidate();
 	m_bIsInTransition = false;
 	m_blurFadeTimer.Invalidate();
 
@@ -794,7 +801,34 @@ void TerrorClientMode::OnLevelLoadingStarted( void )
 void TerrorClientMode::Update( void )
 {
 	BaseClass::Update();
-	TheTutorDisplay().Update();
+
+	// A short svs_respawn_delay can bring the player back before the death fade.
+	// Never apply or retain the death post-process once the local player is alive,
+	// or after leaving SvS / losing the local player entity.
+	C_TerrorPlayer *pLocalDeathPlayer = C_TerrorPlayer::GetLocalTerrorPlayer();
+	const bool bSvSPlayerStillDead = CTerrorGameRules::IsSurvivorsVsSurvivorsMode() &&
+		pLocalDeathPlayer && !pLocalDeathPlayer->IsAlive();
+	if ( ( m_bSvSDeathFadePending || m_bSvSDeathPostProcessActive ) && !bSvSPlayerStillDead )
+	{
+		const bool bWasPostProcessActive = m_bSvSDeathPostProcessActive;
+		m_bSvSDeathFadePending = false;
+		m_bSvSDeathPostProcessActive = false;
+		m_svSDeathFadeTimer.Invalidate();
+		if ( bWasPostProcessActive )
+			PostProcessLerpTo( POST_EFFECT_DEFAULT, 0.18f );
+	}
+	else if ( m_bSvSDeathFadePending && m_svSDeathFadeTimer.IsElapsed() )
+	{
+		// Start at 2.5s and cover the server's fixed +2.76s observer handoff.
+		m_bSvSDeathFadePending = false;
+		m_bSvSDeathPostProcessActive = true;
+		m_svSDeathFadeTimer.Start( 0.26f );
+	}
+	else if ( m_bSvSDeathPostProcessActive && m_svSDeathFadeTimer.IsElapsed() )
+	{
+		m_bSvSDeathPostProcessActive = false;
+		PostProcessLerpTo( POST_EFFECT_DEFAULT, 0.18f );
+	}	TheTutorDisplay().Update();
 	UpdateHudPosition();
 	UpdateCinematicFlashlightEffect();
 	UpdatePostProcessingEffects();
@@ -1281,6 +1315,12 @@ void TerrorClientMode::LoadPostProcessParamsFromFile( const char* pFileName )
 //--------------------------------------------------------------------------------------------------------
 void TerrorClientMode::UpdatePostProcessingEffects()
 {
+	if ( m_bSvSDeathPostProcessActive )
+	{
+		// POST_EFFECT_INCAPACITATED_3 is the native near-black incap state.
+		PostProcessLerpTo( POST_EFFECT_INCAPACITATED, 0.12f, &ms_postProcessParams[ POST_EFFECT_INCAPACITATED_3 ] );
+		return;
+	}
 	static ConVarRef survivor_incap_health( "survivor_incap_health" );
 
 	C_TerrorPlayer *player = C_TerrorPlayer::GetLocalOrInEyeTerrorPlayer();
@@ -1907,8 +1947,9 @@ void TerrorClientMode::FireGameEvent( IGameEvent *event )
 	if ( !eventname || !eventname[0] )
 		return;
 
-	if ( Q_strcmp( "player_death", eventname ) == 0 || 
-		Q_strcmp( "player_team", eventname ) == 0 )
+	if ( Q_strcmp( "player_death", eventname ) == 0 ||
+		Q_strcmp( "player_team", eventname ) == 0 ||
+		Q_strcmp( "player_spawn", eventname ) == 0 )
 	{
 		C_BasePlayer *pPlayer = USERID2PLAYER( event->GetInt("userid") );
 		if ( C_BasePlayer::IsLocalPlayer( pPlayer ) )
@@ -1916,8 +1957,36 @@ void TerrorClientMode::FireGameEvent( IGameEvent *event )
 			ACTIVE_SPLITSCREEN_PLAYER_GUARD( GetSplitScreenPlayerSlot() );
 			if ( pPlayer == C_BasePlayer::GetLocalPlayer() )
 			{
-				// we just died, unduck
+				// Clear the local crouch toggle for death, team changes and respawns.
 				IN_ClearDuckToggle();
+
+				if ( Q_strcmp( "player_death", eventname ) == 0 && CTerrorGameRules::IsSurvivorsVsSurvivorsMode() )
+				{
+					// The server's observer handoff is scheduled from GetDeathTime() + 2.76s.
+					// Use the replicated death timestamp so event delivery latency does not
+					// restart the full fade interval on the client.
+					const float flDeathFadeDuration = 2.5f;
+					C_TerrorPlayer *pTerrorPlayer = ToTerrorPlayer( pPlayer );
+					const float flDeathTime = pTerrorPlayer ? pTerrorPlayer->GetDeathTime() : 0.0f;
+					const bool bDeathTimeIsRecent = flDeathTime > 0.0f &&
+						flDeathTime <= gpGlobals->curtime + 0.1f &&
+						(gpGlobals->curtime - flDeathTime) <= flDeathFadeDuration;
+					const float flFadeRemaining = bDeathTimeIsRecent ?
+						MAX( 0.0f, flDeathTime + flDeathFadeDuration - gpGlobals->curtime ) :
+						flDeathFadeDuration;
+					m_svSDeathFadeTimer.Start( flFadeRemaining );
+					m_bSvSDeathFadePending = true;
+					m_bSvSDeathPostProcessActive = false;
+				}
+				else if ( Q_strcmp( "player_team", eventname ) == 0 || Q_strcmp( "player_spawn", eventname ) == 0 )
+				{
+					const bool bWasPostProcessActive = m_bSvSDeathPostProcessActive;
+					m_bSvSDeathFadePending = false;
+					m_bSvSDeathPostProcessActive = false;
+					m_svSDeathFadeTimer.Invalidate();
+					if ( bWasPostProcessActive )
+						PostProcessLerpTo( POST_EFFECT_DEFAULT, 0.18f );
+				}
 			}
 		}
 	}
@@ -1944,6 +2013,12 @@ void TerrorClientMode::FireGameEvent( IGameEvent *event )
 	}
 	else if ( Q_strcmp( "round_start", eventname ) == 0 )
 	{
+		m_bSvSDeathFadePending = false;
+		m_bSvSDeathPostProcessActive = false;
+		m_svSDeathFadeTimer.Invalidate();
+		extern void ResetTerrorCharacterMoistureHistory();
+		ResetTerrorCharacterMoistureHistory();
+
 		// reset the pointer to the active volume to make sure everything gets reinitialized on the first frame
 		m_pActiveFXVolumeColorCorrection = NULL;
 		m_pActivePostProcessController = NULL;
@@ -3283,6 +3358,8 @@ void TerrorClientMode::DoPostScreenSpaceEffects( const CViewSetup *pSetup )
 	if ( building_cubemaps.GetBool() )
 		return;
 
+	TerrorVisualFilters::Render( pSetup );
+
     tmZone( TELEMETRY_LEVEL0, TMZF_NONE, "%s", __FUNCTION__ );
 
 	MDLCACHE_CRITICAL_SECTION();
@@ -3392,6 +3469,12 @@ void TerrorClientMode::MarkDeathPanelOpen( void )
 
 
 //--------------------------------------------------------------------------------------------------------
+bool TerrorClientMode::ShouldDrawViewModel( void )
+{
+	const CTerrorGameRules *rules = TerrorGameRules();
+	return !( rules && rules->IsCinematicCameraActive() ) && BaseClass::ShouldDrawViewModel();
+}
+
 void TerrorClientMode::OverrideView( CViewSetup *pSetup )
 {
 	BaseClass::OverrideView( pSetup );

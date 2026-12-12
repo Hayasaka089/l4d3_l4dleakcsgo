@@ -10,6 +10,7 @@
 #include "vhybridbutton.h"
 
 #include "tier1/keyvalues.h"
+#include "tier1/strtools.h"
 #include "vgui/isurface.h"
 #include "vgui/ischeme.h"
 
@@ -52,6 +53,7 @@ FlyoutMenu::FlyoutMenu( vgui::Panel *parent, const char* panelName )
 
 	m_bOnlyActiveUser = false;
 	m_bExpandUp = false;
+	m_bExpandUpConfigured = false;
 	m_bUsingWideAtOpen = false;
 	m_bStandalonePositioning = false;
 	m_bDirectCommandTarget = false;
@@ -145,7 +147,39 @@ void FlyoutMenu::OpenMenu( vgui::Panel * flyFrom, vgui::Panel* initialSelection,
 		return;
 	}
 
-	// If another flyout menu is currently open, close it.
+	// Snapshot the anchor before closing the active flyout. A nested source
+	// button can be re-laid out when its parent flyout closes; reading its
+	// coordinates afterwards can place the new flyout at the edge of the screen.
+	if ( !pPositionAnchor )
+		pPositionAnchor = flyFrom;
+
+	int anchorX = 0, anchorY = 0, anchorWide = 0, anchorTall = 0;
+	const bool bHasPositionAnchor = pPositionAnchor != NULL;
+	if ( bHasPositionAnchor )
+	{
+		if ( m_bStandalonePositioning )
+		{
+			// Standalone anchors are authored in this flyout's parent space.
+			pPositionAnchor->GetBounds( anchorX, anchorY, anchorWide, anchorTall );
+			if ( GetParent() )
+				GetParent()->LocalToScreen( anchorX, anchorY );
+		}
+		else
+		{
+			pPositionAnchor->GetSize( anchorWide, anchorTall );
+			pPositionAnchor->LocalToScreen( anchorX, anchorY );
+		}
+	}
+
+	L4D360HybridButton *pAnchorButton = dynamic_cast< L4D360HybridButton* >( pPositionAnchor );
+	const int anchorOriginalTall = pAnchorButton ? pAnchorButton->GetOriginalTall() : 0;
+	const int anchorWideAtOpen = pAnchorButton &&
+		( pAnchorButton->GetStyle() == L4D360HybridButton::BUTTON_DROPDOWN ||
+		  pAnchorButton->GetStyle() == L4D360HybridButton::BUTTON_GAMEMODE ) ?
+		pAnchorButton->GetWideAtOpen() : 0;
+
+	// If another flyout menu is currently open, close it only after saving
+	// the source geometry above.
 	CloseActiveMenu( this );
 
 	if ( reloadRes && m_resFile[0] != '\0' )
@@ -154,60 +188,37 @@ void FlyoutMenu::OpenMenu( vgui::Panel * flyFrom, vgui::Panel* initialSelection,
 	}
 
 	m_navFrom = flyFrom;
-	if ( !pPositionAnchor )
-		pPositionAnchor = flyFrom;
-	if ( pPositionAnchor )
+	m_bUsingWideAtOpen = false;
+	m_bExpandUp = m_bExpandUpConfigured;
+	if ( bHasPositionAnchor )
 	{
-		int x = 0, y = 0, wide = 0, tall = 0;
-		if ( m_bStandalonePositioning )
+		int x = anchorX, y = anchorY;
+		int wide = anchorWide, tall = anchorTall;
+
+		int yButtonCompensate = 0;
+		if ( pAnchorButton )
 		{
-			// Retail treats standalone anchors as already being in the flyout's
-			// parent coordinate space. Preserve that contract, then move to
-			// screen space for viewport clipping below.
-			pPositionAnchor->GetBounds( x, y, wide, tall );
-			if ( GetParent() )
-				GetParent()->LocalToScreen( x, y );
+			pAnchorButton->SetOpen();
+			// If the parent button's bounds have increased due to drawing a texture that extends outside its button bounds,
+			// take that into account. Shift the flyout menu down by half of the increase so it aligns with the authored size.
+			if ( pAnchorButton->GetStyle() != L4D360HybridButton::BUTTON_GAMEMODE )
+				yButtonCompensate = ( tall - anchorOriginalTall ) / 2;
+
+			if ( anchorWideAtOpen )
+			{
+				wide = anchorWideAtOpen;
+				m_bUsingWideAtOpen = true;
+			}
+			m_FromOriginalTall = anchorOriginalTall;
 		}
 		else
 		{
-			// Anchors may be nested inside dropdowns or other panels. Convert
-			// through screen space rather than assuming a single parent offset.
-			pPositionAnchor->GetSize( wide, tall );
-			pPositionAnchor->LocalToScreen( x, y );
-		}
-
-		int yButtonCompensate = 0;
-		L4D360HybridButton *button = dynamic_cast< L4D360HybridButton* >( pPositionAnchor );
-		if ( button )
-		{
-			button->SetOpen();
-			// If the parent button's bounds have increased due to drawing a texture that extends outside its button bounds,
-			// take that into account.  Shift the flyout menu down by half of the increase so the flyout menu aligns with
-			// the authored size of the button.
-			if ( button->GetStyle() != L4D360HybridButton::BUTTON_GAMEMODE )
-			{
-				yButtonCompensate = ( tall - button->GetOriginalTall() ) / 2;
-			}
-			if ( button->GetStyle() == L4D360HybridButton::BUTTON_DROPDOWN || button->GetStyle() == L4D360HybridButton::BUTTON_GAMEMODE )
-			{
-				int wideAtOpen = button->GetWideAtOpen();
-				if ( wideAtOpen )
-				{
-					wide = wideAtOpen;
-					m_bUsingWideAtOpen = true;
-				}
-			}
-			m_FromOriginalTall = button->GetOriginalTall();
-		}
-
-		if ( m_bExpandUp )
-		{
-			y -= ( GetTall() - m_FromOriginalTall );
+			m_FromOriginalTall = 0;
 		}
 
 		const int anchorScreenX = x;
 		x += wide + m_offsetX;
-		y += m_offsetY + yButtonCompensate;
+		const int yDown = y + m_offsetY + yButtonCompensate;
 
 		// Clamp in absolute screen coordinates. A dialog frame can be taller
 		// than the available area above the footer and start at a negative Y;
@@ -228,6 +239,27 @@ void FlyoutMenu::OpenMenu( vgui::Panel * flyFrom, vgui::Panel* initialSelection,
 		if ( clipY1 < clipY0 )
 			clipY1 = clipY0;
 
+		// Prefer opening down, but flip upward when the complete flyout would
+		// otherwise be clipped. This applies to long campaign and chapter lists
+		// without requiring per-resource flags.
+		const int yUp = yDown - ( GetTall() - m_FromOriginalTall );
+		const bool bFitsDown = yDown >= clipY0 && yDown + GetTall() <= clipY1;
+		const bool bFitsUp = yUp >= clipY0 && yUp + GetTall() <= clipY1;
+		if ( !m_bExpandUpConfigured && !bFitsDown )
+		{
+			if ( bFitsUp )
+			{
+				m_bExpandUp = true;
+			}
+			else
+			{
+				const int spaceAbove = yDown + m_FromOriginalTall - clipY0;
+				const int spaceBelow = clipY1 - yDown;
+				m_bExpandUp = spaceAbove > spaceBelow;
+			}
+		}
+		y = m_bExpandUp ? yUp : yDown;
+
 		const int right = MAX( clipX0, clipX1 - GetWide() );
 		const int bottom = MAX( clipY0, clipY1 - GetTall() );
 		if ( x > right && anchorScreenX - GetWide() >= clipX0 )
@@ -242,12 +274,12 @@ void FlyoutMenu::OpenMenu( vgui::Panel * flyFrom, vgui::Panel* initialSelection,
 		if ( GetParent() )
 			GetParent()->ScreenToLocal( x, y );
 		SetPos( x, y );
-	}	
+	}
 	else
 	{
 		m_FromOriginalTall = 0;
+		m_bExpandUp = m_bExpandUpConfigured;
 	}
-
 	bool navigated = false;
 	
 	// Highlight the default item
@@ -350,7 +382,8 @@ void FlyoutMenu::ApplySettings( KeyValues* inResourceData )
 
 	m_bOnlyActiveUser = ( inResourceData->GetInt( "OnlyActiveUser", 0 ) != 0 );
 
-	m_bExpandUp = ( inResourceData->GetInt( "ExpandUp", 0 ) != 0 );
+	m_bExpandUpConfigured = ( inResourceData->GetInt( "ExpandUp", 0 ) != 0 );
+	m_bExpandUp = m_bExpandUpConfigured;
 	m_bStandalonePositioning  = ( inResourceData->GetInt( "StandalonePositioning", 0 ) != 0 );
 	m_bDirectCommandTarget = ( inResourceData->GetInt( "DirectCommandTarget", 0 ) != 0 );
 }
@@ -486,7 +519,33 @@ void FlyoutMenu::LoadControlSettings( const char *dialogResourceName, const char
 		}
 	}
 
-	// Load the setting for whether left-right blind navigation is supported
+	#if defined( TERROR ) && !defined( _DEMO )
+    // Some skins predate the demo library. Prefer their complete Extras flyout,
+    // otherwise use the native MOD resource with its authored row/navigation.
+    if ( IsPC() && !rDat && !pathID &&
+         ( !Q_stricmp( dialogResourceName, "resource/UI/L4D360UI/ExtrasFlyout.res" ) ||
+           !Q_stricmp( dialogResourceName, "resource/UI/L4D360UI/ExtrasFlyoutLive.res" ) ) )
+    {
+        KeyValues *candidate = new KeyValues( dialogResourceName );
+        if ( !candidate->LoadFromFile( g_pFullFileSystem, dialogResourceName, "SKIN" ) )
+            candidate->LoadFromFile( g_pFullFileSystem, dialogResourceName, "GAME" );
+        if ( !candidate->FindKey( "BtnDemos", false ) )
+        {
+            KeyValues *native = new KeyValues( dialogResourceName );
+            if ( native->LoadFromFile( g_pFullFileSystem, dialogResourceName, "MOD" ) &&
+                 native->FindKey( "BtnDemos", false ) )
+            {
+                candidate->deleteThis();
+                candidate = native;
+                native = NULL;
+            }
+            if ( native ) native->deleteThis();
+        }
+        rDat = candidate;
+    }
+#endif
+
+    // Load the setting for whether left-right blind navigation is supported
 	bool bNoLeftRightAutoNavigation = false;
 	bool bRandomizeItems = false;
 	if ( KeyValues *pFlMenuSettings = new KeyValues( dialogResourceName ) )
@@ -738,6 +797,18 @@ void FlyoutMenu::OnCommand( const char* command )
 	if ( m_navFrom )
 	{
 		s_NavLock = 2;
+		// Quick Match opens a sibling flyout. Forward it while this source
+		// flyout is still active so MainMenu can capture the clicked button's
+		// screen coordinates before the source menu is closed.
+		if ( command && !Q_strnicmp( command, "QuickMatch_", 11 ) )
+		{
+			if ( m_bDirectCommandTarget )
+				m_navFrom->OnCommand( command );
+			else if ( m_navFrom->GetParent() )
+				m_navFrom->GetParent()->OnCommand( command );
+			return;
+		}
+
 		CloseMenu( m_navFrom );
 		if ( m_bDirectCommandTarget )
 		{

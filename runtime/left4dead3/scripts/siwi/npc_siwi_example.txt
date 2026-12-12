@@ -1,0 +1,25 @@
+"ActorData"
+{
+    "Model" "models/infected/hunter.mdl"
+    "Health" "250"
+    "Speed" "200"
+    "Team" "3"
+    "AutoTarget" "0"
+    "VisionRange" "1600"
+    "FieldOfView" "120"
+    "ReactionTime" "0.25"
+    "HullWidth" "32"
+    "HullHeight" "72"
+    "Abilities"
+    {
+        "pulse"
+        {
+            "Range" "180"
+            "Cooldown" "5"
+            "Windup" "0.3"
+            "Duration" "0.2"
+            "RequiresTarget" "1"
+            "AutoUse" "1"
+        }
+    }
+}

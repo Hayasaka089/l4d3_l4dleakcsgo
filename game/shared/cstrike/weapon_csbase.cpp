@@ -1408,11 +1408,12 @@ void CWeaponCSBase::DefaultTouch(CBaseEntity *pOther)
 
 	bool CWeaponCSBase::ShouldDrawThisOrWorldModelClone( void )
 	{
-		if ( IsCarriedByLocalPlayer() )
-			return false; // CS players have a shadow weapon that'll draw for them in thirdperson
-
 		//TERROR
 		CTerrorPlayer *pPlayer = ToTerrorPlayer( GetPlayerOwner() );
+		const bool actionWorldModel = pPlayer && IsCarriedByLocalPlayer() &&
+			pPlayer->UsesAnimatedFirstPersonActionView() && pPlayer->ShouldDrawFirstPersonBody();
+		if ( IsCarriedByLocalPlayer() && !actionWorldModel )
+			return false; // Preserve normal local weapon / viewmodel policy.
 		if( pPlayer && pPlayer->GetTeamNumber() == TEAM_ZOMBIE )
 			return false;// Don't draw zombie weapons held by other people.  //TODO Remove this when we have real art for zombie weapons?  Just trying to not draw knife for now.
 
@@ -1424,6 +1425,9 @@ void CWeaponCSBase::DefaultTouch(CBaseEntity *pOther)
 
 		if ( pPlayer && pPlayer->ShouldHideWeapon() )
 			return false;
+
+		if ( actionWorldModel )
+			return pPlayer->GetActiveWeapon() == this && GetWorldModelIndex() != 0 && !IsEffectActive( EF_NODRAW );
 
 		return BaseClass::ShouldDrawThisOrWorldModelClone();
 	}

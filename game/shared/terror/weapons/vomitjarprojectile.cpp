@@ -242,6 +242,7 @@ void CVomitJarProjectile::Detonate( void )
 
 ConVar vomitjar_radius( "vomitjar_radius", "110", FCVAR_CHEAT | FCVAR_REPLICATED );
 ConVar vomitjar_radius_survivors( "vomitjar_radius_survivors", "0", FCVAR_CHEAT | FCVAR_REPLICATED );	// was 70
+ConVar vomitjar_survivor_friendly_fire( "vomitjar_survivor_friendly_fire", "1", FCVAR_CHEAT, "Allow bile jars to affect survivors on the thrower's team" );
 
 void CVomitJarProjectile::ExplodeVomit( Vector vecSrcIn, Vector vecNormal )
 {
@@ -278,8 +279,9 @@ void CVomitJarProjectile::ExplodeVomit( Vector vecSrcIn, Vector vecNormal )
 
 	//NDebugOverlay::Sphere( tr.endpos, vomitjar_radius_survivors.GetFloat(), 255, 0, 0, false, 2.0 );
 
-	const float flRadius = vomitjar_radius.GetFloat();
-	const float flSurvivorRadius = vomitjar_radius_survivors.GetFloat();
+	const float flInfectedRadius = MAX( 0.0f, vomitjar_radius.GetFloat() );
+	const float flSurvivorRadius = MAX( 0.0f, vomitjar_radius_survivors.GetFloat() );
+	const float flRadius = MAX( flInfectedRadius, flSurvivorRadius );
 	const float flSurvivorRadiusSq = flSurvivorRadius * flSurvivorRadius;
 
 	int iEntsHit = 0;
@@ -295,11 +297,20 @@ void CVomitJarProjectile::ExplodeVomit( Vector vecSrcIn, Vector vecNormal )
 
 		if ( IsASurvivorTeam( pCombatCharacter->GetTeamNumber() ) )
 		{
+			if ( flSurvivorRadius <= 0.0f )
+				continue;
+			if ( !vomitjar_survivor_friendly_fire.GetBool() && IsASurvivorTeam( GetTeamNumber() ) &&
+				 pCombatCharacter->GetTeamNumber() == GetTeamNumber() )
+				continue;
 			// must be inside vomitjar_radius_survivors
 			if ( vecSrc.DistToSqr( pCombatCharacter->WorldSpaceCenter() ) > flSurvivorRadiusSq )
 			{
 				continue;
 			}
+		}
+		else if ( flInfectedRadius < flRadius && vecSrc.DistToSqr( pCombatCharacter->WorldSpaceCenter() ) > flInfectedRadius * flInfectedRadius )
+		{
+			continue;
 		}
 
 		if ( pCombatCharacter->m_takedamage != DAMAGE_NO )

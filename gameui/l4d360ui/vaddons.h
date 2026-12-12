@@ -8,6 +8,7 @@
 #define __L4D360UI_ADDONS_H__
 
 #include "l4d360ui.h"
+#include "vgui_controls/TextEntry.h"
 #include "vgenericpanellist.h"
 #include "vgui_controls/cvartogglecheckbutton.h"
 #include "gameui_util.h"
@@ -102,10 +103,13 @@ private:
 #endif // NO_STEAM
 
 	GenericPanelList* m_GplAddons;
+	vgui::TextEntry *m_pSearch;
+	wchar_t m_szLastSearch[81];
 	vgui::Label *m_LblName;
 	vgui::Label *m_LblNoAddons;
 	vgui::Label *m_LblType;
 	vgui::Label *m_LblAuthor;
+	vgui::Label *m_LblWorkshopOrigin;
 	vgui::Label *m_LblDescription;
 	vgui::ImagePanel *m_ImgAddonIcon;
 	vgui::ImagePanel *m_ImgAddonIconOverlay;
@@ -121,7 +125,7 @@ private:
 
 	struct AddonInfo
 	{
-		char szDirectory[60];
+		char szDirectory[MAX_PATH];
 
 		wchar_t szName[128];
 		wchar_t szAuthor[120];
@@ -134,6 +138,7 @@ private:
 		bool	bInConflict;
 		bool	bCampaign;
 		bool	bIsVPK;
+		bool	bL4D2Workshop;
 
 // Clearly this makes any cross-definitions of this struct incompatible -- jdw
 #if !defined( NO_STEAM )
@@ -190,7 +195,7 @@ private:
 	CUtlVector<Addons::AddonInfo> m_addonInfoList;
 
 	void ValidateInstalledVPKs( bool bShowWarning );
-	void PopulateAddonListPanel( void );
+	void PopulateAddonListPanel( bool focusList = true );
 
 	// Preview image loading	
 	bool StartAsyncPreviewImageLoad( const char *lpszPreviewImageFilename );

@@ -9,6 +9,9 @@
 
 
 #include "l4d360ui.h"
+
+namespace vgui { class ScrollBar; }
+class ITerrorVisualFilterPreview;
 #include "vflyoutmenu.h"
 
 
@@ -77,6 +80,56 @@ private:
 
 	vgui::FileOpenDialog *m_hImportSprayDialog;
 	vgui::FileOpenDialog *m_hSelectSprayDialog;
+};
+
+class VisualFilterCard;
+class VisualFilterPreviewPanel;
+
+class VisualFilters : public CL4DFrame
+{
+	DECLARE_CLASS_SIMPLE( VisualFilters, CL4DFrame );
+
+public:
+	VisualFilters( vgui::Panel *parent, const char *panelName );
+	~VisualFilters();
+
+protected:
+	void Activate() OVERRIDE;
+	void ApplySchemeSettings( vgui::IScheme *pScheme ) OVERRIDE;
+	void PaintBackground() OVERRIDE;
+	void OnCommand( const char *command ) OVERRIDE;
+	void OnMouseWheeled( int delta ) OVERRIDE;
+	void OnMessage( const KeyValues *params, vgui::VPANEL fromPanel ) OVERRIDE;
+	vgui::Panel *NavigateBack() OVERRIDE;
+
+private:
+	friend class VisualFilterCard;
+    friend class VisualFilterPreviewPanel;
+	enum { CardsPerRow = 3, VisibleRows = 3 };
+	void UpdateCards();
+	void FocusFilter( int filter );
+	void DrawCardPreview( int id, vgui::Panel *card, int width, int height );
+
+	VisualFilterCard *m_pCards[CardsPerRow * VisibleRows];
+    VisualFilterPreviewPanel *m_pPreviews[CardsPerRow * VisibleRows];
+	vgui::ScrollBar *m_pScroll;
+	ITerrorVisualFilterPreview *m_pPreviewRenderer;
+	int m_nFallbackTexture;
+};
+
+class AdvancedMultiplayer : public CL4DFrame
+{
+	DECLARE_CLASS_SIMPLE( AdvancedMultiplayer, CL4DFrame );
+
+public:
+	AdvancedMultiplayer( vgui::Panel *parent, const char *panelName );
+
+protected:
+	void Activate() OVERRIDE;
+	void PaintBackground() OVERRIDE;
+	void ApplySchemeSettings( vgui::IScheme *pScheme ) OVERRIDE;
+	void OnCommand( const char *command ) OVERRIDE;
+	vgui::Panel *NavigateBack() OVERRIDE;
 };
 
 };

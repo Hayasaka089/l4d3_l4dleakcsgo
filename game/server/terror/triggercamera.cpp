@@ -30,6 +30,7 @@ public:
 	virtual void Disable( void );
 	virtual Vector GetEndPos( EHANDLE hTarget );
 	virtual float MoveTime( float flTime );
+	virtual void OnMovementFinished( void ) {}
 	void SetTarget( EHANDLE hTarget );
 
 	void StartMovement( void );
@@ -141,6 +142,13 @@ float CMoveableCamera::MoveTime( float flTime )
 //-----------------------------------------------------------------------------
 void CMoveableCamera::FollowTarget( void )
 {
+	if ( !m_hTargetEnt.Get() )
+	{
+		m_bMovementStarted = false;
+		Disable();
+		return;
+	}
+
 	QAngle vecGoal = m_hTargetEnt->GetAbsAngles();
 	QAngle angles = m_vStartAngles;
 
@@ -182,6 +190,7 @@ void CMoveableCamera::Move( void )
 	float tt = (gpGlobals->curtime - m_flInterpStartTime) / m_flInterpTime;
 	if ( tt >= 1.0f )
 	{
+		const bool bWasMoving = m_bMovementStarted;
 		// we're there, we're done
 		UTIL_SetOrigin( this, vEndPos );
 		SetAbsAngles( m_hTargetEnt->GetLocalAngles() );
@@ -193,6 +202,8 @@ void CMoveableCamera::Move( void )
 		}
 
 		m_bMovementStarted = false;
+		if ( bWasMoving )
+			OnMovementFinished();
 	}
 	else
 	{
@@ -436,6 +447,7 @@ public:
 	void Disable( void );
 	Vector GetEndPos( EHANDLE hTarget );
 	float MoveTime( float flTime );
+	void OnMovementFinished( void );
 
 	// Always transmit to clients so they know where to move the view to
 	virtual int UpdateTransmitState();
@@ -452,6 +464,7 @@ private:
 
 	float m_fov;
 	float m_fovSpeed;
+	COutputEvent m_OnMovementFinished;
 };
 
 
@@ -461,6 +474,8 @@ BEGIN_DATADESC( CSurvivorCamera )
 
 	DEFINE_KEYFIELD( m_fov, FIELD_FLOAT, "fov" ),
 	DEFINE_KEYFIELD( m_fovSpeed, FIELD_FLOAT, "fov_rate" ),
+	DEFINE_KEYFIELD( m_flInterpTime, FIELD_FLOAT, "interp_time" ),
+	DEFINE_OUTPUT( m_OnMovementFinished, "OnMovementFinished" ),
 
 	// Inputs
 	DEFINE_INPUTFUNC( FIELD_STRING, "Enable", InputEnable ),
@@ -485,6 +500,8 @@ CSurvivorCamera::CSurvivorCamera()
 //--------------------------------------------------------------------------------------------------------
 void CSurvivorCamera::Spawn( void )
 {
+	if ( m_flInterpTime <= 0.0f )
+		m_flInterpTime = 1.0f;
 	BaseClass::Spawn();
 
 	DispatchUpdateTransmitState();
@@ -515,6 +532,14 @@ Vector CSurvivorCamera::GetEndPos( EHANDLE hTarget )
 float CSurvivorCamera::MoveTime( float flTime )
 {
 	return Bias( flTime, 0.15 );
+}
+
+// Allow a map-authored intro to release its survivor position when the
+// existing camera-to-first-person interpolation is actually complete.
+void CSurvivorCamera::OnMovementFinished( void )
+{
+	if ( m_hPlayer.Get() )
+		m_OnMovementFinished.FireOutput( m_hPlayer.Get(), this );
 }
 
 //------------------------------------------------------------------------------

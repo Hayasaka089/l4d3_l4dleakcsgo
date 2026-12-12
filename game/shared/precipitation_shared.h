@@ -27,4 +27,9 @@ enum PrecipitationType_t
 };
 
 
+#if defined(TERROR) && defined(GAME_DLL)
+class Vector;
+float GetDestructionRainExposure( const Vector &point );
+#endif
+
 #endif // PRECIPITATION_SHARED_H

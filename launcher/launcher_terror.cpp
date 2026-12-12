@@ -1751,8 +1751,14 @@ extern "C" DLL_EXPORT int LauncherMain( int argc, char **argv )
 	if ( !CommandLine()->CheckParm( "-dedicated" ) )
 	{
 		// Connect before creating the renderer so the overlay can hook its initialization.
+#if defined( _WIN64 ) && defined( TERROR )
+		SteamErrMsg error = {};
+		if ( SteamAPI_InitFlat( &error ) != k_ESteamAPIInitResult_OK )
+			Warning( "[Steamworks] Client initialization failed: %s\n", error );
+#else
 		if ( !SteamAPI_Init() )
 			Warning( "Steam initialization failed before renderer startup.\n" );
+#endif
 
 		// Steam may already have injected the overlay when launched from the library.
 		TryToLoadSteamOverlayDLL();

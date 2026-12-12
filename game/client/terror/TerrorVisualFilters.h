@@ -6,6 +6,14 @@
 // Preview keeps each material style separate and never captures an open menu.
 class CViewSetup;
 
+#define TERROR_VISUAL_FILTER_PREVIEW_INTERFACE_VERSION "TerrorVisualFilterPreview001"
+
+class ITerrorVisualFilterPreview
+{
+public:
+	virtual bool Draw( int id, int x, int y, int width, int height ) = 0;
+};
+
 namespace TerrorVisualFilters
 {
 enum

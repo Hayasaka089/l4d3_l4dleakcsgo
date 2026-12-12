@@ -67,6 +67,7 @@
 #include "director_session.h"
 #include "director_scavenge.h"
 #include "director_survival.h"
+#include "director_survivorvssurvivor.h"
 #include "director_versus.h"
 #include "director_challenge.h"
 #include "director_scriptedevents.h"
@@ -124,7 +125,7 @@ void OnAllBotGameChanged( IConVar *var, const char *pOldValue, float flOldValue 
 	sv_hibernate_when_empty.SetValue( !AllowAllBotGame.GetBool() );
 }
 ConVar allow_all_bot_survivor_team( "allow_all_bot_survivor_team", "0", 0, "Allow a survivor team of nothing but bots. Human players are still required for the game to be active." );
-ConVar director_allow_infected_bots( "director_allow_infected_bots", "1", 0, "Allow bots to fill empty slots on the infected team" );
+ConVar director_allow_infected_bots( "director_allow_infected_bots", "1", FCVAR_RELEASE, "Allow bots to fill empty slots on the infected team" );
 
 ConVar ZombieBreakableDamage( "z_breakable_damage", "4", FCVAR_CHEAT );
 
@@ -168,7 +169,7 @@ ConVar RescueDistance( "rescue_distance", "4500", FCVAR_CHEAT, "Living survivors
 ConVar RescueSpawnRange( "rescue_spawn_range", "2000", FCVAR_CHEAT, "info_survivor_rescue ents will be considered if they are this close to the leading survivor" );
 ConVar RescueFinaleSpawnRange( "rescue_finale_spawn_range", "4000", FCVAR_CHEAT, "info_survivor_rescue ents will be considered if they are this close to the leading survivor" );
 ConVar RescueSpawnFlow( "rescue_spawn_flow", "400", FCVAR_CHEAT, "info_survivor_rescue ents will be considered if they are no more than this far ahead in flow distance from the leading survivor" );
-ConVar RescueDisabled( "sv_rescue_disabled","0", FCVAR_NONE, "If set to 1, dead survivors will never be rescue-able.");
+ConVar RescueDisabled( "sv_rescue_disabled","0", FCVAR_RELEASE, "If set to 1, dead survivors will never be rescue-able.");
 
 ConVar DirectorDebug( "director_debug", "0", FCVAR_CHEAT );
 
@@ -186,6 +187,19 @@ ConVar DirectorThreatClearRadius( "director_threat_clear_radius", "500", FCVAR_C
 
 // Versus mode
 ConVar DirectorPrivate_ZombieCommonLimit( "z_common_limit", "30", FCVAR_CHEAT, "How many common infecteds we can have at once." );
+
+static ConVar z_apocalypse_common_damage( "z_apocalypse_common_damage", "24", FCVAR_RELEASE,
+	"Common infected damage per hit against survivors in Apocalypse.", true, 1.0f, true, 1000.0f );
+static ConVar z_apocalypse_special_respawn_scale( "z_apocalypse_special_respawn_scale", "0.75", FCVAR_RELEASE,
+	"Multiplier for the default special infected respawn interval in Apocalypse.", true, 0.1f, true, 3.0f );
+static ConVar director_apocalypse_pressure_health( "director_apocalypse_pressure_health", "45", FCVAR_RELEASE,
+	"Average survivor health percentage below which Apocalyptic pressure increases.", true, 1.0f, true, 100.0f );
+static ConVar director_apocalypse_pressure_min_interval_scale( "director_apocalypse_pressure_min_interval_scale", "0.60", FCVAR_RELEASE,
+	"Shortest mob and special intervals at critical team health, relative to the Apocalyptic baseline.",
+	true, 0.25f, true, 1.0f );
+
+ConVar z_apocalypse_tank_instant_kill( "z_apocalypse_tank_instant_kill", "1", FCVAR_RELEASE,
+	"Direct Tank punches kill survivors in Apocalypse." );
 
 ConVar DirectorPrivate_DirectorSpecialRespawnInterval( "director_special_respawn_interval", "45", FCVAR_CHEAT );
 
@@ -310,12 +324,12 @@ ConVar z_jockey_health( "z_jockey_health", "325", FCVAR_CHEAT, "Zombie max healt
 ConVar z_charger_limit("z_charger_limit", "1", FCVAR_CHEAT );
 ConVar z_charger_health( "z_charger_health", "600", FCVAR_CHEAT, "Charger max health" );
 
-ConVar ZombieDoorPoundDamage( "z_door_pound_damage", "60", FCVAR_REPLICATED );
+ConVar ZombieDoorPoundDamage( "z_door_pound_damage", "60", FCVAR_REPLICATED | FCVAR_RELEASE );
 ConVar ZombieCloseTargetNoticeDistance("z_close_target_notice_distance", "60", FCVAR_CHEAT, "How far an attacking zombie will look for a nearby target on their way to their chosen victim.");
 
 ConVar DirectorShortFinale( "director_short_finale", "0", FCVAR_CHEAT, "Short finale for testing escape vehicles" );
 
-ConVar DirectorMinStartPlayers( "director_min_start_players", "1", 0, "Freezes players until this # of players have joined, then starts mission" );
+ConVar DirectorMinStartPlayers( "director_min_start_players", "1", FCVAR_RELEASE, "Freezes players until this # of players have joined, then starts mission" );
 
 ConVar DirectorForceBackground( "director_force_background", "0", FCVAR_CHEAT, "Forces background map population logic for testing" );
 
@@ -649,6 +663,30 @@ bool CDirector::m_isTransitioning = false;
 //--------------------------------------------------------------------------------------------------------
 
 
+static float GetApocalypsePressureIntervalScale()
+{
+	float totalHealth = 0.0f;
+	int players = 0;
+	for ( int i = 1; i <= gpGlobals->maxClients; ++i )
+	{
+		CTerrorPlayer *player = ToTerrorPlayer( UTIL_PlayerByIndex( i ) );
+		if ( !player || !player->IsAlive() || !player->IsOnASurvivorTeam() )
+			continue;
+
+		if ( !player->IsIncapacitated() )
+		{
+			const float health = player->GetHealth() + player->GetHealthBuffer();
+			totalHealth += 100.0f * clamp( health / MAX( player->GetMaxHealth(), 1 ), 0.0f, 1.0f );
+		}
+		++players;
+	}
+	if ( !players )
+		return 1.0f;
+
+	return RemapValClamped( totalHealth / players, 0.0f, director_apocalypse_pressure_health.GetFloat(),
+		director_apocalypse_pressure_min_interval_scale.GetFloat(), 1.0f );
+}
+
 float CDirector::GetSpecialRespawnInterval()
 {
 	float respawnInterval = DirectorPrivate_DirectorSpecialRespawnInterval.GetFloat();
@@ -673,6 +711,8 @@ float CDirector::GetSpecialRespawnInterval()
 		return respawnInterval;
 	}
 
+	if ( IsApocalypseDifficulty() )
+		respawnInterval *= z_apocalypse_special_respawn_scale.GetFloat() * GetApocalypsePressureIntervalScale();
 	return GetScriptValue( "SpecialRespawnInterval", respawnInterval );
 }
 
@@ -730,6 +770,11 @@ bool CDirector::AreBossesProhibited() const
 bool CDirector::NoSurvivorBots( void ) const
 {
 	bool gameModeResult;
+	if ( GetSurvivorVsSurvivorMode()->NoSurvivorBots( &gameModeResult ) )
+	{
+		return gameModeResult;
+	}
+
 	if ( GetChallengeMode()->NoSurvivorBots( &gameModeResult ) )
 	{
 		return gameModeResult;
@@ -887,6 +932,7 @@ m_mapPlayerAvatars( DefLessFunc( XUID ) )
 	m_pScriptedEventManager = new CDirectorScriptedEventManager;
 	m_pVersusMode = new CDirectorVersusMode;
 	m_pSurvivalMode = new CDirectorSurvivalMode;
+	m_pSurvivorVsSurvivorMode = new CDirectorSurvivorVsSurvivor;
 	m_pScavengeMode = new CDirectorScavengeMode;
 	m_pChallengeMode = new CDirectorChallengeMode;
 
@@ -962,6 +1008,7 @@ CDirector::~CDirector()
 	delete m_pScriptedEventManager;
 	delete m_pVersusMode;
 	delete m_pSurvivalMode;
+	delete m_pSurvivorVsSurvivorMode;
 	delete m_pScavengeMode;
 }
 
@@ -1205,6 +1252,8 @@ static float GetModeTempHealthDecayRate()
 
 void CDirector::Reset( void )
 {
+	GetSurvivorVsSurvivorMode()->ResetNonVirtual();
+
 	GetChallengeMode()->ResetNonVirtual();
 	GetItemManager()->Reset();
 	GetSessionManager()->Reset();
@@ -2006,9 +2055,9 @@ void CDirector::UpdateSpecialSpawns( void )
 		return;
 	}
 
-	if ( !HasAnySurvivorLeftSafeArea() )
+	if ( !HasAnySurvivorLeftSafeArea() && !GetSurvivorVsSurvivorMode()->IsActive() )
 	{
-		// wait until team leaves
+		// wait until team leaves in campaign modes
 		return;
 	}
 
@@ -2757,17 +2806,46 @@ void CDirector::PlayerAvatarUnpack( KeyValues *pAvatarInfo, int &team, SurvivorC
 }
 
 //--------------------------------------------------------------------------------------------------------
+// Use the stock avatar packet when available. The Steam lobby bridge sends
+// the same preference through client userinfo before the first server spawn.
+static void GetLobbyPlayerAvatar( CDirector *director, CTerrorPlayer *player, int &team, SurvivorCharacterType &character )
+{
+	KeyValues *avatarInfo = director->PlayerAvatarGet( player->edict() );
+	director->PlayerAvatarUnpack( avatarInfo, team, character );
+	if ( avatarInfo )
+		return;
+
+	const char *avatar = engine->GetClientConVarValue( player->entindex(), "cl_survivor_avatar" );
+	if ( !avatar || !*avatar )
+		return;
+
+	if ( !Q_stricmp( avatar, "infected" ) && CTerrorGameRules::HasPlayerControlledZombies() )
+		team = TEAM_ZOMBIE;
+	else
+	{
+		character = ConvertToInternalCharacter( GetCharacterFromName( avatar ) );
+		if ( character != INVALID_SURVIVOR_CHARACTER )
+			team = TEAM_SURVIVOR;
+	}
+}
+
+//--------------------------------------------------------------------------------------------------------
 // Check and join the player to his request team and player
 void CDirector::JoinNewPlayer( DirectorNewPlayerType_t &data )
 {
+	if ( GetSurvivorVsSurvivorMode()->IsActive() )
+	{
+		GetSurvivorVsSurvivorMode()->JoinNewPlayerNonVirtual( data );
+		return;
+	}
+
 	DevMsg( 1, "[TAKEOVER]: Joining new player %s(%d).\n", data.player->GetPlayerName(), data.player->GetUserID() );
 
 	int iTeam = TEAM_UNASSIGNED;
 	SurvivorCharacterType character = INVALID_SURVIVOR_CHARACTER;
 
 	// Does this player have a desired team and survivor?
-	KeyValues *pPlayerAvatarInfo = PlayerAvatarGet( data.player->edict() );
-	PlayerAvatarUnpack( pPlayerAvatarInfo, iTeam, character );
+	GetLobbyPlayerAvatar( this, data.player, iTeam, character );
 
 	Assert( iTeam != TEAM_L4D1_SURVIVOR );
 
@@ -3102,6 +3180,9 @@ void CDirector::OnFinaleWon()
 
 void CDirector::CheckForDeadPlayers( void )
 {
+	if ( GetSurvivorVsSurvivorMode()->IsActive() )
+		return;
+
 	// KWD 9/16/10: This logic is needed for The Sacrifice finale when playing single-player,
 	// because the escape sequence kills the player but we don't want the round to restart. This
 	// logic should be safe for all cases, but I'm only checking in solo mode to reduce risk.
@@ -3719,10 +3800,80 @@ void CDirector::CheckForSurvivorsLeavingSafeArea( void )
 
 //--------------------------------------------------------------------------------------------------------
 
+int CDirector::GetSurvivorsVsSurvivorsLives( int team ) const
+{
+	return GetSurvivorVsSurvivorMode()->GetLives( team );
+}
+
+bool CDirector::GetSurvivorsVsSurvivorsSpawnPosition( CTerrorPlayer *player, Vector *position, QAngle *angles ) const
+{
+	return GetSurvivorVsSurvivorMode()->GetSpawnPosition( player, position, angles );
+}
+
+bool CDirector::CanSurvivorsVsSurvivorsJoin( int team ) const
+{
+	return GetSurvivorVsSurvivorMode()->CanJoin( team );
+}
+
+//--------------------------------------------------------------------------------------------------------
+void CDirector::UpdateZombieCounts( void )
+{
+	// keep a count of the number of special zombies active
+	int oldTankCount = m_tankCount;
+	m_tankCount = 0;
+	m_specialZombieCount = 0;
+	m_humanZombieCount = 0;
+	for( int i = 1; i <= gpGlobals->maxClients; ++i )
+	{
+		CTerrorPlayer *player = ToTerrorPlayer( UTIL_PlayerByIndex( i ) );
+
+		if ( !player || !IsEntityValid( player ) )
+			continue;
+
+		if ( player->GetTeamNumber() == TEAM_ZOMBIE && ( player->IsAlive() || !player->IsBot() ) )
+		{
+			if ( player->IsA( ZOMBIE_TANK ) )
+			{
+				// only count ACTIVE Tanks
+				INextBot *bot = player->MyNextBotPointer();
+				if ( player->IsAlive() && ( !bot || !bot->GetBodyInterface()->IsArousal( IBody::NEUTRAL ) ) )
+				{
+					++m_tankCount;
+				}
+			}
+			else if ( !player->IsA( ZOMBIE_WITCH ) )
+			{
+				++m_specialZombieCount;
+			}
+
+			if ( !player->IsBot() )
+			{
+				++m_humanZombieCount;
+			}
+		}
+	}
+
+	// Tank became active - track where the lead survivor was
+	if ( m_tankCount && !oldTankCount )
+	{
+		CTerrorPlayer *leader = GetTacticalServices()->GetHighestFlowSurvivor();
+		m_tankFlowAnchor = ( leader ) ? leader->GetFlowDistance() : INVALID_FLOW;
+	}
+}
+
+//--------------------------------------------------------------------------------------------------------
 void CDirector::Update( void )
 {
 	VPROF_BUDGET( "Director::Update", "ZOMBIE" );
 	MDLCACHE_CRITICAL_SECTION();
+
+	if ( GetSurvivorVsSurvivorMode()->IsActive() )
+	{
+		GetSurvivorVsSurvivorMode()->UpdateNonVirtual();
+		if ( DirectorDebug.GetBool() )
+			DrawDebug();
+		return;
+	}
 
 	{
 		VPROF( "Director::Update - preamble");
@@ -3789,47 +3940,7 @@ void CDirector::Update( void )
 	VProfCode( GetScriptedEventManager()->UpdatePanicEvents() );
 	VProfCode( FadeOutQueuedEntities() );
 
-	// keep a count of the number of special zombies active
-	int oldTankCount = m_tankCount;
-	m_tankCount = 0;
-	m_specialZombieCount = 0;
-	m_humanZombieCount = 0;
-	for( int i = 1; i <= gpGlobals->maxClients; ++i )
-	{
-		CTerrorPlayer *player = ToTerrorPlayer( UTIL_PlayerByIndex( i ) );
-
-		if ( !player || !IsEntityValid( player ) )
-			continue;
-
-		if ( player->GetTeamNumber() == TEAM_ZOMBIE && ( player->IsAlive() || !player->IsBot() ) )
-		{
-			if ( player->IsA( ZOMBIE_TANK ) )
-			{
-				// only count ACTIVE Tanks
-				INextBot *bot = player->MyNextBotPointer();
-				if ( player->IsAlive() && ( !bot || !bot->GetBodyInterface()->IsArousal( IBody::NEUTRAL ) ) )
-				{
-					++m_tankCount;
-				}
-			}
-			else if ( !player->IsA( ZOMBIE_WITCH ) )
-			{
-				++m_specialZombieCount;
-			}
-
-			if ( !player->IsBot() )
-			{
-				++m_humanZombieCount;
-			}
-		}			
-	}
-
-	// Tank became active - track where the lead survivor was
-	if ( m_tankCount && !oldTankCount )
-	{
-		CTerrorPlayer *leader = GetTacticalServices()->GetHighestFlowSurvivor();
-		m_tankFlowAnchor = ( leader ) ? leader->GetFlowDistance() : INVALID_FLOW;
-	}
+	UpdateZombieCounts();
 
 	if ( !IsExternalArtBuild() )
 	{
@@ -4067,6 +4178,9 @@ ConVar DirectorReportScreenDelay( "director_report_screen_delay", "10" );
 
 void CDirector::OnEndScenario( EndScenarioGameEventInfo_t *pEventInfo )
 {
+	if ( GetSurvivorVsSurvivorMode()->OnEndScenarioNonVirtual( pEventInfo ) )
+		return;
+
 	if ( GetChallengeMode()->OnEndScenarioNonVirtual( pEventInfo ) )
 	{
 		return;
@@ -4273,6 +4387,9 @@ void CDirector::OnEndScenario( EndScenarioGameEventInfo_t *pEventInfo )
 
 void CDirector::EndScenario( ScenarioRestartReason reason )
 {
+	if ( GetSurvivorVsSurvivorMode()->IsActive() && reason != SCENARIO_RESTART )
+		return;
+
 	// no sense ending the scenario twice in a row.
 	if ( m_scenarioRestartTimer.HasStarted() )
 		return;
@@ -4298,6 +4415,11 @@ void CDirector::EndScenario( ScenarioRestartReason reason )
 
 void CDirector::InitiateEndScenario()
 {
+	if ( GetSurvivorVsSurvivorMode()->InitiateEndScenarioNonVirtual() )
+	{
+		return;
+	}
+
 	if ( GetChallengeMode()->InitiateEndScenarioNonVirtual() )
 	{
 		return;
@@ -4463,7 +4585,10 @@ public:
 //--------------------------------------------------------------------------------------------------------
 
 void CDirector::Restart( void )
-{	
+{
+	if ( GetSurvivorVsSurvivorMode()->RestartRoundNonVirtual() )
+		return;
+
 	// are we on the first map of the scenario, or loaded this map fresh
 	bool bIsFirstMap = IsFirstMapInScenario() || !m_wasTransitioned;
 
@@ -4744,6 +4869,12 @@ public:
 //--------------------------------------------------------------------------------------------------------
 void CDirector::RespawnPlayers( void )
 {
+	if ( GetSurvivorVsSurvivorMode()->IsActive() )
+	{
+		GetSurvivorVsSurvivorMode()->RespawnPlayersNonVirtual();
+		return;
+	}
+
 	RespawnPlayer respawn;
 
 	ForEachSurvivor( respawn );
@@ -4795,6 +4926,9 @@ void CDirector::ResetResponseRulesOnRoundStart( void ) RESTRICT
 //--------------------------------------------------------------------------------------------------------
 void CDirector::SwapTeams()
 {
+	if ( GetSurvivorVsSurvivorMode()->IsActive() )
+		return; // Factions stay assigned across SvS rounds.
+
 	m_isUpdatingTeams = true;
 
 	GetVersusMode()->SwapTeams();
@@ -4855,8 +4989,7 @@ void CDirector::SwapTeams()
 			int iTeam = TEAM_UNASSIGNED;
 			SurvivorCharacterType character = INVALID_SURVIVOR_CHARACTER;
 			// Does this player have a desired team and survivor?
-			KeyValues *pPlayerAvatarInfo = PlayerAvatarGet( player->edict() );
-			PlayerAvatarUnpack( pPlayerAvatarInfo, iTeam, character );
+			GetLobbyPlayerAvatar( this, player, iTeam, character );
 			// If the desired character is available, take it
 			// there should be no bots at this point
 			if ( character != INVALID_SURVIVOR_CHARACTER && !CTerrorPlayer::GetPlayerByCharacter( character ) )
@@ -5079,6 +5212,12 @@ void CDirector::DrawDebug( void )
 	const float deltaT = NDEBUG_PERSIST_TILL_NEXT_SERVER;
 
 	int iLine = 6;
+
+	if ( GetSurvivorVsSurvivorMode()->IsActive() )
+	{
+		GetSurvivorVsSurvivorMode()->DrawDebugNonVirtual( iLine );
+		return;
+	}
 
 	iLine = GetScriptedEventManager()->DrawDebugNonVirtual( iLine );
 	iLine = GetSurvivalMode()->DrawDebugNonVirtual( iLine );
@@ -5735,7 +5874,7 @@ int CDirector::GetMaxPlayerZombies( void ) const
 	{
 		return gameModeMax;
 	}
-	if ( CTerrorGameRules::HasPlayerControlledZombies() )
+	if ( CTerrorGameRules::HasPlayerControlledZombies() || GetSurvivorVsSurvivorMode()->IsActive() )
 	{
 		return ZombieMaxPlayerZombies.GetInt();
 	}
@@ -5996,6 +6135,12 @@ void CDirector::UnregisterForbiddenTarget( CBaseEntity *prop )
 //--------------------------------------------------------------------------------------------------------
 void CDirector::OnRoundStart( void )
 {
+	if ( GetSurvivorVsSurvivorMode()->IsActive() )
+	{
+		GetSurvivorVsSurvivorMode()->OnRoundStartNonVirtual();
+		return;
+	}
+
 	// Increment the round number before any other round setup happens
 	if ( CTerrorGameRules::IsScavengeMode() )
 	{
@@ -6134,6 +6279,7 @@ void CDirector::OnMapLoaded( void )
 	GetVersusMode()->OnMapLoadedNonVirtual();
 	GetSurvivalMode()->OnMapLoadedNonVirtual();
 	GetScavengeMode()->OnMapLoadedNonVirtual();
+	GetSurvivorVsSurvivorMode()->OnMapLoadedNonVirtual();
 
 	m_iInfectedFirstSlot = RandomInt( FIRST_SPECIAL_ZOMBIE, LAST_SPECIAL_ZOMBIE );
 
@@ -6635,7 +6781,7 @@ void CDirector::OnZombieRemoved( CTerrorPlayer *player )
 		}
 
 		// note time of death
-		if ( !player->IsBeingCulled() && ( player->GetClass() >= 0 || player->GetClass() < NUM_ZOMBIE_CLASSES ) )
+		if ( !player->IsBeingCulled() && ( player->GetClass() >= 0 && player->GetClass() < NUM_ZOMBIE_CLASSES ) )
 		{
 			m_timeSinceSpecialKilled[ player->GetClass() ].Start();
 		}
@@ -6702,6 +6848,12 @@ void CDirector::OnSurvivorAdded( CTerrorPlayer *zombie )
 */
 void CDirector::OnPlayerDeath( CTerrorPlayer *player )
 {
+	if ( GetSurvivorVsSurvivorMode()->IsActive() )
+	{
+		GetSurvivorVsSurvivorMode()->OnPlayerDeathNonVirtual( player );
+		return;
+	}
+
 	if ( player->GetTeamNumber() == TEAM_ZOMBIE )
 	{
 		if ( HasAnySurvivorLeftSafeArea() )
@@ -6755,6 +6907,12 @@ void CDirector::OnPlayerDisconnected( CTerrorPlayer *gone )
 */
 void CDirector::OnTeamChanged( CTerrorPlayer *player, int oldTeam )
 {
+	if ( GetSurvivorVsSurvivorMode()->IsActive() )
+	{
+		GetSurvivorVsSurvivorMode()->OnTeamChangedNonVirtual( player, oldTeam );
+		return;
+	}
+
 	if ( player && player->GetTeamNumber() == TEAM_ZOMBIE )
 	{
 		if ( HasAnySurvivorLeftSafeArea() )
@@ -6888,15 +7046,9 @@ void CDirector::FireGameEvent( IGameEvent *gameEvent )
 		XUID xuid = gameEvent->GetUint64( "xuid" );
 		PlayerAvatarSet( xuid, NULL );
 	}
-	else if ( FStrEq( gameEvent->GetName(), "player_first_spawn" ) )
-	{
-		CTerrorPlayer *player = ToTerrorPlayer( UTIL_PlayerByUserId( gameEvent->GetInt( "userid" ) ) );
-
-		if ( player && !player->IsBot() )
-		{
-			engine->ClientCommand( player->edict(), "cl_consistencycheck" );	
-		}
-	}
+	// File consistency is enforced by CClientState during resource signon
+	// and subsequent checks. The legacy cl_consistencycheck command does
+	// not exist in this engine branch.
 }
 
 //--------------------------------------------------------------------------------------------------------
@@ -6997,7 +7149,7 @@ ZombieClassType CDirector::GetThreatType( void )
 bool CDirector::OnThreatEncountered( TerrorNavArea *area )
 {
 	// no bosses if disabled by script, or debugging convar is set, or in non-finale part of commentary
-	if ( AreBossesProhibited() || IsInCommentaryMode() || DirectorNoSpecials.GetBool() )
+	if ( AreBossesProhibited() || IsInCommentaryMode() || ( DirectorNoSpecials.GetBool() && !GetSurvivorVsSurvivorMode()->IsActive() ) )
 	{
 		return false;
 	}
@@ -7297,6 +7449,9 @@ bool CDirector::HasAnySurvivorLeftSafeArea( void )
 */
 void CDirector::OnFirstSurvivorLeftSafeArea( CTerrorPlayer *player )
 {
+	if ( GetSurvivorVsSurvivorMode()->IsActive() )
+		return;
+
 	if ( GetScavengeMode()->OnFirstSurvivorLeftSafeAreaNonVirtual( player ) )
 	{
 		return;
@@ -7407,6 +7562,9 @@ public:
 
 void CDirector::OnLastSurvivorLeftSafeArea( void )
 {
+	if ( GetSurvivorVsSurvivorMode()->IsActive() )
+		return;
+
 	if ( !IsTransitioned() || IsTransitionScenarioRestart() )
 	{
 		//If this is a start of a new game, rather than the start of the second map, then do some one time things.
@@ -7452,6 +7610,9 @@ float CDirector::GetHunterAttackDamage( void ) const
 */
 float CDirector::GetZombieAttackDamage( CTerrorPlayer *target ) const
 {
+	if ( IsApocalypseDifficulty() && target && target->IsOnASurvivorTeam() )
+		return z_apocalypse_common_damage.GetFloat();
+
 	if ( target && target->IsIncapacitated() )
 	{
 		return z_attack_incapacitated_damage.GetFloat();
@@ -7512,6 +7673,9 @@ float CDirector::GetTankDamage( CBaseEntity *entity ) const
 	CTerrorPlayer *struckPlayer = ToTerrorPlayer( entity );
 	if ( struckPlayer )
 	{
+		if ( struckPlayer->IsOnASurvivorTeam() && IsApocalypseDifficulty() && z_apocalypse_tank_instant_kill.GetBool() )
+			return MAX( 1.0f, struckPlayer->GetHealth() + struckPlayer->GetHealthBuffer() + 1.0f );
+
 		if ( struckPlayer->IsOnASurvivorTeam() && CTerrorGameRules::HasPlayerControlledZombies() )
 		{
 			float flVersusModifier = GetScriptValue( "TankHitDamageModifierVersus", 1.f );
@@ -8342,7 +8506,8 @@ float CDirector::GetMobSpawnMinInterval( void ) const
 	case DIFFICULTY_HARD:		
 		return DirectorPrivate_ZombieMobSpawnMinTimeHard.GetFloat();
 	case DIFFICULTY_IMPOSSIBLE:	
-		return DirectorPrivate_ZombieMobSpawnMinTimeExpert.GetFloat();
+		return DirectorPrivate_ZombieMobSpawnMinTimeExpert.GetFloat()
+			* ( IsApocalypseDifficulty() ? GetApocalypsePressureIntervalScale() : 1.0f );
 	}
 }
 
@@ -8368,7 +8533,8 @@ float CDirector::GetMobSpawnMaxInterval( void ) const
 	case DIFFICULTY_HARD:		
 		return DirectorPrivate_ZombieMobSpawnMaxTimeHard.GetFloat();
 	case DIFFICULTY_IMPOSSIBLE:	
-		return DirectorPrivate_ZombieMobSpawnMaxTimeExpert.GetFloat();
+		return DirectorPrivate_ZombieMobSpawnMaxTimeExpert.GetFloat()
+			* ( IsApocalypseDifficulty() ? GetApocalypsePressureIntervalScale() : 1.0f );
 	}
 }
 
@@ -8627,6 +8793,9 @@ END_DATADESC()
 //--------------------------------------------------------------------------------------------------------
 void CDirector::OnGameplayStart( void )
 {
+	if ( GetSurvivorVsSurvivorMode()->IsActive() )
+		return;
+
 	SpawnAllScavengeItems();
 
 	CInfoDirector *trigger = dynamic_cast<CInfoDirector *>( gEntList.FindEntityByClassname( NULL, "info_director" ) );
@@ -8643,7 +8812,11 @@ void CDirector::OnGameplayStart( void )
 //--------------------------------------------------------------------------------------------------------
 bool CDirector::OnMapInvokedPanicEvent( CBasePlayer *pPlayerActivator, panic_event_reason_t reason )
 {
-	ThreeState_t gameModeOverride;
+	ThreeState_t gameModeOverride = GetSurvivorVsSurvivorMode()->OnMapInvokedPanicEventNonVirtual( pPlayerActivator, reason );
+	if ( gameModeOverride != TRS_NONE )
+	{
+		return ( gameModeOverride == TRS_TRUE );
+	}
 
 	gameModeOverride = GetSurvivalMode()->OnMapInvokedPanicEventNonVirtual( pPlayerActivator, reason );
 	if ( gameModeOverride != TRS_NONE )
@@ -8860,6 +9033,8 @@ public:
 // return true if survivors are allowed to win the current map and transition to next
 bool CDirector::SurvivorsCanLevelChange( void )
 {
+	if ( GetSurvivorVsSurvivorMode()->IsActive() )
+		return false;
 	return GetVersusMode()->SurvivorsCanLevelChange();
 }
 

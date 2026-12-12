@@ -145,6 +145,11 @@
   <TargetDir>$(TerrorDirectOutputDir)</TargetDir>
   <TargetPath>$(TerrorDirectOutputDir)$(TargetFileName)</TargetPath>
  </PropertyGroup>
+ <Target Name="DeployTerrorSteamworks" AfterTargets="Build"
+         Condition="('$(MSBuildProjectName)' == 'launcher_terror' Or '$(MSBuildProjectName)' == 'launcher_terror_win64') And '$(Platform)' == 'x64' And '$(TerrorDirectOutputDir)' != ''">
+  <Copy SourceFiles="$(TerrorSourceRoot)runtime/dependencies/x64/steam_api64.dll"
+        DestinationFolder="$(TerrorDirectOutputDir)" SkipUnchangedFiles="true" />
+ </Target>
  <Target Name="PrepareTerrorDirectOutputDirectory" BeforeTargets="PrepareForBuild" Condition="'$(TerrorDirectOutputDir)' != ''">
   <MakeDir Directories="$(TerrorDirectOutputDir)" />
  </Target>

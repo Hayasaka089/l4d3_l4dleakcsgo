@@ -667,7 +667,7 @@ ConVar ZombieBoundaryClearType( "z_boundary_clear_type", "1", FCVAR_CHEAT, "0 = 
 
 ConVar NavFogEdit( "nav_fog_edit", "0", FCVAR_CHEAT );
 
-ConVar ZombiePopulation( "z_population", "default", FCVAR_NONE, "Default population on the current map (saved/loaded in the nav mesh)" );
+ConVar ZombiePopulation( "z_population", "default", FCVAR_RELEASE, "Default population on the current map (saved/loaded in the nav mesh)" );
 
 ConVar NavMaxVisDeltaListLength( "nav_max_vis_delta_list_length", "64", FCVAR_CHEAT );
 

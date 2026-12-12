@@ -466,6 +466,9 @@ public:
 
 	virtual void			NotifyShouldTransmit( ShouldTransmitState_t state );
 	WEAPON_FILE_INFO_HANDLE	GetWeaponFileInfoHandle() { return m_hWeaponFileInfo; }
+#ifdef TERROR
+	bool LoadSIWIWeaponData( const char *scriptName );
+#endif
 
 	virtual int				GetWorldModelIndex( void );
 

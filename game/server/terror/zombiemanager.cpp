@@ -43,6 +43,7 @@
 #include "eventqueue.h"
 
 #include "coordsize.h"
+#include "SIWIManager/siwi_infected.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -558,7 +559,123 @@ bool Script_ZSpawn( HSCRIPT hZSpawnTable )
 }
 
 //--------------------------------------------------------------------------------------------------------------
-CON_COMMAND_F( z_spawn, "<tank|boomer|smoker|witch|hunter|spitter|jockey|charger|mob|common> <auto> <ragdoll> <area>.  Spawns the specified zombie(s) under your cursor, or out in the world/in the targetted nav area if auto or area is specified.", FCVAR_CHEAT )
+static int ZSpawnAutocomplete( const char *partial, char commands[ COMMAND_COMPLETION_MAXITEMS ][ COMMAND_COMPLETION_ITEM_LENGTH ] )
+{
+	const char *firstSpace = V_strstr( partial, " " );
+	if ( !firstSpace )
+		return 0;
+
+	char command[32];
+	V_StrSlice( partial, 0, firstSpace - partial, command, sizeof( command ) );
+	partial = firstSpace + 1;
+	const int len = Q_strlen( partial );
+	static const char *names[] = {
+		"tank", "boomer", "smoker", "witch", "witch_bride", "hunter",
+		"spitter", "jockey", "charger", "mob", "common", "infected"
+	};
+	int count = 0;
+	for ( int i = 0; i < ARRAYSIZE( names ); ++i )
+	{
+		if ( !Q_strnicmp( names[i], partial, len ) )
+			Q_snprintf( commands[count++], COMMAND_COMPLETION_ITEM_LENGTH, "%s %s", command, names[i] );
+	}
+	return SIWI_CompleteInfectedSpawn( command, partial, commands, count );
+}
+
+// CanZombieSpawnHere writes shared spawn state, even on some failed attempts.
+static bool IsSIWISpawnPositionValid( const Vector &pos )
+{
+	if ( !pos.IsValid() )
+		return false;
+	TerrorNavArea *area = static_cast<TerrorNavArea *>( TheTerrorNavMesh()->GetNavArea( pos ) );
+	if ( !area )
+		return false;
+	const ZombieClassType oldClass = g_ZombieClass;
+	const bool oldRush = g_IsZombieSpawnMobRush;
+	const bool valid = TheZombieManager->CanZombieSpawnHere( pos, area, ZOMBIE_SIWI, false, NULL );
+	g_ZombieClass = oldClass;
+	g_IsZombieSpawnMobRush = oldRush;
+	return valid;
+}
+
+// Both console commands use the same registered SIWI spawn path. Never pass
+// ZOMBIE_SIWI into the fixed-size retail special factory or its statistics.
+static bool TryZSpawnSIWI( const CCommand &args, const trace_t &tr )
+{
+	if ( args.ArgC() < 2 )
+		return false;
+	const char *name = args[1];
+	if ( GetZombieClassFromName( name ) != NUM_ZOMBIE_CLASSES ||
+		 !Q_stricmp( name, "common" ) || !Q_stricmp( name, "mob" ) || !Q_stricmp( name, "witch_bride" ) )
+		return false;
+
+	bool ambiguous;
+	const SIWIInfectedDefinition *def = SIWI_ResolveInfectedSpawnName( name, ambiguous );
+	if ( !def )
+	{
+		if ( ambiguous )
+			Warning( "SIWI: ambiguous infected name '%s'; use its registered classname.\n", name );
+		else if ( !Q_strnicmp( name, "infected_", 9 ) )
+			Warning( "SIWI: infected '%s' is not registered.\n", name );
+		else
+			return false;
+		return true;
+	}
+	if ( !TheDirector || !TheZombieManager || !TheTerrorNavMesh() )
+		return true;
+
+	bool autoSpawn = false, areaSpawn = false;
+	for ( int i = 2; i < args.ArgC(); ++i )
+	{
+		autoSpawn |= !Q_stricmp( args[i], "auto" );
+		areaSpawn |= !Q_stricmp( args[i], "area" );
+		if ( !Q_stricmp( args[i], "ragdoll" ) )
+			Warning( "ragdoll flag is not implemented for special infected\n" );
+	}
+	if ( !autoSpawn && !g_bSpawnAtConstPos && tr.fraction == 1.0f )
+		return true;
+
+	const Vector offset( 0, 0, ZombieSpawnHeight.GetFloat() );
+	Vector pos = g_bSpawnAtConstPos ? g_vConstSpawnPos : tr.endpos + offset;
+	const QAngle angles( 0, g_bSpawnAtConstAng ? g_flConstSpawnAng : RandomFloat( 0, 360 ), 0 );
+	bool valid = false;
+	if ( autoSpawn )
+	{
+		const ZombieClassType oldClass = g_ZombieClass;
+		const bool oldRush = g_IsZombieSpawnMobRush;
+		valid = TheZombieManager->GetRandomPZSpawnPosition( ZOMBIE_SIWI, 5, NULL, &pos );
+		g_ZombieClass = oldClass;
+		g_IsZombieSpawnMobRush = oldRush;
+	}
+
+	const bool oldManual = s_ManualSpawn;
+	// Auto already checked normal spawn restrictions above. Match z_spawn_old:
+	// only enable the manual override for placement/creation after that search.
+	s_ManualSpawn = true;
+	if ( !autoSpawn )
+	{
+		valid = !areaSpawn && IsSIWISpawnPositionValid( pos );
+		if ( !valid && pos.IsValid() )
+		{
+			TerrorNavArea *area = static_cast<TerrorNavArea *>( TheTerrorNavMesh()->GetNearestNavArea( pos ) );
+			for ( int i = 0; area && i < 10 && !valid; ++i )
+			{
+				pos = area->FindRandomSpot() + offset;
+				valid = IsSIWISpawnPositionValid( pos );
+			}
+		}
+	}
+	CTerrorPlayer *bot = valid ? SIWI_SpawnInfectedBot( def->classname, pos, angles ) : NULL;
+	s_ManualSpawn = oldManual;
+	if ( bot && z_spawn_health.GetInt() > 0 )
+		bot->SetHealth( z_spawn_health.GetInt() );
+	if ( !bot )
+		Warning( "SIWI: could not spawn '%s' (invalid position or no available bot slot).\n", def->classname );
+	return true;
+}
+
+//--------------------------------------------------------------------------------------------------------------
+CON_COMMAND_F_COMPLETION( z_spawn, "<tank|boomer|smoker|witch|hunter|spitter|jockey|charger|mob|common|registered SIWI classname> <auto> <ragdoll> <area>.  Spawns the specified zombie(s) under your cursor, or out in the world/in the targetted nav area if auto or area is specified.", FCVAR_CHEAT, ZSpawnAutocomplete )
 {
 	if ( IsExternalArtBuild() )
 	{
@@ -585,6 +702,9 @@ CON_COMMAND_F( z_spawn, "<tank|boomer|smoker|witch|hunter|spitter|jockey|charger
 		tr.endpos = commandIssuer->EyePosition() + forward * ZombieSpawnConstDistance.GetFloat();
 		tr.fraction = ZombieSpawnConstDistance.GetFloat() / flMaxForwardTrace;
 	}
+
+	if ( TryZSpawnSIWI( args, tr ) )
+		return;
 
 	if ( tr.fraction != 1.0 )
 	{
@@ -654,7 +774,7 @@ CON_COMMAND_F( z_spawn, "<tank|boomer|smoker|witch|hunter|spitter|jockey|charger
 
 
 //--------------------------------------------------------------------------------------------------------------
-CON_COMMAND_F( z_spawn_old, "[OLD VERSION] <tank|boomer|smoker|witch|hunter|spitter|jockey|charger|mob|common> <auto> <ragdoll> <area>.  Spawns the specified zombie(s) under your cursor, or out in the world/in the targetted nav area if auto or area is specified.", FCVAR_CHEAT )
+CON_COMMAND_F_COMPLETION( z_spawn_old, "[OLD VERSION] <tank|boomer|smoker|witch|hunter|spitter|jockey|charger|mob|common|registered SIWI classname> <auto> <ragdoll> <area>.  Spawns the specified zombie(s) under your cursor, or out in the world/in the targetted nav area if auto or area is specified.", FCVAR_CHEAT, ZSpawnAutocomplete )
 {
 	if ( IsExternalArtBuild() )
 	{
@@ -681,6 +801,9 @@ CON_COMMAND_F( z_spawn_old, "[OLD VERSION] <tank|boomer|smoker|witch|hunter|spit
 		tr.endpos = commandIssuer->EyePosition() + forward * ZombieSpawnConstDistance.GetFloat();
 		tr.fraction = ZombieSpawnConstDistance.GetFloat() / flMaxForwardTrace;
 	}
+
+	if ( TryZSpawnSIWI( args, tr ) )
+		return;
 
 	if ( tr.fraction != 1.0 )
 	{

@@ -964,6 +964,13 @@ exit 1
     <ClInclude Include="ai_rr_lifeboat.h" />
     <ClInclude Include="..\..\game\shared\ambientlight.h" />
     <ClInclude Include="terror\ambientmusic.h" />
+    <ClInclude Include="terror\FuncVehicle.h" />
+    <ClInclude Include="terror\Destructible.h" />
+    <ClInclude Include="terror\MountedWeaponHolster.h" />
+    <ClInclude Include="..\..\game\shared\terror\DestructionGeometry.h" />
+    <ClInclude Include="..\..\game\shared\terror\DestructionCollision.h" />
+    <ClInclude Include="..\..\game\shared\terror\DestructionEngineGeometry.h" />
+    <ClInclude Include="..\..\game\shared\terror\DestructionMaterials.h" />
     <ClInclude Include="..\..\game\shared\terror\award.h" />
     <ClInclude Include="terror\awardpool.h" />
     <ClInclude Include="terror\awardtemplate.h" />
@@ -979,6 +986,7 @@ exit 1
     <ClInclude Include="terror\director_scriptedevents.h" />
     <ClInclude Include="terror\director_session.h" />
     <ClInclude Include="terror\director_survival.h" />
+    <ClInclude Include="terror\director_survivorvssurvivor.h" />
     <ClInclude Include="terror\director_tactical.h" />
     <ClInclude Include="terror\director_versus.h" />
     <ClInclude Include="..\..\game\shared\terror\escaperoute.h" />
@@ -1196,6 +1204,14 @@ exit 1
     <ClInclude Include="..\..\game\shared\terror\weapons\item_vomitjar.h" />
     <ClInclude Include="..\..\game\shared\terror\weapons\jockeyclaw.h" />
     <ClInclude Include="..\..\game\shared\terror\weapons\meleeweaponinfo.h" />
+    <ClInclude Include="..\..\game\shared\terror\SIWIManager\siwi_info.h" />
+    <ClInclude Include="..\..\game\shared\terror\SIWIManager\siwi_manager.h" />
+    <ClInclude Include="..\..\game\shared\terror\SIWIManager\siwi_weapons.h" />
+    <ClInclude Include="..\..\game\shared\terror\SIWIManager\siwi_items.h" />
+    <ClInclude Include="..\..\game\shared\terror\SIWIManager\siwi_throwables.h" />
+    <ClInclude Include="..\..\game\shared\terror\SIWIManager\siwi_infected.h" />
+    <ClInclude Include="..\..\game\shared\terror\SIWIManager\siwi_claw.h" />
+    <ClInclude Include="..\..\game\shared\terror\SIWIManager\siwi_npc.h" />
     <ClInclude Include="..\..\game\shared\terror\weapons\minigunserver.h" />
     <ClInclude Include="..\..\game\shared\terror\weapons\molotov.h" />
     <ClInclude Include="..\..\game\shared\terror\weapons\molotovprojectile.h" />
@@ -1913,6 +1929,8 @@ exit 1
     <ClCompile Include="ai_rr_lifeboat.cpp" />
     <ClCompile Include="..\..\game\shared\ambientlight.cpp" />
     <ClCompile Include="terror\ambientmusic.cpp" />
+    <ClCompile Include="terror\FuncVehicle.cpp" />
+    <ClCompile Include="terror\Destructible.cpp" />
     <ClCompile Include="..\..\game\shared\terror\award.cpp" />
     <ClCompile Include="terror\awardpool.cpp" />
     <ClCompile Include="terror\awardtemplate.cpp" />
@@ -1928,6 +1946,7 @@ exit 1
     <ClCompile Include="terror\director_scriptedevents.cpp" />
     <ClCompile Include="terror\director_session.cpp" />
     <ClCompile Include="terror\director_survival.cpp" />
+    <ClCompile Include="terror\director_survivorvssurvivor.cpp" />
     <ClCompile Include="terror\director_tactical.cpp" />
     <ClCompile Include="terror\director_versus.cpp" />
     <ClCompile Include="terror\envweaponfire.cpp" />
@@ -2173,6 +2192,14 @@ exit 1
     <ClCompile Include="..\..\game\shared\terror\weapons\item_vomitjar.cpp" />
     <ClCompile Include="..\..\game\shared\terror\weapons\jockeyclaw.cpp" />
     <ClCompile Include="..\..\game\shared\terror\weapons\meleeweaponinfo.cpp" />
+    <ClCompile Include="..\..\game\shared\terror\SIWIManager\siwi_info.cpp" />
+    <ClCompile Include="..\..\game\shared\terror\SIWIManager\siwi_manager.cpp" />
+    <ClCompile Include="..\..\game\shared\terror\SIWIManager\siwi_infected.cpp" />
+    <ClCompile Include="..\..\game\shared\terror\SIWIManager\siwi_claw.cpp" />
+    <ClCompile Include="..\..\game\shared\terror\SIWIManager\siwi_npc.cpp" />
+    <ClCompile Include="..\..\game\shared\terror\SIWIManager\siwi_weapons.cpp" />
+    <ClCompile Include="..\..\game\shared\terror\SIWIManager\siwi_items.cpp" />
+    <ClCompile Include="..\..\game\shared\terror\SIWIManager\siwi_throwables.cpp" />
     <ClCompile Include="..\..\game\shared\terror\weapons\minigunserver.cpp" />
     <ClCompile Include="..\..\game\shared\terror\weapons\minigunshared.cpp" />
     <ClCompile Include="..\..\game\shared\terror\weapons\molotov.cpp" />
@@ -2315,6 +2342,7 @@ exit 1
     <ClCompile Include="nextbot\nextbotintentioninterface.cpp" />
     <ClCompile Include="nextbot\nextbotinterface.cpp" />
     <ClCompile Include="nextbot\nextbotlocomotioninterface.cpp" />
+    <ClCompile Include="nextbot\NextBotGroundLocomotion.cpp" />
     <ClCompile Include="nextbot\nextbotvisioninterface.cpp" />
     <ClCompile Include="nextbot\path\nextbotchasepath.cpp" />
     <ClCompile Include="nextbot\path\nextbotpath.cpp" />

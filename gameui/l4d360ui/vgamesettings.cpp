@@ -5,6 +5,7 @@
 //=====================================================================================//
 
 #include "vgamesettings.h"
+#include "terror_advanced_options.h"
 #include "keyvalues.h"
 
 #include <ctype.h>
@@ -300,7 +301,11 @@ void GameSettings::UpdateSessionSettings( KeyValues *pUpdate )
 	}
 	else
 	{
-		m_pSettings->MergeFrom( pUpdate );
+		KeyValues *pFields = pUpdate->FindKey( "Update" );
+		if ( pFields )
+			m_pSettings->MergeFrom( pUpdate );
+		else
+			m_pSettings->MergeFrom( pUpdate, KeyValues::MERGE_KV_UPDATE );
 	}
 }
 
@@ -346,6 +351,18 @@ void GameSettings::PaintBackground()
 		pSubtitle = chBufferSubTitle;
 	}
 
+	wchar_t modifiedTitle[256];
+	if ( !IsCustomMatchSearchCriteria() && TerrorAdvanced::IsModified( m_pSettings ) )
+	{
+		const wchar_t *title = pTitleFormatted ? pTitleFormatted : ( pTitle ? g_pVGuiLocalize->Find( pTitle ) : NULL );
+		const wchar_t *suffix = g_pVGuiLocalize->Find( "#L4D360UI_Lobby_Modified" );
+		if ( title && suffix )
+		{
+			V_snwprintf( modifiedTitle, ARRAYSIZE( modifiedTitle ), L"%ls - %ls", title, suffix );
+			pTitle = NULL;
+			pTitleFormatted = modifiedTitle;
+		}
+	}
 	BaseClass::DrawDialogBackground( pTitle, pTitleFormatted, pSubtitle, NULL );
 }
 
@@ -592,10 +609,12 @@ void GameSettings::Activate()
 
 	if ( m_drpServerType && m_drpServerType->IsVisible() )
 	{
-		char const *szServerType = m_pSettings->GetString( "Options/server", "official" );
+		char const *szServerType = m_pSettings->GetString( "Options/server", "listen" );
+		if ( !*szServerType || !Q_stricmp( szServerType, "any" ) )
+			szServerType = "listen";
 		char chServerType[64];
 		Q_snprintf( chServerType, sizeof( chServerType ), "#L4D360UI_ServerType_%s", szServerType );
-		m_drpServerType->SetCurrentSelection( chServerType );
+		m_drpServerType->SetCurrentSelection( chServerType, false );
 	}
 
 	UpdateCharacterList();
@@ -854,7 +873,7 @@ void GameSettings::OnCommand(const char *command)
 {
     if ( !Q_stricmp( command, "AdvancedSettings" ) )
     {
-        if ( m_pSettings && !IsCustomMatchSearchCriteria() && Q_stricmp( m_pSettings->GetString( "Options/play", "" ), "commentary" ) )
+        if ( m_pSettings && !IsEditingExistingLobby() && !IsCustomMatchSearchCriteria() && !Q_stricmp( m_pSettings->GetString( "system/network", "offline" ), "offline" ) && Q_stricmp( m_pSettings->GetString( "Options/play", "" ), "commentary" ) )
             CL4DBasePanel::GetSingleton().OpenWindow( WT_ADVANCEDGAMESETTINGS, this );
         return;
     }
@@ -1493,7 +1512,7 @@ void GameSettings::ApplySchemeSettings( vgui::IScheme *pScheme )
 
 	if ( vgui::Panel *advanced = FindChildByName( "BtnAdvancedSettings" ) )
 	{
-		const bool available = !IsCustomMatchSearchCriteria() && Q_stricmp( szPlayOptions, "commentary" );
+		const bool available = !IsEditingExistingLobby() && !IsCustomMatchSearchCriteria() && !Q_stricmp( szNetwork, "offline" ) && Q_stricmp( szPlayOptions, "commentary" );
 		advanced->SetVisible( available );
 		advanced->SetEnabled( available );
 	}
@@ -1523,7 +1542,7 @@ void GameSettings::ApplySchemeSettings( vgui::IScheme *pScheme )
 			if ( !Q_stricmp( "lan", szNetwork ) )
 				m_drpGameAccess->SetCurrentSelection( "GameNetwork_lan" );
 			else if ( !Q_stricmp( "LIVE", szNetwork ) )
-				m_drpGameAccess->SetCurrentSelection( CFmtStr( "GameAccess_%s", szAccess ) );
+				m_drpGameAccess->SetCurrentSelection( CFmtStr( "GameAccess_%s", szAccess ), false );
 		}
 	}
 	m_drpServerType = dynamic_cast< DropDownMenu* >( FindChildByName( "DrpServerType" ) );

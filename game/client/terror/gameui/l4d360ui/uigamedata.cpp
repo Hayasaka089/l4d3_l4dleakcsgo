@@ -549,6 +549,18 @@ void CUIGameData::ExecuteOverlayCommand( char const *szCommand )
 	if ( steamapicontext && steamapicontext->SteamFriends() &&
 		 steamapicontext->SteamUtils() && steamapicontext->SteamUtils()->IsOverlayEnabled() )
 	{
+#ifdef TERROR
+		if ( !Q_stricmp( szCommand, "LobbyInvite" ) )
+		{
+			IMatchSession *session = g_pMatchFramework ? g_pMatchFramework->GetMatchSession() : NULL;
+			const CSteamID lobby( session ? session->GetSessionID() : 0ull );
+			if ( lobby.IsValid() && lobby.IsLobby() )
+				steamapicontext->SteamFriends()->ActivateGameOverlayInviteDialog( lobby );
+			else
+				steamapicontext->SteamFriends()->ActivateGameOverlay( "friends" );
+			return;
+		}
+#endif
 		steamapicontext->SteamFriends()->ActivateGameOverlay( szCommand );
 	}
 	else
@@ -900,10 +912,15 @@ char const * CUIGameData::GetPlayerName( XUID playerID, char const *szPlayerName
 	if ( steamapicontext && steamapicontext->SteamUtils() &&
 		steamapicontext->SteamFriends() && steamapicontext->SteamUser() )
 	{
+		const CSteamID steamID( playerID );
+		// Player rows may carry XUID 0 while a bot/empty slot has no Steam user.
+		// Never pass that placeholder into ISteamFriends.
+		if ( !steamID.IsValid() || !steamID.BIndividualAccount() )
+			return szPlayerNameSpeculative;
 		int iIndex = m_mapUserXuidToName.Find( playerID );
 		if ( iIndex == m_mapUserXuidToName.InvalidIndex() )
 		{
-			char const *szName = steamapicontext->SteamFriends()->GetFriendPersonaName( playerID );
+			char const *szName = steamapicontext->SteamFriends()->GetFriendPersonaName( steamID );
 			if ( szName && *szName )
 			{
 				iIndex = m_mapUserXuidToName.Insert( playerID, szName );

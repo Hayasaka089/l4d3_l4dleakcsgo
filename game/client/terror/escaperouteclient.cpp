@@ -16,12 +16,12 @@
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
-ConVar ZombieEscapeRouteSegmentFadeInRate( "z_escape_route_segment_fade_in_rate", "150" );
-ConVar ZombieEscapeRouteSegmentFadeOutRate( "z_escape_route_segment_fade_out_rate", "150" );
+ConVar ZombieEscapeRouteSegmentFadeInRate( "z_escape_route_segment_fade_in_rate", "150", FCVAR_RELEASE );
+ConVar ZombieEscapeRouteSegmentFadeOutRate( "z_escape_route_segment_fade_out_rate", "150", FCVAR_RELEASE );
 ConVar ZombieEscapeRouteForceVisible( "z_escape_route_force_visible", "0", FCVAR_CHEAT );
 ConVar ZombieEscapeRouteAlpha( "z_escape_route_alpha", "25", FCVAR_CHEAT );
-ConVar ZombieEscapeRouteFar( "z_escape_route_far", "500", FCVAR_NONE, "Escape route draws segments that are this close to the local player" );
-ConVar ZombieEscapeRouteNear( "z_escape_route_near", "200", FCVAR_NONE, "Escape route draws segments that are this far from the local player" );
+ConVar ZombieEscapeRouteFar( "z_escape_route_far", "500", FCVAR_RELEASE, "Escape route draws segments that are this close to the local player" );
+ConVar ZombieEscapeRouteNear( "z_escape_route_near", "200", FCVAR_RELEASE, "Escape route draws segments that are this far from the local player" );
 ConVar ZombieShowPath( "cl_show_path", "1", FCVAR_ARCHIVE );
 
 

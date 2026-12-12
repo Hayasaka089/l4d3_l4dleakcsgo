@@ -23,6 +23,9 @@
 
 #include "input.h"
 #include "clientterrorplayer.h"
+#ifdef TERROR
+#include "terror/c_FuncVehicle.h"
+#endif
 #include "weapons/viewmodelactivities.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -473,6 +476,13 @@ int C_BaseViewModel::DrawModel( int flags, const RenderableInstance_t &instance 
 		return 0;
 
 	CTerrorPlayer *player = ToTerrorPlayer( GetOwner() );
+#ifdef TERROR
+	if ( player )
+	{
+		C_FuncVehicle *vehicle = C_FuncVehicle::GetLocalDrivenVehicle( player );
+		if ( vehicle && vehicle->BlocksDriverWeapons( player ) ) return 0;
+	}
+#endif
 	if ( player && player->IsInThirdPersonView() )
 	{
 		return 0;

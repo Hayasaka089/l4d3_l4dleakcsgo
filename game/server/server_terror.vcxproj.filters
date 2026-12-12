@@ -1612,6 +1612,27 @@
     <ClInclude Include="terror\ambientmusic.h">
       <Filter>Source Files\Left 4 Dead</Filter>
     </ClInclude>
+    <ClInclude Include="terror\FuncVehicle.h">
+      <Filter>Source Files\Left 4 Dead</Filter>
+    </ClInclude>
+    <ClInclude Include="terror\Destructible.h">
+      <Filter>Source Files\Left 4 Dead</Filter>
+    </ClInclude>
+    <ClInclude Include="terror\MountedWeaponHolster.h">
+      <Filter>Source Files\Left 4 Dead</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\shared\terror\DestructionGeometry.h">
+      <Filter>Source Files\Left 4 Dead</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\shared\terror\DestructionCollision.h">
+      <Filter>Source Files\Left 4 Dead</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\shared\terror\DestructionEngineGeometry.h">
+      <Filter>Source Files\Left 4 Dead</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\shared\terror\DestructionMaterials.h">
+      <Filter>Source Files\Left 4 Dead</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\game\shared\terror\award.h">
       <Filter>Source Files\Left 4 Dead</Filter>
     </ClInclude>
@@ -1655,6 +1676,9 @@
       <Filter>Source Files\Left 4 Dead</Filter>
     </ClInclude>
     <ClInclude Include="terror\director_survival.h">
+      <Filter>Source Files\Left 4 Dead</Filter>
+    </ClInclude>
+    <ClInclude Include="terror\director_survivorvssurvivor.h">
       <Filter>Source Files\Left 4 Dead</Filter>
     </ClInclude>
     <ClInclude Include="terror\director_tactical.h">
@@ -2303,6 +2327,30 @@
       <Filter>Source Files\Left 4 Dead\Weapons</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\shared\terror\weapons\meleeweaponinfo.h">
+      <Filter>Source Files\Left 4 Dead\Weapons</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\shared\terror\SIWIManager\siwi_info.h">
+      <Filter>Source Files\Left 4 Dead\Weapons</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\shared\terror\SIWIManager\siwi_manager.h">
+      <Filter>Source Files\Left 4 Dead\Weapons</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\shared\terror\SIWIManager\siwi_weapons.h">
+      <Filter>Source Files\Left 4 Dead\Weapons</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\shared\terror\SIWIManager\siwi_items.h">
+      <Filter>Source Files\Left 4 Dead\Weapons</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\shared\terror\SIWIManager\siwi_throwables.h">
+      <Filter>Source Files\Left 4 Dead\Weapons</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\shared\terror\SIWIManager\siwi_infected.h">
+      <Filter>Source Files\Left 4 Dead\Weapons</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\shared\terror\SIWIManager\siwi_claw.h">
+      <Filter>Source Files\Left 4 Dead\Weapons</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\shared\terror\SIWIManager\siwi_npc.h">
       <Filter>Source Files\Left 4 Dead\Weapons</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\shared\terror\weapons\minigunserver.h">
@@ -3925,6 +3973,12 @@
     <ClCompile Include="terror\ambientmusic.cpp">
       <Filter>Source Files\Left 4 Dead</Filter>
     </ClCompile>
+    <ClCompile Include="terror\FuncVehicle.cpp">
+      <Filter>Source Files\Left 4 Dead</Filter>
+    </ClCompile>
+    <ClCompile Include="terror\Destructible.cpp">
+      <Filter>Source Files\Left 4 Dead</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\game\shared\terror\award.cpp">
       <Filter>Source Files\Left 4 Dead</Filter>
     </ClCompile>
@@ -3968,6 +4022,9 @@
       <Filter>Source Files\Left 4 Dead</Filter>
     </ClCompile>
     <ClCompile Include="terror\director_survival.cpp">
+      <Filter>Source Files\Left 4 Dead</Filter>
+    </ClCompile>
+    <ClCompile Include="terror\director_survivorvssurvivor.cpp">
       <Filter>Source Files\Left 4 Dead</Filter>
     </ClCompile>
     <ClCompile Include="terror\director_tactical.cpp">
@@ -4702,6 +4759,30 @@
     <ClCompile Include="..\..\game\shared\terror\weapons\meleeweaponinfo.cpp">
       <Filter>Source Files\Left 4 Dead\Weapons</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\game\shared\terror\SIWIManager\siwi_info.cpp">
+      <Filter>Source Files\Left 4 Dead\Weapons</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\shared\terror\SIWIManager\siwi_manager.cpp">
+      <Filter>Source Files\Left 4 Dead\Weapons</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\shared\terror\SIWIManager\siwi_infected.cpp">
+      <Filter>Source Files\Left 4 Dead\Weapons</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\shared\terror\SIWIManager\siwi_claw.cpp">
+      <Filter>Source Files\Left 4 Dead\Weapons</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\shared\terror\SIWIManager\siwi_npc.cpp">
+      <Filter>Source Files\Left 4 Dead\Weapons</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\shared\terror\SIWIManager\siwi_weapons.cpp">
+      <Filter>Source Files\Left 4 Dead\Weapons</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\shared\terror\SIWIManager\siwi_items.cpp">
+      <Filter>Source Files\Left 4 Dead\Weapons</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\shared\terror\SIWIManager\siwi_throwables.cpp">
+      <Filter>Source Files\Left 4 Dead\Weapons</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\game\shared\terror\weapons\minigunserver.cpp">
       <Filter>Source Files\Left 4 Dead\Weapons</Filter>
     </ClCompile>
@@ -5126,6 +5207,9 @@
       <Filter>Source Files\NextBot\NextBotInterfaces</Filter>
     </ClCompile>
     <ClCompile Include="nextbot\nextbotlocomotioninterface.cpp">
+      <Filter>Source Files\NextBot\NextBotInterfaces</Filter>
+    </ClCompile>
+    <ClCompile Include="nextbot\NextBotGroundLocomotion.cpp">
       <Filter>Source Files\NextBot\NextBotInterfaces</Filter>
     </ClCompile>
     <ClCompile Include="nextbot\nextbotvisioninterface.cpp">

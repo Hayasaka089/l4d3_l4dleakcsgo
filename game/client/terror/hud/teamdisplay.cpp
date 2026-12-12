@@ -5,6 +5,7 @@
 #include "cbase.h"
 
 #include "teamdisplay.h"
+#include "terrorgamerules.h"
 
 #include "clientterrorplayerresource.h"
 #include "transitioningplayer.h"
@@ -160,6 +161,7 @@ void CHudTeamDisplay::OnTick( void )
 
 	int iPlayerCount = m_players.Count();
 
+	const bool svs = CTerrorGameRules::IsSurvivorsVsSurvivorsMode();
 	int displayTeam = localPlayer->GetTeamNumber();
 	if ( localPlayer->GetTeamNumber() == TEAM_SPECTATOR )
 	{
@@ -199,6 +201,20 @@ void CHudTeamDisplay::OnTick( void )
 		}
 	}
 
+	if ( svs )
+	{
+		C_TerrorPlayerResource *resource = TerrorPlayerResource();
+		for ( int i = m_players.Count()-1; i >= 0; --i )
+		{
+			const int index = m_players[i]->GetPlayerIndex();
+			if ( !resource || index <= 0 || index > MAX_PLAYERS || !resource->IsConnected( index ) || resource->GetTeam( index ) != displayTeam )
+			{
+				ResetPlayerPanels();
+				break;
+			}
+		}
+	}
+
 	for ( int i = m_players.Count()-1; i>=0; --i )
 	{
 		if ( !m_players[i]->IsValid() )
@@ -208,7 +224,7 @@ void CHudTeamDisplay::OnTick( void )
 		}
 	}
 
-	if ( displayTeam != TEAM_ZOMBIE )
+	if ( svs ? ( displayTeam == TEAM_SURVIVOR1 || displayTeam == TEAM_SURVIVOR2 ) : displayTeam != TEAM_ZOMBIE )
 	{
 		// NOTE: This is a fix for the following case.
 		// 1) Start two players non-splitscreen, dedicated server
@@ -222,7 +238,7 @@ void CHudTeamDisplay::OnTick( void )
 		FOR_EACH_VALID_SPLITSCREEN_PLAYER( hh )
 		{
 			C_BasePlayer *pPlayer = C_BasePlayer::GetLocalPlayer( hh );
-			if ( pPlayer && pPlayer->GetTeamNumber() == TEAM_SURVIVOR && pPlayer->IsAlive() )
+			if ( pPlayer && ( pPlayer->GetTeamNumber() == TEAM_SURVIVOR || ( svs && pPlayer->GetTeamNumber() == TEAM_SURVIVOR2 ) ) && pPlayer->IsAlive() )
 			{
 				for ( int i = 0; i < m_players.Count(); ++i )
 				{
@@ -244,7 +260,7 @@ void CHudTeamDisplay::OnTick( void )
 				if ( !playerResource->IsConnected( i ) )
 					continue;
 
-				if ( playerResource->GetTeam( i ) != TEAM_SURVIVOR )
+				if ( playerResource->GetTeam( i ) != ( svs ? displayTeam : TEAM_SURVIVOR ) )
 					continue;
 
 				// if they are a local player and on the survivors, don't add them
@@ -268,7 +284,7 @@ void CHudTeamDisplay::OnTick( void )
 		for ( int i=0; i<g_TransitioningPlayers.Count(); ++i )
 		{
 			C_TransitioningPlayer *transitioningPlayer = g_TransitioningPlayers[i];
-			if ( transitioningPlayer->GetTeamNumber() == TEAM_SURVIVOR && !transitioningPlayer->IsDormant() )
+			if ( transitioningPlayer->GetTeamNumber() == ( svs ? displayTeam : TEAM_SURVIVOR ) && !transitioningPlayer->IsDormant() )
 			{
 				AddPlayer( transitioningPlayer->entindex() );
 			}
@@ -315,7 +331,7 @@ bool CHudTeamDisplay::ShouldDraw( void )
 	{
 		ACTIVE_SPLITSCREEN_PLAYER_GUARD( hh );
 		C_TerrorPlayer *localPlayer = C_TerrorPlayer::GetLocalTerrorPlayer();
-		if ( localPlayer && localPlayer->GetTeamNumber() == TEAM_SURVIVOR )
+		if ( localPlayer && ( localPlayer->GetTeamNumber() == TEAM_SURVIVOR || ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() && localPlayer->GetTeamNumber() == TEAM_SURVIVOR2 ) ) )
 		{
 			bFoundASurvivor = true;
 			break;
@@ -379,7 +395,7 @@ void CHudTeamDisplay::AddPlayer( int playerIndex )
 			if ( newPlayer->GetCharacter() == pPlayer->GetCharacter() )
 			{
 				// we're already drawing this panel and we just want to update the information in it
-				newPlayer->SetPlayerData( TEAM_SURVIVOR, playerIndex );
+				newPlayer->SetPlayerData( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() ? pPlayer->GetTeamNumber() : TEAM_SURVIVOR, playerIndex );
 				newPlayer->Update();	// bind and update right away
 				return;
 			}
@@ -387,7 +403,7 @@ void CHudTeamDisplay::AddPlayer( int playerIndex )
 			continue;
 		}
 
-		newPlayer->SetPlayerData( TEAM_SURVIVOR, playerIndex );
+		newPlayer->SetPlayerData( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() ? pPlayer->GetTeamNumber() : TEAM_SURVIVOR, playerIndex );
 		newPlayer->Update();	// bind and update right away
 
 		m_players.AddToTail( newPlayer );

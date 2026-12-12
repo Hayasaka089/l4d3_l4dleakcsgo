@@ -971,6 +971,9 @@ void DisplayBoneSetupEnts()
 #ifdef TERROR
 namespace
 {
+ConVar cl_survivor_avatar( "cl_survivor_avatar", "random", FCVAR_USERINFO,
+	"Survivor selected for the current lobby." );
+
 class CL4DMatchHost final : public ITerrorMatchHost
 {
 public:
@@ -1036,11 +1039,21 @@ public:
 		ConVarRef gameMode( "mp_gamemode" );
 		if ( gameMode.IsValid() )
 			gameMode.SetValue( mode );
-		const char *difficulty = settings->GetString( "game/difficulty" );
-		ConVarRef difficultyVar( "z_difficulty" );
-		if ( difficultyVar.IsValid() && ( !Q_stricmp( difficulty, "Easy" ) || !Q_stricmp( difficulty, "Normal" ) ||
-		     !Q_stricmp( difficulty, "Hard" ) || !Q_stricmp( difficulty, "Impossible" ) ) )
-			difficultyVar.SetValue( difficulty );
+		ConVarRef difficulty( "z_difficulty" );
+		if ( difficulty.IsValid() )
+		{
+			const char *selected = settings->GetString( "game/difficulty" );
+			for ( int i = DIFFICULTY_EASY; i < DIFFICULTY_MAX; ++i )
+			{
+				const char *name = GetDifficultyString( static_cast<DifficultyType>( i ) );
+				if ( !Q_stricmp( selected, name ) )
+				{
+					difficulty.SetValue( name );
+					break;
+				}
+			}
+		}
+		ApplyAvatar( settings->GetString( "game/avatar", "random" ) );
 
 		engine->ClientCmd_Unrestricted( CFmtStr( "sv_lan %d\nmap %s\n", offline || lan, map ) );
 		return true;
@@ -1062,17 +1075,14 @@ public:
 
 		const uint64 reservation = session ? session->GetSessionSystemData()->GetUint64( "xuidReserve" ) : 0;
 		m_net->UpdateClientReservation( reservation, 0 );
-		ISteamMatchmaking *mm = steamapicontext ? steamapicontext->SteamMatchmaking() : NULL;
-		const CSteamID lobby( session ? session->GetSessionID() : 0 );
-		const CSteamID owner = mm && lobby.IsValid() ? mm->GetLobbyOwner( lobby ) : CSteamID();
+		const CSteamID peer( session ? session->GetSessionSystemData()->GetUint64( "steamConnectPeer" ) : 0ull );
 		const bool haveUDP = ip && port;
 		const CFmtStr udp( "%u.%u.%u.%u:%u", ( ip >> 24 ) & 255, ( ip >> 16 ) & 255,
 		                  ( ip >> 8 ) & 255, ip & 255, port );
 		const ConVarRef p2p( "net_steam_p2p_available", true );
-		if ( owner.IsValid() && owner.BIndividualAccount() && p2p.IsValid() && p2p.GetBool() &&
-		     !Q_strcmp( mm->GetLobbyData( lobby, "server/p2p" ), CFmtStr( "%llu", owner.ConvertToUint64() ) ) )
+		if ( peer.IsValid() && peer.BIndividualAccount() && p2p.IsValid() && p2p.GetBool() )
 		{
-			const CFmtStr address( "[U:%u:%u]:1", (unsigned)owner.GetEUniverse(), owner.GetAccountID() );
+			const CFmtStr address( "[U:%u:%u]:1", (unsigned)peer.GetEUniverse(), peer.GetAccountID() );
 			engine->ClientCmd_Unrestricted( CFmtStr( "connect %s%s%s\n", address.Get(), haveUDP ? " " : "",
 			                                       haveUDP ? udp.Get() : "" ) );
 		}
@@ -1101,9 +1111,7 @@ public:
 
 	void ApplyAvatar( const char *avatar ) override
 	{
-		ConVarRef preferred( "cl_survivor_avatar", true );
-		if ( preferred.IsValid() )
-			preferred.SetValue( avatar );
+		cl_survivor_avatar.SetValue( avatar );
 	}
 
 	const char *GetProtectedMatchError() override { return "nakama_required"; }
@@ -1156,7 +1164,7 @@ class CHLClient : public IBaseClientDLL
 public:
 
 #ifdef TERROR
-	void Disconnect() override {}
+	void Disconnect() override;
 	bool PlayerAudible( int index ) override
 	{
 		CVoiceStatus *voice = GetClientVoiceMgr();
@@ -1234,6 +1242,7 @@ public:
 	void OnTickPre( int ) override {}
 
 private:
+	bool m_bTierLibrariesConnected = false;
 	Frustum_t m_buildFrustum{};
 	CUtlVector<Frustum_t, CUtlMemoryAligned<Frustum_t, 16> > m_buildAreaFrustums;
 
@@ -1702,6 +1711,10 @@ bool InitGameSystems( CreateInterfaceFn appSystemFactory )
 //-----------------------------------------------------------------------------
 int CHLClient::Connect( CreateInterfaceFn appSystemFactory, CGlobalVarsBase *pGlobals )
 {
+#ifdef TERROR
+	if ( m_bTierLibrariesConnected )
+		return true;
+#endif
 	InitCRTMemDebug();
 	MathLib_Init( 2.2f, 2.2f, 0.0f, 2.0f );
 
@@ -1711,6 +1724,9 @@ int CHLClient::Connect( CreateInterfaceFn appSystemFactory, CGlobalVarsBase *pGl
 	ConnectTier1Libraries( &appSystemFactory, 1 );
 	ConnectTier2Libraries( &appSystemFactory, 1 );
 	ConnectTier3Libraries( &appSystemFactory, 1 );
+#ifdef TERROR
+	m_bTierLibrariesConnected = true;
+#endif
 
 #ifndef _X360
 	SteamAPI_InitSafe();
@@ -1723,6 +1739,24 @@ int CHLClient::Connect( CreateInterfaceFn appSystemFactory, CGlobalVarsBase *pGl
 
 	return true;
 }
+
+#ifdef TERROR
+void CHLClient::Disconnect()
+{
+	if ( !m_bTierLibrariesConnected )
+		return;
+	m_bTierLibrariesConnected = false;
+	// Connect registers console objects even when Init never succeeds.
+	// Remove them while this module and ICvar are still alive.
+	ConVar_Unregister();
+#ifndef NO_STEAM
+	g_SteamAPIContext.Clear();
+#endif
+	DisconnectTier3Libraries();
+	DisconnectTier2Libraries();
+	DisconnectTier1Libraries();
+}
+#endif
 
 int CHLClient::Init( CreateInterfaceFn appSystemFactory, CGlobalVarsBase *pGlobals )
 {
@@ -2030,10 +2064,14 @@ void CHLClient::Shutdown( void )
 	// SteamAPI_Shutdown(); << Steam shutdown is controlled by engine
 #endif
 	
+#ifdef TERROR
+	Disconnect();
+#else
 	DisconnectTier3Libraries( );
 	DisconnectTier2Libraries( );
 	ConVar_Unregister();
 	DisconnectTier1Libraries( );
+#endif
 	
 	gameeventmanager = NULL;
 	enginetrace = NULL;

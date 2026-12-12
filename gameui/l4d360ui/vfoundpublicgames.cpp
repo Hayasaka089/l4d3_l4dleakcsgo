@@ -167,6 +167,8 @@ void FoundPublicGames::StartSearching( void )
 	{
 		m_pSearchManager->EnableResultsUpdate( true, pKeyValuesSearch );
 	}
+	// Both search-manager implementations copy their input KeyValues.
+	pKeyValuesSearch->deleteThis();
 }
 
 //=============================================================================
@@ -179,14 +181,21 @@ bool FoundPublicGames::ShouldShowPublicGame( KeyValues *pGameDetails )
 
 	KeyValues *pAllMissions = g_pIMatchExtL4D->GetAllMissions();
 	KeyValues *pInstalledMission = ( szCampaign && *szCampaign && pAllMissions ) ? pAllMissions->FindKey( szCampaign ) : NULL;
-
-	// if no mission and no website, skip it
-	if ( !pInstalledMission && !*szWebsite )
+	const char *szCampaignFilter = ui_public_lobby_filter_campaign.GetString();
+	const bool bBuiltin = pGameDetails->GetBool( "Game/MissionInfo/BuiltIn" );
+	const bool bInstalled = pInstalledMission != NULL;
+	if ( !Q_stricmp( szCampaignFilter, "official" ) && !bBuiltin )
+		return false;
+	if ( !Q_stricmp( szCampaignFilter, "addon" ) && bBuiltin )
+		return false;
+	if ( !Q_stricmp( szCampaignFilter, "installedaddon" ) && ( bBuiltin || !bInstalled ) )
+		return false;
+	if ( !Q_stricmp( szCampaignFilter, "notinstalledaddon" ) && ( bBuiltin || bInstalled ) )
 		return false;
 
-	if ( !pInstalledMission &&
-		 ( !Q_stricmp( ui_public_lobby_filter_campaign.GetString(), "installedaddon" ) ||
-		   !Q_stricmp( ui_public_lobby_filter_campaign.GetString(), "official" ) ) )
+	// if no mission and no website, skip it
+	if ( !pInstalledMission && !*szWebsite &&
+		 Q_stricmp( szCampaignFilter, "addon" ) && Q_stricmp( szCampaignFilter, "notinstalledaddon" ) )
 		return false;
 
 	return true;
@@ -238,7 +247,7 @@ void FoundPublicGames::AddServersToList( void )
 	for ( int i = 0; i < numItems; ++ i )
 	{
 		IMatchSearchResult *item = m_pSearchManager->GetResultByIndex( i );
-		KeyValues *pGameDetails = item->GetGameDetails();
+		KeyValues *pGameDetails = item ? item->GetGameDetails() : NULL;
 		if ( !pGameDetails )
 			continue;
 		if ( !ShouldShowPublicGame( pGameDetails ) )
@@ -291,28 +300,10 @@ void FoundPublicGames::AddServersToList( void )
 
 		fi.mFriendXUID = item->GetOnlineId();
 
-		// Check if this is actually a non-joinable game
-		if ( fi.IsDLC() )
-		{
-			fi.mIsJoinable = false;
-		}
-		else if ( fi.IsDownloadable() )
-		{
-			fi.mIsJoinable = false;
-		}
-		else if ( fi.mbInGame )
-		{
-			char const *szHint = fi.GetNonJoinableShortHint();
-			if ( !*szHint )
-			{
-				fi.mIsJoinable = true;
-				fi.mpfnJoinGame = HandleJoinPublicGame;
-			}
-			else
-			{
-				fi.mIsJoinable = false;
-			}
-		}
+		fi.mIsJoinable = fi.mIsJoinable && !fi.IsDLC() && !fi.IsDownloadable() &&
+		                 !*fi.GetNonJoinableShortHint();
+		if ( fi.mIsJoinable )
+			fi.mpfnJoinGame = HandleJoinPublicGame;
 
 		AddGameFromDetails( fi );
 	}
@@ -473,17 +464,17 @@ void FoundPublicGames::Activate()
 
 	if ( m_drpDifficulty )
 	{
-		m_drpDifficulty->SetCurrentSelection( CFmtStr( "filter_difficulty_%s", ui_public_lobby_filter_difficulty2.GetString() ) );
+		m_drpDifficulty->SetCurrentSelection( CFmtStr( "filter_difficulty_%s", ui_public_lobby_filter_difficulty2.GetString() ), false );
 	}
 
 	if ( m_drpGameStatus )
 	{
-		m_drpGameStatus->SetCurrentSelection( CFmtStr( "filter_status_%s", ui_public_lobby_filter_status.GetString() ) );
+		m_drpGameStatus->SetCurrentSelection( CFmtStr( "filter_status_%s", ui_public_lobby_filter_status.GetString() ), false );
 	}
 
 	if ( m_drpCampaign )
 	{
-		m_drpCampaign->SetCurrentSelection( CFmtStr( "filter_campaign_%s", ui_public_lobby_filter_campaign.GetString() ) );
+		m_drpCampaign->SetCurrentSelection( CFmtStr( "filter_campaign_%s", ui_public_lobby_filter_campaign.GetString() ), false );
 	}
 
 #if !defined( _X360 ) && !defined( NO_STEAM )

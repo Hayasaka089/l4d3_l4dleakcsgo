@@ -295,6 +295,14 @@ bool HostState_IsTransitioningToLoad()
 	return false;
 }
 
+#if defined( TERROR )
+bool HostState_IsChangingLevel()
+{
+	return g_HostState.m_currentState == HS_CHANGE_LEVEL_SP ||
+	       g_HostState.m_currentState == HS_CHANGE_LEVEL_MP;
+}
+#endif
+
 bool HostState_GameHasShutDownAndFlushedMemory()
 {
 	// False if map-related assets are still in memory

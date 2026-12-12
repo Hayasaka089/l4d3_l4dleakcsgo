@@ -22,6 +22,8 @@
 #include "datacache/imdlcache.h"
 #include "terrorammodef.h"
 #include "weapons/terrorweapon.h"
+#include "../SIWIManager/siwi_manager.h"
+#include "filesystem.h"
 #include "terrorgamerules.h"
 
 #ifdef CLIENT_DLL
@@ -69,9 +71,9 @@ extern ConVar sv_showdebugtracers;
 
 #ifdef CLIENT_DLL
 ConVar cl_impacteffects( "cl_impacteffects", "1" , FCVAR_RELEASE);
-ConVar cl_tracers( "cl_tracers", "1" );
-ConVar cl_ricochet_percent( "cl_ricochet_percent", "3", FCVAR_NONE, "Percent chance a bullet will create a ricochet tracer (0..10)" );
-ConVar cl_ricochet_percent_shotgun( "cl_ricochet_percent_shotgun", "0", FCVAR_NONE, "Percent chance a shotgun pellet will create a ricochet tracer (0..10)" );
+ConVar cl_tracers( "cl_tracers", "1", FCVAR_RELEASE );
+ConVar cl_ricochet_percent( "cl_ricochet_percent", "3", FCVAR_RELEASE, "Percent chance a bullet will create a ricochet tracer (0..10)" );
+ConVar cl_ricochet_percent_shotgun( "cl_ricochet_percent_shotgun", "0", FCVAR_RELEASE, "Percent chance a shotgun pellet will create a ricochet tracer (0..10)" );
 #else
 ConVar TongueBulletRadius( "tongue_bullet_radius", "6" );
 ConVar survivor_ff_tolerance( "survivor_ff_tolerance", "26", FCVAR_CHEAT );
@@ -86,7 +88,7 @@ void TE_FireBullets(
 	int	iWeaponID,
 	int	iMode,
 	int iSeed,
-	float soundTime );
+	float soundTime, const char *siwiScript );
 #endif
 
 #define	TERROR_MASK_SHOOT ((MASK_SOLID|CONTENTS_DEBRIS)&~CONTENTS_GRATE)
@@ -223,7 +225,7 @@ void FireTerrorBullets(
 	CSWeaponID weaponID,
 	int	iMode,
 	int iSeed,
-	float soundTime
+	float soundTime, const char *siwiScript
 	)
 {
 #ifdef CLIENT_DLL
@@ -235,17 +237,29 @@ void FireTerrorBullets(
 	if ( !pPlayer )
 		return;
 
-	const char *weaponAlias = WeaponIDToAlias( weaponID );
-
-	if ( !weaponAlias )
-	{
-		DevMsg("FireTerrorBullets: weapon alias for ID %d not found\n", weaponID );
-		return;
-	}
-
 	char wpnName[128];
-	Q_snprintf( wpnName, sizeof( wpnName ), "weapon_%s", weaponAlias );
-	WEAPON_FILE_INFO_HANDLE	hWpnInfo = LookupWeaponInfoSlot( wpnName );
+	WEAPON_FILE_INFO_HANDLE hWpnInfo = GetInvalidWeaponInfoHandle();
+	if ( siwiScript && siwiScript[0] )
+	{
+		if ( weaponID != WEAPON_NONE || !SIWI_IsValidName( siwiScript ) )
+			return;
+		Q_strncpy( wpnName, siwiScript, sizeof( wpnName ) );
+#ifdef GAME_DLL
+		if ( !SIWI_IsRegistered( siwiScript ) )
+			return;
+#endif
+		if ( !ReadWeaponDataFromFileForSlot( filesystem, wpnName, &hWpnInfo,
+			g_pGameRules ? g_pGameRules->GetEncryptionKey() : NULL ) )
+			return;
+	}
+	else
+	{
+		const char *weaponAlias = WeaponIDToAlias( weaponID );
+		if ( !weaponAlias )
+			return;
+		Q_snprintf( wpnName, sizeof( wpnName ), "weapon_%s", weaponAlias );
+		hWpnInfo = LookupWeaponInfoSlot( wpnName );
+	}
 
 	if ( hWpnInfo == GetInvalidWeaponInfoHandle() )
 	{
@@ -283,7 +297,7 @@ void FireTerrorBullets(
 		weaponID,
 		iMode,
 		iSeed,
-		soundTime
+		soundTime, siwiScript
 		);
 
 
@@ -331,7 +345,7 @@ void FireTerrorBullets(
 #endif
 
 	// FireBullet takes care of firing multiple pellets for weapons
-	pPlayer->FireBullet( vOrigin, vAngles, weaponID, 0 );
+	pPlayer->FireBullet( vOrigin, vAngles, weaponID, 0, static_cast<CTerrorWeaponInfo *>( GetFileWeaponInfoFromHandle( hWpnInfo ) ) );
 
 #ifdef CLIENT_DLL
 	SetMaxImpactEffects( -1 );
@@ -1471,7 +1485,7 @@ static ConVar perf_fire_bullet_firstpredictedonly( "perf_fire_bullet_firstpredic
 void CTerrorPlayer::FireBullet( const Vector origin,
 							    const QAngle &angles,
 							    CSWeaponID weaponID,
-							    int additionalSeed )
+							    int additionalSeed, const CTerrorWeaponInfo *scriptInfo )
 {
 #if defined( CLIENT_DLL )
 	// This will save all of the 'tracelines' done in here during a reprediction since this code is all about effects (ammo is removed in the higher level calling code)
@@ -1484,7 +1498,7 @@ void CTerrorPlayer::FireBullet( const Vector origin,
 #endif
 
 	BulletGroupTraceInfo_t info;
-	info.m_pWeaponInfo = CTerrorWeaponInfo::GetWeaponInfo( weaponID );
+	info.m_pWeaponInfo = scriptInfo ? scriptInfo : CTerrorWeaponInfo::GetWeaponInfo( weaponID );
 	if ( !info.m_pWeaponInfo )
 		return;
 

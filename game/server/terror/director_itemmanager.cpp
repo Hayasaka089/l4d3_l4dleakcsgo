@@ -22,6 +22,15 @@
 #include "tier0/memdbgon.h"
 
 ConVar director_debug_scavenge_items( "director_debug_scavenge_items", "0", FCVAR_CHEAT );
+static ConVar svs_item_density_scale( "svs_item_density_scale", "1.0", FCVAR_RELEASE,
+	"Scales Director-placed dynamic item population in Survivors vs Survivors.", true, 0.0f, true, 2.0f );
+static ConVar director_apocalypse_kit_chance( "director_apocalypse_kit_chance", "0.25", FCVAR_RELEASE,
+	"Chance to retain a loose map-authored first aid kit in Apocalypse.", true, 0.0f, true, 1.0f );
+static ConVar director_apocalypse_pills_density( "director_apocalypse_pills_density", "0.45", FCVAR_RELEASE,
+	"Multiplier for pain pills and adrenaline placed by the Director in Apocalypse.", true, 0.0f, true, 1.0f );
+static ConVar director_apocalypse_ammo_density( "director_apocalypse_ammo_density", "0.5", FCVAR_RELEASE,
+	"Multiplier for ammo piles placed by the Director in Apocalypse.", true, 0.0f, true, 1.0f );
+
 ConVar DirectorConvertPills( "director_convert_pills", "1", FCVAR_CHEAT );
 ConVar director_convert_pills_to_defib_health( "director_convert_pills_to_defib_health", "25", FCVAR_CHEAT );
 ConVar DirectorConvertPillsCriticalHealth( "director_convert_pills_critical_health", "50", FCVAR_CHEAT );
@@ -34,6 +43,16 @@ ConVar director_item_placement_method( "director_item_placement_method", "1", FC
 ConVar director_item_placement_spew( "director_item_placement_spew", "0", FCVAR_CHEAT, "Whether director item placement should spew a bunch of stats about what it did." );
 ConVar director_per_map_weapon_upgrade_chance( "director_per_map_weapon_upgrade_chance", "0.25", FCVAR_CHEAT );
 ConVar director_debug_revisit( "director_debug_revisit", "0", FCVAR_CHEAT );
+
+// Keep the original floating-point density untouched outside SvS. Population
+// call sites intentionally convert to int afterwards, preserving their native
+// truncation and fractional-probability behavior.
+static float ScaleSvSItemPopulation( float flPopulation )
+{
+	return CTerrorGameRules::IsSurvivorsVsSurvivorsMode()
+		? flPopulation * svs_item_density_scale.GetFloat()
+		: flPopulation;
+}
 
 //void SpawnGamestopBonus( void );
 
@@ -1595,7 +1614,7 @@ int CDirectorItemManager::PopulateItems( CUtlVector< EntityLocationInfo< T > * >
 	if ( count == 0 )
 		return 0;
 
-	if ( DirectorMustCreateAllScavengeItems.GetBool() )
+	if ( DirectorMustCreateAllScavengeItems.GetBool() && !CTerrorGameRules::IsSurvivorsVsSurvivorsMode() )
 		return count;
 
 	// In survival and scavenge mode, the level designers will populate a custom set of items
@@ -1990,39 +2009,52 @@ void CDirectorItemManager::PopulateWorldWithItems( void )
 			totalWalkableArea = 1;
 
 		// Special case handling for versus modes
-		int iDefibCount = mapInfo->GetDefibrillatorDensity() * totalWalkableArea;
+		int iDefibCount = ScaleSvSItemPopulation( mapInfo->GetDefibrillatorDensity() * totalWalkableArea );
 		if ( CTerrorGameRules::IsVersusMode() || CTerrorGameRules::IsScavengeMode() )
 		{
 			// only allow one defib max in versus modes
 			iDefibCount = MIN( iDefibCount, 1 );
 		}
-		iEquippableItemsSpawned += PopulateItems( &m_defibrillatorInfo.encounters, iDefibCount, POPULATION_METHOD_DISTRIBUTE );
+		// Defibrillators cannot be used in Survivors vs Survivors; do not
+		// populate dynamic pickups that would be unusable in this mode. Skip
+		// PopulateItems as well: a zero desiredCount makes it delete every
+		// collected encounter, including map-authored/must-exist entities.
+		const bool bSurvivorsVsSurvivors = CTerrorGameRules::IsSurvivorsVsSurvivorsMode();
+		if ( bSurvivorsVsSurvivors )
+			iDefibCount = 0;
+		if ( !bSurvivorsVsSurvivors || iDefibCount > 0 )
+			iEquippableItemsSpawned += PopulateItems( &m_defibrillatorInfo.encounters, iDefibCount, POPULATION_METHOD_DISTRIBUTE );
 
-		iEquippableItemsSpawned += PopulateItems( &m_painPillInfo.encounters, mapInfo->GetPainPillDensity() * totalWalkableArea, POPULATION_METHOD_DISTRIBUTE );
-		iEquippableItemsSpawned += PopulateItems( &m_molotovInfo.encounters, mapInfo->GetMolotovDensity() * totalWalkableArea, POPULATION_METHOD_DISTRIBUTE );
-		iEquippableItemsSpawned += PopulateItems( &m_pipeBombInfo.encounters, mapInfo->GetPipeBombDensity() * totalWalkableArea, POPULATION_METHOD_DISTRIBUTE );
-		iEquippableItemsSpawned += PopulateItems( &m_adrenalineInfo.encounters, mapInfo->GetAdrenalineDensity() * totalWalkableArea, POPULATION_METHOD_DISTRIBUTE );
-		iEquippableItemsSpawned += PopulateItems( &m_vomitJarInfo.encounters, mapInfo->GetVomitJarDensity() * totalWalkableArea, POPULATION_METHOD_DISTRIBUTE );
+		const bool apocalypse = IsApocalypseDifficulty();
+		const float medicineDensity = apocalypse ? director_apocalypse_pills_density.GetFloat() : 1.0f;
+		const float ammoDensity = apocalypse ? director_apocalypse_ammo_density.GetFloat() : 1.0f;
+		iEquippableItemsSpawned += PopulateItems( &m_painPillInfo.encounters, ScaleSvSItemPopulation( mapInfo->GetPainPillDensity() * totalWalkableArea * medicineDensity ), POPULATION_METHOD_DISTRIBUTE );
+		iEquippableItemsSpawned += PopulateItems( &m_molotovInfo.encounters, ScaleSvSItemPopulation( mapInfo->GetMolotovDensity() * totalWalkableArea ), POPULATION_METHOD_DISTRIBUTE );
+		iEquippableItemsSpawned += PopulateItems( &m_pipeBombInfo.encounters, ScaleSvSItemPopulation( mapInfo->GetPipeBombDensity() * totalWalkableArea ), POPULATION_METHOD_DISTRIBUTE );
+		iEquippableItemsSpawned += PopulateItems( &m_adrenalineInfo.encounters, ScaleSvSItemPopulation( mapInfo->GetAdrenalineDensity() * totalWalkableArea * medicineDensity ), POPULATION_METHOD_DISTRIBUTE );
+		iEquippableItemsSpawned += PopulateItems( &m_vomitJarInfo.encounters, ScaleSvSItemPopulation( mapInfo->GetVomitJarDensity() * totalWalkableArea ), POPULATION_METHOD_DISTRIBUTE );
 
-		PopulateItems( &m_meleeWeaponInfo.encounters, mapInfo->GetMeleeWeaponDensity() * totalWalkableArea, POPULATION_METHOD_DISTRIBUTE );
-		PopulateItems( &m_ammoInfo.encounters, mapInfo->GetAmmoDensity() * totalWalkableArea, POPULATION_METHOD_DISTRIBUTE );
-		PopulateItems( &m_pistolInfo.encounters, mapInfo->GetPistolDensity() * totalWalkableArea, POPULATION_METHOD_DISTRIBUTE );		
-		PopulateItems( &m_gasCanInfo.encounters, mapInfo->GetGasCanDensity() * totalWalkableArea, POPULATION_METHOD_DISTRIBUTE );
-		PopulateItems( &m_propaneTankInfo.encounters, mapInfo->GetPropaneTankDensity() * totalWalkableArea, POPULATION_METHOD_DISTRIBUTE );
-		PopulateItems( &m_oxygenTankInfo.encounters, mapInfo->GetOxygenTankDensity() * totalWalkableArea, POPULATION_METHOD_DISTRIBUTE );
-		PopulateItems( &m_upgradepackInfo.encounters, mapInfo->GetUpgradePackDensity() * totalWalkableArea, POPULATION_METHOD_DISTRIBUTE );
+		PopulateItems( &m_meleeWeaponInfo.encounters, ScaleSvSItemPopulation( mapInfo->GetMeleeWeaponDensity() * totalWalkableArea ), POPULATION_METHOD_DISTRIBUTE );
+		PopulateItems( &m_ammoInfo.encounters, ScaleSvSItemPopulation( mapInfo->GetAmmoDensity() * totalWalkableArea * ammoDensity ), POPULATION_METHOD_DISTRIBUTE );
+		PopulateItems( &m_pistolInfo.encounters, ScaleSvSItemPopulation( mapInfo->GetPistolDensity() * totalWalkableArea ), POPULATION_METHOD_DISTRIBUTE );
+		PopulateItems( &m_gasCanInfo.encounters, ScaleSvSItemPopulation( mapInfo->GetGasCanDensity() * totalWalkableArea ), POPULATION_METHOD_DISTRIBUTE );
+		PopulateItems( &m_propaneTankInfo.encounters, ScaleSvSItemPopulation( mapInfo->GetPropaneTankDensity() * totalWalkableArea ), POPULATION_METHOD_DISTRIBUTE );
+		PopulateItems( &m_oxygenTankInfo.encounters, ScaleSvSItemPopulation( mapInfo->GetOxygenTankDensity() * totalWalkableArea ), POPULATION_METHOD_DISTRIBUTE );
+		PopulateItems( &m_upgradepackInfo.encounters, ScaleSvSItemPopulation( mapInfo->GetUpgradePackDensity() * totalWalkableArea ), POPULATION_METHOD_DISTRIBUTE );
 
 		if ( mapInfo->ShouldCullConfigurableWeapons() )
 		{
-			PopulateItems( &m_configurableWeaponInfo.encounters, mapInfo->GetConfigurableWeaponDensity() * totalWalkableArea, POPULATION_METHOD_DISTRIBUTE );
+			PopulateItems( &m_configurableWeaponInfo.encounters, ScaleSvSItemPopulation( mapInfo->GetConfigurableWeaponDensity() * totalWalkableArea ), POPULATION_METHOD_DISTRIBUTE );
 		}
 
 		if ( mapInfo->ShouldCullMagnums() )
 		{
-			PopulateItems( &m_magnumInfo.encounters, mapInfo->GetMagnumDensity() * totalWalkableArea, POPULATION_METHOD_DISTRIBUTE );
+			PopulateItems( &m_magnumInfo.encounters, ScaleSvSItemPopulation( mapInfo->GetMagnumDensity() * totalWalkableArea ), POPULATION_METHOD_DISTRIBUTE );
 		}
 
-		float flSuperWeapons = mapInfo->GetSuperWeaponDensity() * totalWalkableArea;
+		// Apply the scale before splitting the density into its integer and
+		// fractional portions, so both guaranteed and probabilistic spawns scale.
+		float flSuperWeapons = ScaleSvSItemPopulation( mapInfo->GetSuperWeaponDensity() * totalWalkableArea );
 		int iSuperWeaponsToSpawn = (int)flSuperWeapons;
 
 		if ( flSuperWeapons > 0 && flSuperWeapons < 1.0 )
@@ -2073,11 +2105,17 @@ void CDirectorItemManager::PopulateWorldWithItems( void )
 		PopulateItems( &m_M60Info.encounters, superWeaponCounts[SUPERWEAPON_M60].count, POPULATION_METHOD_RANDOM );		
 
 		// Max 1 weapon upgrade per map
-		int iWeaponUpgradeCount = ( director_per_map_weapon_upgrade_chance.GetFloat() > random->RandomFloat( 0.0f, 1.0f ) ) ? 1 : 0;
+		float flWeaponUpgradeChance = director_per_map_weapon_upgrade_chance.GetFloat();
+		if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() )
+			flWeaponUpgradeChance *= svs_item_density_scale.GetFloat();
+		int iWeaponUpgradeCount = ( flWeaponUpgradeChance > random->RandomFloat( 0.0f, 1.0f ) ) ? 1 : 0;
 		PopulateItems( &m_upgradeInfo.encounters, iWeaponUpgradeCount );
 
 		// create the finale item clusters
-		iEquippableItemsSpawned += PopulateItems( &m_finaleEncounters, mapInfo->GetFinaleItemClusterCount() );
+		int iFinaleItemClusterCount = mapInfo->GetFinaleItemClusterCount();
+		if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() )
+			iFinaleItemClusterCount = (int)( iFinaleItemClusterCount * svs_item_density_scale.GetFloat() );
+		iEquippableItemsSpawned += PopulateItems( &m_finaleEncounters, iFinaleItemClusterCount );
 
 		// Don't want to walk a circular list, then walking a nested circular list to get the number of items
 		CL4D_GameStats.TotalEquippableItemsSpawned(	iEquippableItemsSpawned );
@@ -2101,7 +2139,28 @@ void CDirectorItemManager::PopulateWorldWithItems( void )
 			}
 		}
 
-		if ( !CTerrorGameRules::HasPlayerControlledZombies() && TheDirector->GetChallengeMode()->AllowPillConversion() )
+		if ( apocalypse )
+		{
+			// Leave named entities available for map I/O and keep one kit
+			// in each chapter's checkpoint when the map provides one.
+			bool checkpointKitKept = false;
+			for ( CBaseEntity *kit = NULL; ( kit = gEntList.FindEntityByClassname( kit, "weapon_first_aid_kit_spawn" ) ) != NULL; )
+			{
+				if ( kit->GetEntityName() != NULL_STRING )
+					continue;
+
+				const TerrorNavArea *area = static_cast<TerrorNavArea *>(
+					TheTerrorNavMesh()->GetNearestNavArea( kit->GetAbsOrigin(), false, 200.0f, true ) );
+				if ( !checkpointKitKept && area && area->HasSpawnAttributes( TerrorNavArea::SPAWN_CHECKPOINT ) )
+				{
+					checkpointKitKept = true;
+					continue;
+				}
+				if ( director_apocalypse_kit_chance.GetFloat() <= random->RandomFloat( 0.0f, 1.0f ) )
+					UTIL_Remove( kit );
+			}
+		}
+		else if ( !CTerrorGameRules::HasPlayerControlledZombies() && TheDirector->GetChallengeMode()->AllowPillConversion() )
 		{
 			// Convert pills to healthkits at the start if we're in fixed conversion mode
 			float percentage;

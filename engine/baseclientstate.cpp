@@ -80,13 +80,15 @@ void UpdateNameFromSteamID( IConVar *pConVar, CSteamID *pSteamID )
 
 #if defined( _PS3 )
 	CSteamID sPsnId = Steam3Client().SteamUser()->GetConsoleSteamID();
-	if ( sPsnId.IsValid() )
+	if ( sPsnId.IsValid() && sPsnId.BIndividualAccount() )
 	{
 		const char *pszName = Steam3Client().SteamFriends()->GetFriendPersonaName( sPsnId );
 		pConVar->SetValue( pszName );
 	}
 #else
 
+	if ( !pSteamID->IsValid() || !pSteamID->BIndividualAccount() )
+		return;
 	Assert( pSteamID->GetAccountID() != 0 || CommandLine()->FindParm( "-ignoreSteamAsserts" ) );
 	const char *pszName = Steam3Client().SteamFriends()->GetFriendPersonaName( *pSteamID );
 	pConVar->SetValue( pszName );
@@ -211,6 +213,9 @@ void CL_ClanIdChanged( IConVar *pConVar, const char *pOldString, float flOldValu
 
 ConVar	cl_resend	( "cl_resend", "2", FCVAR_RELEASE, "Delay in seconds before the client will resend the 'connect' attempt", true, CL_MIN_RESEND_TIME, true, CL_MAX_RESEND_TIME );
 ConVar	cl_resend_timeout	( "cl_resend_timeout", "60", FCVAR_RELEASE, "Total time allowed for the client to resend the 'connect' attempt", true, CL_MIN_RESEND_TIME, true, 1000 * CL_MAX_RESEND_TIME );
+#if defined( TERROR ) && !defined( DEDICATED )
+ConVar	cl_steam_p2p_resend_timeout( "cl_steam_p2p_resend_timeout", "120", FCVAR_RELEASE, "Steam P2P lobby connection retry window in seconds; 0 uses cl_resend_timeout", true, 0.0f, true, 300.0f );
+#endif
 ConVar	cl_name		( "name","unnamed", FCVAR_ARCHIVE | FCVAR_USERINFO | FCVAR_SS | FCVAR_PRINTABLEONLY | FCVAR_SERVER_CAN_EXECUTE, "Current user name", CL_NameCvarChanged );
 ConVar	password	( "password", "", FCVAR_ARCHIVE | FCVAR_SERVER_CANNOT_QUERY | FCVAR_DONTRECORD, "Current server access password" );
 static ConVar cl_interpolate( "cl_interpolate", "1", FCVAR_RELEASE, "Enables or disables interpolation on listen servers or during demo playback" );
@@ -489,6 +494,7 @@ CBaseClientState::CBaseClientState() :
 	m_flConnectTime = 0;
 	m_nRetryNumber = 0;
 	m_nRetryMax = CL_CONNECTION_RETRIES;
+	m_bSteamP2PRetryExhausted = false;
 	m_nServerCount = 0;
 	m_nCurrentSequence = 0;
 	m_nDeltaTick = 0;
@@ -1131,7 +1137,11 @@ void CBaseClientState::ConnectInternal( const char *pchPublicAddress, char const
 
 	//standard connect always connects one players.
 	m_nNumPlayersToConnect = numPlayers;
+	m_bSteamP2PRetryExhausted = false;
 
+#ifdef TERROR
+	m_DeferredConnection.m_adrServerAddress.Clear();
+#endif
 	// For the check for resend timer to fire a connection / getchallenge request.
 	SetSignonState( SIGNONSTATE_CHALLENGE, -1, NULL );
 
@@ -1446,25 +1456,73 @@ void CBaseClientState::CheckForResend ( bool bForceResendNow /* = false */ )
 		return;
 	}
 
+#ifdef TERROR
+	const bool steamLobbyRoute = m_Remote.Get( 0 ).m_adrRemote.GetAddressType() == NSAT_P2P;
+	IMatchSession *pSession = steamLobbyRoute && g_pMatchFramework ? g_pMatchFramework->GetMatchSession() : NULL;
+	KeyValues *pSystem = pSession ? pSession->GetSessionSystemData() : NULL;
+	const bool matchmakingOwnsFailure = pSystem && pSystem->GetUint64( "steamConnectPeer" ) ==
+		m_Remote.Get( 0 ).m_adrRemote.m_steamID.GetSteamID().ConvertToUint64();
+#endif
 	for ( int i = 0; i < m_Remote.Count(); ++i )
 	{
 		if ( !m_Remote.Get( i ).Resolve() )
 		{
 			ConMsg( "Bad server address %s(%s)\n", m_Remote.Get( i ).m_szAlias.String(), m_Remote.Get( i ).m_szRetryAddress.String() );
+		#ifdef TERROR
+			if ( steamLobbyRoute )
+			{
+				m_bSteamP2PRetryExhausted = true;
+				Warning( "[Steam P2P] Peer endpoint resolution failed; matchmaking can revalidate and retry this lobby connection.\n" );
+			}
+		#endif
 			Disconnect();
 			return;
 		}
 	}
 
+#ifdef TERROR
+	// Steam relay/NAT establishment can outlast the generic 60-second connect
+	// window. Keep Source's normal challenge protocol, but allow the P2P route
+	// the longer bounded retry window used by the Steam P2P transport.
+#ifndef DEDICATED
+	if ( steamLobbyRoute && cl_steam_p2p_resend_timeout.GetFloat() > 0.0f )
+	{
+		const float resendInterval = MAX( 0.1f, cl_resend.GetFloat() );
+		const int steamRetryMax = MAX( 1, (int)( cl_steam_p2p_resend_timeout.GetFloat() / resendInterval + 0.999f ) );
+		if ( steamRetryMax > m_nRetryMax )
+		{
+			m_nRetryMax = steamRetryMax;
+			Msg( "[Steam P2P] Extending connection retry window to %.1f seconds (%d attempts).\n",
+			     m_nRetryMax * resendInterval, m_nRetryMax );
+		}
+	}
+#endif
+#endif
+
 	// Only retry so many times before failure.
 	if ( m_nRetryNumber >= GetConnectionRetryNumber() )
 	{
-		COM_ExplainDisconnection( true, "Connection failed after %i retries.\n", GetConnectionRetryNumber() );
+#ifdef TERROR
+		if ( matchmakingOwnsFailure )
+		{
+			m_bSteamP2PRetryExhausted = true;
+			Warning( "[Steam P2P] Connection timed out after %i attempts; notifying matchmaking.\n",
+			         GetConnectionRetryNumber() );
+		}
+		else
+#endif
+			COM_ExplainDisconnection( true, "Connection failed after %i retries.\n", GetConnectionRetryNumber() );
 		// Host_Disconnect();
 		Disconnect();
 		return;
 	}
 	
+#ifdef TERROR
+	// Each retry may pick a new route. Within an attempt keep the first
+	// challenge so P2P and UDP cannot both start Steam authentication.
+	if ( steamLobbyRoute )
+		m_DeferredConnection.m_adrServerAddress.Clear();
+#endif
 	// Mark time of this attempt.
 	m_flConnectTime = net_time;	// for retransmit requests
 
@@ -1520,6 +1578,11 @@ void CBaseClientState::CheckForResend ( bool bForceResendNow /* = false */ )
 	{
 		for ( int i = 0; i < m_Remote.Count(); ++i )
 		{
+#ifdef TERROR
+			// Give Steam's relay time to establish its route before trying UDP.
+			if ( steamLobbyRoute && i > 0 && m_nRetryNumber < 2 )
+				break;
+#endif
 			const Remote_t &remote = m_Remote.Get( i );
 			const char *pszProtocol = "[unknown protocol]";
 			char szAddress[128];
@@ -1724,6 +1787,12 @@ bool CBaseClientState::ProcessConnectionlessPacket( netpacket_t *packet )
 		
 	case S2C_CHALLENGE:		
 		// Response from getchallenge we sent to the server we are connecting to
+#ifdef TERROR
+		if ( m_nSignonState == SIGNONSTATE_CHALLENGE && m_Remote.Count() &&
+		     m_Remote.Get( 0 ).m_adrRemote.GetAddressType() == NSAT_P2P &&
+		     ( !m_Remote.IsAddressInList( packet->from ) || m_DeferredConnection.m_adrServerAddress.IsValid() ) )
+			return false;
+#endif
 
 		if ( packet->from.IsLocalhost() || packet->from.IsLoopback() || !cl_failremoteconnections.GetBool() )
 		{
@@ -2261,6 +2330,32 @@ void CBaseClientState::HandleDeferredConnection()
 	// If we started a listen server then we should connect no matter what
 	if ( ( dc.m_chLobbyType[0] || dc.m_unLobbyID ) && !sv.IsActive() )
 	{
+#ifdef TERROR_STEAM_MESSAGES
+		// A TERROR listen-lobby P2P peer has already been authorized by the
+		// current Steam lobby. Do not route it through the legacy GC reservation
+		// path: that path also enables the old Steam socket transport.
+		IMatchSession *pMatchSession = g_pMatchFramework ? g_pMatchFramework->GetMatchSession() : NULL;
+		KeyValues *pMatchSettings = pMatchSession ? pMatchSession->GetSessionSettings() : NULL;
+		KeyValues *pMatchSystem = pMatchSession ? pMatchSession->GetSessionSystemData() : NULL;
+		const CSteamID steamLobbyOwner( pMatchSystem ? pMatchSystem->GetUint64( "xuidHost" ) : 0ull );
+		const CSteamID steamConnectPeer( pMatchSystem ? pMatchSystem->GetUint64( "steamConnectPeer" ) : 0ull );
+		if ( pMatchSettings && pMatchSystem &&
+		     !Q_stricmp( pMatchSettings->GetString( "system/network" ), "LIVE" ) &&
+		     !Q_stricmp( pMatchSettings->GetString( "options/server" ), "listen" ) &&
+		     !Q_stricmp( pMatchSettings->GetString( "game/state" ), "game" ) &&
+		     steamLobbyOwner.IsValid() && steamLobbyOwner.BIndividualAccount() &&
+		     steamConnectPeer == steamLobbyOwner &&
+		     dc.m_adrServerAddress.GetAddressType() == NSAT_P2P &&
+		     dc.m_adrServerAddress.m_steamID.GetSteamID() == steamConnectPeer &&
+		     NET_IsSteamLobbyPeerAddress( dc.m_adrServerAddress, STEAM_P2P_GAME_CLIENT ) )
+		{
+			DevMsg( "[Steam P2P] Matchmaking lobby peer authorized; bypassing legacy GC reservation.\n" );
+			SendConnectPacket( dc.m_adrServerAddress, dc.m_nChallenge, dc.m_nAuthprotocol,
+			                   dc.m_unGSSteamID, dc.m_bGSSecure );
+			return;
+		}
+#endif
+
 #if ENGINE_CONNECT_VIA_MMS
 		if ( dc.m_unLobbyID )
 		{

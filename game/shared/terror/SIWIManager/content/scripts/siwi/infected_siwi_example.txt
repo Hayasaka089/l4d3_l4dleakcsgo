@@ -1,0 +1,37 @@
+"InfectedData"
+{
+    "Name" "Stalker"
+    "Model" "models/infected/hunter.mdl"
+    "Portrait" "hud/ZombieTeamImage_Hunter"
+    "Health" "300"
+    "Speed" "225"
+    "Playable" "1"
+    "Abilities"
+    {
+        "pulse"
+        {
+            "Name" "Pulse"
+            "Range" "180"
+            "Cooldown" "8"
+            "Windup" "0.35"
+            "Duration" "1.25"
+            "TickInterval" "0.25"
+            "RequiresTarget" "1"
+            "LockMovement" "1"
+            "CancelOnDamage" "1"
+            "AutoUse" "1"
+        }
+        "rush"
+        {
+            "Name" "Rush"
+            "Range" "150"
+            "Cooldown" "12"
+            "Windup" "0.15"
+            "Duration" "2"
+            "ActiveSpeed" "420"
+            "FrictionMultiplier" "0.8"
+            "RequiresTarget" "0"
+            "AutoUse" "0"
+        }
+    }
+}

@@ -45,12 +45,12 @@
 
 ConVar SurvivorLean( "survivor_lean", "0", FCVAR_REPLICATED | FCVAR_RELEASE, "Enable acceleration-driven survivor body lean." );
 extern ConVar survivor_allow_sprint;
-ConVar SurvivorLedgeGrabHealth( "survivor_ledge_grab_health", "300", FCVAR_REPLICATED );
+ConVar SurvivorLedgeGrabHealth( "survivor_ledge_grab_health", "300", FCVAR_REPLICATED | FCVAR_RELEASE );
 
-ConVar MinigunFireAnimSpeed( "z_minigun_fire_anim_speed", "1", FCVAR_REPLICATED, "cycle rate for main sequence when firing miniguns" );
+ConVar MinigunFireAnimSpeed( "z_minigun_fire_anim_speed", "1", FCVAR_REPLICATED | FCVAR_RELEASE, "cycle rate for main sequence when firing miniguns" );
 
-ConVar ZombieAnimIdleSpeedMin( "z_anim_idle_speed_min", "20", FCVAR_REPLICATED, "Players moving slower than this use an ACT_IDLE variant" );
-ConVar ZombieAnimIdleSpeedMax( "z_anim_idle_speed_max", "85", FCVAR_REPLICATED, "Players moving slower than this and not pressing any movement buttons use an ACT_IDLE variant" );
+ConVar ZombieAnimIdleSpeedMin( "z_anim_idle_speed_min", "20", FCVAR_REPLICATED | FCVAR_RELEASE, "Players moving slower than this use an ACT_IDLE variant" );
+ConVar ZombieAnimIdleSpeedMax( "z_anim_idle_speed_max", "85", FCVAR_REPLICATED | FCVAR_RELEASE, "Players moving slower than this and not pressing any movement buttons use an ACT_IDLE variant" );
 
 #ifdef GAME_DLL
 static ConVar fidget_min_interval( "fidget_min_interval", "10", 0 );
@@ -386,7 +386,12 @@ void CTerrorPlayerAnimState::DoAnimationEvent( PlayerAnimEvent_t event, int nDat
 		{
 			if ( m_pPlayer->GetTeamNumber() == TEAM_ZOMBIE )
 			{
-				if ( ( event == PLAYERANIMEVENT_MELEE_SWEEP ) && m_pPlayer->IsA( ZOMBIE_TANK ) )
+				if ( m_pPlayer->IsA( ZOMBIE_SIWI ) && event == PLAYERANIMEVENT_MELEE &&
+                     m_pPlayer->GetActiveTerrorWeapon() && m_pPlayer->GetActiveTerrorWeapon()->GetSIWIScriptName() )
+                {
+                    iGestureActivity = m_pPlayer->GetActiveTerrorWeapon()->GetWeaponFireActivity( event, mainActivity );
+                }
+                else if ( ( event == PLAYERANIMEVENT_MELEE_SWEEP ) && m_pPlayer->IsA( ZOMBIE_TANK ) )
 				{
 					iGestureActivity = ACT_HULK_ATTACK_LOW;
 				}
@@ -814,6 +819,14 @@ void CTerrorPlayerAnimState::DoAnimationEvent( PlayerAnimEvent_t event, int nDat
 		case PLAYERANIMEVENT_CHARGER_CARRYING_ME:
 		{
 			m_pPlayer->CancelStagger();
+			// Carry supersedes unfinished knockdown/get-up animations. These
+			// higher-priority states otherwise mask ACT_TERROR_CARRIED until
+			// the later pummel event happens to clear them.
+			m_bPunchedByTank = false;
+			m_bHitByCharger = false;
+			m_bPoundedByCharger = false;
+			m_bSlammedIntoWall = false;
+			m_bSlammedIntoGround = false;
 			m_bCarriedByCharger = true;
 			break;
 		}
@@ -2270,8 +2283,10 @@ Activity CTerrorPlayerAnimState::HandleActivity_Tank()
 
 Activity CTerrorPlayerAnimState::HandleActivity_Charging()
 {
-	if ( !m_pPlayer->IsA( ZOMBIE_CHARGER ) || !m_pPlayer->GetCustomAbility() || !m_pPlayer->GetCustomAbility()->IsActive() )
-		return ACT_INVALID;
+	// CHARGESTART/CHARGESTOP events own this animation state. The ability's
+	// active flag can change before the corresponding animation event is
+	// consumed, leaving the Charger in its previous standing/run sequence.
+	if ( !m_bCharging ) return ACT_INVALID;
 
 	Assert( m_pPlayer->GetTeamNumber() == TEAM_ZOMBIE );
 
@@ -2986,8 +3001,8 @@ void CTerrorPlayerAnimState::ComputePoseParam_AimYaw( CStudioHdr *pStudioHdr )
 ///////////////////////////////////////////////////////////////////////////////
 
 
-//ConVar z_jockey_force_x( "z_jockey_force_x", "-1.0" );
-//ConVar z_jockey_force_y( "z_jockey_force_y", "0.0" );
+//ConVar z_jockey_force_x( "z_jockey_force_x", "-1.0", FCVAR_RELEASE );
+//ConVar z_jockey_force_y( "z_jockey_force_y", "0.0", FCVAR_RELEASE );
 
 // Hayasaka890: shared final pass, independent of entity update order.
 void CTerrorPlayerAnimState::SynchronizeJockeyRide()

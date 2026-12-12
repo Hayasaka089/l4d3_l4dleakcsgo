@@ -206,7 +206,7 @@ void CHudAmmo::Paint( void )
 	int targetAlpha = GetAlpha();
 
 	C_TerrorPlayer *localPlayer = C_TerrorPlayer::GetLocalTerrorPlayer();
-	if ( !localPlayer || localPlayer->IsInThirdPersonView() )
+	if ( !localPlayer || ( localPlayer->IsInThirdPersonView() && !localPlayer->IsInForcedShoulderView() ) )
 	{
 		targetAlpha = 0;
 	}

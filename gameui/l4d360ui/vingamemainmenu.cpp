@@ -78,17 +78,18 @@ static void LeaveGameOkCallback()
 
 	engine->ExecuteClientCmd( "gameui_hide" );
 
-	if ( IMatchSession *pMatchSession = g_pMatchFramework->GetMatchSession() )
+	// The Terror MatchFramework's CloseSession() releases matchmaking/lobby
+	// state, but does not tear down the engine's active client connection.
+	// Disconnect first so both remote clients and local listen hosts leave the
+	// running map; then release any associated matchmaking session.
+	if ( engine->IsConnected() || engine->IsInGame() )
 	{
-		// Closing an active session results in disconnecting from the game.
-		g_pMatchFramework->CloseSession();
-	}
-	else
-	{
-		// On PC people can be playing via console bypassing matchmaking
-		// and required session settings, so to leave game duplicate
-		// session closure with an extra "disconnect" command.
 		engine->ExecuteClientCmd( "disconnect" );
+	}
+
+	if ( g_pMatchFramework->GetMatchSession() )
+	{
+		g_pMatchFramework->CloseSession();
 	}
 
 	engine->ExecuteClientCmd( "gameui_activate" );
@@ -322,6 +323,12 @@ void InGameMainMenu::OnCommand( const char *command )
 		data.bCancelButtonEnabled = true;
 
 		confirmation->SetUsageData(data);
+	}
+	else if ( !Q_stricmp( command, "DemoLibrary" ) )
+	{
+		FlyoutMenu::CloseActiveMenu();
+		CL4DBasePanel::GetSingleton().OpenWindow( WT_DEMOS, this, true );
+		return;
 	}
 	else if( !Q_strcmp( command, "Addons" ) )
 	{

@@ -47,11 +47,11 @@ extern ConVar god;
 ConVar ChaseLeadTime( "nb_chase_lead_time", "2.0", FCVAR_CHEAT );
 ConVar ZombieMaxPathLength( "z_max_path_length", "5000", FCVAR_CHEAT );		// this is *path* length, not euclidean distance
 
-ConVar ZombieAttackMinRange( "z_attack_min_range", "10", FCVAR_REPLICATED );
-ConVar ZombieAttackMaxRange( "z_attack_max_range", "20", FCVAR_REPLICATED );
-ConVar ZombieAttackOnTheRunRange( "z_attack_on_the_run_range", "35", FCVAR_REPLICATED );
-ConVar ZombieAttackInterval( "z_attack_interval", "1", FCVAR_REPLICATED );
-ConVar ZombieAttackChangeTargetRange( "z_attack_change_target_range", "100", FCVAR_REPLICATED );
+ConVar ZombieAttackMinRange( "z_attack_min_range", "10", FCVAR_REPLICATED | FCVAR_RELEASE );
+ConVar ZombieAttackMaxRange( "z_attack_max_range", "20", FCVAR_REPLICATED | FCVAR_RELEASE );
+ConVar ZombieAttackOnTheRunRange( "z_attack_on_the_run_range", "35", FCVAR_REPLICATED | FCVAR_RELEASE );
+ConVar ZombieAttackInterval( "z_attack_interval", "1", FCVAR_REPLICATED | FCVAR_RELEASE );
+ConVar ZombieAttackChangeTargetRange( "z_attack_change_target_range", "100", FCVAR_REPLICATED | FCVAR_RELEASE );
 
 ConVar ZombiePushAwayForce( "z_pushaway_force", "100", FCVAR_CHEAT, "How hard the infected shove non-IT Survivors out of their way to reach the IT victim" );
 ConVar ZombieDebugCull( "z_debug_cull", 0, FCVAR_CHEAT );

@@ -1,0 +1,84 @@
+WeaponData
+{
+    "MaxPlayerSpeed"             "250"
+    "WeaponType"                 "claw"
+    "Team"                       "Zombie"
+    "WeaponPrice"                "0"
+    "WeaponArmorRatio"           "1.7"
+    "CrosshairMinDistance"       "7"
+    "CrosshairDeltaDistance"     "3"
+    "BuiltRightHanded"           "1"
+    "PlayerAnimationExtension"   "knife"
+    "MuzzleFlashScale"           "0"
+    "MuzzleFlashStyle"           "CS_MUZZLEFLASH_NONE"
+    "CanEquipWithShield"         "0"
+    "MeleeWeapon"                "1"
+
+    // Damage to player targets; swing timing/range are native claw cvars.
+    "Damage"                     "9"
+    "CycleTime"                  "1.0"
+    "Bullets"                    "1"
+
+    "printname"                  "Stalker Claws"
+    // Existing compatible first-person fallback; no retail weapon ID alias.
+    "viewmodel"                  "models/v_models/weapons/v_claw_Hunter.mdl"
+    "playermodel"                "models/w_models/weapons/w_pistol_a.mdl"
+    "anim_prefix"                "anim"
+    "bucket"                     "0"
+    "bucket_position"            "0"
+    "clip_size"                  "-1"
+    "default_clip"               "-1"
+    "primary_ammo"               "None"
+    "secondary_ammo"             "None"
+    "weight"                     "0"
+    "item_flags"                 "0"
+    "LoadoutSlots"               "0"
+
+    SoundData
+    {
+        "single_shot"            "Player.StopItem"
+    }
+    TextureData
+    {
+        "weapon"
+        {
+            "font"               "DebugFixed"
+            "character"          "A"
+        }
+        "weapon_s"
+        {
+            "font"               "DebugFixed"
+            "character"          "A"
+        }
+        "crosshair"
+        {
+            "file"               "sprites/crosshairs"
+            "x"                  "0"
+            "y"                  "48"
+            "width"              "24"
+            "height"             "24"
+        }
+        "autoaim"
+        {
+            "file"               "sprites/crosshairs"
+            "x"                  "0"
+            "y"                  "48"
+            "width"              "24"
+            "height"             "24"
+        }
+    }
+    ModelBounds
+    {
+        Viewmodel
+        {
+            "Mins"               "-2 -16 -15"
+            "Maxs"               "18 11 5"
+        }
+        World
+        {
+            "Mins"               "-2 -5 -5"
+            "Maxs"               "10 4 11"
+        }
+    }
+	 "SIWI" { "AnimationProfile" "generic" }
+}

@@ -1,0 +1,37 @@
+// Legacy machine-gun weapon class. Reuses the shipped M60 model, HUD icon and sound set.
+#base "weapon_rifle_m60.txt"
+
+WeaponData
+{
+
+	// Per-weapon gameplay recoil and spare clip equivalents. MagazineCount -1 uses global default.
+	"RecoilAngle"		"0.0"
+	"RecoilAngleVariance"		"5.0"
+	"RecoilMagnitude"		"17.9"
+	"RecoilMagnitudeVariance"		"0.0"
+	"RecoilAngleAlt"		"0.0"
+	"RecoilAngleVarianceAlt"		"5.0"
+	"RecoilMagnitudeAlt"		"17.9"
+	"RecoilMagnitudeVarianceAlt"		"0.0"
+	"RecoilScale"		"1.0"
+	"RecoilAirScale"		"2.0"
+	"RecoilMoveScale"		"1.25"
+	"RecoilCrouchScale"		"0.5"
+	"RecoilCrouchMoveScale"		"0.9"
+	"RecoilIncapacitatedScale"		"1.0"
+	"RecoilZoomScale"		"1.0"
+	"RecoilSeed"		"0"
+	"MagazineCount"		"0"
+
+	"printname"			"Machine Gun"
+	"DisplayName"		"Machine Gun"
+	"DisplayNameAllCaps"	"MACHINE GUN"
+	"ResponseRulesName"	"M60"
+
+	"playermodel"		"models/w_models/weapons/w_m60.mdl"
+	"viewmodel"		"models/v_models/v_m60.mdl"
+	"clip_size"		"500"
+	"default_clip"		"500"
+	"primary_ammo"		"AMMO_TYPE_M60"
+	"secondary_ammo"	"None"
+}

@@ -21,7 +21,7 @@
 
 
 extern ConVar ZombieAvoidTeammates;
-ConVar WitchRageSmoothing( "z_witch_rage_smoothing", "0.9" );
+ConVar WitchRageSmoothing( "z_witch_rage_smoothing", "0.9", FCVAR_RELEASE );
 
 ConVar cl_witch_glow_idle_r( "cl_witch_glow_idle_r", "0.2", FCVAR_RELEASE, "Color of idle witch glow" );
 ConVar cl_witch_glow_idle_g( "cl_witch_glow_idle_g", "0.4", FCVAR_RELEASE, "Color of idle witch glow" );

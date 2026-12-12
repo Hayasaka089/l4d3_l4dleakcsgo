@@ -501,10 +501,17 @@ void CLightEnvironmentDynamic::InputSetPitch( inputdata_t &input )
 	}
 }
 
+bool CLightEnvironmentDynamic::SetLight( const char *value )
+{
+	if ( !value || !ParseLight( value, m_color, m_brightness ) )
+		return false;
+	UpdateSun();
+	return true;
+}
+
 void CLightEnvironmentDynamic::InputSetLight( inputdata_t &input )
 {
-	if ( ParseLight( input.value.String(), m_color, m_brightness ) )
-		UpdateSun();
+	SetLight( input.value.String() );
 }
 
 bool CLightEnvironmentDynamic::SetBakedLight( const char *value, CBaseEntity *activator )

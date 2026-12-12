@@ -553,9 +553,11 @@ int CSteamWorksGameStatsUploader::GetFriendCountInGame()
 	{
 		CSteamID m_SteamID = steamapicontext->SteamUser()->GetSteamID();
 		// Let's get our game info so we can use that to test if our friends are connected to the same game as us
-		FriendGameInfo_t myGameInfo;
-		steamapicontext->SteamFriends()->GetFriendGamePlayed( m_SteamID, &myGameInfo );
-		CSteamID myLobby = steamapicontext->SteamMatchmaking()->GetLobbyOwner( myGameInfo.m_steamIDLobby );
+		FriendGameInfo_t myGameInfo = {};
+		if ( !steamapicontext->SteamFriends()->GetFriendGamePlayed( m_SteamID, &myGameInfo ) ||
+			 !myGameInfo.m_gameID.IsValid() || !myGameInfo.m_steamIDLobby.IsValid() || !myGameInfo.m_steamIDLobby.IsLobby() )
+			return 0;
+		const CSteamID myLobby = myGameInfo.m_steamIDLobby;
 
 		// This returns the number of friends that are playing a game
 		int activeFriendCnt = steamapicontext->SteamFriends()->GetFriendCount( k_EFriendFlagImmediate );
@@ -563,29 +565,22 @@ int CSteamWorksGameStatsUploader::GetFriendCountInGame()
 		// Check each active friend's lobby ID to see if they are in our game
 		for ( int h=0; h< activeFriendCnt ; ++h )
 		{
-			FriendGameInfo_t friendInfo;
+			FriendGameInfo_t friendInfo = {};
 			CSteamID friendID = steamapicontext->SteamFriends()->GetFriendByIndex( h, k_EFriendFlagImmediate );
 
-			if ( steamapicontext->SteamFriends()->GetFriendGamePlayed( friendID, &friendInfo ) )
+			if ( friendID.IsValid() && steamapicontext->SteamFriends()->GetFriendGamePlayed( friendID, &friendInfo ) )
 			{
-				// Does our friend have a valid lobby ID?
-				if ( friendInfo.m_gameID.IsValid() )
+				// Compare the exact lobby ID. GetLobbyOwner on arbitrary friends'
+				// lobbies requires metadata this client may not have cached.
+				if ( friendInfo.m_gameID.IsValid() && friendInfo.m_gameID.AppID() == myGameInfo.m_gameID.AppID() &&
+					 friendInfo.m_steamIDLobby.IsValid() && friendInfo.m_steamIDLobby.IsLobby() &&
+					 friendInfo.m_steamIDLobby == myLobby )
 				{
-					// Get our friend's lobby info
-					CSteamID friendLobby = steamapicontext->SteamMatchmaking()->GetLobbyOwner( friendInfo.m_steamIDLobby );
-
-					// Double check the validity of the friend lobby ID then check to see if they are in our game
-					if ( friendLobby.IsValid() && myLobby == friendLobby )
-					{
-						++friendsInOurGame;
-						
-						uint64 uiFriendID = friendID.ConvertToUint64();
-						// Did any of our friends invite us?
-						if ( !m_MatchMakingStats.m_bWasInvited && m_MatchMakingStats.m_InvitedLobbyID.Find(uiFriendID) != -1 )
-						{
-							m_MatchMakingStats.m_bWasInvited = true;
-						}
-					}
+					++friendsInOurGame;
+					uint64 uiFriendID = friendID.ConvertToUint64();
+					// Did any of our friends invite us?
+					if ( !m_MatchMakingStats.m_bWasInvited && m_MatchMakingStats.m_InvitedLobbyID.Find( uiFriendID ) != -1 )
+						m_MatchMakingStats.m_bWasInvited = true;
 				}
 			}
 		}

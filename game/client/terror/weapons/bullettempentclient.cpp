@@ -6,6 +6,7 @@
 
 #include "cbase.h"
 #include "weapons/bullet.h"
+#include "weapon_parse.h"
 #include "c_basetempentity.h"
 
 // NOTE: This has to be the last file included!
@@ -30,6 +31,7 @@ public:
 	int			m_iMode;
 	int			m_iSeed;
 	float		m_flSoundTime;
+	char m_szSIWIScript[MAX_WEAPON_STRING];
 };
 
 
@@ -51,7 +53,7 @@ void C_TEBullets::PostDataUpdate( DataUpdateType_t updateType )
 		m_iWeaponID,
 		m_iMode,
 		m_iSeed,
-		m_flSoundTime );
+		m_flSoundTime, m_szSIWIScript );
 }
 
 
@@ -68,6 +70,7 @@ BEGIN_RECV_TABLE_NOBASE( C_TEBullets, DT_TEBullets )
 	RecvPropInt( RECVINFO( m_iSeed ) ),
 	RecvPropInt( RECVINFO( m_iPlayer ) ),
 	RecvPropFloat( RECVINFO( m_flSoundTime ) ),
+	RecvPropString( RECVINFO( m_szSIWIScript ) ),
 END_RECV_TABLE()
 
 

@@ -24,6 +24,7 @@
 #include "fmtstr.h" // terror
 #include "c_team.h" // terror
 #include "vgui/iinput.h"
+#include "vgui/ipanel.h"
 #include "vgui/ilocalize.h"
 #include "multiplay_gamerules.h"
 #include "time.h"
@@ -1346,6 +1347,17 @@ void CBaseHudChat::StopMessageMode( bool bFade )
 			GetChatHistory()->SelectNoText();
 		}
 
+#if defined( TERROR )
+		const vgui::VPANEL capture = vgui::input()->GetMouseCapture();
+		if ( capture && ( capture == GetVPanel() || vgui::ipanel()->HasParent( capture, GetVPanel() ) ) )
+			vgui::input()->SetMouseCapture( 0 );
+
+		m_pChatInput->SetVisible( false );
+		m_pChatInput->SetMouseInputEnabled( false );
+		if ( m_pFilterPanel )
+			m_pFilterPanel->SetVisible( false );
+		vgui::surface()->CalculateMouseVisible();
+#endif
 		// Clear the entry since we wont need it anymore.
 		m_pChatInput->ClearEntry();
 	}

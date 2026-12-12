@@ -15,6 +15,9 @@
 #include "vgui_controls/controls.h"
 #include "tier0/vprof.h"
 #include "terrorgamerules.h"
+#ifdef TERROR
+#include "terrorshared.h"
+#endif
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -917,7 +920,7 @@ int CInput::CAM_IsThirdPerson( int nSlot /*=-1*/ )
 	C_BasePlayer *pLocalPlayer = C_BasePlayer::GetLocalPlayer( nSlot );
 	static ConVarRef forcedShoulder( "sv_thirdpersonshoulder", true );
 	if ( pLocalPlayer && pLocalPlayer->IsAlive() &&
-	     ( pLocalPlayer->GetTeamNumber() == TEAM_SURVIVOR || pLocalPlayer->GetTeamNumber() == TEAM_L4D1_SURVIVOR ) &&
+	     IsASurvivorTeam( pLocalPlayer->GetTeamNumber() ) &&
 	     pLocalPlayer->GetObserverMode() == OBS_MODE_NONE &&
 	     forcedShoulder.IsValid() && forcedShoulder.GetBool() )
 		return false;

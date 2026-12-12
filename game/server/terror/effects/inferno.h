@@ -69,6 +69,7 @@ public:
 	int GetInfernoType() const		{ return m_nInfernoType; }
 	void SetInfernoType( int type )	{ m_nInfernoType = type; }
 	void SetCustomDamageType( int iCustomDamageType ) { m_iCustomDamageType = iCustomDamageType; }
+	void SetMolotovSource( bool bMolotov ) { m_bMolotovSource = bMolotov; }
 
 private:
 	enum { MAX_INFERNO_FIRES = 64 };
@@ -118,6 +119,7 @@ private:
 	CountdownTimer m_NextSpreadTimer;
 
 	int m_iCustomDamageType;
+	bool m_bMolotovSource;
 };
 
 class CInsectSwarm : public CInferno

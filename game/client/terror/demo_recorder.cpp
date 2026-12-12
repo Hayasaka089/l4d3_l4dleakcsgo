@@ -11,7 +11,7 @@
 #include <time.h>
 #include "tier0/memdbgon.h"
 
-static ConVar cl_demo_autorecord( "cl_demo_autorecord", "0", FCVAR_ARCHIVE,
+static ConVar cl_recorddemo_auto( "cl_recorddemo_auto", "1", FCVAR_ARCHIVE | FCVAR_RELEASE,
                                   "Automatically record each map to demos with a dated filename." );
 
 namespace
@@ -38,7 +38,7 @@ class DemoAutoRecorder : public CAutoGameSystemPerFrame
 
   public:
 	DemoAutoRecorder()
-	    : CAutoGameSystemPerFrame( "DemoAutoRecorder" ), m_bAttempted( false ), m_bPlaybackPreview( false ),
+	    : CAutoGameSystemPerFrame( "DemoAutoRecorder" ), m_bAttempted( true ), m_bPlaybackPreview( false ),
 	      m_flReadyAt( 0 ), m_flCaptureAt( 0 )
 	{
 		m_szRecording[0] = 0;
@@ -47,7 +47,7 @@ class DemoAutoRecorder : public CAutoGameSystemPerFrame
 	void LevelInitPostEntity() OVERRIDE
 	{
 		m_bAttempted = false;
-		m_flReadyAt = Plat_FloatTime() + 3.0;
+		m_flReadyAt = Plat_FloatTime();
 		if ( m_bPlaybackPreview && engine->IsPlayingDemo() )
 			m_flCaptureAt = m_flReadyAt;
 		else
@@ -59,15 +59,17 @@ class DemoAutoRecorder : public CAutoGameSystemPerFrame
 
 	void LevelShutdownPreEntity() OVERRIDE
 	{
+		m_bAttempted = true;
 		m_flCaptureAt = 0;
 	}
 
 	void Update( float ) OVERRIDE
 	{
-		if ( !engine->IsInGame() || engine->IsPlayingDemo() )
+		if ( !engine->IsInGame() || engine->IsLevelMainMenuBackground() ||
+		     engine->IsDrawingLoadingImage() || engine->IsPlayingDemo() )
 			return;
 		const double now = Plat_FloatTime();
-		if ( m_bAttempted || now < m_flReadyAt || !cl_demo_autorecord.GetBool() )
+		if ( m_bAttempted || now < m_flReadyAt || !cl_recorddemo_auto.GetBool() )
 			return;
 		m_bAttempted = true; // Never restart a recording stopped manually during this map.
 		if ( engine->IsRecordingDemo() )
@@ -83,12 +85,18 @@ class DemoAutoRecorder : public CAutoGameSystemPerFrame
 		Q_FileBase( engine->GetLevelName(), map, sizeof( map ) );
 		if ( !SafeDemoName( map ) )
 			Q_strncpy( map, "map", sizeof( map ) );
-		for ( int suffix = 0;; ++suffix )
+		bool available = false;
+		for ( int suffix = 0; suffix < 10000; ++suffix )
 		{
 			Q_snprintf( m_szRecording, sizeof( m_szRecording ), "demos/%s_%s_%02d", date, map, suffix );
 			if ( !g_pFullFileSystem->FileExists( CFmtStr( "%s.dem", m_szRecording ), "MOD" ) )
+			{
+				available = true;
 				break;
+			}
 		}
+		if ( !available )
+			return;
 		engine->ClientCmd_Unrestricted( CFmtStr( "record \"%s\"", m_szRecording ) );
 		m_flCaptureAt = now + 4;
 	}
@@ -108,7 +116,7 @@ class DemoAutoRecorder : public CAutoGameSystemPerFrame
 		CMatRenderContextPtr context( materials );
 		int x, y, width, height;
 		context->GetViewport( x, y, width, height );
-		if ( x != 0 || y != 0 || width < 320 || height < 180 )
+		if ( x != 0 || y != 0 || width < 320 || height < 180 || width > 8192 || height > 8192 )
 			return;
 
 		// Read the completed scene; do not recursively render a savegame screenshot.
@@ -171,12 +179,12 @@ class DemoAutoRecorder : public CAutoGameSystemPerFrame
 
 bool IsDemoAutoRecordEnabled()
 {
-	return cl_demo_autorecord.GetBool();
+	return cl_recorddemo_auto.GetBool();
 }
 
 void SetDemoAutoRecordEnabled( bool enabled )
 {
-	cl_demo_autorecord.SetValue( enabled );
+	cl_recorddemo_auto.SetValue( enabled );
 }
 
 void RequestDemoPlaybackPreview( const char *basename )

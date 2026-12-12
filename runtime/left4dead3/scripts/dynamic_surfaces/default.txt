@@ -1,0 +1,60 @@
+"DynamicSurfaceMap"
+{
+	"profiles"
+	{
+		// Profiles are selected by matching $surfaceprop names or by map AABB zones.
+		// These are conservative starting values; tune them against actual map materials.
+		// Optional "sound_surface" selects another existing surfaceprop's footstep sounds.
+		"snow_loose"
+		{
+			"type" "snow"
+			"depth" "8"
+			"wetness" "0"
+			"compaction" "0"
+			"friction_scale" "0.85"
+			"speed_scale" "0.92"
+			"jump_scale" "0.95"
+			"footstep_volume_scale" "0.75"
+			"recovery_time" "90"
+		}
+		"sand_loose"
+		{
+			"type" "sand"
+			"depth" "4"
+			"wetness" "0"
+			"compaction" "0"
+			"friction_scale" "0.90"
+			"speed_scale" "0.90"
+			"jump_scale" "0.95"
+			"footstep_volume_scale" "0.85"
+			"recovery_time" "30"
+		}
+		"mud_deep"
+		{
+			"type" "mud"
+			"depth" "6"
+			"wetness" "0.35"
+			"compaction" "0"
+			"friction_scale" "0.75"
+			"speed_scale" "0.80"
+			"jump_scale" "0.85"
+			"footstep_volume_scale" "0.70"
+			"recovery_time" "45"
+		}
+		"gravel_loose"
+		{
+			"type" "gravel"
+			"depth" "1"
+			"wetness" "0"
+			"compaction" "0"
+			"friction_scale" "0.95"
+			"speed_scale" "0.98"
+			"jump_scale" "0.98"
+			"footstep_volume_scale" "1.0"
+			"recovery_time" "0"
+		}
+	}
+
+	// Optional map-specific zones belong in <mapname>.txt under this folder:
+	// "zones" { "snow_field" { "profile" "snow_loose" "mins" "x y z" "maxs" "x y z" "priority" "10" } }
+}

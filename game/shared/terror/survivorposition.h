@@ -27,6 +27,7 @@ public:
 
 	void SetPlayer( CBasePlayer *player );
 	void InputSetViewControl( inputdata_t &inputdata );
+	void FireInitialSpawn( CBasePlayer *player );
 	const char *GetSurvivorName( void );
 	const char *GetSurvivorIntroSequence( void );
 	const char *GetSurvivorConcept( void );
@@ -46,6 +47,7 @@ private:
 	string_t	m_iszSurvivorConcept;
 	string_t	m_iszGameMode;
 	bool		m_bHideWeapons;
+	COutputEvent m_OnInitialSpawn;
 };
 
 inline int CSurvivorPosition::GetOrderNumber( void )

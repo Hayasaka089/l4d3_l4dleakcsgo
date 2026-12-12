@@ -505,6 +505,11 @@ void Music::Play( const char *sound, int emitIndex, float fadeTime, bool bBroadc
 		return;
 	}
 
+	// SvS keeps map/world sounds, but does not use the inherited L4D soundtrack.
+	// Centralize this gate so every event cue is covered, including death/incap.
+	if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() )
+		return;
+
 	// L4D1 survivors are non-spectatable bots
 	if ( m_me->GetTeamNumber() == TEAM_L4D1_SURVIVOR )
 		return;
@@ -679,6 +684,12 @@ void Music::StopPlaying( const char *sound, float fade, bool track )
 void Music::SendCommand( const char *cmd, const char *pArgOne, const char *pArgTwo, int iEntityArg )
 {
 	if(!MusicManagerOn.GetInt())
+		return;
+
+	// SvS only uses this channel for cleanup and positional map ambience.
+	// StopPlaying has its own MUSIC_STOP message and remains available.
+	if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() &&
+		( !cmd || ( Q_stricmp( cmd, "Reset" ) != 0 && Q_stricmp( cmd, "Stop" ) != 0 && Q_stricmp( cmd, "playInOut" ) != 0 ) ) )
 		return;
 	
 	char entIndex = (char) m_me->entindex();
@@ -1616,6 +1627,10 @@ void Music::Update( void )
 	if(!MusicManagerOn.GetInt())
 		return;
 
+	// No dynamic L4D soundtrack is used by Survivors vs Survivors.
+	if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() )
+		return;
+
 	// lighten the load
 	if(!m_updateIntervalTimer.IsElapsed())
 		return;
@@ -2017,6 +2032,12 @@ void Music::OnBossDefeated( ZombieClassType bossType )
 void Music::OnDown( void )
 {
 	MusicMsg( "%s Music::OnDown\n", m_me->GetPlayerName() );
+	if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() )
+	{
+		m_bStopZombatMusic = true;
+		StopPlaying( "all", 0.0f );
+		return;
+	}
 
 	m_bStopZombatMusic = true;
 
@@ -2073,6 +2094,12 @@ void Music::OnDownAndBeatenEnded( void )
 void Music::OnBleedingOut( void )
 {
 	MusicMsg( "%s Music::OnBleedingOut\n", m_me->GetPlayerName() );
+	if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() )
+	{
+		m_bStopZombatMusic = true;
+		StopPlaying( "all", 0.0f );
+		return;
+	}
 
 	m_bStopZombatMusic = true;
 
@@ -2212,6 +2239,14 @@ void Music::OnDroppedFromLedgeHang( void )
 void Music::OnKilled( bool wasBleedingOut)
 {
 	MusicMsg( "%s Music::OnKilled\n", m_me->GetPlayerName() );
+	if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() )
+	{
+		// Clear any L4D tracks that were active before entering SvS. Do not
+		// disable music_manager: StopPlaying must remain available for cleanup.
+		m_bStopZombatMusic = true;
+		StopPlaying( "all", 0.0f );
+		return;
+	}
 
 	LivePlayerCounter counter( TEAM_SURVIVOR );
 	ForEachPlayer( counter );
@@ -3099,7 +3134,8 @@ void SndPlayInOut( const CCommand &args )
 	if ( !player->IsAlive() )
 		return;
 
-	if ( player->GetTeamNumber() != TEAM_SURVIVOR )
+	if ( player->GetTeamNumber() != TEAM_SURVIVOR &&
+		!( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() && player->IsOnASurvivorTeam() ) )
 		return;
 
 	player->GetMusic()->PlayInOut(args[1], args[2], atoi(args[3]));
@@ -3116,6 +3152,13 @@ static ConCommand snd_play_in_out( "snd_play_in_out", SndPlayInOut, "Plays one o
 //--------------------------------------------------------------------------------------------------------
 void Music::OnPlayerRestored( CTerrorPlayer *pOldPlayer )
 {
+	if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() )
+	{
+		StopPlaying( "all", 0.0f );
+		Reset();
+		return;
+	}
+
 	if ( !pOldPlayer )
 	{
 		Reset();

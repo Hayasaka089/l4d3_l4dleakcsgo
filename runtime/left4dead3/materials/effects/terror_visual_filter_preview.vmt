@@ -1,0 +1,9 @@
+"Screenspace_General"
+{
+	"$basetexture" "vgui/maps/c2m5_concert"
+	"$pixshader" "terror_visual_filter_ps30"
+	"$vertexshader" "terror_visual_filter_vs30"
+	"$linearread_basetexture" "1"
+	"$linearwrite" "1"
+	"$ignorez" "1"
+}

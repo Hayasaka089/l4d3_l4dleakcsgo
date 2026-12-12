@@ -32,6 +32,8 @@ static ConVar survivor_active_ragdoll( "survivor_active_ragdoll", "0", FCVAR_REP
 #include "hintmessage.h"
 #include "ai_criteria.h"
 #include "abilities/baseability.h"
+#include "SIWIManager/siwi_infected.h"
+#include "SIWIManager/siwi_manager.h"
 #include "awardpool.h"
 #include "weapons/terrorgun.h"
 #include "effects/explosion.h"
@@ -382,6 +384,7 @@ BEGIN_DATADESC( CTerrorPlayer )
 	DEFINE_FIELD( m_flInjuryRecoveryAfter, FIELD_TIME ),
 	DEFINE_FIELD( m_flInjuryLastUpdate, FIELD_TIME ),
 	DEFINE_FIELD( m_iInjuryHealthPenalty, FIELD_INTEGER ),
+	DEFINE_THINKFUNC( PlayerDeathThink ),
 	DEFINE_USEFUNC( OnPlayerUse ),
 	DEFINE_INPUTFUNC( FIELD_BOOLEAN, "SetCommentaryStatueMode", InputSetCommentaryStatueMode ),	
 	DEFINE_INPUTFUNC( FIELD_FLOAT, "IgnoreFallDamage", InputIgnoreFallDamage ),
@@ -537,14 +540,14 @@ extern ConVar mp_logdetail;
 
 ConVar motd_enabled( "motd_enabled", "1", FCVAR_RELEASE, "Toggles whether or not to show the MOTD to clients when they connect." );
 
-ConVar SurvivorDeathAnims( "survivor_death_anims", "0" );
-ConVar survivor_respawn_with_guns( "survivor_respawn_with_guns", "1", 0, "0: Just a pistol, 1: Downgrade of last primary weapon, 2: Last primary weapon." );
+ConVar SurvivorDeathAnims( "survivor_death_anims", "0", FCVAR_RELEASE );
+ConVar survivor_respawn_with_guns( "survivor_respawn_with_guns", "1", FCVAR_RELEASE, "0: Just a pistol, 1: Downgrade of last primary weapon, 2: Last primary weapon." );
 
-ConVar BurnRate( "z_burn_rate", "0.01", FCVAR_NONE, "How fast the burn effect grows on burning players" );
-ConVar BurnMax( "z_burn_max",	"0.85", FCVAR_NONE, "Max amount for the burn effect" );
+ConVar BurnRate( "z_burn_rate", "0.01", FCVAR_RELEASE, "How fast the burn effect grows on burning players" );
+ConVar BurnMax( "z_burn_max",	"0.85", FCVAR_RELEASE, "Max amount for the burn effect" );
 
-ConVar BBQRate( "z_bbq_rate", "0.005", FCVAR_NONE, "How fast the bbq effect grows on burning players" );
-ConVar BBQMin( "z_bbq_min",	"0.0", FCVAR_NONE, "Min amount for the bbq effect" );
+ConVar BBQRate( "z_bbq_rate", "0.005", FCVAR_RELEASE, "How fast the bbq effect grows on burning players" );
+ConVar BBQMin( "z_bbq_min",	"0.0", FCVAR_RELEASE, "Min amount for the bbq effect" );
 
 ConVar ZombieInfectedFlashlight( "z_infected_flashlight", "1", FCVAR_CHEAT );
 
@@ -552,11 +555,11 @@ ConVar ZombiePush( "survivor_push", "0", FCVAR_CHEAT );
 
 ConVar ZombieHunterLungeStaggerTime( "z_hunter_lunge_stagger_time","1", FCVAR_CHEAT );
 
-ConVar ZombiePounceStumbleRadius("z_pounce_stumble_radius", "0", FCVAR_NONE, "Radius of the stumble effect when a hunter pounces on someone" );
+ConVar ZombiePounceStumbleRadius("z_pounce_stumble_radius", "0", FCVAR_RELEASE, "Radius of the stumble effect when a hunter pounces on someone" );
 ConVar ZombiePounceStumbleForce("z_pounce_stumble_force", "5", FCVAR_CHEAT, "Force of the stumble effect when a hunter pounces on someone" );
-ConVar ZombiePounceShakeAmplitude( "z_pounce_shake_amplitude", "4" );
-ConVar ZombiePounceShakeDuration( "z_pounce_shake_duration", "1.5" );
-ConVar ZombiePounceShakeRadius( "z_pounce_shake_radius", "250" );
+ConVar ZombiePounceShakeAmplitude( "z_pounce_shake_amplitude", "4", FCVAR_RELEASE );
+ConVar ZombiePounceShakeDuration( "z_pounce_shake_duration", "1.5", FCVAR_RELEASE );
+ConVar ZombiePounceShakeRadius( "z_pounce_shake_radius", "250", FCVAR_RELEASE );
 
 ConVar ZombieVomitHitPitchMin( "z_vomit_hit_pitch_min","-15", FCVAR_CHEAT );
 ConVar ZombieVomitHitPitchMax( "z_vomit_hit_pitch_max","15", FCVAR_CHEAT );
@@ -574,10 +577,10 @@ ConVar ZombieFrustrationLifetime( "z_frustration_lifetime", "20", FCVAR_CHEAT, "
 ConVar ZombieRespawnInterval( "z_respawn_interval", "10", FCVAR_CHEAT, "Infected can try a respawn within this many seconds of spawning" );
 ConVar ZombieRespawnDistance( "z_respawn_distance", "100", FCVAR_CHEAT, "Infected can try a respawn within this far of their original spawn" );
 
-ConVar ZombieDamageScreenFadeAlpha( "z_damage_screen_fade_alpha", "30", FCVAR_NONE );
-ConVar ZombieDamageScreenFadeDuration( "z_damage_screen_fade_duration", "0.5", FCVAR_NONE );
+ConVar ZombieDamageScreenFadeAlpha( "z_damage_screen_fade_alpha", "30", FCVAR_RELEASE );
+ConVar ZombieDamageScreenFadeDuration( "z_damage_screen_fade_duration", "0.5", FCVAR_RELEASE );
 
-ConVar SurvivorModelSelection( "survivor_model_selection", "-1", FCVAR_NONE );
+ConVar SurvivorModelSelection( "survivor_model_selection", "-1", FCVAR_RELEASE );
 ConVar SurvivorNoPounceOrTongue( "survivor_no_pounce_or_hang", "0", FCVAR_CHEAT );
 ConVar SurvivorKnockdownRoll( "survivor_knockdown_roll", "-20", FCVAR_CHEAT );
 ConVar SurvivorDamageSpeedFactor( "survivor_damage_speed_factor", "0.25f", FCVAR_CHEAT, "How much a Survivor is slowed when hit by an Infected" );
@@ -638,32 +641,33 @@ ConVar SurvivorDebugVisibility( "survivor_debug_visibility", "0", FCVAR_CHEAT );
 
 ConVar ZombiePlayerZombieLandDelay( "z_player_zombie_land_delay", "0.5", FCVAR_CHEAT );
 
-ConVar ZombieGhostCooldown( "z_ghost_cooldown", "0" );
-ConVar ZombieGhostMinSpawnTime( "z_ghost_delay_minspawn", "3", FCVAR_REPLICATED );
+ConVar ZombieGhostCooldown( "z_ghost_cooldown", "0", FCVAR_RELEASE );
+ConVar ZombieGhostMinSpawnTime( "z_ghost_delay_minspawn", "3", FCVAR_REPLICATED | FCVAR_RELEASE );
 ConVar ZombieGhostRunnerSpawnMultiplierDist( "z_ghost_runner_spawn_multiplier_dist", "3000", FCVAR_CHEAT | FCVAR_DEVELOPMENTONLY );
 ConVar ZombieGhostRunnerSpawnMultiplier( "z_ghost_runner_spawn_multiplier", "0.5", FCVAR_CHEAT | FCVAR_DEVELOPMENTONLY );
-ConVar ZombieGhostGroupSpawn( "z_ghost_group_spawn", "1", FCVAR_NONE, "Should ghosts all spawn at once instead of a set time after death?" );
+ConVar ZombieGhostGroupSpawn( "z_ghost_group_spawn", "1", FCVAR_RELEASE, "Should ghosts all spawn at once instead of a set time after death?" );
 ConVar ZombieGhostsSpawnInStart( "z_ghost_spawn_in_start", "0", FCVAR_CHEAT, "Allow ghosts to materialize while players are in the start area" );
 ConVar ZombieGhostTravelDistance( "z_ghost_travel_distance", "1000", FCVAR_CHEAT, "Ghosts this far away from survivors in travel distance can materialize regardless of linear distance from survivors" );
-ConVar ZombieGhostOfferSpawnSafetyTime( "z_ghost_offer_spawn_safety_time", "20", FCVAR_NONE, "Ghost offers don't go to ghosts who spawn sooner than this" );
-ConVar ZombieGhostOfferAcceptanceTime( "z_ghost_offer_acceptance_time", "0", FCVAR_NONE, "Ghosts who accept offers extend their timers to this much" );
-ConVar ZombieGhostDuration( "z_ghost_duration", "1", FCVAR_NONE, "dead PZs will become ghosts when they are this close to being able to spawn" );
-ConVar ZombieGhostSpawnDistance( "z_ghost_spawn_distance", "300", FCVAR_NONE, "ghosts will be placed this far ahead of survivors when they cross the line of scrimmage" );
+ConVar ZombieGhostOfferSpawnSafetyTime( "z_ghost_offer_spawn_safety_time", "20", FCVAR_RELEASE, "Ghost offers don't go to ghosts who spawn sooner than this" );
+ConVar ZombieGhostOfferAcceptanceTime( "z_ghost_offer_acceptance_time", "0", FCVAR_RELEASE, "Ghosts who accept offers extend their timers to this much" );
+ConVar ZombieGhostDuration( "z_ghost_duration", "1", FCVAR_RELEASE, "dead PZs will become ghosts when they are this close to being able to spawn" );
+ConVar ZombieGhostSpawnDistance( "z_ghost_spawn_distance", "300", FCVAR_RELEASE, "ghosts will be placed this far ahead of survivors when they cross the line of scrimmage" );
 extern ConVar ZombieScrimmageCreepDelay;
 ConVar ZombieScrimmageSphere( "z_scrimmage_sphere", "1" );
 extern ConVar ZombieGhostFinaleSpawnInterval;
 extern ConVar ZombieGhostCheckpointSpawnInterval;
 extern ConVar ZombieGhostSpawnInterval;
 extern ConVar ZombieGhostAheadFlow;
-ConVar ZombieGhostLineOfScrimmageNear( "z_ghost_line_of_scrimmage_near", "1000" );
-ConVar ZombieGhostLineOfScrimmageFar( "z_ghost_line_of_scrimmage_far", "2000" );
-ConVar ZombieGhostLineOfScrimmageThreatBonus( "z_ghost_line_of_scrimmage_threat_bonus", "1000" );
-ConVar ZombieGhostLOSExpectedProgress( "z_ghost_los_expected_progress", "1500" );
-ConVar ZombieGhostLineOfScrimmageSafety( "z_ghost_line_of_scrimmage_safety", "10", FCVAR_NONE, "If the survivors are this close to the checkpoint, allow ghosts based on time" );
+ConVar ZombieGhostLineOfScrimmageNear( "z_ghost_line_of_scrimmage_near", "1000", FCVAR_RELEASE );
+ConVar ZombieGhostLineOfScrimmageFar( "z_ghost_line_of_scrimmage_far", "2000", FCVAR_RELEASE );
+ConVar ZombieGhostLineOfScrimmageThreatBonus( "z_ghost_line_of_scrimmage_threat_bonus", "1000", FCVAR_RELEASE );
+ConVar ZombieGhostLOSExpectedProgress( "z_ghost_los_expected_progress", "1500", FCVAR_RELEASE );
+ConVar ZombieGhostLineOfScrimmageSafety( "z_ghost_line_of_scrimmage_safety", "10", FCVAR_RELEASE, "If the survivors are this close to the checkpoint, allow ghosts based on time" );
 
 ConVar ZombieDebugSpawnAhead( "z_debug_spawn_ahead", "0", FCVAR_CHEAT );
-ConVar DirectorAFKTimeout( "director_afk_timeout", "45", FCVAR_NOTIFY, "Humans idle longer than this many seconds will be forced to spectator mode" );
+ConVar DirectorAFKTimeout( "director_afk_timeout", "45", FCVAR_NOTIFY | FCVAR_RELEASE, "Humans idle longer than this many seconds will be forced to spectator mode" );
 
+ConVar svs_friendly_fire( "svs_friendly_fire", "0", FCVAR_REPLICATED, "Damage scale for friendly fire in Survivors vs Survivors", true, 0.0f, true, 1.0f );
 ConVar FriendlyFireForgiveness( "z_friendly_fire_forgiveness", "1", FCVAR_CHEAT, "Ignore friendly fire that appears to be unintentional." );
 
 ConVar vs_score_pp_health( "vs_score_pp_health", "0.5", FCVAR_NONE );
@@ -677,7 +681,7 @@ ConVar z_versus_hunter_limit( "z_versus_hunter_limit", "1", FCVAR_CHEAT | FCVAR_
 ConVar z_versus_charger_limit( "z_versus_charger_limit", "1", FCVAR_CHEAT | FCVAR_DEVELOPMENTONLY );
 ConVar z_versus_spitter_limit( "z_versus_spitter_limit", "1", FCVAR_CHEAT | FCVAR_DEVELOPMENTONLY );
 ConVar z_versus_jockey_limit( "z_versus_jockey_limit", "1", FCVAR_CHEAT | FCVAR_DEVELOPMENTONLY );
-ConVar z_max_survivor_damage( "z_max_survivor_damage", "300" );
+ConVar z_max_survivor_damage( "z_max_survivor_damage", "300", FCVAR_RELEASE );
 ConVar z_hunter_max_pounce_bonus_damage( "z_hunter_max_pounce_bonus_damage", "24", FCVAR_CHEAT | FCVAR_DEVELOPMENTONLY );
 
 ConVar z_special_burn_dmg_scale( "z_special_burn_dmg_scale", "3", FCVAR_CHEAT );
@@ -691,7 +695,7 @@ extern ConVar PainPillsHealthValue;
 ConVar sv_healing_gnome_replenish_rate( "sv_healing_gnome_replenish_rate", "1.5", FCVAR_CHEAT | FCVAR_GAMEDLL );
 
 // CAB: Testing the finale ghost spawn reduction. 
-ConVar ZombieFinaleSpawnSafetyRangeOverride( "z_finale_spawn_safety_range_override", "0.0", FCVAR_NONE );
+ConVar ZombieFinaleSpawnSafetyRangeOverride( "z_finale_spawn_safety_range_override", "0.0", FCVAR_RELEASE );
 
 void MaxPlayerZombieCallback( IConVar *var, const char *pOldValue, float flOldValue )
 {
@@ -713,16 +717,16 @@ void MaxSurvivorCallback( IConVar *var, const char *pOldValue, float flOldValue 
 		ensureTeamSize.OnEndIteration( ForEachPlayer( ensureTeamSize ) );
 	}
 }
-ConVar ZombieSurvivorLimit( "survivor_limit", "4", FCVAR_NOTIFY, "Max # of survivors", true, 1, true, 4, MaxSurvivorCallback );
+ConVar ZombieSurvivorLimit( "survivor_limit", "4", FCVAR_NOTIFY | FCVAR_RELEASE, "Max # of survivors", true, 1, true, 4, MaxSurvivorCallback );
 
 ConVar ZombieStateDebug( "z_state_debug", "0", FCVAR_CHEAT, "Gives feedback on current zombie state.");
 ConVar ZombieAlertDot( "z_alert_dot", "0.3", FCVAR_CHEAT );
 
-ConVar SurvivorIncapacitatedMaxFallDamage( "survivor_incap_max_fall_damage", "200", 0, "Taking falling damage greater than this will kill survivors outright instead of incapacitating them" );
-ConVar SurvivorIncapacitatedHealth( "survivor_incap_health", "300", FCVAR_REPLICATED );
-ConVar SurvivorIncapacitatedDecayRate( "survivor_incap_decay_rate", "3" );
-ConVar SurvivorIncapacitatedTonguedDecayRate( "survivor_incap_tongued_decay_rate", "12" );
-ConVar SurvivorIncapacitatedHopelessDecayRate( "survivor_incap_hopeless_decay_rate", "12", 0, "If all survivors are incapacitated, their health decays at this speed" );
+ConVar SurvivorIncapacitatedMaxFallDamage( "survivor_incap_max_fall_damage", "200", FCVAR_RELEASE, "Taking falling damage greater than this will kill survivors outright instead of incapacitating them" );
+ConVar SurvivorIncapacitatedHealth( "survivor_incap_health", "300", FCVAR_REPLICATED | FCVAR_RELEASE );
+ConVar SurvivorIncapacitatedDecayRate( "survivor_incap_decay_rate", "3", FCVAR_RELEASE );
+ConVar SurvivorIncapacitatedTonguedDecayRate( "survivor_incap_tongued_decay_rate", "12", FCVAR_RELEASE );
+ConVar SurvivorIncapacitatedHopelessDecayRate( "survivor_incap_hopeless_decay_rate", "12", FCVAR_RELEASE, "If all survivors are incapacitated, their health decays at this speed" );
 ConVar survivor_revive_health( "survivor_revive_health", "30", FCVAR_CHEAT, "How much temp health you get revived with." );
 ConVar SurvivorReviveDuration( "survivor_revive_duration", "5", FCVAR_CHEAT );
 extern ConVar SurvivorReviveContinuousFire;
@@ -775,20 +779,20 @@ ConVar ZombieHulkStaggerFadeAlpha( "z_tank_stagger_fade_alpha", "192", FCVAR_CHE
 ConVar ZombieHulkHasSpecialBlood( "z_tank_has_special_blood", "0", FCVAR_CHEAT, "Does the Tank get his own blood effect instead of the normal infected one?");
 ConVar ZombieMaxStaggerDuration( "z_max_stagger_duration", "6", FCVAR_CHEAT, "Max time a PZ staggers when bashed by a survivor." );
 ConVar ZombieHunterPounceStaggerDuration( "z_max_hunter_pounce_stagger_duration", "0.5", FCVAR_CHEAT, "Max time a PZ staggers when bashed by a survivor that was pounced by said hunter." );
-ConVar ZombieTankFootstepShakeAmplitude( "z_tank_footstep_shake_amplitude", "5" );
-ConVar ZombieTankFootstepShakeDuration( "z_tank_footstep_shake_duration", "2" );
-ConVar ZombieTankFootstepShakeRadius( "z_tank_footstep_shake_radius", "750" );
-ConVar ZombieTankFootstepShakeInterval( "z_tank_footstep_shake_interval", "0.4" );
+ConVar ZombieTankFootstepShakeAmplitude( "z_tank_footstep_shake_amplitude", "5", FCVAR_RELEASE );
+ConVar ZombieTankFootstepShakeDuration( "z_tank_footstep_shake_duration", "2", FCVAR_RELEASE );
+ConVar ZombieTankFootstepShakeRadius( "z_tank_footstep_shake_radius", "750", FCVAR_RELEASE );
+ConVar ZombieTankFootstepShakeInterval( "z_tank_footstep_shake_interval", "0.4", FCVAR_RELEASE );
 
-ConVar ZombieSpectatorNightVision( "z_spec_nightvision", "1", FCVAR_REPLICATED, "In-eye spectators will see 0=no glow, 1=normal glow, 2=weak glow" );
+ConVar ZombieSpectatorNightVision( "z_spec_nightvision", "1", FCVAR_REPLICATED | FCVAR_RELEASE, "In-eye spectators will see 0=no glow, 1=normal glow, 2=weak glow" );
 
 ConVar ZombieDeafenRadiusOne( "z_deafen_radius_one", "100", FCVAR_CHEAT );
 ConVar ZombieDeafenRadiusTwo( "z_deafen_radius_two", "150", FCVAR_CHEAT );
 ConVar ZombieDeafenRadiusThree( "z_deafen_radius_three", "200", FCVAR_CHEAT );
 
-ConVar ZombieExplodingInnerRadius( "z_exploding_inner_radius", "130" );
-ConVar ZombieExplodingOuterRadius( "z_exploding_outer_radius", "200" );
-ConVar ZombieExplodingForce("z_exploding_force", "5000" );
+ConVar ZombieExplodingInnerRadius( "z_exploding_inner_radius", "130", FCVAR_RELEASE );
+ConVar ZombieExplodingOuterRadius( "z_exploding_outer_radius", "200", FCVAR_RELEASE );
+ConVar ZombieExplodingForce("z_exploding_force", "5000", FCVAR_RELEASE );
 
 ConVar ZombieClawHitPitchMin("z_claw_hit_pitch_min","-20", FCVAR_CHEAT);
 ConVar ZombieClawHitPitchMax("z_claw_hit_pitch_max","20", FCVAR_CHEAT);
@@ -826,6 +830,11 @@ ConVar ZombieThrottleHitIntervalExpert( "z_throttle_hit_interval_expert", "1", F
 #define MAX_COMMON_DAMAGE_HARD			10.0
 #define MAX_COMMON_DAMAGE_IMPOSSIBLE	20.0
 
+extern ConVar z_apocalypse_tank_instant_kill;
+static ConVar z_apocalypse_special_damage_scale( "z_apocalypse_special_damage_scale", "1.25", FCVAR_RELEASE,
+	"Damage multiplier for attacks by special infected other than Tanks and Witches in Apocalypse.", true, 0.1f, true, 5.0f );
+static ConVar z_apocalypse_common_rear_scale( "z_apocalypse_common_rear_scale", "1.0", FCVAR_RELEASE,
+	"Common infected damage multiplier when striking a survivor from behind in Apocalypse.", true, 0.0f, true, 2.0f );
 ConVar ZombieHitFromBehindFactor( "z_hit_from_behind_factor", "0.5", FCVAR_CHEAT, "Damage multiplier if zombie hits Survivor from behind" );
 ConVar ZombieHitFromBehindCosine( "z_hit_from_behind_cosine", "0.0", FCVAR_CHEAT );
 
@@ -1088,6 +1097,7 @@ int GiveAutocomplete( const char *partial, char commands[ COMMAND_COMPLETION_MAX
 		index = g_MeleeWeaponInfoStore.GetNextIndex( index );
 	}		
 	
+	numMatches = SIWI_CompleteGive( commandName, partial, commands, numMatches );
 	// sort the commands so melee weapons don't always appear below the others
 	qsort( commands, numMatches, COMMAND_COMPLETION_ITEM_LENGTH, StringSortFunc );
 
@@ -1153,7 +1163,6 @@ void RemoveItems( const CCommand &args )
 	ForEachSurvivor( remove );
 }
 static ConCommand z_removeitems("z_removeitems", RemoveItems, "Removes all items from survivors", FCVAR_CHEAT );
-
 
 // we don't want to ship access to prototype upgrades
 //--------------------------------------------------------------------------------------------------------
@@ -1272,6 +1281,7 @@ CTerrorPlayer::CTerrorPlayer() : m_music( this )
 	, m_CallbackGSClientAchievementStatusResponse( this, &CTerrorPlayer::OnGSClientAchievementStatusResponse )
 #endif
 {
+	m_iSvSJoinedFaction = TEAM_UNASSIGNED;
 	m_flLegInjury = 0.0f;
 	m_flBurnInjury = 0.0f;
 	m_flArmInjury = 0.0f;
@@ -1343,6 +1353,8 @@ CTerrorPlayer::CTerrorPlayer() : m_music( this )
 
 	ResetClassSpawnSystem();	
 	m_zombieClass = NUM_ZOMBIE_CLASSES;
+	m_szSIWIInfectedName[0] = 0;
+	m_szSIWIPendingInfected[0] = 0;
 	m_randomizedClass = (ZombieClassType)RandomInt( FIRST_SPECIAL_ZOMBIE, LAST_SPECIAL_ZOMBIE );
 	m_survivorCharacter = INVALID_SURVIVOR_CHARACTER;
 	m_isGhost = false;
@@ -1839,7 +1851,8 @@ void CTerrorPlayer::PrecacheSurvivorModels( void )
 	}
 
 	ConVarRef forcedCast( "survivor_set_override", true );
-	if ( precache_all_survivors.GetBool() || ( forcedCast.IsValid() && forcedCast.GetInt() != 0 ) )
+	if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() || precache_all_survivors.GetBool() ||
+		 ( forcedCast.IsValid() && forcedCast.GetInt() != 0 ) )
 	{
 		iFirstSurvivor = FIRST_L4D2_SURVIVOR;
 		iNumSurvivors = NUM_SURVIVOR_CHARACTERS_INCL_L4D1;
@@ -1985,18 +1998,19 @@ void CTerrorPlayer::PlayerRunCommand( CUserCmd *ucmd, IMoveHelper *moveHelper )
 			OnIncapacitatedAttack();
 		}
 
-		ucmd->sidemove = ucmd->upmove = 0;
+		ucmd->upmove = 0;
 		if ( IsHangingFromLedge() && m_canLetGoOfLedge )
 		{
+			ucmd->forwardmove = ucmd->sidemove = 0;
 			ucmd->buttons &= ~(IN_FORWARD|IN_BACK|IN_USE|IN_MOVELEFT|IN_MOVERIGHT|IN_ATTACK2);// clear movement, except for jump
 		}
 		else
 		{
-			ucmd->buttons &= ~(IN_JUMP|IN_BACK|IN_USE|IN_MOVELEFT|IN_MOVERIGHT|IN_ATTACK2);// clear movement
+			ucmd->buttons &= ~(IN_JUMP|IN_USE|IN_ATTACK2);
 			if ( !CanCrawl() )
 			{
-				ucmd->buttons &= ~(IN_FORWARD);// clear forward movement
-				ucmd->forwardmove = 0;
+				ucmd->buttons &= ~(IN_FORWARD|IN_BACK|IN_MOVELEFT|IN_MOVERIGHT);
+				ucmd->forwardmove = ucmd->sidemove = 0;
 			}
 		}
 	}
@@ -2576,6 +2590,18 @@ void CTerrorPlayer::SetModelFromClass( void )
 	else if ( GetTeamNumber() == TEAM_ZOMBIE )
 	{
 		ZombieClassType zombieClass = GetClass();
+		if ( zombieClass == ZOMBIE_SIWI )
+		{
+			const SIWIInfectedDefinition *def = SIWI_FindInfectedDefinition( GetSIWIInfectedName() );
+			if ( def )
+			{
+				SetModel( def->model );
+				m_nSkin = 0;
+				return;
+			}
+			Warning( "SIWI: missing model definition for %s\n", GetSIWIInfectedName() );
+			return; // Never index a retail model list for a custom class.
+		}
 		if ( zombieClass == NUM_ZOMBIE_CLASSES )	// bots being added to the server are of type NUM_ZOMBIE_CLASSES
 		{
 			zombieClass = ZOMBIE_NORMAL;
@@ -3776,7 +3802,7 @@ void CTerrorPlayer::ChangeTeam( int newTeam )
 	int oldTeam = GetTeamNumber();
 	if ( oldTeam != newTeam )
 	{
-		CTerrorPlayer *pReplacingBot = ReplaceWithBot();
+		CTerrorPlayer *pReplacingBot = CTerrorGameRules::IsSurvivorsVsSurvivorsMode() ? NULL : ReplaceWithBot();
 
 		// 44371: We don't currently allow bot members on the zombie team, but player disconnects or team changes would add one here. 
 		if ( CTerrorGameRules::HasPlayerControlledZombies() && pReplacingBot && pReplacingBot->IsBot() && pReplacingBot->GetTeamNumber() == TEAM_ZOMBIE )
@@ -3797,6 +3823,8 @@ void CTerrorPlayer::ChangeTeam( int newTeam )
 	}
 
 	BaseClass::ChangeTeam( newTeam );
+	if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() && ( GetTeamNumber() == TEAM_SURVIVOR1 || GetTeamNumber() == TEAM_SURVIVOR2 ) )
+		m_iSvSJoinedFaction = GetTeamNumber();
 
 	if ( IsASurvivorTeam( oldTeam ) )
 	{
@@ -3814,7 +3842,8 @@ void CTerrorPlayer::ChangeTeam( int newTeam )
 	}
 
 	// Figure out which versus team we're on
-	if ( newTeam == TEAM_SURVIVOR || newTeam == TEAM_ZOMBIE )
+	if ( newTeam == TEAM_SURVIVOR || newTeam == TEAM_ZOMBIE ||
+		( newTeam == TEAM_SURVIVOR2 && CTerrorGameRules::IsSurvivorsVsSurvivorsMode() ) )
 	{
 		SetVersusTeam( TerrorGameRules()->GetVersusTeamFor(newTeam) );
 	}
@@ -3826,6 +3855,11 @@ void CTerrorPlayer::OnTeamChanged( int oldTeam )
 {
 	MEM_ALLOC_CREDIT();
 	gm_bChangingTeamFromZombie = ( oldTeam == TEAM_ZOMBIE && GetTeamNumber() != TEAM_ZOMBIE );
+	if ( gm_bChangingTeamFromZombie )
+	{
+		m_szSIWIInfectedName[0] = 0;
+		m_szSIWIPendingInfected[0] = 0;
+	}
 
 	// Award templates are team specific, so remake them whenever the team changes.
 	// Do this first, because PICKINGCLASS in this function is when we get spawned.  We need our templates
@@ -3844,7 +3878,14 @@ void CTerrorPlayer::OnTeamChanged( int oldTeam )
 
 	SetWantsToPlay( false ); // this will be explicitly set after the team change, if desired
 
-	if ( IsOnASurvivorTeam() && TerrorGameRules()->FPlayerCanRespawn( this ) )
+	if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() )
+	{
+		// Enter a dead observer state before the Director reserves a faction life.
+		State_Transition( STATE_OBSERVER_MODE );
+		GetMusic()->StopMusic( "all", 0.0f );
+		GetMusic()->Reset();
+	}
+	else if ( IsOnASurvivorTeam() && TerrorGameRules()->FPlayerCanRespawn( this ) )
 	{
 		Spawn();
 	}
@@ -3893,6 +3934,30 @@ bool CTerrorPlayer::AutoSelectTeam( void )
 
 	if ( !IsBot() )
 	{
+		if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() )
+		{
+			if ( IsOnASurvivorTeam() ) return true;
+			if ( m_iSvSJoinedFaction == TEAM_SURVIVOR1 || m_iSvSJoinedFaction == TEAM_SURVIVOR2 )
+			{
+				if ( TheDirector->CanSurvivorsVsSurvivorsJoin( m_iSvSJoinedFaction ) )
+					return HandleCommand_JoinTeam( m_iSvSJoinedFaction );
+				return HandleCommand_JoinTeam( TEAM_SPECTATOR );
+			}
+			int counts[2] = { 0, 0 };
+			for ( int i = 1; i <= gpGlobals->maxClients; ++i )
+			{
+				CTerrorPlayer *p = ToTerrorPlayer( UTIL_PlayerByIndex( i ) );
+				if ( p && p != this )
+				{
+					if ( p->GetTeamNumber() == TEAM_SURVIVOR1 ) ++counts[0];
+					else if ( p->GetTeamNumber() == TEAM_SURVIVOR2 ) ++counts[1];
+				}
+			}
+			const bool canJoin1 = TheDirector->CanSurvivorsVsSurvivorsJoin( TEAM_SURVIVOR1 );
+			const bool canJoin2 = TheDirector->CanSurvivorsVsSurvivorsJoin( TEAM_SURVIVOR2 );
+			if ( !canJoin1 && !canJoin2 ) return HandleCommand_JoinTeam( TEAM_SPECTATOR );
+			return HandleCommand_JoinTeam( canJoin1 && ( !canJoin2 || counts[0] <= counts[1] ) ? TEAM_SURVIVOR1 : TEAM_SURVIVOR2 );
+		}
 		UTIL_LogPrintf( "Human player %s auto-selecting team\n", GetPlayerName() );
 		if ( TheDirector->IsTeamFull ( TEAM_SURVIVOR, CDirector::ALL_PLAYERS ) )
 		{
@@ -3935,6 +4000,9 @@ public:
 // Picks start spot, calls Spawn(), etc
 void CTerrorPlayer::RoundRespawn( void )
 {
+	const bool bSvS = CTerrorGameRules::IsSurvivorsVsSurvivorsMode();
+	const float flDeathTime = GetDeathTime();
+
 	ClearAllContexts();
 
 	// In co-op mode checkpoint stats should only be reset for each round, not each spawn
@@ -3946,6 +4014,116 @@ void CTerrorPlayer::RoundRespawn( void )
 	m_missionStartMusicPlayed = false;
 		
 	BaseClass::RoundRespawn();
+
+	if ( bSvS && IsOnASurvivorTeam() && IsAlive() )
+	{
+		// Keep the death model visible through the SvS death-camera handoff.
+		// If a faction respawns early, remove its old corpse once the 3s view window ends.
+		const float flCorpseCleanupDelay = MAX( 0.0f, flDeathTime + 3.0f - gpGlobals->curtime );
+		for ( int i = g_DeadSurvivors.Count() - 1; i >= 0; --i )
+		{
+			CSurvivorDeathModel *pDeathModel = g_DeadSurvivors[i];
+			if ( pDeathModel && !pDeathModel->IsMarkedForDeletion() && pDeathModel->IsOwnedBy( this ) )
+				pDeathModel->ScheduleRemoval( flCorpseCleanupDelay );
+		}
+
+		m_music.StopMusic( "all", 0.0f );
+		m_music.Reset();
+	}
+}
+
+
+//--------------------------------------------------------------------------------------------------------
+// The native PlayerDeathThink is installed directly by CBasePlayer::Event_Dying,
+// so replace that think only for SvS after preserving the native death setup.
+void CTerrorPlayer::Event_Dying( void )
+{
+	BaseClass::Event_Dying();
+	if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() && IsOnASurvivorTeam() )
+	{
+		SetThink( &CTerrorPlayer::PlayerDeathThink );
+		SetNextThink( gpGlobals->curtime + 0.1f );
+	}
+}
+
+
+//--------------------------------------------------------------------------------------------------------
+// SvS uses Director-owned tickets/respawns. Keep the death pose through the
+// client-side 2.76s fade window, then hand off to a same-faction observer.
+// Never run the base manual-respawn/forcerespawn path for this mode.
+void CTerrorPlayer::PlayerDeathThink( void )
+{
+	if ( !CTerrorGameRules::IsSurvivorsVsSurvivorsMode() || !IsOnASurvivorTeam() )
+	{
+		CBasePlayer::PlayerDeathThink();
+		return;
+	}
+
+	SetNextThink( gpGlobals->curtime + 0.1f );
+	const float flObserverHandoffTime = GetDeathTime() + 2.76f;
+
+	if ( GetFlags() & FL_ONGROUND )
+	{
+		const float flForward = GetAbsVelocity().Length() - 20.0f;
+		if ( flForward <= 0.0f )
+		{
+			SetAbsVelocity( vec3_origin );
+		}
+		else
+		{
+			Vector vecNewVelocity = GetAbsVelocity();
+			VectorNormalize( vecNewVelocity );
+			vecNewVelocity *= flForward;
+			SetAbsVelocity( vecNewVelocity );
+		}
+	}
+
+	if ( HasWeapons() )
+		PackDeadPlayerItems();
+
+	if ( GetModelIndex() && !IsSequenceFinished() && m_lifeState == LIFE_DYING )
+	{
+		StudioFrameAdvance();
+	}
+
+	// Keep advancing the death pose until it finishes or the fade reaches black.
+	// The latter is a hard cap so a long/missing sequence cannot miss the handoff.
+	if ( m_lifeState == LIFE_DYING &&
+		( !GetModelIndex() || IsSequenceFinished() || gpGlobals->curtime >= flObserverHandoffTime ) )
+	{
+		m_lifeState = LIFE_DEAD;
+		m_flDeathAnimTime = gpGlobals->curtime;
+	}
+
+	if ( m_lifeState == LIFE_DYING )
+	{
+		SetNextThink( MIN( gpGlobals->curtime + 0.1f, flObserverHandoffTime ) );
+		return;
+	}
+
+	StopAnimation();
+	AddEffects( EF_NOINTERP );
+	m_flPlaybackRate = 0.0f;
+
+	// Deathcam itself is an observer mode. Only stop this think after the
+	// player-state machine has actually entered normal observer mode.
+	if ( State_Get() == STATE_OBSERVER_MODE )
+	{
+		SetNextThink( TICK_NEVER_THINK );
+		return;
+	}
+
+	if ( gpGlobals->curtime < flObserverHandoffTime )
+	{
+		SetNextThink( MIN( gpGlobals->curtime + 0.1f, flObserverHandoffTime ) );
+		return;
+	}
+
+	// Use the native state transition so the deathcam, observer target and
+	// observer-state prethink all change together. IsValidObserverTarget keeps
+	// the target within this player's SvS faction.
+	State_Transition( STATE_OBSERVER_MODE );
+	SetNextThink( TICK_NEVER_THINK );
 }
 
 
@@ -4430,7 +4608,16 @@ void CTerrorPlayer::Spawn( void )
 			m_timeOfDeath = 0.0f;
 		}
 
-		if ( CTerrorGameRules::HasPlayerControlledZombies() && !IsBot() && !m_bBeingRelocated && g_ZombieClass != ZOMBIE_TANK )
+		const SIWIInfectedDefinition *siwiDef = SIWI_FindInfectedDefinition( m_szSIWIPendingInfected );
+		if ( !siwiDef && g_ZombieClass == ZOMBIE_SIWI && ( IsBot() || m_bBeingRelocated ) )
+			siwiDef = SIWI_FindInfectedDefinition( m_szSIWIInfectedName );
+		m_szSIWIPendingInfected[0] = 0;
+		if ( siwiDef && ( IsBot() || siwiDef->playable ) )
+		{
+			Q_strncpy( m_szSIWIInfectedName, siwiDef->classname, sizeof( m_szSIWIInfectedName ) );
+			g_ZombieClass = ZOMBIE_SIWI;
+		}
+		else if ( CTerrorGameRules::HasPlayerControlledZombies() && !IsBot() && !m_bBeingRelocated && g_ZombieClass != ZOMBIE_TANK )
 		{
 			//This will find our least played class that is also allowed to spawn.
 			m_zombieClass = 0;
@@ -4439,11 +4626,22 @@ void CTerrorPlayer::Spawn( void )
 			// Let the challenge mode override
 			g_ZombieClass = (ZombieClassType)TheDirector->GetChallengeMode()->ConvertZombieClass( g_ZombieClass );
 		}
+		else if ( g_ZombieClass == ZOMBIE_SIWI )
+		{
+			Warning( "SIWI: rejected stale spawn request for %s\n", GetPlayerName() );
+			if ( IsBot() )
+			{
+				engine->ServerCommand( UTIL_VarArgs( "kickid %d\n", GetUserID() ) );
+				return;
+			}
+			g_ZombieClass = (ZombieClassType)FindLeastPlayedZombieClass( true );
+		}
 
 		// assign the kind of zombie this is
 		SetClass( g_ZombieClass );
 		
-		m_classSpawnCount.Set( (int)g_ZombieClass, m_classSpawnCount[(int)g_ZombieClass] + 1 );
+		if ( GetClass() >= 0 && GetClass() < NUM_ZOMBIE_CLASSES )
+			m_classSpawnCount.Set( (int)GetClass(), m_classSpawnCount[(int)GetClass()] + 1 );
 
 		if ( !IsBot() && ZombiePlayerZombieDebug.GetBool() )
 		{
@@ -5480,9 +5678,22 @@ bool CTerrorPlayer::Weapon_CanUse( CBaseCombatWeapon *pBaseWeapon )
 {
 	CWeaponCSBase *pWeapon = dynamic_cast< CWeaponCSBase* >( pBaseWeapon );
 
-	if ( pWeapon )
-	{
-		if ( !CanUseWeapon( pWeapon->GetWeaponID() ) )
+	CTerrorWeapon *terrorWeapon = ToTerrorWeapon( pBaseWeapon );
+    const char *siwiName = terrorWeapon ? terrorWeapon->GetSIWIScriptName() : NULL;
+    if ( siwiName && SIWI_IsRegistered( siwiName ) )
+    {
+        // Like a script-defined melee weapon, the definition is the identity.
+        // Do not look up WEAPON_NONE in the retail weapon ID table.
+        const int team = terrorWeapon->GetCSWpnData().m_iTeam;
+        const int playerTeam = IsOnASurvivorTeam() ? TEAM_SURVIVOR : GetTeamNumber();
+        if ( team != TEAM_UNASSIGNED && team != playerTeam )
+            return false;
+        if ( SIWI_IsRegisteredClaw( siwiName ) && (playerTeam != TEAM_ZOMBIE || GetClass() != ZOMBIE_SIWI) )
+            return false;
+    }
+    else if ( pWeapon )
+    {
+        if ( !CanUseWeapon( pWeapon->GetWeaponID() ) )
 			return false;
 
 		UseType useType = GetUseTypeForWeapon( this, pWeapon->GetWeaponID(), pWeapon->m_iClip1, pWeapon->GetExtraAmmoCount(), NULL, pWeapon->IsWeaponUpgraded() );
@@ -6923,7 +7134,8 @@ int CTerrorPlayer::OnTakeDamage_Alive( const CTakeDamageInfo &baseInfo )
 	if ( baseInfo.GetAttacker() && !baseInfo.GetAttacker()->IsWorld() )
 	{
 		if ( ( IsOnASurvivorTeam() && attackerTeamNumber == TEAM_ZOMBIE ) ||
-			 ( GetTeamNumber() == TEAM_ZOMBIE && IsASurvivorTeam( attackerTeamNumber ) ) )
+			 ( GetTeamNumber() == TEAM_ZOMBIE && IsASurvivorTeam( attackerTeamNumber ) ) ||
+			 AreOpposingSurvivorTeams( GetTeamNumber(), attackerTeamNumber ) )
 		{
 			m_lastInjuredByEnemyTimer.Start();
 		}
@@ -6980,7 +7192,7 @@ int CTerrorPlayer::OnTakeDamage_Alive( const CTakeDamageInfo &baseInfo )
 
 				if ( DotProduct( myForward, to ) < ZombieHitFromBehindCosine.GetFloat() )
 				{
-					damageRatio = ZombieHitFromBehindFactor.GetFloat();
+					damageRatio = IsApocalypseDifficulty() ? z_apocalypse_common_rear_scale.GetFloat() : ZombieHitFromBehindFactor.GetFloat();
 				}
 
 				// Lower the amount of damage from infected while chainsawing
@@ -7000,6 +7212,12 @@ int CTerrorPlayer::OnTakeDamage_Alive( const CTakeDamageInfo &baseInfo )
 
 		info.SetDamage( adjustedDamage );
 	}
+
+	const CTerrorPlayer *specialAttacker = ToTerrorPlayer( attacker );
+	if ( IsApocalypseDifficulty() && IsOnASurvivorTeam() && specialAttacker &&
+	     attackerTeamNumber == TEAM_ZOMBIE && !specialAttacker->IsA( ZOMBIE_TANK ) &&
+	     !specialAttacker->IsA( ZOMBIE_WITCH ) )
+		info.ScaleDamage( z_apocalypse_special_damage_scale.GetFloat() );
 
 	bool bZombieAttacker = ( attackerTeamNumber == TEAM_ZOMBIE );
 
@@ -7174,7 +7392,8 @@ int CTerrorPlayer::OnTakeDamage_Alive( const CTakeDamageInfo &baseInfo )
 	// being hit while revived cancels the revive - not for ledge hangers (Unless a BOT is reviving me (sjb:bots))
 	if ( IsIncapacitated() && IsOnASurvivorTeam() && IsBeingRevived() && !IsHangingFromLedge() && !GetRevivingPlayer()->IsBot() ) 
 	{
-		if ( (info.GetDamageType() & DMG_DO_NOT_INTERRUPT) == 0 && info.GetDamageType() != DMG_POISON && (info.GetDamageType() & DMG_BURN) == 0 && (info.GetDamageType() & DMG_DROWN) == 0 && attacker && !IsASurvivorTeam( attacker->GetTeamNumber() ) )
+		if ( (info.GetDamageType() & DMG_DO_NOT_INTERRUPT) == 0 && info.GetDamageType() != DMG_POISON && (info.GetDamageType() & DMG_BURN) == 0 && (info.GetDamageType() & DMG_DROWN) == 0 && attacker && ( !IsASurvivorTeam( attacker->GetTeamNumber() ) ||
+			AreOpposingSurvivorTeams( GetTeamNumber(), attacker->GetTeamNumber() ) ) )
 		{
 			StopBeingRevived( true );
 		}
@@ -7525,7 +7744,7 @@ void CTerrorPlayer::Event_Killed( const CTakeDamageInfo &info )
 		    dynamic_cast<const CCharge *>( GetCustomAbility() ) : NULL;
 		const bool level = director_cinematic_charger_level.GetBool() && charge && charge->IsActive() && !GetCarryVictim();
 		const int damageType = info.GetDamageType();
-		const bool special = IsSpecialType( GetClass() ) || IsA( ZOMBIE_TANK );
+	const bool special = IsSpecialType( GetClass() ) || IsA( ZOMBIE_TANK ) || IsA( ZOMBIE_SIWI );
 		const bool headshot = director_cinematic_headshots.GetBool() && special &&
 		                      ( damageType & DMG_HEADSHOT ) && ( damageType & ( DMG_BULLET | DMG_BUCKSHOT ) ) &&
 		                      !( damageType & DMG_BLAST );
@@ -9760,6 +9979,7 @@ void CTerrorPlayer::OnTakeDamageInternal( CTakeDamageInfo& info )
 		{
 		case TEAM_SURVIVOR:
 		case TEAM_L4D1_SURVIVOR:
+		case TEAM_SURVIVOR2:
 			if ( IsAdrenalineActive() || IsJockeyVictim() || ( IsBot() && TheDirector->GetScriptedEventManager()->IsGauntletFinale() ) )
 				bSlowedByHit = false;
 			break;
@@ -10207,6 +10427,19 @@ bool CTerrorPlayer::AllowDamage( const CTakeDamageInfo& info )
 		( info.GetDamageType() & DMG_FORCE_INCAPACITATE ) )
 	{
 		bIncap = true;
+
+		// A lethal direct bottle impact is not a bleed-out or an incapacitation.
+		// This is reached only after normal FF, armor and health-buffer calculations.
+		if ( IsOnASurvivorTeam() && m_lastDamageHealth > 0 &&
+			info.GetInflictor() && FClassnameIs( info.GetInflictor(), "molotov_projectile" ) &&
+			( info.GetDamageType() & DMG_CLUB ) &&
+			flActualHealth + (int)GetHealthBuffer() - m_lastDamageHealth <= 0 )
+			bIncap = false;
+
+		if ( IsOnASurvivorTeam() && IsApocalypseDifficulty() && z_apocalypse_tank_instant_kill.GetBool() &&
+		     ( info.GetDamageType() & DMG_CLUB ) && info.GetInflictor() &&
+		     FClassnameIs( info.GetInflictor(), "weapon_tank_claw" ) )
+			bIncap = false;
 
 		// Witches kill outright on IMPOSSIBLE & Realism mode (but not in EASY MODE)
 		if ( GetDifficulty() == DIFFICULTY_IMPOSSIBLE || (ZombieWitchAlwaysKills.GetBool() && GetDifficulty() != DIFFICULTY_EASY) )
@@ -10671,7 +10904,16 @@ float CTerrorPlayer::GetFriendlyFireScale( const CTakeDamageInfo &info ) const
 	float scale = 1.0f;
 
 	CBaseEntity *attacker = info.GetAttacker();
-    const CBaseEntity *inflictor = info.GetInflictor();
+    CBaseEntity *inflictor = info.GetInflictor();
+    const bool bSvS = CTerrorGameRules::IsSurvivorsVsSurvivorsMode();
+    const bool bLaunchFaction = inflictor && ( info.GetDamageCustom() == TERROR_DMG_CUSTOM_GRENADELAUNCHER ||
+        ( bSvS && ( FClassnameIs( inflictor, "molotov_projectile" ) || FClassnameIs( inflictor, "inferno" ) || FClassnameIs( inflictor, "pipe_bomb_projectile" ) ) && IsASurvivorTeam( inflictor->GetTeamNumber() ) ) );
+    const CBaseEntity *damageTeamSource = bLaunchFaction ? inflictor : attacker;
+    if ( damageTeamSource && AreOpposingSurvivorTeams( GetTeamNumber(), damageTeamSource->GetTeamNumber() ) )
+        return 1.0f;
+    if ( bSvS && attacker != this && damageTeamSource &&
+         IsOnASurvivorTeam() && damageTeamSource->GetTeamNumber() == GetTeamNumber() )
+        return svs_friendly_fire.GetFloat();
     // TLS 2020-09-24: grenade projectile already records its launch team.
     // Use it for FF even if the original thrower has changed teams.
     const bool bSurvivorGrenade = info.GetDamageCustom() == TERROR_DMG_CUSTOM_GRENADELAUNCHER &&
@@ -11554,6 +11796,7 @@ void CTerrorPlayer::TakeOverZombieBot( CTerrorPlayer *zombieBot )
 //--------------------------------------------------------------------------------------------------------
 CTerrorPlayer *CTerrorPlayer::ReplaceWithBot( bool allowReplacingBots )
 {
+	if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() ) return NULL;
 	if ( IsBot() && !allowReplacingBots )
 		return NULL;
 
@@ -11697,6 +11940,16 @@ bool CTerrorPlayer::ClientCommand( const CCommand &args )
 {
 	const char *pcmd = args[0];
 
+	if ( FStrEq( pcmd, "siwi_ability" ) )
+	{
+		if ( args.ArgC() == 2 && GetTeamNumber() == TEAM_ZOMBIE && GetClass() == ZOMBIE_SIWI && IsAlive() )
+		{
+			CSIWIInfectedAbility *power = dynamic_cast<CSIWIInfectedAbility *>( GetCustomAbility() );
+			if ( power ) power->SelectPower( args[1] );
+		}
+		return true;
+	}
+
 	if ( FStrEq( pcmd, "activitylist" ) )
 	{
 		if ( !sv_cheats->GetBool() )
@@ -11781,7 +12034,38 @@ bool CTerrorPlayer::ClientCommand( const CCommand &args )
 		return true;
 	}
 
-	// Bots mimic our client commands.
+	// Debug command: revive this dead survivor through the native defibrillator path.
+	if ( FStrEq( pcmd, "defib" ) )
+	{
+		if ( !sv_cheats->GetBool() || IsBot() )
+			return true;
+
+		if ( !IsAlive() && IsOnASurvivorTeam() && !CTerrorGameRules::IsSurvivorsVsSurvivorsMode() )
+			ScriptReviveByDefibrillator();
+
+		return true;
+	}
+
+	// Debug command: force the existing active survivor ragdoll state immediately.
+	if ( FStrEq( pcmd, "ragdollme" ) )
+	{
+		if ( !sv_cheats->GetBool() || !survivor_active_ragdoll.GetBool() || IsBot() )
+			return true;
+
+		if ( !IsAlive() || !IsOnASurvivorTeam() || HasSurvivorFallBody() )
+			return true;
+
+		// Reuse the normal PostThink creation/ownership path instead of creating
+		// a second ragdoll implementation just for this test command.
+		m_bSurvivorIncapFallPending = true;
+		UpdateSurvivorFallBody();
+		if ( !HasSurvivorFallBody() )
+			m_bSurvivorIncapFallPending = false;
+
+		return true;
+	}
+
+	// Bots mimic our client commands, but not local debug self-test commands.
 	if ( abs(bot_mimic.GetInt()) == entindex() && !IsBot() && sv_cheats->GetBool() && V_stristr( pcmd, "spec" ) == NULL )
 	{
 		for ( int i=1; i <= gpGlobals->maxClients; i++ )
@@ -11890,11 +12174,20 @@ bool CTerrorPlayer::ClientCommand( const CCommand &args )
 			m_flLastMovement = gpGlobals->curtime;
 
 			static ConVarRef sv_cheats( "sv_cheats" );
-			if ( GetTeamSwitchRule() != SWITCH_ALLOWED && !sv_cheats.GetBool() )
+			if ( !CTerrorGameRules::IsSurvivorsVsSurvivorsMode() && GetTeamSwitchRule() != SWITCH_ALLOWED && !sv_cheats.GetBool() )
 				return true;
 
 			const char *teamName = args[1];
 			int iTeam = atoi( teamName );
+			if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() )
+			{
+				if ( FStrEq( teamName, "Survivor" ) || FStrEq( teamName, "Survivor1" ) ) iTeam = TEAM_SURVIVOR1;
+				else if ( FStrEq( teamName, "Infected" ) || FStrEq( teamName, "Survivor2" ) || iTeam == TEAM_ZOMBIE ) iTeam = TEAM_SURVIVOR2;
+				else if ( FStrEq( teamName, "Spectator" ) ) iTeam = TEAM_SPECTATOR;
+				if ( iTeam == TEAM_SURVIVOR1 || iTeam == TEAM_SURVIVOR2 || iTeam == TEAM_SPECTATOR )
+					HandleCommand_JoinTeam( iTeam );
+				return true;
+			}
 			if ( iTeam == 0 )
 			{
 				if ( FStrEq( teamName, "Survivor" ) )
@@ -13222,6 +13515,18 @@ void CTerrorPlayer::SetDesiredCharacter( SurvivorCharacterType character )
  */
 bool CTerrorPlayer::HandleCommand_JoinTeam( int team, SurvivorCharacterType character /* = INVALID_SURVIVOR_CHARACTER */, bool ignoreTeamLimit /* = false */ )
 {
+	if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() )
+	{
+		if ( team == TEAM_ZOMBIE && !IsBot() ) team = TEAM_SURVIVOR2;
+		if ( team == TEAM_SURVIVOR1 || team == TEAM_SURVIVOR2 )
+		{
+			if ( GetTeamNumber() == team ) return true;
+			if ( IsOnASurvivorTeam() || ( m_iSvSJoinedFaction != TEAM_UNASSIGNED && m_iSvSJoinedFaction != team ) ) return false;
+			if ( !TheDirector->CanSurvivorsVsSurvivorsJoin( team ) ) return false;
+		}
+		else if ( team != TEAM_SPECTATOR && !( team == TEAM_ZOMBIE && IsBot() ) ) return false;
+	}
+	else if ( team == TEAM_SURVIVOR2 ) return false;
 	// pcarter - Player asked to join the team they're already on.  If we
 	//           don't early out here, they may switch teams unintentionally.
 	if( GetTeamNumber() == team )
@@ -13247,7 +13552,7 @@ bool CTerrorPlayer::HandleCommand_JoinTeam( int team, SurvivorCharacterType char
             return false;
     }
 
-	if ( !TheTerrorNavMesh()->IsFlowValid() )
+	if ( !CTerrorGameRules::IsSurvivorsVsSurvivorsMode() && !TheTerrorNavMesh()->IsFlowValid() )
 	{
 		// flow is broken - make sure everyone knows it
 		const char *errorMsg = "ERROR: FLOW IS BROKEN - DIRECTOR CANNOT POPULATE WORLD";
@@ -13260,7 +13565,7 @@ bool CTerrorPlayer::HandleCommand_JoinTeam( int team, SurvivorCharacterType char
 
 	bool wantsToPlay = false;
 
-	if ( ( team == TEAM_SURVIVOR || team == TEAM_ZOMBIE ) && !ignoreTeamLimit )
+	if ( ( team == TEAM_SURVIVOR || team == TEAM_ZOMBIE ) && !ignoreTeamLimit && !CTerrorGameRules::IsSurvivorsVsSurvivorsMode() )
 	{
 		if ( ZombieRestrictTeamChange.GetBool() )
 		{
@@ -16855,6 +17160,7 @@ void CTerrorPlayer::StartDragging( CTerrorPlayer *toBeDragged )
 		IsIncapacitated() || IsDominatedBySpecialInfected() || IsPerformingAction() ||
 		!GetGroundEntity() || GetMoveType() != MOVETYPE_WALK ||
 		!toBeDragged->IsAlive() || !toBeDragged->IsOnASurvivorTeam() ||
+		AreOpposingSurvivorTeams( GetTeamNumber(), toBeDragged->GetTeamNumber() ) ||
 		!toBeDragged->IsIncapacitatedOnGround() || !toBeDragged->GetGroundEntity() ||
 		toBeDragged->IsDominatedBySpecialInfected() || toBeDragged->IsBeingDragged() ||
 		( toBeDragged->GetAbsOrigin() - GetAbsOrigin() ).LengthSqr() > Square( 96.0f ) )
@@ -16971,7 +17277,8 @@ void CTerrorPlayer::StopBeingDragged( void )
 void CTerrorPlayer::StartReviving( CTerrorPlayer *reviveTarget )
 {
 	if ( !reviveTarget || !IsAlive() || !IsOnASurvivorTeam() ||
-		!reviveTarget->IsAlive() || !reviveTarget->IsOnASurvivorTeam() )
+		!reviveTarget->IsAlive() || !reviveTarget->IsOnASurvivorTeam() ||
+		AreOpposingSurvivorTeams( GetTeamNumber(), reviveTarget->GetTeamNumber() ) )
 		return; // Hayasaka890
 	// Keep the explicit self-revive path and ledge/elevator handling.
 	if ( reviveTarget != this && ( IsIncapacitated() || IsDominatedBySpecialInfected() ||
@@ -17178,6 +17485,7 @@ ConVar defibrillator_return_to_life_time( "defibrillator_return_to_life_time", "
 //--------------------------------------------------------------------------------------------------------
 void CTerrorPlayer::OnRevivedByDefibrillator( CTerrorPlayer *pSavior, CSurvivorDeathModel *pDeathModel )
 {
+	if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() ) return; // Director owns all SvS respawns.
 	// Hayasaka890: verify exact corpse identity even for script callers.
 	if ( !pSavior || !pDeathModel || pDeathModel->IsMarkedForDeletion() ||
 		pDeathModel->GetPlayer() != this || IsAlive() || !IsOnASurvivorTeam() )
@@ -17823,6 +18131,12 @@ void CTerrorPlayer::OnRevived( void )
 	}
 
 	DoAnimationEvent( PLAYERANIMEVENT_REVIVE_END );
+
+	if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() && IsOnASurvivorTeam() )
+	{
+		m_music.StopMusic( "all", 0.0f );
+		m_music.Reset();
+	}
 }
 
 
@@ -17889,7 +18203,8 @@ void CTerrorPlayer::OnLadderMount( void )
 	StopTrackedSound( "Player.Fall" );
 	ClearUseEntity();
 	SetPushEntity( NULL );
-	if ( IsOnASurvivorTeam() && GetActiveWeapon() != NULL )
+	extern ConVar survivor_can_use_weapons_in_ladder;
+	if ( IsOnASurvivorTeam() && GetActiveWeapon() != NULL && !survivor_can_use_weapons_in_ladder.GetBool() )
 	{
 		GetActiveWeapon()->Holster();
 	}
@@ -17899,9 +18214,11 @@ void CTerrorPlayer::OnLadderMount( void )
 //--------------------------------------------------------------------------------------------------------
 void CTerrorPlayer::OnLadderDismount( void )
 {
+	extern ConVar survivor_can_use_weapons_in_ladder;
 	if ( IsOnASurvivorTeam() && GetActiveWeapon() != NULL )
 	{
-		GetActiveWeapon()->Deploy();
+		if ( !survivor_can_use_weapons_in_ladder.GetBool() || !GetActiveWeapon()->IsWeaponVisible() )
+			GetActiveWeapon()->Deploy();
 		if ( IsIncapacitated() )
 		{
 			if ( HasSecondaryWeapon() )
@@ -17954,6 +18271,11 @@ void CTerrorPlayer::Fling( const Vector &force, PlayerAnimEvent_t event, CBaseCo
  */
 const char *CTerrorPlayer::GetClassString( void ) const
 {
+	if ( GetClass() == ZOMBIE_SIWI )
+	{
+		const SIWIInfectedDefinition *def = SIWI_FindInfectedDefinition( GetSIWIInfectedName() );
+		if ( def ) return def->displayName;
+	}
 	return ZombieClassName( GetClass() );
 }
 
@@ -17991,6 +18313,14 @@ void CTerrorPlayer::SetPreSpawnClass( ZombieClassType newClass )
 	m_zombieClass = newClass;
 }
 
+bool CTerrorPlayer::SetSIWIInfectedForSpawn( const char *definition )
+{
+	const SIWIInfectedDefinition *def = SIWI_FindInfectedDefinition( definition );
+	if ( !def ) return false;
+	Q_strncpy( m_szSIWIPendingInfected, def->classname, sizeof( m_szSIWIPendingInfected ) );
+	return true;
+}
+
 
 //--------------------------------------------------------------------------------------------------------
 void CTerrorPlayer::SetClass( ZombieClassType newClass )
@@ -18000,6 +18330,16 @@ void CTerrorPlayer::SetClass( ZombieClassType newClass )
 	// Class is the type of zombie you are.  It means nothing to survivors.  Maybe survivors will eventually use the CS Class system for skins
 	if ( GetTeamNumber() != TEAM_ZOMBIE )
 		return;
+
+	const SIWIInfectedDefinition *siwiDef = newClass == ZOMBIE_SIWI ?
+		SIWI_FindInfectedDefinition( GetSIWIInfectedName() ) : NULL;
+	if ( newClass == ZOMBIE_SIWI && !siwiDef )
+	{
+		Warning( "SIWI: refused SetClass without a registered definition\n" );
+		return;
+	}
+	if ( newClass != ZOMBIE_SIWI )
+		m_szSIWIInfectedName[0] = 0;
 
 	if ( ++s_zombieID > 1024 )
 	{
@@ -18028,6 +18368,11 @@ void CTerrorPlayer::SetClass( ZombieClassType newClass )
 	//TODO: most of this switch statement is redundant...
 	switch( newClass )
 	{
+	case ZOMBIE_SIWI:
+		m_iHealth = siwiDef->health;
+		m_iMaxHealth = siwiDef->health;
+		GiveNamedItem( siwiDef->claw );
+		break;
 	case ZOMBIE_BOOMER:
 		{
 			m_iHealth = ZombieExplodingHealth.GetFloat();
@@ -18149,7 +18494,8 @@ void CTerrorPlayer::SetCharacter( SurvivorCharacterType character )
 
 		if ( m_survivorCharacter >= NUM_SURVIVOR_CHARACTERS && m_survivorCharacter < NUM_SURVIVOR_CHARACTERS_INCL_L4D1 )
 		{
-			Assert( GetTeamNumber() == TEAM_L4D1_SURVIVOR );
+			Assert( GetTeamNumber() == TEAM_L4D1_SURVIVOR ||
+				( GetTeamNumber() == TEAM_SURVIVOR2 && CTerrorGameRules::IsSurvivorsVsSurvivorsMode() ) );
 		}
 
 		// set SurvivorBot names
@@ -18243,7 +18589,7 @@ void CTerrorPlayer::AbortZombie( void )
 	// kill me (to free up the class)
 	CullZombie();
 
-	if ( isGhost )
+	if ( isGhost || zombieClass == ZOMBIE_SIWI )
 		return;
 
 	ReplacementPZScan scan;
@@ -19163,8 +19509,14 @@ void CTerrorPlayer::StopSurvivorFallBody( bool recover )
 		if ( GetMoveType() == MOVETYPE_NONE && IsAlive() && !IsObserver() )
 			SetMoveType( MOVETYPE_WALK );
 		m_Local.m_flFallVelocity = 0.0f;
-		if ( recover && IsAlive() && !IsIncapacitated() && m_knockdownReason != KNOCKDOWN_NONE )
-			m_knockdownTimer.Start();
+		if ( recover && IsAlive() && !IsIncapacitated() && !IsDominatedBySpecialInfected() && !IsHangingFromLedge() )
+		{
+			// The old tank/charger animation may have finished while the physical body was visible.
+			// Re-enter the native ground-to-standing animation state; no hunter attack is created.
+			m_PlayerAnimState->ClearAnimationState();
+			OnKnockedDown( KNOCKDOWN_POUNCE );
+			DoAnimationEvent( PLAYERANIMEVENT_POUNCEDON );
+		}
 	}
 }
 
@@ -21779,6 +22131,13 @@ bool CTerrorPlayer::IsValidObserverTarget( CBaseEntity * target )
 	if ( target == NULL )
 		return false;
 
+	// During SvS, assigned players may only follow entities from their own faction.
+	// Apply this before the transitioning-player exception and the special-infected rules.
+	if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() &&
+		GetTeamNumber() != TEAM_UNASSIGNED && GetTeamNumber() != TEAM_SPECTATOR &&
+		target->GetTeamNumber() != GetTeamNumber() )
+		return false;
+
 	if ( !target->IsPlayer() )
 	{
 		if ( dynamic_cast< CTransitioningPlayer * >(target) != NULL )
@@ -21790,6 +22149,8 @@ bool CTerrorPlayer::IsValidObserverTarget( CBaseEntity * target )
 	}
 
 	CTerrorPlayer *player = ToTerrorPlayer( target );
+	if ( !player ) return false;
+	if ( AreOpposingSurvivorTeams( GetTeamNumber(), player->GetTeamNumber() ) ) return false;
 
 	if( player == this )
 		return false; // We can't observe ourselves.
@@ -22914,6 +23275,7 @@ BEGIN_DATADESC( CSurvivorDeathModel )
 
 	DEFINE_FIELD( m_hCorpseRagdoll, FIELD_EHANDLE ),
 	DEFINE_THINKFUNC( CorpseThink ),
+	DEFINE_THINKFUNC( RemoveThink ),
 	DEFINE_INPUTFUNC( FIELD_VOID, "Shock", InputShock ),	
 
 END_DATADESC()
@@ -22991,6 +23353,22 @@ void CSurvivorDeathModel::CorpseThink()
 			SetAbsOrigin( tr.fraction < 1.0f ? tr.endpos : origin );
 	}
 	SetContextThink( &CSurvivorDeathModel::CorpseThink, gpGlobals->curtime + 0.05f, "SurvivorCorpse" );
+}
+
+void CSurvivorDeathModel::ScheduleRemoval( float delay )
+{
+	if ( delay <= 0.0f )
+	{
+		UTIL_Remove( this );
+		return;
+	}
+
+	SetContextThink( &CSurvivorDeathModel::RemoveThink, gpGlobals->curtime + delay, "SvSRespawnCleanup" );
+}
+
+void CSurvivorDeathModel::RemoveThink()
+{
+	UTIL_Remove( this );
 }
 
 void CSurvivorDeathModel::UpdateOnRemove()

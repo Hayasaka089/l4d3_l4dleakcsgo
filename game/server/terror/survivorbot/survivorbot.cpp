@@ -40,6 +40,7 @@
 
 #include "director_scriptedevents.h"
 #include "director_scavenge.h"
+#include "director_survivorvssurvivor.h"
 
 #include "terrorammodef.h"
 
@@ -2430,7 +2431,12 @@ bool SurvivorBot::IsEnemy( const CBaseCombatCharacter *them ) const
 	if ( them == NULL )
 		return false;
 
-	if ( IsASurvivorTeam( them->GetTeamNumber() ) && IsASurvivorTeam( GetEntity()->GetTeamNumber() ) )
+	const int myTeam = GetTeamNumber();
+	const int theirTeam = them->GetTeamNumber();
+	if ( AreOpposingSurvivorTeams( myTeam, theirTeam ) )
+		return TheDirector->GetSurvivorVsSurvivorMode()->IsRoundActive();
+
+	if ( IsASurvivorTeam( theirTeam ) && IsASurvivorTeam( myTeam ) )
 		return false;
 
 	return BaseClass::IsEnemy( them );

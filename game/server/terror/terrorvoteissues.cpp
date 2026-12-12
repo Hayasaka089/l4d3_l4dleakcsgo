@@ -103,7 +103,7 @@ bool CBaseTerrorIssue::CanCallVote(int entIndex, const char *details, char error
 }
 
 //-----------------------------------------------------------------------------
-ConVar sv_vote_issue_change_difficulty_allowed("sv_vote_issue_change_difficulty_allowed","1",0,"Can people hold votes to change the difficulty?");
+ConVar sv_vote_issue_change_difficulty_allowed("sv_vote_issue_change_difficulty_allowed","1",FCVAR_RELEASE,"Can people hold votes to change the difficulty?");
 void CChangeDifficultyIssue::ExecuteCommand()
 {
 	static ConVarRef ZombieDifficulty( "z_difficulty" );
@@ -126,13 +126,13 @@ bool CChangeDifficultyIssue::CanCallVote(int entIndex, const char *details, char
 		return false;
 	}
 
-	if ( !FStrEq( "Impossible", details ) && !FStrEq( "Normal", details ) && !FStrEq( "Hard", details ) && !FStrEq( "Easy", details ) )
+	if ( !FStrEq( "Impossible", details ) && !FStrEq( "Normal", details ) && !FStrEq( "Hard", details ) && !FStrEq( "Easy", details ) && !FStrEq( "Apocalypse", details ) )
 	{
-		Q_strncpy(errorString, "Needs arg of Easy, Normal, Hard, or Impossible.", MAX_CREATE_ERROR_STRING);
+		Q_strncpy(errorString, "Needs arg of Easy, Normal, Hard, Impossible, or Apocalypse.", MAX_CREATE_ERROR_STRING);
 		return false;
 	}
 
-	if( FStrEq( details, GetDifficultyString( GetDifficulty() ) ) )
+	if( FStrEq( details, GetDifficultyString( GetSelectedDifficulty() ) ) )
 	{
 		Q_snprintf(errorString, MAX_CREATE_ERROR_STRING, "Difficulty is already %s.", details);
 		return false;
@@ -158,6 +158,10 @@ const char *CChangeDifficultyIssue::GetDetailsString()
 	else if ( !Q_strcmp( m_detailsString, "Impossible" ) )
 	{
 		return "#L4D_DifficultyImpossible";
+	}
+	else if ( !Q_strcmp( m_detailsString, "Apocalypse" ) )
+	{
+		return "#L4D_DifficultyApocalypse";
 	}
 	return "";
 }
@@ -192,7 +196,7 @@ void CChangeDifficultyIssue::ListIssueDetails( CBasePlayer *forWhom )
 }
 
 //-----------------------------------------------------------------------------
-ConVar sv_vote_issue_restart_game_allowed("sv_vote_issue_restart_game_allowed","1",0,"Can people hold votes to restart the game?");
+ConVar sv_vote_issue_restart_game_allowed("sv_vote_issue_restart_game_allowed","1",FCVAR_RELEASE,"Can people hold votes to restart the game?");
 void CRestartGameIssue::ExecuteCommand()
 {
 	if ( CTerrorGameRules::IsSurvivalMode() )
@@ -316,9 +320,9 @@ void CReturnToLobbyIssue::ListIssueDetails( CBasePlayer *forWhom )
 }
 
 //-----------------------------------------------------------------------------
-ConVar sv_vote_issue_kick_allowed("sv_vote_issue_kick_allowed","1",0,"Can people hold votes to kick players from the server?");
+ConVar sv_vote_issue_kick_allowed("sv_vote_issue_kick_allowed","1",FCVAR_RELEASE,"Can people hold votes to kick players from the server?");
 
-ConVar sv_vote_kick_ban_duration("sv_vote_kick_ban_duration", "5", 0, "How long should a kick vote ban someone from the server? (in minutes)");
+ConVar sv_vote_kick_ban_duration("sv_vote_kick_ban_duration", "5", FCVAR_RELEASE, "How long should a kick vote ban someone from the server? (in minutes)");
 
 void CKickIssue::ExecuteCommand()
 {
@@ -522,7 +526,7 @@ void CKickIssue::ListIssueDetails( CBasePlayer *forWhom )
 }
 
 //-----------------------------------------------------------------------------
-ConVar sv_vote_issue_change_mission_allowed("sv_vote_issue_change_mission_allowed","1",0,"Can people hold votes to change missions?");
+ConVar sv_vote_issue_change_mission_allowed("sv_vote_issue_change_mission_allowed","1",FCVAR_RELEASE,"Can people hold votes to change missions?");
 void CChangeMissionIssue::ExecuteCommand()
 {
 	TheDirector->OnChangeMissionVote( m_detailsString );

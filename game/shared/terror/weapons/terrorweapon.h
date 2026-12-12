@@ -13,6 +13,7 @@
 #include "weapon_csbase.h"
 #include "util_shared.h"
 #include "utlmap.h"
+#include "../SIWIManager/siwi_info.h"
 
 #if defined( CLIENT_DLL )
 	#define CTerrorWeapon C_TerrorWeapon
@@ -32,6 +33,7 @@ class CTerrorWeaponInfo : public CCSWeaponInfo
 public:
 	DECLARE_CLASS_GAMEROOT( CTerrorWeaponInfo, CCSWeaponInfo );
 
+	SIWIInfo_t m_SIWI;
 	CTerrorWeaponInfo();
 	virtual ~CTerrorWeaponInfo();
 
@@ -46,6 +48,7 @@ public:
 	float GetHorizontalPunchDirChance( void ) const;
 	void GetRecoilOffsets( int mode, int index, bool fullAuto, float &angle, float &magnitude ) const;
 	float GetRecoilScale( bool inAir, bool ducked, bool moving, bool incapacitated, bool zoomed ) const;
+	int GetMagazineCount() const { return m_iMagazineCount; }
 	float GetSpreadPerShot( void ) const;
 	float GetMaxSpread( void ) const;
 	float GetSpreadDecay( void ) const;
@@ -89,6 +92,7 @@ private:
 	float m_horizontalPunch;
 	float m_horizontalPunchDirChance;
 	int m_iRecoilSeed;
+	int m_iMagazineCount; // -1 inherits ammo_magazine_count; otherwise spare clip equivalents.
 	float m_fRecoilAngle[2];
 	float m_fRecoilAngleVariance[2];
 	float m_fRecoilMagnitude[2];
@@ -152,6 +156,7 @@ public:
 #endif
 
 	CTerrorWeapon();
+	virtual const char *GetSIWIScriptName() const { return NULL; }
 
 	CTerrorWeaponInfo const	&GetTerrorWeaponData( void ) const;
 	virtual const char *GetViewModel( int viewmodelindex = 0 ) const;
@@ -241,6 +246,12 @@ public:
 #endif
 
 	virtual Activity WeaponTranslateMainActivity( Activity actDesired );
+    virtual Activity GetWeaponFireActivity( PlayerAnimEvent_t animEvent, Activity mainActivity ) OVERRIDE;
+    virtual Activity GetWeaponReloadActivity( PlayerAnimEvent_t animEvent, Activity mainActivity ) OVERRIDE;
+    virtual Activity GetWeaponDeployActivity( PlayerAnimEvent_t animEvent, Activity mainActivity ) OVERRIDE;
+    Activity ResolveSIWIAnimation( const char *group, const char *key, Activity fallback ) const;
+    const SIWIInfo_t *GetSIWIAnimationInfo() const;
+    const char *GetSIWIAnimationProfile() const;
 
 	//-----------------------------------------------------------------------------
 	virtual Activity CalcViewmodelLayerActivity( Activity vmActivity ) const;

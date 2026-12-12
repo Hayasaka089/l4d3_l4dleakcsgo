@@ -86,7 +86,7 @@ bool CHudLocalPlayerDisplay::ShouldDraw( void )
 
 	if ( UseTerrorClassicSurvivorCards() &&
 	     ( gameui_ingame_menu_active.GetBool() || !localPlayer->IsAlive() ||
-	       localPlayer->GetTeamNumber() != TEAM_SURVIVOR ) )
+	       !localPlayer->IsOnASurvivorTeam() ) )
 		return false;
 
 	int displayTeam = localPlayer->GetTeamNumber();
@@ -94,7 +94,7 @@ bool CHudLocalPlayerDisplay::ShouldDraw( void )
 	{
 		displayTeam = localOrSpectatedPlayer->GetTeamNumber();
 	}
-	if ( displayTeam != TEAM_SURVIVOR && displayTeam != TEAM_ZOMBIE )
+	if ( displayTeam != TEAM_SURVIVOR && displayTeam != TEAM_SURVIVOR2 && displayTeam != TEAM_ZOMBIE )
 	{
 		displayTeam = TEAM_SURVIVOR;
 	}

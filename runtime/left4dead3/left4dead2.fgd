@@ -115,6 +115,8 @@
 	fov(float) : "Field of view" : "90" : "Player FOV (if Set FOV spawnflag is set)"
 	fov_rate(float) : "Seconds to reach FOV target" : "1.0" : "Amount of time it should take to reach the specified FOV"
 
+	interp_time(float) : "Seconds to reach first-person view" : "1.0" : "Duration of the camera transition when StartMovement is received."
+
 	spawnflags(flags) =
 	[
 		1: "Disable when move finished" : 1
@@ -125,6 +127,8 @@
 	input Enable(string) : "Enable the point_viewcontrol, and start controlling the player's view. Pass a survivor name to control that survivor's view.(ie '!zoey')"
 	input Disable(void) : "Disable the point_viewcontrol, and stop controlling the player's view."
 	input StartMovement(void) : "Start the movement to first-person view."
+
+	output OnMovementFinished(void) : "Fired when movement to first-person view completes. The controlled survivor is the activator."
 ]
 
 @PointClass base(Targetname,Angles,Parentname) studioprop("models/editor/camera.mdl") = point_deathfall_camera : 
@@ -591,7 +595,7 @@
 	HealthCount(integer) : "Number of pain pills" : 1 : "Number of pain pills/first aid kits inside (1-4)"
 ]
 
-@PointClass base(Targetname, Angles, Parentname) color(255 100 100) studio("models/survivors/survivor_coach.mdl") = info_survivor_position : "A point where survivors are placed when escaping the finale"
+@BaseClass base(Targetname, Angles, Parentname) = SurvivorPositionBase
 [
 	Order(integer) : "Order" : 1 : "Index of spot based on order people got on board. (1-4)"
 	SurvivorName(string) : "Survivor Name" : "" : "Force this survivor to use this position (Zoey, Louis, etc.)"
@@ -606,6 +610,22 @@
 
 	// Inputs
 	input SetViewControl(string) : "If a survivor is assigned to this position, set his view to a point_viewcontrol"
+]
+
+@PointClass base(SurvivorPositionBase) color(255 100 100) studio("models/survivors/survivor_coach.mdl") = info_survivor_position : "A point where survivors are placed when escaping the finale"
+[
+]
+
+@PointClass base(SurvivorPositionBase) color(255 85 85) studio("models/survivors/survivor_coach.mdl") = info_survivor1_start : "SvS red faction start position. Place four distinct points on clear walkable ground. Leave SurvivorName empty for randomized assignment."
+[
+	GameMode(string) : "Game Mode" : "survivorsvssurvivors" : "Native SvS faction start."
+	output OnInitialSpawn(void) : "Fires when a player first spawns here this round (at most once per marker per round). The player is the activator. Optional cinematic I/O."
+]
+
+@PointClass base(SurvivorPositionBase) color(85 160 255) studio("models/survivors/survivor_coach.mdl") = info_survivor2_start : "SvS blue faction start position. Place four distinct points on clear walkable ground. Leave SurvivorName empty for randomized assignment."
+[
+	GameMode(string) : "Game Mode" : "survivorsvssurvivors" : "Native SvS faction start."
+	output OnInitialSpawn(void) : "Fires when a player first spawns here this round (at most once per marker per round). The player is the activator. Optional cinematic I/O."
 ]
 
 @PointClass base(Targetname, PlayerClass, Angles) studio("models/survivors/survivor_coach.mdl") = info_survivor_rescue : "Survivor rescue point"

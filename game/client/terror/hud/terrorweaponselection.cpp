@@ -125,11 +125,12 @@ void CHudWeaponSelection::OnThink()
 	C_BasePlayer *pPlayer = C_BasePlayer::GetLocalPlayer();
 	if ( !pPlayer )
 		return;
+	C_TerrorPlayer *pTerrorPlayer = ToTerrorPlayer( pPlayer );
 
 	C_BaseCombatWeapon *pSelectedWeapon = GetSelectedWeapon();
 	if ( !pSelectedWeapon )
 	{
-		if ( pPlayer->GetTeamNumber() == TEAM_SURVIVOR && pPlayer->IsAlive() )
+		if ( pTerrorPlayer && pTerrorPlayer->IsOnASurvivorTeam() && pPlayer->IsAlive() )
 		{
 			pSelectedWeapon = pPlayer->GetActiveWeapon();
 		}
@@ -187,13 +188,13 @@ bool CHudWeaponSelection::ShouldDraw()
 	if ( !bret )
 		return false;
 
-	if ( pPlayer->IsInThirdPersonView() )
+	if ( pPlayer->IsInThirdPersonView() && !pPlayer->IsInForcedShoulderView() )
 		return false;
 
 	if ( gameui_ingame_menu_active.GetBool() )
 		return false;
 
-	if ( pPlayer->GetTeamNumber() == TEAM_SURVIVOR && pPlayer->IsAlive() )
+	if ( pPlayer->IsOnASurvivorTeam() && pPlayer->IsAlive() )
 		return true;
 
 	return false;

@@ -174,6 +174,9 @@ void CBaseBeltItem::ItemPostFrame( void )
 		}
 		
 		CompleteUse( player );
+		m_UseTimer.Invalidate();
+		if ( !ShouldConsumeOnUse() )
+			return;
 
 		// BaseClass::ItemPostFrame() clears IN_ATTACK2, so we restore it here to prevent the next weapon from bashing immediately
 		player->m_nButtons = buttons;
@@ -198,8 +201,11 @@ bool CBaseBeltItem::OnHit( trace_t &trace, const Vector &swingVector, bool first
 //--------------------------------------------------------------------------------------------------------
 bool CBaseBeltItem::SendWeaponAnim( int iActivity )
 {
-	iActivity = TranslateViewmodelActivity( (Activity)iActivity );
-	return BaseClass::SendWeaponAnim( iActivity );
+	const Activity translated = TranslateViewmodelActivity( (Activity)iActivity );
+	const bool played = BaseClass::SendWeaponAnim( translated );
+	if ( !played && GetSIWIScriptName() && translated != iActivity )
+		return BaseClass::SendWeaponAnim( iActivity );
+	return played;
 }
 
 

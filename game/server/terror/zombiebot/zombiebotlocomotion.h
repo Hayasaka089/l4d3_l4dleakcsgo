@@ -229,12 +229,6 @@ inline float ZombieBotLocomotion::GetDeathDropHeight( void ) const
 }
 
 
-inline float ZombieBotLocomotion::GetRunSpeed( void ) const
-{
-	return m_maxRunSpeed;
-}
-
-
 inline float ZombieBotLocomotion::GetWalkSpeed( void ) const
 {
 	return 75.0f;

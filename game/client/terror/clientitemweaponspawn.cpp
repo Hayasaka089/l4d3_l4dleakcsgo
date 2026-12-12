@@ -21,7 +21,7 @@
 #undef CWeaponSpawn
 #endif
 
-ConVar weapon_spawn_fade_distance( "weapon_spawn_fade_distance", "1000", 0, "Maximum visible distance of weapon spawns" );
+ConVar weapon_spawn_fade_distance( "weapon_spawn_fade_distance", "1000", FCVAR_RELEASE, "Maximum visible distance of weapon spawns" );
 
 //----------------------------------------------------------------------------
 CStudioHdr *C_WeaponSpawn::OnNewModel( void )

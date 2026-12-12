@@ -448,7 +448,9 @@ void On_NET_ProcessSocket_End( int hUDP, int sock )
 #include "server.h"
 
 #if TERROR_STEAM_MESSAGES
+#include "host_state.h"
 #include "steam/isteamnetworkingmessages.h"
+#include "matchmaking/iterror_match_host.h"
 
 static HMODULE GetSteamAPIModule()
 {
@@ -469,29 +471,33 @@ ISteamNetworkingMessages *SteamNetworkingMessages()
 	return pAccessor ? pAccessor() : NULL;
 }
 
-static void InitSteamRelayNetworkAccess()
+static bool InitSteamRelayNetworkAccess()
 {
 	// SDK 1.65 flat accessors avoid mixing the legacy SteamDatagram Utils001
 	// vtable with the current SteamNetworkingUtils004 interface.
 	HMODULE hSteam = GetSteamAPIModule();
 	if ( !hSteam )
-		return;
+		return false;
 	class ISteamNetworkingUtils;
 	typedef ISteamNetworkingUtils *(__cdecl *AccessorFn)();
 	typedef void (__cdecl *InitRelayFn)( ISteamNetworkingUtils * );
 	AccessorFn pAccessor = reinterpret_cast<AccessorFn>( GetProcAddress( hSteam, "SteamAPI_SteamNetworkingUtils_SteamAPI_v004" ) );
 	InitRelayFn pInit = reinterpret_cast<InitRelayFn>( GetProcAddress( hSteam, "SteamAPI_ISteamNetworkingUtils_InitRelayNetworkAccess" ) );
 	ISteamNetworkingUtils *pUtils = pAccessor ? pAccessor() : NULL;
-	if ( pInit && pUtils )
-		pInit( pUtils );
+	if ( !pInit || !pUtils )
+		return false;
+	pInit( pUtils );
+	return true;
 }
 
+extern ConVar net_steamcnx_debug;
 static ConVar net_steam_p2p( "net_steam_p2p", "1", FCVAR_ARCHIVE, "Enable Steam Networking Messages for listen-server lobby connections." );
 static ConVar net_steam_p2p_available( "net_steam_p2p_available", "0", FCVAR_HIDDEN, "Steam P2P transport availability." );
 static const int k_nSteamGameChannelBase = 4200;
 static CThreadMutex s_SteamMessagesMutex;
 static bool s_bSteamMessagesReady = false;
 static bool s_bSteamRelayInitialized = false;
+static bool s_bSteamRelayInitWarned = false;
 static bool s_bSteamLobbyHost = false;
 static CSteamID s_steamLobby;
 static uint64 s_ulSteamLobbyOwner = 0;
@@ -513,6 +519,24 @@ static bool IsSteamLobbyPeer( uint64 ulPeer, int nLocalChannel )
 		( nLocalChannel == STEAM_P2P_GAME_SERVER ? s_bSteamLobbyHost : ( !s_bSteamLobbyHost && ulPeer == s_ulSteamLobbyOwner ) );
 }
 
+bool NET_IsSteamLobbyPeerAddress( const ns_address &peer, int nLocalChannel )
+{
+	if ( peer.GetAddressType() != NSAT_P2P ||
+	     ( nLocalChannel != STEAM_P2P_GAME_CLIENT && nLocalChannel != STEAM_P2P_GAME_SERVER ) )
+		return false;
+
+	const int nExpectedRemoteChannel = nLocalChannel == STEAM_P2P_GAME_SERVER ?
+		STEAM_P2P_GAME_CLIENT : STEAM_P2P_GAME_SERVER;
+	if ( peer.m_steamID.GetSteamChannel() != nExpectedRemoteChannel )
+		return false;
+	const CSteamID steamPeer = peer.m_steamID.GetSteamID();
+	if ( !steamPeer.IsValid() || !steamPeer.BIndividualAccount() )
+		return false;
+
+	AUTO_LOCK( s_SteamMessagesMutex );
+	return IsSteamLobbyPeer( steamPeer.ConvertToUint64(), nLocalChannel );
+}
+
 void NET_UpdateSteamMessages()
 {
 	AUTO_LOCK( s_SteamMessagesMutex );
@@ -527,39 +551,71 @@ void NET_UpdateSteamMessages()
 	}
 	if ( bReady && !s_bSteamRelayInitialized )
 	{
-		InitSteamRelayNetworkAccess();
-		s_bSteamRelayInitialized = true;
+		if ( InitSteamRelayNetworkAccess() )
+		{
+			s_bSteamRelayInitialized = true;
+			s_bSteamRelayInitWarned = false;
+			Msg( "[Steam P2P] Relay network access initialization requested.\n" );
+		}
+		else if ( !s_bSteamRelayInitWarned )
+		{
+			Warning( "[Steam P2P] SteamNetworkingUtils004/InitRelayNetworkAccess unavailable; direct P2P may still work, but SDR relay fallback is not initialized.\n" );
+			s_bSteamRelayInitWarned = true;
+		}
 	}
 	if ( !bReady )
+	{
 		s_bSteamRelayInitialized = false;
+		s_bSteamRelayInitWarned = false;
+	}
 
 	ISteamMatchmaking *pMatchmaking = bReady ? Steam3Client().SteamMatchmaking() : NULL;
 	IMatchSession *pSession = g_pMatchFramework ? g_pMatchFramework->GetMatchSession() : NULL;
 	const CSteamID lobby( pSession ? pSession->GetSessionID() : 0ull );
-	const bool bValid = pMatchmaking && lobby.IsValid() && lobby.IsLobby() &&
-		!Q_stricmp( pMatchmaking->GetLobbyData( lobby, "game/dir" ), COM_GetModDirectory() ) &&
-		Q_stricmp( pMatchmaking->GetLobbyData( lobby, "system/access" ), "presence" );
+	KeyValues *settings = pSession ? pSession->GetSessionSettings() : NULL;
+	KeyValues *system = pSession ? pSession->GetSessionSystemData() : NULL;
 	const uint64 ulLocal = bReady ? pUser->GetSteamID().ConvertToUint64() : 0;
-	const uint64 ulOwner = bValid ? pMatchmaking->GetLobbyOwner( lobby ).ConvertToUint64() : 0;
-	const bool bHosting = bValid && ulLocal == ulOwner && sv.IsActive() && sv.IsMultiplayer() &&
-		!sv.IsDedicated() && !sv.IsLevelMainMenuBackground() &&
-		!Q_stricmp( pMatchmaking->GetLobbyData( lobby, "game/state" ), "game" );
+	const CSteamID owner( system ? system->GetUint64( "xuidHost" ) : 0ull );
+	const uint64 ulOwner = owner.ConvertToUint64();
+	// Matchmaking already validated the lobby and its settings. The guest may
+	// have obtained them through the Steam owner's member data.
+	const bool activeSession = pMatchmaking && settings && system && lobby.IsValid() && lobby.IsLobby() &&
+		owner.IsValid() && owner.BIndividualAccount() &&
+		!Q_stricmp( settings->GetString( "system/network" ), "LIVE" ) &&
+		!Q_stricmp( settings->GetString( "options/server" ), "listen" ) &&
+		!Q_stricmp( settings->GetString( "game/state" ), "game" );
+	// SpawnServer clears the old world before activating the new one. Keep
+	// the established lobby route while Source re-signs the same clients on.
+	const bool bChangingLevel = HostState_IsChangingLevel() && s_bSteamLobbyHost &&
+		lobby == s_steamLobby && ulOwner == s_ulSteamLobbyOwner;
+	const bool bHosting = activeSession && ulLocal == ulOwner &&
+		( bChangingLevel || ( sv.IsActive() && sv.IsMultiplayer() &&
+		                      !sv.IsDedicated() && !sv.IsLevelMainMenuBackground() ) );
+	const bool bJoining = activeSession && ulLocal != ulOwner && system->GetUint64( "steamConnectPeer" ) == ulOwner;
+	const bool activeRoute = bHosting || bJoining;
 	const double flNow = Plat_FloatTime();
-	if ( bValid && lobby == s_steamLobby && ulOwner == s_ulSteamLobbyOwner && bHosting == s_bSteamLobbyHost && flNow < s_flNextSteamLobbyPoll )
+	if ( activeRoute && lobby == s_steamLobby && ulOwner == s_ulSteamLobbyOwner && bHosting == s_bSteamLobbyHost && flNow < s_flNextSteamLobbyPoll )
 		return;
 	s_flNextSteamLobbyPoll = flNow + 0.25;
 
 	// Accept messages only from members of our playable L4D3 lobby.
 	CUtlVector<uint64> vecPeers;
-	if ( bValid && ulOwner )
+	bool bLocalMember = false;
+	if ( activeRoute )
 	{
 		const int nMembers = MIN( 64, pMatchmaking->GetNumLobbyMembers( lobby ) );
 		for ( int i = 0; i < nMembers; ++i )
 		{
-			const uint64 ulPeer = pMatchmaking->GetLobbyMemberByIndex( lobby, i ).ConvertToUint64();
-			if ( ulPeer && ulPeer != ulLocal && ( bHosting || ulPeer == ulOwner ) )
+			const CSteamID member = pMatchmaking->GetLobbyMemberByIndex( lobby, i );
+			const uint64 ulPeer = member.ConvertToUint64();
+			if ( ulPeer == ulLocal )
+				bLocalMember = true;
+			else if ( member.IsValid() && member.BIndividualAccount() && ( bHosting || ulPeer == ulOwner ) )
 				vecPeers.AddToTail( ulPeer );
 		}
+		bLocalMember = bLocalMember && pMatchmaking->GetLobbyOwner( lobby ) == owner;
+		if ( !bLocalMember )
+			vecPeers.RemoveAll();
 	}
 	FOR_EACH_VEC( s_vecSteamLobbyPeers, i )
 	{
@@ -568,9 +624,11 @@ void NET_UpdateSteamMessages()
 	}
 	s_vecSteamLobbyPeers.RemoveAll();
 	s_vecSteamLobbyPeers.AddVectorToTail( vecPeers );
-	s_steamLobby = bValid ? lobby : CSteamID();
-	s_ulSteamLobbyOwner = ulOwner;
-	s_bSteamLobbyHost = bHosting;
+	if ( bLocalMember && ( lobby != s_steamLobby || ulOwner != s_ulSteamLobbyOwner || bHosting != s_bSteamLobbyHost ) )
+		Msg( "[Steam P2P] Lobby gameplay route ready (host=%d, peers=%d).\n", bHosting, vecPeers.Count() );
+	s_steamLobby = bLocalMember ? lobby : CSteamID();
+	s_ulSteamLobbyOwner = bLocalMember ? ulOwner : 0;
+	s_bSteamLobbyHost = bLocalMember && bHosting;
 
 }
 
@@ -579,9 +637,15 @@ int NET_SendSteamMessage( const ns_address &to, const void *pData, int nBytes )
 	AUTO_LOCK( s_SteamMessagesMutex );
 	const int nChannel = to.m_steamID.GetSteamChannel();
 	const uint64 ulPeer = to.m_steamID.GetSteamID().ConvertToUint64();
-	if ( !pData || nBytes <= 0 || ( nChannel != STEAM_P2P_GAME_SERVER && nChannel != STEAM_P2P_GAME_CLIENT ) ||
-		!IsSteamLobbyPeer( ulPeer, nChannel == STEAM_P2P_GAME_SERVER ? STEAM_P2P_GAME_CLIENT : STEAM_P2P_GAME_SERVER ) )
+	if ( !pData || nBytes <= 0 || ( nChannel != STEAM_P2P_GAME_SERVER && nChannel != STEAM_P2P_GAME_CLIENT ) )
 		return -1;
+	if ( !IsSteamLobbyPeer( ulPeer, nChannel == STEAM_P2P_GAME_SERVER ? STEAM_P2P_GAME_CLIENT : STEAM_P2P_GAME_SERVER ) )
+	{
+		if ( net_steamcnx_debug.GetInt() >= 2 )
+			Msg( "[Steam P2P] Refused send to non-lobby peer %llu (channel=%d, lobby=%llu, owner=%llu, host=%d).\n",
+			     ulPeer, nChannel, s_steamLobby.ConvertToUint64(), s_ulSteamLobbyOwner, s_bSteamLobbyHost );
+		return -1;
+	}
 	ISteamNetworkingMessages *pMessages = SteamNetworkingMessages();
 	if ( !pMessages )
 		return -1;
@@ -590,7 +654,16 @@ int NET_SendSteamMessage( const ns_address &to, const void *pData, int nBytes )
 	// Source retains its own packet sequencing, reliability and fragmentation.
 	const EResult result = pMessages->SendMessageToUser( identity, pData, nBytes,
 		k_nSteamNetworkingSend_Unreliable | k_nSteamNetworkingSend_AutoRestartBrokenSession, k_nSteamGameChannelBase + nChannel );
-	return result == k_EResultOK ? nBytes : -1;
+	if ( result != k_EResultOK )
+	{
+		if ( net_steamcnx_debug.GetInt() >= 1 )
+			Warning( "[Steam P2P] SendMessageToUser failed (peer=%llu channel=%d bytes=%d result=%d).\n",
+			         ulPeer, nChannel, nBytes, (int)result );
+		return -1;
+	}
+	if ( net_steamcnx_debug.GetInt() >= 3 )
+		Msg( "[Steam P2P] Sent %d bytes to %llu on channel %d.\n", nBytes, ulPeer, nChannel );
+	return nBytes;
 }
 
 int NET_ReceiveSteamMessage( int sock, void *pData, int nCapacity, ns_address *pFrom )
@@ -609,12 +682,16 @@ int NET_ReceiveSteamMessage( int sock, void *pData, int nCapacity, ns_address *p
 			break;
 		const uint64 ulPeer = pMessage->m_identityPeer.GetSteamID64();
 		const int nBytes = pMessage->m_cbSize;
-		const bool bAccept = IsSteamLobbyPeer( ulPeer, nChannel ) && nBytes > 0 && nBytes <= nCapacity;
+		const bool bLobbyPeer = IsSteamLobbyPeer( ulPeer, nChannel );
+		const bool bAccept = bLobbyPeer && nBytes > 0 && nBytes <= nCapacity;
 		if ( bAccept )
 		{
 			Q_memcpy( pData, pMessage->m_pData, nBytes );
 			pFrom->SetFromSteamID( CSteamID( ulPeer ), nChannel == STEAM_P2P_GAME_SERVER ? STEAM_P2P_GAME_CLIENT : STEAM_P2P_GAME_SERVER );
 		}
+		else if ( net_steamcnx_debug.GetInt() >= 2 )
+			Msg( "[Steam P2P] Dropped message from %llu (channel=%d bytes=%d capacity=%d lobbyPeer=%d).\n",
+			     ulPeer, nChannel, nBytes, nCapacity, bLobbyPeer );
 		pMessage->Release();
 		if ( bAccept )
 			return nBytes;
@@ -640,6 +717,7 @@ void NET_ShutdownSteamMessages()
 	s_steamLobby.Clear();
 	s_ulSteamLobbyOwner = 0;
 	s_bSteamLobbyHost = s_bSteamMessagesReady = s_bSteamRelayInitialized = false;
+	s_bSteamRelayInitWarned = false;
 	s_flNextSteamLobbyPoll = 0;
 	net_steam_p2p_available.SetValue( 0 );
 }
@@ -821,11 +899,19 @@ void CSteamSocketMgr::OnSteamMessagesSessionRequest( SteamNetworkingMessagesSess
 	NET_UpdateSteamMessages();
 	AUTO_LOCK( s_SteamMessagesMutex );
 	const uint64 ulPeer = pRequest->m_identityRemote.GetSteamID64();
-	if ( !IsSteamLobbyPeer( ulPeer, s_bSteamLobbyHost ? STEAM_P2P_GAME_SERVER : STEAM_P2P_GAME_CLIENT ) )
+	const int nLocalChannel = s_bSteamLobbyHost ? STEAM_P2P_GAME_SERVER : STEAM_P2P_GAME_CLIENT;
+	if ( !IsSteamLobbyPeer( ulPeer, nLocalChannel ) )
+	{
+		if ( net_steamcnx_debug.GetInt() >= 1 )
+			Msg( "[Steam P2P] Rejected session request from %llu (lobby=%llu owner=%llu host=%d peers=%d).\n",
+			     ulPeer, s_steamLobby.ConvertToUint64(), s_ulSteamLobbyOwner, s_bSteamLobbyHost, s_vecSteamLobbyPeers.Count() );
 		return;
+	}
 	ISteamNetworkingMessages *pMessages = SteamNetworkingMessages();
 	if ( pMessages && pMessages->AcceptSessionWithUser( pRequest->m_identityRemote ) )
 		Msg( "[Steam P2P] Accepted lobby peer %llu.\n", ulPeer );
+	else if ( net_steamcnx_debug.GetInt() >= 1 )
+		Warning( "[Steam P2P] AcceptSessionWithUser failed for lobby peer %llu.\n", ulPeer );
 }
 
 void CSteamSocketMgr::OnSteamMessagesSessionFailed( SteamNetworkingMessagesSessionFailed_t *pFailure )
@@ -835,7 +921,12 @@ void CSteamSocketMgr::OnSteamMessagesSessionFailed( SteamNetworkingMessagesSessi
 	AUTO_LOCK( s_SteamMessagesMutex );
 	const uint64 ulPeer = pFailure->m_info.m_identityRemote.GetSteamID64();
 	if ( IsSteamLobbyPeer( ulPeer, s_bSteamLobbyHost ? STEAM_P2P_GAME_SERVER : STEAM_P2P_GAME_CLIENT ) )
-		Warning( "[Steam P2P] Session failed (%d): %s\n", pFailure->m_info.m_eEndReason, pFailure->m_info.m_szEndDebug );
+		Warning( "[Steam P2P] Session failed (peer=%llu reason=%d flags=0x%08x description='%s'): %s\n",
+		         ulPeer, pFailure->m_info.m_eEndReason, (unsigned)pFailure->m_info.m_nFlags,
+		         pFailure->m_info.m_szConnectionDescription, pFailure->m_info.m_szEndDebug );
+	else if ( net_steamcnx_debug.GetInt() >= 1 )
+		Warning( "[Steam P2P] Session failure from non-current lobby peer %llu (reason=%d): %s\n",
+		         ulPeer, pFailure->m_info.m_eEndReason, pFailure->m_info.m_szEndDebug );
 }
 #endif
 
@@ -1424,11 +1515,16 @@ void NET_TerminateSteamConnection( int sock, uint64 uSteamID )
 
 CON_COMMAND( net_steamcnx_status, "Print status of steam connection sockets." )
 {
+#if TERROR_STEAM_MESSAGES
+	NET_UpdateSteamMessages();
+#endif
 	g_SteamSocketMgr.PrintStatus();
 #if TERROR_STEAM_MESSAGES
 	AUTO_LOCK( s_SteamMessagesMutex );
 	ISteamNetworkingMessages *pMessages = s_bSteamMessagesReady ? SteamNetworkingMessages() : NULL;
-	Msg( "Steam Networking Messages: %s, lobby=%llu, host=%d, peers=%d\n", pMessages ? "ready" : "unavailable", s_steamLobby.ConvertToUint64(), s_bSteamLobbyHost, s_vecSteamLobbyPeers.Count() );
+	Msg( "Steam Networking Messages: %s, relayInitRequested=%d, available=%d, lobby=%llu, owner=%llu, host=%d, peers=%d\n",
+	     pMessages ? "ready" : "unavailable", s_bSteamRelayInitialized, net_steam_p2p_available.GetBool(),
+	     s_steamLobby.ConvertToUint64(), s_ulSteamLobbyOwner, s_bSteamLobbyHost, s_vecSteamLobbyPeers.Count() );
 	if ( !pMessages )
 		return;
 	FOR_EACH_VEC( s_vecSteamLobbyPeers, i )
@@ -1438,9 +1534,13 @@ CON_COMMAND( net_steamcnx_status, "Print status of steam connection sockets." )
 		SteamNetConnectionInfo_t info = {};
 		SteamNetConnectionRealTimeStatus_t status = {};
 		const ESteamNetworkingConnectionState state = pMessages->GetSessionConnectionInfo( identity, &info, &status );
-		Msg( "  SteamID=%llu state=%d\n", s_vecSteamLobbyPeers[i], (int)state );
+		Msg( "  SteamID=%llu state=%d endReason=%d flags=0x%08x relayPOP=0x%08x description='%s'\n",
+		     s_vecSteamLobbyPeers[i], (int)state, info.m_eEndReason, (unsigned)info.m_nFlags,
+		     (unsigned)info.m_idPOPRelay, info.m_szConnectionDescription );
 		if ( state == k_ESteamNetworkingConnectionState_Connected )
 			Msg( "    ping=%d ms quality(local/remote)=%.3f/%.3f relayPOP=0x%08x send=%.0f B/s recv=%.0f B/s\n", status.m_nPing, status.m_flConnectionQualityLocal, status.m_flConnectionQualityRemote, (unsigned)info.m_idPOPRelay, status.m_flOutBytesPerSec, status.m_flInBytesPerSec );
+		else if ( info.m_szEndDebug[0] )
+			Msg( "    endDebug='%s'\n", info.m_szEndDebug );
 	}
 #endif
 }

@@ -36,6 +36,9 @@
 #include "networkstringtable_clientdll.h"
 #include "choreoevent.h"
 #include "iviewrender.h"
+#include "viewrender.h"
+#include "view.h"
+#include "mathlib/vmatrix.h"
 #include "in_buttons.h"
 #include "terrorgamemovement.h"
 #include "cdll_bounded_cvars.h"
@@ -90,6 +93,9 @@ static void FOVChangeCallback( IConVar *var, const char *pOldValue, float flOldV
 }
 
 ConVar spec_cinematic( "spec_cinematic", "0", FCVAR_ARCHIVE | FCVAR_USERINFO );
+static ConVar survivor_use_firstperson_legs( "survivor_use_firstperson_legs", "0", FCVAR_ARCHIVE | FCVAR_RELEASE, "Draw the survivor torso and legs in first person." );
+static ConVar z_use_firstperson_legs( "z_use_firstperson_legs", "0", FCVAR_ARCHIVE | FCVAR_RELEASE, "Draw the infected torso and legs in first person." );
+static ConVar cl_survivor_ragdoll_blend_time( "cl_survivor_ragdoll_blend_time", "0.44", FCVAR_ARCHIVE | FCVAR_RELEASE, "Blend physical survivor pose into the recovery animation.", true, 0.0f, true, 1.0f );
 ConVar cl_fov( "cl_fov", "90", FCVAR_DEVELOPMENTONLY, "Client-side fov control that is global for all splitscreen players on this machine.  This gets overriden via splitscreen_config.txt for splitscreen.", FOVChangeCallback );
 extern ConVar spec_chasedistance;
 
@@ -99,9 +105,9 @@ extern ConVar SurvivorReviveContinuousFire;
 extern ConVar survivor_allow_sprint;
 extern ConVar SurvivorReviveAfterDrag;
 extern ConVar SurvivorDragContinuousFire;
-ConVar SurvivorExpressions( "survivor_expressions", "1" );
-ConVar SurvivorExpressionsAnger( "survivor_expressions_anger", "-1" );
-ConVar SurvivorExpressionsFear( "survivor_expressions_fear", "-1" );
+ConVar SurvivorExpressions( "survivor_expressions", "1", FCVAR_RELEASE );
+ConVar SurvivorExpressionsAnger( "survivor_expressions_anger", "-1", FCVAR_RELEASE );
+ConVar SurvivorExpressionsFear( "survivor_expressions_fear", "-1", FCVAR_RELEASE );
 ConVar ZombieFrustration( "z_frustration", "1", FCVAR_REPLICATED | FCVAR_CHEAT );
 ConVar ZombieInfectedFlashlightFOV( "r_flashlightinfectedfov", "90" );
 ConVar ZombieInfectedFlashlightFarZ( "r_flashlightinfectedfar", "750" );
@@ -112,8 +118,8 @@ ConVar ZombieInfectedFlashlightShadows( "r_flashlightinfectedshadows", "1" , FCV
 #else
 ConVar ZombieInfectedFlashlightShadows( "r_flashlightinfectedshadows", "0" , FCVAR_RELEASE);
 #endif
-ConVar SurvivorITFadeOutInterval( "survivor_it_fade_out_interval", "2" );
-ConVar SurvivorITFadeInInterval( "survivor_it_fade_in_interval", "0.2" );
+ConVar SurvivorITFadeOutInterval( "survivor_it_fade_out_interval", "2", FCVAR_RELEASE );
+ConVar SurvivorITFadeInInterval( "survivor_it_fade_in_interval", "0.2", FCVAR_RELEASE );
 extern ConVar SurvivorItDuration;
 extern ConVar NextBotStop;
 
@@ -205,9 +211,9 @@ extern ConVar SurvivorIncapRoll;
 
 ConVar SurvivorAutoLookVocalizationDelay( "survivor_autolook_voc_delay", "1", FCVAR_CHEAT, "After staring an object for this many seconds, a survivor will say a smartlook concept for it if available." );
 
-ConVar cl_glow_range_exp( "cl_glow_range_exp", "1.0" );
-ConVar cl_glow_range_start( "cl_glow_range_start", "100" );
-ConVar cl_glow_range_end( "cl_glow_range_end", "1500" );
+ConVar cl_glow_range_exp( "cl_glow_range_exp", "1.0", FCVAR_RELEASE );
+ConVar cl_glow_range_start( "cl_glow_range_start", "100", FCVAR_RELEASE );
+ConVar cl_glow_range_end( "cl_glow_range_end", "1500", FCVAR_RELEASE );
 
 ConVar r_draw_flashlight_3rd_person( "r_draw_flashlight_3rd_person", "1", FCVAR_RELEASE, "Draw flashlight beams for other players" );
 ConVar r_flashlight_3rd_person_range( "r_flashlight_3rd_person_range", "60", FCVAR_RELEASE, "Distance to draw flashlight beams for other players" );
@@ -757,8 +763,16 @@ C_TerrorPlayer::C_TerrorPlayer() : m_music( this ), m_boneScaleList( 0, 4 ), m_b
 	m_viewBob = 0.0f; // Hayasaka890: first airborne/observer frame can use cached bob.
 	m_viewBobLastTime = -1.0f;
 	m_nBobUpdateFrame = -1;
+	m_flShoulderClearance = 1.0f;
 	m_currentViewDistance = 0.0f;
 	m_currentHealViewOffset.Init();
+	m_vecSurvivorFallPoseOrigin.Init();
+	m_flSurvivorFallPoseTime = -1.0f;
+	m_flSurvivorFallRecoveryStart = -1.0f;
+	m_iSurvivorFallPoseModel = -1;
+	m_bHadSurvivorFallPose = false;
+	m_bFirstPersonBodyDraw = false;
+	m_bFirstPersonActionBodyDraw = false;
 	m_currentHealViewYaw = 0.0f;
 	m_savedHealAngles.Init();
 	m_canResetHealAngles = false;
@@ -2317,6 +2331,102 @@ void C_TerrorPlayer::OnSetDormant( bool bDormant )
 
 
 //--------------------------------------------------------------------------------------------------------
+static int FindFirstPersonCutRoot( C_TerrorPlayer *player, CStudioHdr *hdr, const char *name, const char *alternate, int hitgroup )
+{
+	if ( !hdr ) return -1;
+	int root = player->LookupBone( name );
+	if ( root < 0 && alternate ) root = player->LookupBone( alternate );
+	if ( root >= 0 && root < hdr->numbones() ) return root;
+	root = -1;
+	const int setIndex = player->GetHitboxSet();
+	if ( setIndex < 0 || setIndex >= hdr->numhitboxsets() ) return -1;
+	const mstudiohitboxset_t *set = hdr->pHitboxSet( setIndex );
+	int bestDepth = MAXSTUDIOBONES + 1;
+	for ( int i = 0; set && i < set->numhitboxes; ++i )
+	{
+		const mstudiobbox_t *box = set->pHitbox( i );
+		if ( box->group != hitgroup || box->bone < 0 || box->bone >= hdr->numbones() ) continue;
+		int depth = 0, node = box->bone;
+		while ( node >= 0 && node < hdr->numbones() && depth < hdr->numbones() )
+		{
+			++depth;
+			node = hdr->pBone( node )->parent;
+		}
+		if ( node == -1 && depth < bestDepth ) { bestDepth = depth; root = box->bone; }
+	}
+	return root;
+}
+
+bool C_TerrorPlayer::IsUsingCinematicCamera() const
+{
+	const CTerrorGameRules *rules = TerrorGameRules();
+	return C_BasePlayer::IsLocalPlayer( this ) && rules && rules->IsCinematicCameraActive();
+}
+
+bool C_TerrorPlayer::IsInThirdPersonView() const
+{
+	return IsUsingCinematicCamera() || m_currentViewDistance != 0.0f || GetViewEntity() != NULL;
+}
+
+bool C_TerrorPlayer::IsInForcedShoulderView( void ) const
+{
+	static ConVarRef sv_thirdpersonshoulder( "sv_thirdpersonshoulder", true );
+	if ( !sv_thirdpersonshoulder.IsValid() || !sv_thirdpersonshoulder.GetBool() )
+		return false;
+
+	const CTerrorGameRules *rules = TerrorGameRules();
+	return IsLocalPlayer( this ) && IsAlive() && IsOnASurvivorTeam() && !IsGhost() &&
+		!IsDormant() && GetObserverMode() == OBS_MODE_NONE && GetViewEntity() == NULL &&
+		!IsUsingCinematicCamera() && ( !rules || !rules->IsInIntro() );
+}
+
+bool C_TerrorPlayer::UsesAnimatedFirstPersonActionView()
+{
+	static ConVarRef actions( "cl_firstperson_actions", true );
+	CTerrorGameRules *rules = TerrorGameRules();
+	return actions.IsValid() && actions.GetBool() && IsLocalPlayer( this ) && IsAlive() &&
+		IsOnASurvivorTeam() && !IsGhost() && !IsDormant() && !HasSurvivorFallBody() &&
+		GetObserverMode() == OBS_MODE_NONE && GetViewEntity() == NULL && ::input && !::input->CAM_IsThirdPerson() &&
+		( !rules || ( !rules->IsCinematicCameraActive() && !rules->IsInIntro() ) ) &&
+		m_TimeForceExternalView <= gpGlobals->curtime &&
+		( IsPerformingAction() || IsRevivingSomeone() || IsGettingUp() || IsStaggering() ||
+		  IsHangingFromLedge() || IsPounceVictim() || IsJockeyVictim() || IsPummelVictim() ||
+		  IsCarryVictim() || IsHangingFromTongue() || IsDraggingFromTongueParalyzed() ||
+		  GetSurvivorFallRecoveryBlend() < 1.0f );
+}
+
+bool C_TerrorPlayer::ShouldDrawFirstPersonBody()
+{
+	CTerrorGameRules *rules = TerrorGameRules();
+	if ( !IsLocalPlayer( this ) || !IsAlive() || IsGhost() || IsDormant() || HasSurvivorFallBody() ||
+		IsEffectActive( EF_NODRAW ) || GetObserverMode() != OBS_MODE_NONE || GetViewEntity() != NULL ||
+		!::input || ::input->CAM_IsThirdPerson() ||
+		( rules && ( rules->IsCinematicCameraActive() || rules->IsInIntro() || rules->IsCinematicActorReplayed( this ) ) ) )
+		return false;
+	const bool action = UsesAnimatedFirstPersonActionView();
+	if ( !action && ( IsInThirdPersonView() ||
+		!( IsOnASurvivorTeam() ? survivor_use_firstperson_legs.GetBool() :
+			( GetTeamNumber() == TEAM_ZOMBIE && z_use_firstperson_legs.GetBool() ) ) ) )
+		return false;
+	CStudioHdr *hdr = GetModelPtr();
+	if ( !hdr || hdr->numbones() <= 0 || hdr->numbones() > MAXSTUDIOBONES ) return false;
+	const int head = FindFirstPersonCutRoot( this, hdr, "ValveBiped.Bip01_Head1", "bip_head", HITGROUP_HEAD );
+	if ( head < 0 ) return false; // Never expose an unknown head to the first-person camera.
+	if ( !action &&
+		( FindFirstPersonCutRoot( this, hdr, "ValveBiped.Bip01_L_UpperArm", "bip_upperArm_L", HITGROUP_LEFTARM ) < 0 ||
+		  FindFirstPersonCutRoot( this, hdr, "ValveBiped.Bip01_R_UpperArm", "bip_upperArm_R", HITGROUP_RIGHTARM ) < 0 ) )
+		return false;
+	return true;
+}
+
+IClientModelRenderable *C_TerrorPlayer::GetClientModelRenderable()
+{
+	// The batched studio renderer bypasses the first-person bone cut.
+	if ( IsCurrentViewAccessAllowed() && CurrentViewID() == VIEW_MAIN && ShouldDrawFirstPersonBody() )
+		return NULL;
+	return BaseClass::GetClientModelRenderable();
+}
+
 bool C_TerrorPlayer::ShouldDraw( void )
 {
 	if ( ShouldDrawSurvivorFallBody() ) return false;
@@ -2326,6 +2436,8 @@ bool C_TerrorPlayer::ShouldDraw( void )
 	if ( rules && rules->IsCinematicActorReplayed( this ) )
 		return false;
 	if ( C_BasePlayer::IsLocalPlayer( this ) && IsAlive() && !IsGhost() && rules && rules->IsCinematicCameraActive() )
+		return C_BaseAnimating::ShouldDraw();
+	if ( ShouldDrawFirstPersonBody() )
 		return C_BaseAnimating::ShouldDraw();
 
 	return BaseClass::ShouldDraw();
@@ -2677,7 +2789,7 @@ void C_TerrorPlayer::FlashlightTurnOff( bool playSound )
 
 void C_TerrorPlayer::UpdateFlashlightImpulse( void )
 {
-	if ( GetImpulse() == 100 && GetTeamNumber() == TEAM_SURVIVOR )
+	if ( GetImpulse() == 100 && ( GetTeamNumber() == TEAM_SURVIVOR || GetTeamNumber() == TEAM_SURVIVOR2 ) )
 	{
 		if ( IsEffectActive( EF_DIMLIGHT ) )
 		{
@@ -2759,7 +2871,7 @@ void C_TerrorPlayer::SimulateFlashlight( void )
 			}
 		}
 		// Else, this is me, my flashlight is on, and this is for my split screen slot
-		else if ( IsEffectActive( EF_DIMLIGHT ) && GetTeamNumber() == TEAM_SURVIVOR && C_BasePlayer::GetSplitScreenSlotForPlayer( this ) == hh )
+		else if ( IsEffectActive( EF_DIMLIGHT ) && ( GetTeamNumber() == TEAM_SURVIVOR || GetTeamNumber() == TEAM_SURVIVOR2 ) && C_BasePlayer::GetSplitScreenSlotForPlayer( this ) == hh )
 		{
 			int iAttachment = -1;
 			C_BaseViewModel *pViewModel = GetViewModel();
@@ -4071,6 +4183,25 @@ void C_TerrorPlayer::CalcDeathCamView(Vector& eyeOrigin, QAngle& eyeAngles, floa
 			UTIL_TraceHull( root, root + VEC_DEAD_VIEWHEIGHT, hullMin, hullMax, MASK_SOLID_BRUSHONLY, &filter, &tr );
 			// Keep following the corpse even if its root is momentarily embedded.
 			const Vector origin = tr.startsolid || tr.allsolid ? root + VEC_DEAD_VIEWHEIGHT : tr.endpos;
+			static ConVarRef firstPersonActions( "cl_firstperson_actions", true );
+			if ( IsLocalPlayer( this ) && firstPersonActions.IsValid() && firstPersonActions.GetBool() )
+			{
+				C_BaseAnimating *animated = dynamic_cast<C_BaseAnimating *>( body );
+				Vector eyes;
+				QAngle facing;
+				if ( animated && animated->GetAttachment( "eyes", eyes, facing ) && eyes.IsValid() && facing.IsValid() &&
+					( eyes - root ).LengthSqr() <= Square( 128.0f ) )
+				{
+					UTIL_TraceHull( origin, eyes, hullMin, hullMax, MASK_SOLID_BRUSHONLY, &filter, &tr );
+					if ( !tr.startsolid && !tr.allsolid )
+					{
+						eyeOrigin = tr.endpos;
+						eyeAngles = facing;
+						fov = GetFOV();
+						return;
+					}
+				}
+			}
 			ResetViewAngleRoll( eyeAngles );
 			Vector forward;
 			AngleVectors( eyeAngles, &forward );
@@ -4093,13 +4224,13 @@ void C_TerrorPlayer::CalcDeathCamView(Vector& eyeOrigin, QAngle& eyeAngles, floa
 
 // Quakeworld bob code, this fixes jitters in the multiplayer since the clock (gpGlobals->curtime) isn't quite linear
 // Lifted from Condition Zero, split into walk/run/duck values
-ConVar cl_viewbob_cyclerate_run( "cl_viewbob_cyclerate_run", "0.4", FCVAR_NONE, "Speed of view bob while running" );
-ConVar cl_viewbob_cyclerate_walk( "cl_viewbob_cyclerate_walk", "0.8", FCVAR_NONE, "Speed of view bob while walking" );
-ConVar cl_viewbob_cyclerate_duck( "cl_viewbob_cyclerate_duck", "0.6", FCVAR_NONE, "Speed of view bob while ducked" );
-ConVar cl_viewbob_up( "cl_viewbob_up", "0.5", FCVAR_NONE, "Percent of view bob that is above the eye pos" );
-ConVar cl_viewbob_scale( "cl_viewbob_scale", "0.01", FCVAR_NONE, "Size of view bob" );
-ConVar cl_viewbob_scale_duck( "cl_viewbob_scale_duck", "0.02", FCVAR_NONE, "Size of view bob while ducked" );
-ConVar cl_viewbob( "cl_viewbob", "1", FCVAR_NONE, "enables view bob" );	// FCVAR_ARCHIVE?
+ConVar cl_viewbob_cyclerate_run( "cl_viewbob_cyclerate_run", "0.4", FCVAR_RELEASE, "Speed of view bob while running" );
+ConVar cl_viewbob_cyclerate_walk( "cl_viewbob_cyclerate_walk", "0.8", FCVAR_RELEASE, "Speed of view bob while walking" );
+ConVar cl_viewbob_cyclerate_duck( "cl_viewbob_cyclerate_duck", "0.6", FCVAR_RELEASE, "Speed of view bob while ducked" );
+ConVar cl_viewbob_up( "cl_viewbob_up", "0.5", FCVAR_RELEASE, "Percent of view bob that is above the eye pos" );
+ConVar cl_viewbob_scale( "cl_viewbob_scale", "0.01", FCVAR_RELEASE, "Size of view bob" );
+ConVar cl_viewbob_scale_duck( "cl_viewbob_scale_duck", "0.02", FCVAR_RELEASE, "Size of view bob while ducked" );
+ConVar cl_viewbob( "cl_viewbob", "1", FCVAR_RELEASE, "enables view bob" );	// FCVAR_ARCHIVE?
 void C_TerrorPlayer::CalcViewBob( Vector &eyeOrigin, float &fov )
 {
 	if ( !cl_viewbob.GetBool() )
@@ -4218,33 +4349,172 @@ void C_TerrorPlayer::UpdateSpeechVOIP( bool bVoice )
 
 
 //--------------------------------------------------------------------------------------------------------
+void C_TerrorPlayer::UpdateSurvivorFallPose()
+{
+	if ( cl_survivor_ragdoll_blend_time.GetFloat() <= 0.0f || !IsAlive() || !IsOnASurvivorTeam() || IsObserver() || IsDormant() ||
+		( m_iSurvivorFallPoseModel != -1 && m_iSurvivorFallPoseModel != GetModelIndex() ) )
+	{
+		m_SurvivorFallPose.RemoveAll();
+		m_iSurvivorFallPoseModel = -1;
+		m_flSurvivorFallPoseTime = m_flSurvivorFallRecoveryStart = -1.0f;
+		m_bHadSurvivorFallPose = false;
+		return;
+	}
+	if ( HasSurvivorFallBody() )
+	{
+		m_flSurvivorFallRecoveryStart = -1.0f;
+		if ( !ShouldDrawSurvivorFallBody() ) return;
+		C_BaseAnimating *body = dynamic_cast<C_BaseAnimating *>( m_hSurvivorFallBody.Get() );
+		CStudioHdr *hdr = body ? body->GetModelPtr() : NULL;
+		if ( !hdr || hdr->numbones() <= 0 || hdr->numbones() > MAXSTUDIOBONES ) return;
+		if ( m_flSurvivorFallPoseTime == gpGlobals->curtime ) return;
+		matrix3x4a_t pose[MAXSTUDIOBONES];
+		C_BaseAnimating::AutoAllowBoneAccess allow( true, false );
+		if ( !body->SetupBones( pose, MAXSTUDIOBONES, BONE_USED_BY_ANYTHING, gpGlobals->curtime ) ) return;
+		m_SurvivorFallPose.SetCount( hdr->numbones() );
+		for ( int i = 0; i < hdr->numbones(); ++i ) m_SurvivorFallPose[i] = pose[i];
+		m_vecSurvivorFallPoseOrigin = GetRenderOrigin();
+		m_iSurvivorFallPoseModel = GetModelIndex();
+		m_flSurvivorFallPoseTime = gpGlobals->curtime;
+		m_bHadSurvivorFallPose = true;
+		return;
+	}
+	if ( m_bHadSurvivorFallPose )
+	{
+		m_bHadSurvivorFallPose = false;
+		if ( gpGlobals->curtime - m_flSurvivorFallPoseTime <= 0.35f &&
+			!IsDominatedBySpecialInfected() && !IsHangingFromLedge() )
+		{
+			m_flSurvivorFallRecoveryStart = gpGlobals->curtime;
+			InvalidateBoneCache();
+		}
+	}
+	if ( GetSurvivorFallRecoveryBlend() >= 1.0f )
+	{
+		m_flSurvivorFallRecoveryStart = -1.0f;
+		m_flSurvivorFallPoseTime = -1.0f;
+		m_SurvivorFallPose.RemoveAll();
+		m_iSurvivorFallPoseModel = -1;
+	}
+}
+
+float C_TerrorPlayer::GetSurvivorFallRecoveryBlend() const
+{
+	const float duration = cl_survivor_ragdoll_blend_time.GetFloat();
+	const float age = gpGlobals->curtime - m_flSurvivorFallRecoveryStart;
+	if ( duration <= 0.0f || m_flSurvivorFallRecoveryStart < 0.0f || age < 0.0f || age >= duration ||
+		HasSurvivorFallBody() || !IsAlive() || IsObserver() || IsDominatedBySpecialInfected() ||
+		IsHangingFromLedge() || m_iSurvivorFallPoseModel != GetModelIndex() )
+		return 1.0f;
+	return SimpleSpline( clamp( age / duration, 0.0f, 1.0f ) );
+}
+
+static bool HasUsableFallBone( const matrix3x4_t &m )
+{
+	return m.GetOrigin().IsValid() && m.GetForward().IsValid() && m.GetLeft().IsValid() && m.GetUp().IsValid() &&
+		m.GetForward().LengthSqr() > 0.000001f && m.GetLeft().LengthSqr() > 0.000001f && m.GetUp().LengthSqr() > 0.000001f;
+}
+
+void C_TerrorPlayer::BlendSurvivorFallPose( CStudioHdr *hdr, int boneMask )
+{
+	const float blend = GetSurvivorFallRecoveryBlend();
+	if ( !hdr || blend >= 1.0f || hdr->numbones() > MAXSTUDIOBONES || m_SurvivorFallPose.Count() != hdr->numbones() ) return;
+	const Vector offset = GetRenderOrigin() - m_vecSurvivorFallPoseOrigin;
+	if ( !offset.IsValid() || offset.LengthSqr() > Square( 128.0f ) ) return;
+	bool relative[MAXSTUDIOBONES] = {};
+	// Parent-local rotations and offsets preserve limb lengths instead of lerping world-space joint positions.
+	for ( int i = hdr->numbones() - 1; i >= 0; --i )
+	{
+		if ( !( hdr->boneFlags( i ) & boneMask ) || !( hdr->boneFlags( i ) & m_BoneAccessor.GetWritableBones() ) ) continue;
+		matrix3x4_t &bone = GetBoneForWrite( i );
+		matrix3x4_t from = m_SurvivorFallPose[i], to = bone;
+		if ( !HasUsableFallBone( from ) || !HasUsableFallBone( to ) ) continue;
+		const int parent = hdr->pBone( i )->parent;
+		if ( parent >= 0 && parent < i && ( hdr->boneFlags( parent ) & boneMask ) &&
+			( hdr->boneFlags( parent ) & m_BoneAccessor.GetWritableBones() ) &&
+			HasUsableFallBone( m_SurvivorFallPose[parent] ) && HasUsableFallBone( GetBone( parent ) ) )
+		{
+			VMatrix invFrom, invTo;
+			if ( MatrixInverseGeneral( VMatrix( m_SurvivorFallPose[parent] ), invFrom ) &&
+				MatrixInverseGeneral( VMatrix( GetBone( parent ) ), invTo ) )
+			{
+				ConcatTransforms( invFrom.As3x4(), m_SurvivorFallPose[i], from );
+				ConcatTransforms( invTo.As3x4(), bone, to );
+				relative[i] = true;
+			}
+		}
+		if ( !relative[i] ) from.SetOrigin( from.GetOrigin() + offset );
+		if ( !HasUsableFallBone( from ) || !HasUsableFallBone( to ) ) { relative[i] = false; continue; }
+		const Vector fromScale = MatrixNormalize( from, from );
+		const Vector toScale = MatrixNormalize( to, to );
+		Quaternion rotation;
+		QuaternionSlerp( MatrixQuaternion( from ), MatrixQuaternion( to ), blend, rotation );
+		QuaternionMatrix( rotation, Lerp( blend, from.GetOrigin(), to.GetOrigin() ), Lerp( blend, fromScale, toScale ), bone );
+	}
+	for ( int i = 0; i < hdr->numbones(); ++i )
+	{
+		if ( !relative[i] ) continue;
+		matrix3x4_t world;
+		ConcatTransforms( GetBone( hdr->pBone( i )->parent ), GetBone( i ), world );
+		GetBoneForWrite( i ) = world;
+	}
+}
+
 bool C_TerrorPlayer::ShouldDrawSurvivorFallBody() const
 {
 	const C_BaseAnimating *body = dynamic_cast<const C_BaseAnimating *>( m_hSurvivorFallBody.Get() );
 	return IsAlive() && body && !body->IsDormant() && body->GetModelIndex() == GetModelIndex();
 }
 
-bool C_TerrorPlayer::GetSurvivorFallCamera( Vector &origin, QAngle &angles ) const
+bool C_TerrorPlayer::GetSurvivorFallCamera( Vector &origin, QAngle &angles, bool firstPerson ) const
 {
-	if ( !ShouldDrawSurvivorFallBody() ) return false;
-	C_BaseAnimating *body = dynamic_cast<C_BaseAnimating *>( m_hSurvivorFallBody.Get() );
-	if ( !body ) return false;
+	if ( !ShouldDrawSurvivorFallBody() )
+		return false;
+
+	C_BaseAnimating *body = static_cast<C_BaseAnimating *>( m_hSurvivorFallBody.Get() );
 	const Vector root = body->GetRenderOrigin();
-	if ( !root.IsValid() ) return false;
-	Vector eye;
-	QAngle facing;
-	if ( !body->GetAttachment( "eyes", eye, facing ) || !eye.IsValid() || !facing.IsValid() ||
-	     ( eye - root ).LengthSqr() > Square(128.0f) )
-	{
-		eye = root + Vector(0,0,15);
-		facing = angles;
-	}
+	if ( !root.IsValid() )
+		return false;
+
 	CTraceFilterSkipTwoEntities filter( this, body, COLLISION_GROUP_NONE );
-	trace_t tr;
-	UTIL_TraceHull( root, eye, Vector(-2,-2,-2), Vector(2,2,2), MASK_SOLID_BRUSHONLY, &filter, &tr );
-	origin = !tr.startsolid && !tr.allsolid ? tr.endpos : root;
-	angles = facing;
-	return origin.IsValid();
+	const Vector hullMin( -4, -4, -4 ), hullMax( 4, 4, 4 );
+	trace_t trace;
+	if ( firstPerson )
+	{
+		Vector eye;
+		QAngle facing;
+		if ( body->GetAttachment( "eyes", eye, facing ) && eye.IsValid() && facing.IsValid() &&
+		     ( eye - root ).LengthSqr() <= Square( 128.0f ) )
+		{
+			UTIL_TraceHull( root, eye, hullMin, hullMax, MASK_SOLID_BRUSHONLY, &filter, &trace );
+			if ( !trace.startsolid && !trace.allsolid )
+			{
+				origin = trace.endpos;
+				angles = facing;
+				return true;
+			}
+		}
+	}
+
+	// Orbit the ragdoll independently of its rolling attachment angles.
+	QAngle chaseAngles( clamp( AngleNormalize( angles.x ), 10.0f, 60.0f ), angles.y, 0.0f );
+	Vector forward;
+	AngleVectors( chaseAngles, &forward );
+
+	// Start clear of ground contact before raising the target and tracing
+	// backward. Use the visible body center when its root is embedded.
+	const Vector start = root + Vector( 0, 0, 8 );
+	UTIL_TraceHull( start, start + Vector( 0, 0, 20 ), hullMin, hullMax,
+	               MASK_SOLID_BRUSHONLY, &filter, &trace );
+	const Vector focus = trace.startsolid ? body->WorldSpaceCenter() : trace.endpos;
+	UTIL_TraceHull( focus, focus - forward * CHASE_CAM_DISTANCE, hullMin, hullMax,
+	               MASK_SOLID_BRUSHONLY, &filter, &trace );
+	if ( trace.startsolid || trace.allsolid )
+		return false;
+
+	origin = trace.endpos;
+	angles = chaseAngles;
+	return true;
 }
 
 void C_TerrorPlayer::CalcView( Vector &eyeOrigin, QAngle &eyeAngles, float &zNear, float &zFar, float &fov )
@@ -4267,11 +4537,48 @@ void C_TerrorPlayer::CalcView( Vector &eyeOrigin, QAngle &eyeAngles, float &zNea
 	}
 
 	BaseClass::CalcView( eyeOrigin, eyeAngles, zNear, zFar, fov );
+	if ( IsLocalPlayer( this ) )
+		UpdateVisibility();
+	if ( IsUsingCinematicCamera() )
+		return; // ClientMode owns the external shot, not the gameplay action camera.
 	C_TerrorPlayer *observed = this;
 	if ( GetObserverMode() == OBS_MODE_IN_EYE )
 		observed = ToTerrorPlayer( GetObserverTarget() );
-	if ( observed && !::input->CAM_IsThirdPerson() && observed->GetSurvivorFallCamera( eyeOrigin, eyeAngles ) )
+	static ConVarRef firstPersonActions( "cl_firstperson_actions", true );
+	const bool firstPersonFall = firstPersonActions.IsValid() && firstPersonActions.GetBool() &&
+	                             ::input && !::input->CAM_IsThirdPerson();
+	if ( observed && !GetViewEntity() && observed->GetSurvivorFallCamera( eyeOrigin, eyeAngles, firstPersonFall ) )
+	{
+		observed->UpdateVisibility();
 		return;
+	}
+
+	if ( UsesAnimatedFirstPersonActionView() )
+	{
+		m_currentViewDistance = 0.0f;
+		m_currentHealViewOffset.Init();
+		UpdateVisibility();
+		Vector target;
+		QAngle facing;
+		if ( GetAttachment( "eyes", target, facing ) && target.IsValid() && facing.IsValid() &&
+			( target - GetRenderOrigin() ).LengthSqr() <= Square( 128.0f ) )
+		{
+			Vector forward;
+			AngleVectors( facing, &forward );
+			CTraceFilterSimple filter( this, COLLISION_GROUP_NONE );
+			trace_t tr;
+			UTIL_TraceHull( eyeOrigin, target + forward * 4.0f, Vector( -4, -4, -4 ), Vector( 4, 4, 4 ), MASK_SOLID_BRUSHONLY, &filter, &tr );
+			if ( !tr.startsolid && !tr.allsolid )
+			{
+				eyeOrigin = tr.endpos;
+				// The attachment supplies the animated orientation, not the predicted
+				// punch. Preserve the normal camera recoil exactly once.
+				eyeAngles = facing + GetPunchAngle();
+				zNear = MIN( zNear, 2.0f );
+			}
+		}
+		return;
+	}
 
 	if ( IsAlive() || GetObserverMode() == OBS_MODE_IN_EYE )
 	{
@@ -4287,6 +4594,8 @@ void C_TerrorPlayer::CalcView( Vector &eyeOrigin, QAngle &eyeAngles, float &zNea
 			CalcViewModifications( eyeOrigin, eyeAngles );
 		}
 	}
+	if ( IsLocalPlayer( this ) )
+		UpdateVisibility();
 
 	Vector forward;
 
@@ -4306,19 +4615,31 @@ void C_TerrorPlayer::CalcViewModifications( Vector &eyeOrigin, QAngle &eyeAngles
 	AngleVectors( eyeAngles, &forward );
 	forward.NormalizeInPlace();
 	float idealOffset = GetIdealViewDistance();
+	static ConVarRef firstPersonActions( "cl_firstperson_actions", true );
+	const bool firstPersonAction = idealOffset == 0.0f && IsOnASurvivorTeam() &&
+		firstPersonActions.IsValid() && firstPersonActions.GetBool() &&
+		( IsPerformingActionOnSomeoneElse() || IsPerformingActionOnSelf() || IsRevivingSomeone() );
 	// The server rule extends the native player camera only when no action
 	// owns it. Observer, ghost, mounted weapon and scripted views retain priority.
 	static ConVarRef forcedShoulder( "sv_thirdpersonshoulder", true );
 	static ConVarRef shoulderDistance( "sv_thirdpersonshoulder_distance", true );
 	static ConVarRef shoulderOffset( "sv_thirdpersonshoulder_offset", true );
 	static ConVarRef shoulderHeight( "sv_thirdpersonshoulder_height", true );
-	const bool shoulderView = idealOffset == 0.0f && IsLocalPlayer( this ) &&
-		IsAlive() && GetObserverMode() == OBS_MODE_NONE && !IsGhost() &&
+	const bool shoulderView = !firstPersonAction && idealOffset == 0.0f && IsLocalPlayer( this ) &&
+		IsAlive() && IsASurvivorTeam( GetTeamNumber() ) && GetObserverMode() == OBS_MODE_NONE && !IsGhost() &&
 		GetViewEntity() == NULL && !GetMountedWeapon() &&
 		forcedShoulder.IsValid() && forcedShoulder.GetBool() &&
 		shoulderDistance.IsValid() && shoulderOffset.IsValid() && shoulderHeight.IsValid();
 	if ( shoulderView )
+	{
 		idealOffset = -shoulderDistance.GetFloat();
+		eyeAngles.z = 0.0f;
+		AngleVectors( eyeAngles, &forward );
+	}
+	else
+	{
+		m_flShoulderClearance = 1.0f;
+	}
 	float zoomInSpeed = 58.0f;
 	float zoomOutSpeed = 256.0f;
 	if ( IsA( ZOMBIE_TANK ) )
@@ -4343,29 +4664,32 @@ void C_TerrorPlayer::CalcViewModifications( Vector &eyeOrigin, QAngle &eyeAngles
 		zoomOutSpeed = 1024.0f;
 	}
 
-	if ( m_currentViewDistance < idealOffset )
+	if ( firstPersonAction )
 	{
-		m_currentViewDistance += gpGlobals->frametime*zoomOutSpeed;
-		m_currentViewDistance = clamp( m_currentViewDistance, m_currentViewDistance, idealOffset );
+		m_currentViewDistance = 0.0f;
+		m_currentHealViewOffset.Init();
+	}
+	else if ( m_currentViewDistance < idealOffset )
+	{
+		m_currentViewDistance = Approach( idealOffset, m_currentViewDistance, gpGlobals->frametime*zoomOutSpeed );
 	}
 	else if ( m_currentViewDistance > idealOffset )
 	{
-		m_currentViewDistance -= gpGlobals->frametime*zoomInSpeed;
-		m_currentViewDistance = clamp( m_currentViewDistance, idealOffset, m_currentViewDistance );
+		m_currentViewDistance = Approach( idealOffset, m_currentViewDistance, gpGlobals->frametime*zoomInSpeed );
 	}
 	const Vector aimForward = forward;
 	forward *= m_currentViewDistance;
 	if ( shoulderView )
 	{
-		Vector right, up;
-		AngleVectors( eyeAngles, NULL, &right, &up );
+		Vector right;
+		AngleVectors( eyeAngles, NULL, &right, NULL );
 		const float blend = clamp( m_currentViewDistance / idealOffset, 0.0f, 1.0f );
-		forward += ( right * shoulderOffset.GetFloat() + up * shoulderHeight.GetFloat() ) * blend;
+		forward += ( right * shoulderOffset.GetFloat() + Vector( 0, 0, shoulderHeight.GetFloat() ) ) * blend;
 	}
 
 	// Move the view between players being healed so we can be cinematic and players are clear on who is being healed
 	Vector targetOffset( vec3_origin );
-	if ( IsPerformingActionOnSomeoneElse() )
+	if ( !firstPersonAction && IsPerformingActionOnSomeoneElse() )
 	{
 		C_BaseEntity *pActionTarget = GetEntityIAmPerformingActionOn();
 		if ( pActionTarget )
@@ -4429,26 +4753,27 @@ void C_TerrorPlayer::CalcViewModifications( Vector &eyeOrigin, QAngle &eyeAngles
 		UTIL_TraceHull( eyeOrigin, eyeOrigin + forward, WALL_MIN, WALL_MAX, MASK_SOLID, &filter, &trace );
 		C_BaseEntity::PopEnableAbsRecomputations();
 
-		if (trace.fraction < 1.0)
-		{
-			if ( shoulderView )
-				m_currentViewDistance = MIN( -0.1f, m_currentViewDistance * trace.fraction );
-			else
-				m_currentViewDistance = MIN( -0.1, -VectorLength(trace.endpos - eyeOrigin) );
-		}
-
-		eyeOrigin = trace.endpos;
 		if ( shoulderView )
 		{
-			// Converge on the actual aim hit, without changing the user's command
-			// angles or the authoritative weapon origin.
-			trace_t aimTrace;
-			const Vector aimOrigin = EyePosition();
-			UTIL_TraceLine( aimOrigin, aimOrigin + aimForward * MAX_TRACE_LENGTH,
-				MASK_SHOT, this, COLLISION_GROUP_NONE, &aimTrace );
-			const Vector direction = aimTrace.endpos - eyeOrigin;
-			if ( direction.LengthSqr() > 1.0f && DotProduct( direction, aimForward ) > 0.0f )
-				VectorAngles( direction, eyeAngles );
+			// Retract immediately at an obstruction and ease back out as it clears.
+			const float flClearance = ( trace.startsolid || trace.allsolid ) ? 0.0f : trace.fraction;
+			m_flShoulderClearance = MIN( flClearance, Approach( flClearance, m_flShoulderClearance, gpGlobals->frametime * 5.0f ) );
+			eyeOrigin += forward * m_flShoulderClearance;
+
+			// Aim convergence must stay gradual as the crosshair crosses near geometry.
+			// A fixed distant point keeps the weapon direction and camera horizon stable.
+			const Vector vecAimPoint = EyePosition() + aimForward * 768.0f;
+			QAngle angles;
+			VectorAngles( vecAimPoint - eyeOrigin, angles );
+			eyeAngles.x = AngleNormalize( angles.x );
+			eyeAngles.y = AngleNormalize( angles.y );
+		}
+		else
+		{
+			if ( trace.fraction < 1.0f )
+				m_currentViewDistance = MIN( -0.1f, -VectorLength( trace.endpos - eyeOrigin ) );
+
+			eyeOrigin = trace.endpos;
 		}
 	}
 }
@@ -4598,16 +4923,14 @@ void C_TerrorPlayer::CachePoseParameters( void )
 void C_TerrorPlayer::UpdateClientSideAnimation( void )
 {
 	VPROF( "C_TerrorPlayer::UpdateClientSideAnimation" );
+	UpdateSurvivorFallPose();
 
 	if ( GetTeamNumber() < FIRST_GAME_TEAM )
 		return;
 
-	// FL_FROZEN blocks input, but scripted intro actors and charging Chargers
-	// must still advance their animation cycles.
-	const bool bScriptedIntro = IsOnASurvivorTeam() && ( TerrorGameRules()->IsInIntro() || GetPlayerPositionEntity() ); // Hayasaka890
-	const bool bChargerAction = IsA( ZOMBIE_CHARGER ) &&
-		( ( GetCustomAbility() && GetCustomAbility()->IsActive() ) || GetQueuedPummelVictim() || IsPummeling() );
-	if ( NextBotStop.GetBool() || ( ( GetFlags() & FL_FROZEN ) && !bScriptedIntro && !bChargerAction ) )
+	// FL_FROZEN blocks input; FL_NEXTBOT_FROZEN separately stops bot simulation
+	// and animation. Chargers use FL_FROZEN while charging, so keep animating.
+	if ( NextBotStop.GetBool() || ( GetFlags() & FL_NEXTBOT_FROZEN ) != 0 )
 	{
 		return;
 	}
@@ -5351,8 +5674,9 @@ void C_TerrorPlayer::GetGlowColor( float *r, float *g, float *b, float *a ) cons
 	}
 
 	// Sometimes survivors aren't allowed to see the glows of other survivors (PZ's can still see them)
-	bool bDisableSurvivorGlowsForSurvivors = localPlayer->IsOnASurvivorTeam() && ( !m_bSurvivorGlowEnabled || sv_disable_glow_survivors.GetBool() );
-	if ( !localPlayer || localPlayer == this || bDisableSurvivorGlowsForSurvivors )
+	bool bDisableSurvivorGlowsForSurvivors = localPlayer && localPlayer->IsOnASurvivorTeam() && ( !m_bSurvivorGlowEnabled || sv_disable_glow_survivors.GetBool() );
+	if ( !localPlayer || localPlayer == this || bDisableSurvivorGlowsForSurvivors ||
+		AreOpposingSurvivorTeams( localPlayer->GetTeamNumber(), GetTeamNumber() ) )
 	{
 		*r = 0.0f;
 		*g = 0.0f;
@@ -5376,7 +5700,7 @@ void C_TerrorPlayer::GetGlowColor( float *r, float *g, float *b, float *a ) cons
 			*b = AbilityGlowBlue.GetFloat();
 		}
 	}
-	else if ( localPlayer->GetTeamNumber() == TEAM_SURVIVOR )
+	else if ( localPlayer->GetTeamNumber() == TEAM_SURVIVOR || localPlayer->GetTeamNumber() == TEAM_SURVIVOR2 )
 	{
 		if ( IsIT() )
 		{
@@ -5817,6 +6141,69 @@ bool C_TerrorPlayer::OnInternalDrawModel( ClientModelRenderInfo_t *pInfo )
 
 
 //--------------------------------------------------------------------------------------------------------
+bool C_TerrorPlayer::SetupBones( matrix3x4_t *out, int maxBones, int boneMask, float currentTime )
+{
+	if ( !BaseClass::SetupBones( out, maxBones, boneMask, currentTime ) ) return false;
+	if ( !m_bFirstPersonBodyDraw || !out ) return true;
+	CStudioHdr *hdr = GetModelPtr();
+	if ( !hdr || hdr->numbones() > maxBones || hdr->numbones() > MAXSTUDIOBONES ) return false;
+	int roots[3] = {
+		FindFirstPersonCutRoot( this, hdr, "ValveBiped.Bip01_Head1", "bip_head", HITGROUP_HEAD ),
+		FindFirstPersonCutRoot( this, hdr, "ValveBiped.Bip01_L_UpperArm", "bip_upperArm_L", HITGROUP_LEFTARM ),
+		FindFirstPersonCutRoot( this, hdr, "ValveBiped.Bip01_R_UpperArm", "bip_upperArm_R", HITGROUP_RIGHTARM )
+	};
+	if ( !m_bFirstPersonActionBodyDraw )
+	{
+		// Preserve every spine/chest bone. Only remove the head and arms that
+		// duplicate the first-person viewmodel. Prefer the neck cut where known.
+		int neck = LookupBone( "ValveBiped.Bip01_Neck1" );
+		if ( neck < 0 ) neck = LookupBone( "bip_neck" );
+		if ( neck >= 0 && neck < hdr->numbones() && ( hdr->boneFlags( neck ) & boneMask ) )
+			roots[0] = neck;
+	}
+	const int rootCount = m_bFirstPersonActionBodyDraw ? 1 : ARRAYSIZE( roots );
+	Vector offset( 0, 0, 0 );
+	if ( !m_bFirstPersonActionBodyDraw )
+	{
+		// Historic L4D3 draw-only neck anchor, including animated locomotion.
+		const int neck = roots[0];
+		if ( neck < 0 || neck >= hdr->numbones() || !( hdr->boneFlags( neck ) & boneMask ) ) return false;
+		Vector forward;
+		const int slot = GET_ACTIVE_SPLITSCREEN_SLOT();
+		AngleVectors( QAngle( 0, MainViewAngles( slot ).y, 0 ), &forward );
+		offset = MainViewOrigin( slot ) - forward * 12.0f - out[neck].GetOrigin();
+		offset.z = 0.0f;
+		if ( !offset.IsValid() ) return false;
+	}
+	Vector pivots[3];
+	for ( int r = 0; r < rootCount; ++r )
+	{
+		if ( roots[r] < 0 || roots[r] >= hdr->numbones() || !( hdr->boneFlags( roots[r] ) & boneMask ) ) return false;
+		pivots[r] = out[roots[r]].GetOrigin() + offset;
+		if ( !pivots[r].IsValid() ) return false;
+	}
+	for ( int i = 0; i < hdr->numbones(); ++i )
+	{
+		if ( !( hdr->boneFlags( i ) & boneMask ) ) continue;
+		out[i].SetOrigin( out[i].GetOrigin() + offset );
+		for ( int r = 0; r < rootCount; ++r )
+		{
+			int node = i;
+			for ( int depth = 0; node >= 0 && node < hdr->numbones() && depth < hdr->numbones(); ++depth )
+			{
+				if ( node == roots[r] )
+				{
+					for ( int axis = 0; axis < 3; ++axis ) VectorScale( out[i][axis], 0.001f, out[i][axis] );
+					out[i].SetOrigin( pivots[r] + ( out[i].GetOrigin() - pivots[r] ) * 0.001f );
+					break;
+				}
+				node = hdr->pBone( node )->parent;
+			}
+		}
+	}
+	return true;
+}
+
 int C_TerrorPlayer::DrawModel( int flags, const RenderableInstance_t &instance )
 {
 	if ( ShouldDrawSurvivorFallBody() ) return 0;
@@ -5824,6 +6211,18 @@ int C_TerrorPlayer::DrawModel( int flags, const RenderableInstance_t &instance )
 	const CTerrorGameRules *rules = TerrorGameRules();
 	if ( rules && rules->IsCinematicActorReplayed( this ) )
 		return 0;
+	if ( ShouldDrawFirstPersonBody() && IsCurrentViewAccessAllowed() && CurrentViewID() == VIEW_MAIN &&
+		!( flags & STUDIO_SHADOWDEPTHTEXTURE ) )
+	{
+		const bool action = UsesAnimatedFirstPersonActionView();
+		// Do not let the ordinary legs pass activate bonemerged world weapon/arm attachments.
+		if ( !( flags & STUDIO_RENDER ) ) return action ? C_BaseAnimating::DrawModel( flags, instance ) : 0;
+		m_bFirstPersonBodyDraw = true;
+		m_bFirstPersonActionBodyDraw = action;
+		const int drawn = C_BaseAnimating::DrawModel( flags, instance );
+		m_bFirstPersonBodyDraw = m_bFirstPersonActionBodyDraw = false;
+		return drawn;
+	}
 	int nSlot = GET_ACTIVE_SPLITSCREEN_SLOT();
 
 	if ( ( flags & STUDIO_RENDER ) && ( flags & STUDIO_SHADOWDEPTHTEXTURE ) == 0 )
@@ -6009,6 +6408,7 @@ void C_TerrorPlayer::BuildTransformations( CStudioHdr *hdr, Vector *pos, Quatern
 			}
 		}
 	}
+	BlendSurvivorFallPose( hdr, boneMask );
 }
 
 //--------------------------------------------------------------------------------------------------------
@@ -6465,7 +6865,8 @@ wchar_t *C_TerrorPlayer::GetUseString( CBaseEntity *pActivator )
 	}
 
 	C_TerrorPlayer *localPlayer = GetLocalOrInEyeTerrorPlayer();
-	if ( !localPlayer || localPlayer->GetTeamNumber() != TEAM_SURVIVOR || this == localPlayer )
+	if ( !localPlayer || ( localPlayer->GetTeamNumber() != TEAM_SURVIVOR && localPlayer->GetTeamNumber() != TEAM_SURVIVOR2 ) || this == localPlayer ||
+		AreOpposingSurvivorTeams( localPlayer->GetTeamNumber(), GetTeamNumber() ) )
 	{
 		return L"";
 	}

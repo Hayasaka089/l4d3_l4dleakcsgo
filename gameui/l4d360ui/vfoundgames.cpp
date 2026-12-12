@@ -1680,7 +1680,9 @@ void FoundGames::AddServersToList()
 	for( int i = 0; i < numItems; ++i )
 	{
 		IPlayerFriend *item = mgr->GetFriendByIndex( i );
-		KeyValues *pGameDetails = item->GetGameDetails();
+		KeyValues *pGameDetails = item ? item->GetGameDetails() : NULL;
+		if ( !pGameDetails )
+			continue;
 		
 		FoundGameListItem::Info fi;
 
@@ -1688,8 +1690,15 @@ void FoundGames::AddServersToList()
 		Q_strncpy( fi.Name, item->GetName(), sizeof( fi.Name ) );
 
 		fi.mIsJoinable = false;
-
+		#ifdef TERROR
+		// Keep full and temporarily locked games visible, with Join disabled.
+		const uint64 localTitleID = g_pMatchFramework->GetMatchTitle()->GetTitleID();
+		const char *friendGameState = pGameDetails->GetString( "Game/state", "" );
+		fi.mbInGame = localTitleID && item->GetTitleID() == localTitleID &&
+			( !Q_stricmp( friendGameState, "lobby" ) || !Q_stricmp( friendGameState, "game" ) );
+		#else
 		fi.mbInGame = item->IsJoinable();
+		#endif
 
 		fi.mPing = fi.GP_HIGH;
 		if ( !Q_stricmp( "lan", pGameDetails->GetString( "System/network", "" ) ) )
@@ -1720,14 +1729,11 @@ void FoundGames::AddServersToList()
 		{
 			fi.mIsJoinable = false;
 		}
-		else if ( fi.mbInGame && numSlots > 0 && !fi.IsDownloadable() )
+		else if ( fi.mbInGame && numSlots > 0 )
 		{
-			char const *szHint = fi.GetNonJoinableShortHint();
-			if ( !*szHint )
-			{
-				fi.mIsJoinable = true;
+			fi.mIsJoinable = item->IsJoinable() && !*fi.GetNonJoinableShortHint();
+			if ( fi.mIsJoinable )
 				fi.mpfnJoinGame = HandleJoinPlayerSession;
-			}
 		}
 		else
 		{

@@ -75,6 +75,7 @@ public:
 		INetChannel *m_pNetChannel;
 
 		int m_numHumanPlayers;	// Number of human players on the server
+		bool m_bSteamP2PRetryExhausted;	// true only when Source exhausted a Steam P2P challenge attempt
 	};
 
 public:
@@ -123,7 +124,7 @@ public:
 	virtual ISteamNetworkingUtils *GetSteamNetworkingUtils() = 0;
 };
 
-#define INETSUPPORT_VERSION_STRING "INETSUPPORT_003"
+#define INETSUPPORT_VERSION_STRING "INETSUPPORT_004"
 
 
 #endif // INETSUPPORT_H

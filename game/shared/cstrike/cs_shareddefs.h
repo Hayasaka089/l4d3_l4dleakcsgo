@@ -78,6 +78,9 @@ extern CUtlVectorInitialized< const char * > TerroristPlayerModels;
 // CS Team IDs.
 #define TEAM_TERRORIST			2
 #define	TEAM_CT					3
+#ifdef TERROR
+#define TEAM_MAXCOUNT           6
+#endif
 
 
 //--------------

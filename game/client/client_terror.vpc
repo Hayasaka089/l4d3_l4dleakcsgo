@@ -379,9 +379,19 @@ $Project "Client (Terror)"
 
 			$File	"$SRCDIR\game\shared\terror\achievements_left4dead.cpp"
 
-			$File	"terror\addonmodel.cpp"
+			$File	"terror\addonmodel.cpp"
+			$File	"terror\l4d2_workshop_manager.cpp"
+			$File	"terror\c_FuncVehicle.cpp"
+			$File	"terror\c_FuncVehicle.h"
+			$File	"terror\Destructible.cpp"
+			$File	"terror\Destructible.h"
+			$File	"$SRCDIR\game\shared\terror\DestructionGeometry.h"
+			$File	"$SRCDIR\game\shared\terror\DestructionCollision.h"
+			$File	"$SRCDIR\game\shared\terror\DestructionEngineGeometry.h"
+			$File	"$SRCDIR\game\shared\terror\DestructionMaterials.h"
 
-			$File	"terror\addonmodel.h"
+			$File	"terror\addonmodel.h"
+			$File	"terror\l4d2_workshop_manager.h"
 
 			$File	"terror\statcollection.cpp"
 
@@ -423,6 +433,8 @@ $Project "Client (Terror)"
 
 			$File	"terror\clientsurvivorrescue.h"
 
+			$File	"terror\demo_recorder.cpp"
+			$File	"terror\demo_recorder.h"
 			$File	"terror\clientterrorplayer.cpp"
 
 			$File	"terror\clientterrorplayer.h"
@@ -489,6 +501,8 @@ $Project "Client (Terror)"
 
 			$File	"terror\terrorclient.h"
 
+			$File	"terror\TerrorVisualFilters.cpp"
+			$File	"terror\TerrorVisualFilters.h"
 			$File	"terror\terrorclientmode.cpp"
 
 				$File	"terror\terrorclientmode.h"				$File	"terror\UiStyleManager.cpp"				$File	"terror\UiStyleManager.h"
@@ -1029,7 +1043,21 @@ $Project "Client (Terror)"
 
 				$File	"$SRCDIR\game\shared\terror\weapons\jockeyclaw.h"
 
-				$File	"$SRCDIR\game\shared\terror\weapons\meleeweaponinfo.cpp"
+				$File	"$SRCDIR\game\shared\terror\weapons\meleeweaponinfo.cpp"
+				$File	"$SRCDIR\game\shared\terror\SIWIManager\siwi_info.cpp"
+				$File	"$SRCDIR\game\shared\terror\SIWIManager\siwi_manager.cpp"
+				$File	"$SRCDIR\game\shared\terror\SIWIManager\siwi_infected.cpp"
+				$File	"$SRCDIR\game\shared\terror\SIWIManager\siwi_claw.cpp"
+				$File	"$SRCDIR\game\shared\terror\SIWIManager\siwi_weapons.cpp"
+				$File	"$SRCDIR\game\shared\terror\SIWIManager\siwi_items.cpp"
+				$File	"$SRCDIR\game\shared\terror\SIWIManager\siwi_throwables.cpp"
+				$File	"$SRCDIR\game\shared\terror\SIWIManager\siwi_info.h"
+				$File	"$SRCDIR\game\shared\terror\SIWIManager\siwi_manager.h"
+				$File	"$SRCDIR\game\shared\terror\SIWIManager\siwi_weapons.h"
+				$File	"$SRCDIR\game\shared\terror\SIWIManager\siwi_items.h"
+				$File	"$SRCDIR\game\shared\terror\SIWIManager\siwi_throwables.h"
+				$File	"$SRCDIR\game\shared\terror\SIWIManager\siwi_infected.h"
+				$File	"$SRCDIR\game\shared\terror\SIWIManager\siwi_claw.h"
 
 				$File	"$SRCDIR\game\shared\terror\weapons\meleeweaponinfo.h"
 

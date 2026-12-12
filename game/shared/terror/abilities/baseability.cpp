@@ -16,6 +16,7 @@
 	#include "clientterrorplayer.h"
 #else
 	#include "terrorplayer.h"
+	#include "../SIWIManager/siwi_infected.h"
 #endif
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -272,6 +273,8 @@ CBaseAbility *CBaseAbility::CreateForPlayer( CTerrorPlayer *owner )
 	CBaseAbility *newAbility = NULL;
 	switch ( owner->GetClass() ) 
 	{
+	case ZOMBIE_SIWI:
+		return SIWI_CreateInfectedAbility( owner, owner->GetSIWIInfectedName() );
 	case ZOMBIE_BOOMER:
 		if( owner->GetVariantType() == VARIANT_BOOMER_LEAKER )
 			newAbility = (CBaseAbility *)CBaseEntity::Create( "ability_selfdestruct", eyePosition, angles, owner );

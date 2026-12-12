@@ -312,7 +312,10 @@ void PlayerManager::Update()
 									fi.m_uiGameServerIP = fgi.m_unGameIP;
 								}
 
-								fi.m_szName = steamapicontext->SteamFriends()->GetFriendPersonaName( xuidFriend );
+								const CSteamID friendSteamID( xuidFriend );
+								fi.m_szName = steamapicontext && steamapicontext->SteamFriends() &&
+									friendSteamID.IsValid() && friendSteamID.BIndividualAccount()
+									? steamapicontext->SteamFriends()->GetFriendPersonaName( friendSteamID ) : "";
 								fi.m_wszRichPresence = L"";
 								switch ( ePersonaState )
 								{

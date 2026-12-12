@@ -6,6 +6,9 @@
 //=============================================================================//
 
 #include "cbase.h"
+#if defined(TERROR) && defined(GAME_DLL)
+#include "terror/Destructible.h"
+#endif
 #include "cs_gamerules.h"
 #ifndef TERROR
 #include "cs_ammodef.h"
@@ -312,7 +315,8 @@ ConVar cl_autohelp(
 #ifdef TERROR
 		"Survivor",
 		"Infected",
-		"L4D1_Survivor"
+		"L4D1_Survivor",
+		"Survivor2"
 #else
 		"TERRORIST",
 		"CT"
@@ -960,6 +964,11 @@ ConVar cl_autohelp(
 	// Add the ability to ignore the world trace
 	void CCSGameRules::RadiusDamage( const CTakeDamageInfo &info, const Vector &vecSrcIn, float flRadius, int iClassIgnore, bool bIgnoreWorld, CBaseEntity * pEntityIgnore )
 	{
+#ifdef TERROR
+		const bool structuralBlast = ( info.GetDamageType() & DMG_BLAST ) != 0;
+		if ( structuralBlast )
+			DestructionImpulse( vecSrcIn, flRadius, info.GetDamage(), vec3_origin, info.GetAttacker(), NULL_STRING, pEntityIgnore );
+#endif
 		CBaseEntity *pEntity = NULL;
 		trace_t		tr;
 		float		flAdjustedDamage, falloff, damagePercentage;
@@ -986,6 +995,10 @@ ConVar cl_autohelp(
 		{
 			if ( pEntity == pEntityIgnore )
 				continue;
+#ifdef TERROR
+			if ( structuralBlast && FClassnameIs( pEntity, "func_destructible" ) )
+				continue;
+#endif
 
 			if ( pEntity->m_takedamage != DAMAGE_NO )
 			{

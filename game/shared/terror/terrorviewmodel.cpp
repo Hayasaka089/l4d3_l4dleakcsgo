@@ -94,7 +94,8 @@ CTerrorWeapon *CTerrorViewModel::GetOwningTerrorWeapon( void )
 int CTerrorViewModel::DrawModel( int flags, const RenderableInstance_t &instance )
 {
 	CTerrorPlayer *owner = ToTerrorPlayer( GetOwner() );
-	if ( owner && owner->HasSurvivorFallBody() ) return 0;
+	if ( owner && ( owner->IsUsingCinematicCamera() || owner->HasSurvivorFallBody() ||
+		( owner->UsesAnimatedFirstPersonActionView() && owner->ShouldDrawFirstPersonBody() ) ) ) return 0;
 	unsigned int mask = 0;
 
 	if ( flags & STUDIO_RENDER )
@@ -211,7 +212,8 @@ void CTerrorViewModel::UpdateParticles( int nSlot )
 		return;
 
 	bool shouldDrawPlayer = (player->IsInThirdPersonView() || ::input->CAM_IsThirdPerson(nSlot)) && !player->IsIncapacitated() && !player->IsHangingFromLedge();
-	bool visible = r_drawviewmodel.GetBool() && player && !shouldDrawPlayer;
+	bool visible = r_drawviewmodel.GetBool() && player && !shouldDrawPlayer && !player->IsUsingCinematicCamera() && !player->HasSurvivorFallBody() &&
+		!( player->UsesAnimatedFirstPersonActionView() && player->ShouldDrawFirstPersonBody() );
 
 	if ( visible && weaponID == WEAPON_MOLOTOV )
 	{
@@ -273,8 +275,17 @@ bool CTerrorViewModel::Simulate( void )
 
 
 //--------------------------------------------------------------------------------------------------------
+#if defined( CLIENT_DLL )
+static ConVar cl_viewmodel_sway( "cl_viewmodel_sway", "1", FCVAR_ARCHIVE,
+	"Apply viewmodel lag when turning the camera." );
+#endif
+
 void CTerrorViewModel::CalcViewModelLag( Vector& origin, QAngle& angles, QAngle& original_angles )
 {
+#if defined( CLIENT_DLL )
+	if ( !cl_viewmodel_sway.GetBool() )
+		return;
+#endif
 	BaseClass::CalcViewModelLag( origin, angles, original_angles );
 }
 

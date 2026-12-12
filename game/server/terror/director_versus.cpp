@@ -100,7 +100,7 @@ ConVar versus_witch_flow_team_variation( "versus_witch_flow_team_variation", "0.
 
 ConVar versus_winning_team_goes_last( "versus_winning_team_goes_last", "1", FCVAR_CHEAT, "In versus mode, the team that is losing plays as survivors first" );
 
-ConVar DirectorVSConvertPills( "director_vs_convert_pills", "0.5", FCVAR_NONE, "What fraction of pain pills should be converted to health kits in vs mode" );
+ConVar DirectorVSConvertPills( "director_vs_convert_pills", "0.5", FCVAR_RELEASE, "What fraction of pain pills should be converted to health kits in vs mode" );
 ConVar versus_marker_num( "versus_marker_num", "3", FCVAR_DEVELOPMENTONLY, "Number of travel markers we expose to survivors in Versus mode." );
 ConVar versus_level_restart_delay( "versus_level_restart_delay", "4", FCVAR_CHEAT, "After a successful vote, restart the map after this many seconds." );
 

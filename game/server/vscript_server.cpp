@@ -5,6 +5,9 @@
 //=============================================================================
 
 #include "cbase.h"
+#ifdef TERROR
+#include "terror/SIWIManager/siwi_manager.h"
+#endif
 #include "vscript_server.h"
 #include "icommandline.h"
 #include "tier1/utlbuffer.h"
@@ -2576,7 +2579,10 @@ bool VScriptServerInit()
 				g_pScriptVM->RegisterClass( GetScriptDescForClass( CRuleScriptBridge ) ) ;
 				g_pScriptVM->Run( g_Script_vscript_server );
 				g_VScriptGameEventListener.Init();
-				VScriptServerRunScript( "mapspawn", false );
+				#ifdef TERROR
+					SIWI_InitScripts();
+#endif
+					VScriptServerRunScript( "mapspawn", false );
 #ifdef TERROR
 				VScriptServerRunAddonScripts( "mapspawn_addon", NULL );
 #endif
@@ -2602,6 +2608,9 @@ bool VScriptServerInit()
 
 void VScriptServerTerm()
 {
+#ifdef TERROR
+	SIWI_ShutdownScripts();
+#endif
 	if( g_pScriptVM != NULL )
 	{
 		if( g_pScriptVM )
@@ -2766,7 +2775,7 @@ void VScriptServerRunAddonScripts( const char *scriptName, HSCRIPT scope )
     if ( !g_pScriptVM || g_pScriptVM->GetLanguage() != SL_SQUIRREL || !scriptName || !*scriptName ) return;
     // Only engine-owned lifecycle hooks may invoke the absolute-path compiler.
     if ( V_stricmp(scriptName, "mapspawn_addon") && V_stricmp(scriptName, "scriptedmode_addon") &&
-         V_stricmp(scriptName, "director_base_addon") && V_stricmp(scriptName, "response_testbed_addon") ) return;
+         V_stricmp(scriptName, "director_base_addon") && V_stricmp(scriptName, "response_testbed_addon") && V_stricmp(scriptName, "siwi_register_addon") ) return;
     char mod[MAX_PATH] = {}, localRoot[MAX_PATH] = {}, steamRoot[MAX_PATH] = {};
     filesystem->GetSearchPath("DEFAULT_WRITE_PATH", false, mod, sizeof(mod));
     if ( !mod[0] ) filesystem->GetSearchPath("MOD", false, mod, sizeof(mod));

@@ -52,7 +52,13 @@ static ConVar net_blockmsg( "net_blockmsg", "0", FCVAR_CHEAT, "Discards incoming
 static ConVar net_showdrop( "net_showdrop", "0", FCVAR_DEVELOPMENTONLY, "Show dropped packets in console" );
 static ConVar net_drawslider( "net_drawslider", "0", 0, "Draw completion slider during signon" );
 static ConVar net_chokeloopback( "net_chokeloop", "0", FCVAR_DEVELOPMENTONLY, "Apply bandwidth choke to loopback packets" );
+#ifdef TERROR
+// Custom campaign BSPs commonly exceed the legacy 16 MiB default. Keep the
+// existing 26-bit wire limit and expose the setting in retail builds.
+static ConVar net_maxfilesize( "net_maxfilesize", "64", FCVAR_RELEASE, "Maximum allowed file size for uploading in MB", true, 0, true, 64 );
+#else
 static ConVar net_maxfilesize( "net_maxfilesize", "16", 0, "Maximum allowed file size for uploading in MB", true, 0, true, 64 );
+#endif
 static ConVar net_compresspackets( "net_compresspackets", "1", FCVAR_DEVELOPMENTONLY, "Use lz compression on game packets." );
 static ConVar net_compresspackets_minsize( "net_compresspackets_minsize", "1000", FCVAR_DEVELOPMENTONLY, "Don't bother compressing packets below this size." );
 static ConVar net_maxcleartime( "net_maxcleartime", "4.0", 0, "Max # of seconds we can wait for next packets to be sent based on rate setting (0 == no limit)." );
@@ -739,7 +745,12 @@ void CNetChan::Shutdown(const char *pReason)
 		m_StreamActive = false;
 	}
 
-	NET_TerminateConnection( m_Socket, remote_address );
+#if TERROR_STEAM_MESSAGES
+	// GetFreeClient replaces the old server channel after accepting a reconnect.
+	// The replacement still needs the Steam transport that delivered that request.
+	if ( pReason || m_Socket != NS_SERVER || !NET_IsSteamLobbyPeerAddress( remote_address, STEAM_P2P_GAME_SERVER ) )
+#endif
+		NET_TerminateConnection( m_Socket, remote_address );
 
 	// signals that netchannel isn't valid anymore
 	m_Socket = -1; 

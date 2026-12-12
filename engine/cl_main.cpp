@@ -532,6 +532,9 @@ void CL_ReadPackets ( bool bFinalTick )
 		 cl.IsConnected() )
 	{
 		bool bDisconnected = false;
+#if TERROR_STEAM_MESSAGES
+		bool bLobbyTimeout = false;
+#endif
 
 		if ( cl.m_NetChannel )
 		{
@@ -540,8 +543,11 @@ void CL_ReadPackets ( bool bFinalTick )
 				bDisconnected = true;
 				ConMsg ("\nServer connection timed out.\n");
 
-				// Show the vgui dialog on timeout
-				COM_ExplainDisconnection( false, "Connection to server timed out.");
+#if TERROR_STEAM_MESSAGES
+				bLobbyTimeout = NET_IsSteamLobbyPeerAddress( cl.m_NetChannel->GetRemoteAddress(), STEAM_P2P_GAME_CLIENT );
+				if ( !bLobbyTimeout )
+#endif
+					COM_ExplainDisconnection( false, "Connection to server timed out.");
 			}
 			// Check for Steam mediated socket disconnection
 			else if ( cl.m_NetChannel->IsRemoteDisconnected() )
@@ -556,6 +562,14 @@ void CL_ReadPackets ( bool bFinalTick )
 
 		if ( bDisconnected )
 		{
+#if TERROR_STEAM_MESSAGES
+			if ( bLobbyTimeout )
+			{
+				Host_Disconnect( true );
+				cl.m_bSteamP2PRetryExhausted = true;
+				return;
+			}
+#endif
 			if ( IsPC() )
 			{
 				EngineVGui()->ShowErrorMessage();

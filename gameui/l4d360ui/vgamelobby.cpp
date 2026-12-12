@@ -5,6 +5,7 @@
 //=====================================================================================//
 
 #include "vgamelobby.h"
+#include "terror_advanced_options.h"
 #include "keyvalues.h"
 #include "vgenericconfirmation.h"
 #include "vgenericpanellist.h"
@@ -27,6 +28,7 @@
 
 #include "fmtstr.h"
 #include "smartptr.h"
+#include "../../matchmaking/terror/mm_loading_metadata.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -1021,7 +1023,11 @@ void GameLobby::OnCommand(const  char *command )
 	if ( m_bNoCommandHandling )
 		return;
 
-	bool bHost = !Q_stricmp( "host", g_pMatchFramework->GetMatchSession()->GetSessionSystemData()->GetString( "type", "host" ) );
+	IMatchSession *pSession = g_pMatchFramework->GetMatchSession();
+	if ( !pSession )
+		return;
+
+	bool bHost = !Q_stricmp( "host", pSession->GetSessionSystemData()->GetString( "type", "host" ) );
 
 	if ( !Q_stricmp( "StartGame", command ) )
 	{
@@ -1085,6 +1091,11 @@ void GameLobby::OnCommand(const  char *command )
 			}
 		}
 	}
+	else if ( !Q_stricmp( command, "AdvancedGameSettings" ) )
+	{
+		if ( bHost && !*pSession->GetSessionSettings()->GetString( "system/lock" ) )
+			CL4DBasePanel::GetSingleton().OpenWindow( WT_ADVANCEDGAMESETTINGS, this, true );
+	}
 	else if ( ! Q_strcmp( command, "ChangeGameSettings" ) )
 	{
 		CL4DBasePanel::GetSingleton().OpenWindow( WT_GAMESETTINGS, this, true );
@@ -1113,12 +1124,13 @@ void GameLobby::OnCommand(const  char *command )
 	}
 	else if ( char const *szNewAccess = StringAfterPrefix( command, "GameAccess_" ) )
 	{
+		if ( !bHost || !Q_stricmp( szNewAccess, pSession->GetSessionSettings()->GetString( "System/access" ) ) )
+			return;
+
 		KeyValues *pSettings = new KeyValues( "Update" );
 		KeyValues::AutoDelete autodelete( pSettings );
-
 		pSettings->SetString( "Update/System/access", szNewAccess );
-
-		g_pMatchFramework->GetMatchSession()->UpdateSessionSettings( pSettings );
+		pSession->UpdateSessionSettings( pSettings );
 	}
 	else if ( char const *pszAvatar = StringAfterPrefix( command, "character_" ) )
 	{
@@ -1517,7 +1529,17 @@ void GameLobby::PaintBackground()
 		pMinor = " ";
 	}
 
-	BaseClass::DrawDialogBackground( NULL, szCaptionBuffer, pMinor, pFormattedMinor, NULL, false, m_iTitleXOffset );
+	wchar_t modifiedCaption[256];
+	const wchar_t *caption = szCaptionBuffer;
+	if ( TerrorAdvanced::IsModified( m_pSettings ) )
+	{
+		if ( const wchar_t *suffix = g_pVGuiLocalize->Find( "#L4D360UI_Lobby_Modified" ) )
+		{
+			V_snwprintf( modifiedCaption, ARRAYSIZE( modifiedCaption ), L"%ls - %ls", szCaptionBuffer, suffix );
+			caption = modifiedCaption;
+		}
+	}
+	BaseClass::DrawDialogBackground( NULL, caption, pMinor, pFormattedMinor, NULL, false, m_iTitleXOffset );
 }
 
 void GameLobby::ApplySchemeSettings( vgui::IScheme* pScheme )
@@ -1778,7 +1800,7 @@ void GameLobby::InitializeFromSettings()
 	if ( DropDownMenu *drpGameAccess = dynamic_cast< DropDownMenu* >( FindChildByName( "DrpGameAccess" ) ) )
 	{
 		drpGameAccess->SetSelectedTextEnabled( false );
-		drpGameAccess->SetCurrentSelection( CFmtStr( "GameAccess_%s", m_pSettings->GetString( "System/access", "public" ) ) );
+		drpGameAccess->SetCurrentSelection( CFmtStr( "GameAccess_%s", m_pSettings->GetString( "System/access", "public" ) ), false );
 		drpGameAccess->SetOpenCallback( &OnDropDown_Access );
 	}
 
@@ -1791,7 +1813,8 @@ void GameLobby::InitializeFromSettings()
 	// Character selector
 	char const *szCharacterSelectorNames[] = { "DrpCharacter", "DrpVersusCharacter", "DrpCharacterUnavailable" };
 	int iActiveCharacterSelector = 0;
-	if ( m_pSettings->GetInt( "Members/numSlots" ) > 4 )
+	const bool bSvS = !Q_stricmp( m_pSettings->GetString( "Game/mode", "coop" ), "survivorsvssurvivors" );
+	if ( m_pSettings->GetInt( "Members/numSlots" ) > 4 && !bSvS )
 	{
 		iActiveCharacterSelector = 1;
 	}
@@ -1899,7 +1922,8 @@ void GameLobby::UpdateAvatars( void )
 
 	char const *szCharacterSelectorNames[] = { "DrpCharacter", "DrpVersusCharacter" };
 	int iActiveCharacterSelector = 0;
-	if ( m_pSettings->GetInt( "Members/numSlots" ) > 4 )
+	const bool bSvS = !Q_stricmp( m_pSettings->GetString( "Game/mode", "coop" ), "survivorsvssurvivors" );
+	if ( m_pSettings->GetInt( "Members/numSlots" ) > 4 && !bSvS )
 	{
 		iActiveCharacterSelector = 1;
 	}
@@ -1930,7 +1954,10 @@ void GameLobby::UpdateAvatars( void )
 
 			if ( *pszAvatar )
 			{
-				KeyValues *pAvatar = pSelectedAvatars->FindKey( VarArgs( "Btn%s", pszAvatar ), true );	// create it if not found
+				// Lobby slots use the canonical L4D2 slot names. Convert L4D1 avatar IDs
+				// (namvet/teengirl/biker/manager) before checking whether a slot is occupied.
+				const char *pszSlotAvatar = GetTerrorAvatarForSurvivorSet( pszAvatar, 2 );
+				KeyValues *pAvatar = pSelectedAvatars->FindKey( VarArgs( "Btn%s", pszSlotAvatar ), true );	// create it if not found
 				int iCount = pAvatar->GetInt( "count", 0 );
 				iCount++;
 				pAvatar->SetInt( "count", iCount );
@@ -1946,7 +1973,7 @@ void GameLobby::UpdateAvatars( void )
 		{
 			const char *pszName = pButton->GetName();
 
-			int iFullCount = ( !Q_strcmp( pszName, "BtnInfected" ) ) ? 4 : 1;
+			int iFullCount = bSvS ? 2 : ( ( !Q_strcmp( pszName, "BtnInfected" ) ) ? 4 : 1 );
 
 			bool bEnabled = true;
 
@@ -2010,7 +2037,12 @@ void GameLobby::UpdateStartButton()
 	{
 		if ( !ui_lobby_start_enabled.GetBool() )
 		{
-			if ( StringHasPrefix( szGameMode, "team" ) )
+			if ( !Q_stricmp( szGameMode, "survivorsvssurvivors" ) )
+			{
+				// The server balances the two survivor factions.
+				bStartable = bStartable && m_pSettings->GetInt( "Members/numPlayers", 0 ) >= 1;
+			}
+			else if ( StringHasPrefix( szGameMode, "team" ) )
 			{
 				int numPlayers = m_pSettings->GetInt( "Members/numPlayers", 0 );
 				int numSlots = m_pSettings->GetInt( "Members/numSlots", 0 );
@@ -2468,7 +2500,7 @@ void GameLobby::ApplyUpdatedSettings( KeyValues *kvUpdate )
 		}
 
 		if ( DropDownMenu *drpGameAccess = dynamic_cast< DropDownMenu* >( FindChildByName( "DrpGameAccess" ) ) )
-			drpGameAccess->SetCurrentSelection( CFmtStr( "GameAccess_%s", szAccess ) );
+			drpGameAccess->SetCurrentSelection( CFmtStr( "GameAccess_%s", szAccess ), false );
 	}
 
 	if ( char const *szLock = kvUpdate->GetString( "System/lock", NULL ) )
@@ -2666,7 +2698,7 @@ void GameLobby::SetLobbyLeaderText()
 void GameLobby::SetControlsState( bool bHost )
 {
 	char const *arrHostOnlyControls[] = {
-		"BtnStartGame", "BtnChangeGameSettings",
+		"BtnStartGame", "BtnChangeGameSettings", "BtnAdvancedGameSettings",
 		"DrpGameAccess"
 	};
 
@@ -2698,7 +2730,7 @@ void GameLobby::SetControlsLockedState( bool bHost, char const *szLock )
 	{
 		// Controls that are only ever enabled on the host
 		char const *arrHostOnlyControls[] = {
-			"BtnStartGame", "BtnChangeGameSettings",
+			"BtnStartGame", "BtnChangeGameSettings", "BtnAdvancedGameSettings",
 			"DrpGameAccess"
 		};
 

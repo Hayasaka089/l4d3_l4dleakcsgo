@@ -18,11 +18,11 @@ public:
 	void OnRestore() override;
 	void UpdateOnRemove() override;
 	void OnRoundRestart();
+	CEnvProceduralSky *FindProceduralSky() const;
 
 private:
 	void ApplyPreset( int preset, CBaseEntity *activator, bool force = false );
 	void ApplyEnvironment( int preset, CBaseEntity *activator );
-	CEnvProceduralSky *FindProceduralSky() const;
 	int GetVisualPreset() const;
 	void SetSky( string_t sky );
 	void SetFog( int preset );
@@ -33,6 +33,8 @@ private:
 	void ApplySessionPreset( CBaseEntity *activator );
 	void InputSetPreset( inputdata_t &input );
 	void InputSetTransitionTime( inputdata_t &input );
+	void InputSetRGB( inputdata_t &input );
+	void InputSetLight( inputdata_t &input );
 	void InputSetBakedLight( inputdata_t &input );
 	void InputResetBakedLight( inputdata_t &input );
 	void InputSetPresetName( inputdata_t &input );

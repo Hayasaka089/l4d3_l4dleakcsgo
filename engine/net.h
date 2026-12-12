@@ -266,6 +266,7 @@ void NET_ShutdownSteamMessages();
 int NET_SendSteamMessage( const ns_address &to, const void *pData, int nBytes );
 int NET_ReceiveSteamMessage( int sock, void *pData, int nCapacity, ns_address *pFrom );
 void NET_CloseSteamMessage( const ns_address &peer );
+bool NET_IsSteamLobbyPeerAddress( const ns_address &peer, int nLocalChannel );
 #endif
 
 // Some hackery to avoid using va() in constructor since we cache off the pointer to the string in the ConVar!!!

@@ -34,9 +34,11 @@
 
 
 #ifdef TERROR
-ConVar sv_environment_cubemap_set( "sv_environment_cubemap_set", "0", FCVAR_REPLICATED | FCVAR_HIDDEN,
+ConVar sv_procedural_sky_enabled( "sv_procedural_sky_enabled", "0", FCVAR_REPLICATED | FCVAR_RELEASE,
+	"Master switch for map-authored procedural sky rendering. No effect unless a map contains env_procedural_sky." );
+ConVar sv_environment_cubemap_set( "sv_environment_cubemap_set", "0", FCVAR_REPLICATED | FCVAR_HIDDEN | FCVAR_RELEASE,
 	"Active visual environment for map cubemaps." );
-ConVar sv_environment_baked_light( "sv_environment_baked_light", "8421504", FCVAR_REPLICATED | FCVAR_HIDDEN,
+ConVar sv_environment_baked_light( "sv_environment_baked_light", "8421504", FCVAR_REPLICATED | FCVAR_HIDDEN | FCVAR_RELEASE,
 	"Active baked irradiance RGB multiplier for the map." );
 #endif
 

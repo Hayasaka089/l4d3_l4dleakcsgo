@@ -10,6 +10,7 @@
 #include "weapons/item_defibrillator.h"
 #include "cs_gamerules.h"
 #include "terrorshared.h"
+#include "terrorgamerules.h"
 #include "tier0/vprof.h"
 #include "terroractivities.h"
 #include "weaponactivities.h"
@@ -84,6 +85,7 @@ void CItemDefibrillator::Precache( void )
 //--------------------------------------------------------------------------------------------------
 CBaseEntity *CItemDefibrillator::GetTargetEntity( CTerrorPlayer *pOwner, BackpackItemActionType actionType )
 {
+	if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() ) return NULL;
 #if defined( GAME_DLL )
 
 	// Find the closest survivor in my view cone, inside my use radius
@@ -127,6 +129,7 @@ CBaseEntity *CItemDefibrillator::GetTargetEntity( CTerrorPlayer *pOwner, Backpac
 //--------------------------------------------------------------------------------------------------
 bool CItemDefibrillator::ShouldStartAction( BackpackItemActionType actionType, CTerrorPlayer *player, CBaseEntity *target )
 {
+	if ( !target || CTerrorGameRules::IsSurvivorsVsSurvivorsMode() ) return false;
 #ifndef CLIENT_DLL
 	// If the target is a live player, do nothing.  Note that here "action on other" confusingly translates 
 	// into "melee attacked", which we ignore
@@ -196,7 +199,7 @@ TerrorPlayerUseAction CItemDefibrillator::GetUseAction( void ) const
 //--------------------------------------------------------------------------------------------------
 bool CItemDefibrillator::ShouldContinueAction( CTerrorPlayer *player, CBaseEntity *target, int iButtonState )
 {
-	bool bShouldContinue = BaseClass::ShouldContinueAction( player, target, iButtonState );
+	bool bShouldContinue = !CTerrorGameRules::IsSurvivorsVsSurvivorsMode() && BaseClass::ShouldContinueAction( player, target, iButtonState );
 
 	// Hayasaka890: the corpse may become obsolete while charging the defibrillator.
 	if ( bShouldContinue )
@@ -229,6 +232,7 @@ bool CItemDefibrillator::ShouldContinueAction( CTerrorPlayer *player, CBaseEntit
 //--------------------------------------------------------------------------------------------------
 void CItemDefibrillator::OnActionComplete( CTerrorPlayer *player, CBaseEntity *target )
 {
+	if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() ) return;
 	CSurvivorDeathModel *pDeathModel = dynamic_cast< CSurvivorDeathModel * >( target );
 	Assert( pDeathModel );
 

@@ -838,7 +838,7 @@ PlayerLocal::PlayerLocal( int iController ) :
 	Q_strncpy( m_szName, pPlayerName, ARRAYSIZE( m_szName ) );
 #elif !defined( NO_STEAM )
 	// Get user name from Steam
-	if ( steamIDPlayer.IsValid() && steamapicontext->SteamUser() && steamapicontext->SteamFriends() )
+	if ( steamIDPlayer.IsValid() && steamIDPlayer.BIndividualAccount() && steamapicontext && steamapicontext->SteamUser() && steamapicontext->SteamFriends() )
 	{
 		const char *pszName = steamapicontext->SteamFriends()->GetFriendPersonaName( steamIDPlayer );
 		if ( pszName )
@@ -1365,10 +1365,10 @@ void PlayerLocal::Steam_OnPersonaStateChange( PersonaStateChange_t *pParam )
 		{
 			CSteamID steamID;
 			steamID.SetFromUint64( m_xuid );
-
-			if ( char const *szName = steamapicontext->SteamFriends()->GetFriendPersonaName( steamID ) )
+			if ( steamID.IsValid() && steamID.BIndividualAccount() )
 			{
-				Q_strncpy( m_szName, szName, ARRAYSIZE( m_szName ) );
+				if ( char const *szName = steamapicontext->SteamFriends()->GetFriendPersonaName( steamID ) )
+					Q_strncpy( m_szName, szName, ARRAYSIZE( m_szName ) );
 			}
 			
 		}

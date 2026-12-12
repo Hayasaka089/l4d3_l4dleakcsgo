@@ -20,6 +20,7 @@
 #include "nextbotchasepath.h"
 #include "terrorgamerules.h"
 #include "director_session.h"
+#include "director_survivorvssurvivor.h"
 #include "director_scriptedevents.h"
 #include "world.h"
 
@@ -1015,8 +1016,90 @@ SurvivorLegsStayClose::SurvivorLegsStayClose( void )
 
 
 //-----------------------------------------------------------------------------------------------------------------
+class SurvivorLegsSvSRoam : public SurvivorAction
+{
+public:
+	virtual const char *GetName( void ) const { return "SurvivorLegsSvSRoam"; }
+
+	virtual SurvivorActionResult Update( SurvivorBot *me, float interval )
+	{
+		if ( !TheDirector->GetSurvivorVsSurvivorMode()->IsRoundActive() ||
+			 !me->IsAbleToMove() || me->IsProgressBarActive() )
+		{
+			m_path.Invalidate();
+			return Continue();
+		}
+
+		const RecognizedActor *threat = me->GetIntentionInterface()->GetThreat();
+		const bool bEnemySurvivor = threat && threat->GetActor() &&
+			AreOpposingSurvivorTeams( me->GetTeamNumber(), threat->GetActor()->GetTeamNumber() );
+		if ( bEnemySurvivor && threat->IsVisible() && me->IsRangeLessThan( threat->GetActor(), 600.0f ) )
+		{
+			m_path.Invalidate();
+			return Continue();
+		}
+
+		if ( m_repathTimer.IsElapsed() && ( !m_path.IsValid() || bEnemySurvivor ) )
+		{
+			m_repathTimer.Start( 0.75f );
+			const bool bFollowThreat = bEnemySurvivor && threat->WasEverVisible() && threat->IsHiddenLessThan( 4.0f ) &&
+				me->IsRangeGreaterThan( threat->GetLastKnownPosition(), 80.0f );
+			CNavArea *pGoal = bFollowThreat ? threat->GetLastKnownArea() : NULL;
+			if ( !pGoal )
+			{
+				CNavArea *pArea = me->GetLastKnownArea();
+				if ( pArea )
+				{
+					int nChoices = 0;
+					for ( int i = 0; i < NUM_DIRECTIONS; ++i )
+					{
+						const NavDirType dir = static_cast< NavDirType >( i );
+						for ( int j = 0; j < pArea->GetAdjacentCount( dir ); ++j )
+						{
+							CNavArea *pNext = pArea->GetAdjacentArea( dir, j );
+							if ( !pNext->IsBlocked( me->GetTeamNumber() ) && RandomInt( 1, ++nChoices ) == 1 )
+								pGoal = pNext;
+						}
+					}
+				}
+			}
+			if ( pGoal )
+			{
+				SurvivorBotPathCost cost( me );
+				m_path.Compute( me, pGoal->GetCenter(), cost );
+			}
+		}
+
+		m_path.Update( me );
+		return Continue();
+	}
+
+	virtual SurvivorActionResult OnResume( SurvivorBot *me, SurvivorAction *interruptingAction )
+	{
+		m_path.Invalidate();
+		return Continue();
+	}
+
+	virtual SurvivorEventDesiredResult OnStuck( SurvivorBot *me )
+	{
+		m_path.Invalidate();
+		return TryContinue();
+	}
+
+	virtual const Path *QueryCurrentPath( const INextBot *me ) const { return &m_path; }
+
+private:
+	PathFollower m_path;
+	CountdownTimer m_repathTimer;
+};
+
+
+//-----------------------------------------------------------------------------------------------------------------
 SurvivorAction *SurvivorLegsStayClose::InitialContainedAction( SurvivorBot *me )
 {
+	if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() )
+		return new SurvivorLegsSvSRoam;
+
 	// We don't do this anymore. We leave it to the human players to initiate all
 	// forward movement. We do support playing against an all-bot survivor team(sjb June2010)
 	if( TheDirector->IsAllBotSurvivorTeam() )
@@ -1047,8 +1130,10 @@ SurvivorActionResult SurvivorLegsStayClose::Update( SurvivorBot *me, float inter
 
 	const SurvivorTeamSituation &team = me->GetTeamSituation();
 
+	const bool bSvS = CTerrorGameRules::IsSurvivorsVsSurvivorsMode();
+
 	// if anyone is close to the next checkpoint - RUN in there
-	if ( team.IsAnyTeammateNearCheckpoint() )
+	if ( !bSvS && team.IsAnyTeammateNearCheckpoint() )
 	{
 		// get into the checkpoint!
 		return ChangeTo( new SurvivorLegsMoveOn );
@@ -1069,7 +1154,7 @@ SurvivorActionResult SurvivorLegsStayClose::Update( SurvivorBot *me, float inter
 		}
 	}
 
-	if ( TheDirector->IsFinale() && TheDirector->GetScriptedEventManager()->IsBattlefieldWon() )
+	if ( !bSvS && TheDirector->IsFinale() && TheDirector->GetScriptedEventManager()->IsBattlefieldWon() )
 	{
 		// move to where the escape vehicle will arrive
 		if( me->IsAllowedToMoveToRescueVehicle() )
@@ -1078,7 +1163,7 @@ SurvivorActionResult SurvivorLegsStayClose::Update( SurvivorBot *me, float inter
 		}
 	}
 
-	if ( TheDirector->IsFinale() && TheDirector->IsFinaleVehicleReady() )
+	if ( !bSvS && TheDirector->IsFinale() && TheDirector->IsFinaleVehicleReady() )
 	{
 		// get to the chopper/boat/airplane/APC/etc
 		if( me->IsAllowedToMoveToRescueVehicle() )

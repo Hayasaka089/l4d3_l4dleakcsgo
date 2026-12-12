@@ -1592,6 +1592,9 @@
     <ClInclude Include="terror\director_survival.h">
       <Filter>Source Files\Left 4 Dead</Filter>
     </ClInclude>
+    <ClInclude Include="terror\director_survivorvssurvivor.h">
+      <Filter>Source Files\Left 4 Dead</Filter>
+    </ClInclude>
     <ClInclude Include="terror\director_tactical.h">
       <Filter>Source Files\Left 4 Dead</Filter>
     </ClInclude>
@@ -3854,6 +3857,9 @@
       <Filter>Source Files\Left 4 Dead</Filter>
     </ClCompile>
     <ClCompile Include="terror\director_survival.cpp">
+      <Filter>Source Files\Left 4 Dead</Filter>
+    </ClCompile>
+    <ClCompile Include="terror\director_survivorvssurvivor.cpp">
       <Filter>Source Files\Left 4 Dead</Filter>
     </ClCompile>
     <ClCompile Include="terror\director_tactical.cpp">

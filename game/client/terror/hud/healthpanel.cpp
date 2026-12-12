@@ -16,9 +16,9 @@ extern ConVar PainPillsDecayRate;
 
 DECLARE_BUILD_FACTORY( HealthPanel );
 
-ConVar cl_temp_health_pulse_rate( "cl_temp_health_pulse_rate", "2.5", FCVAR_NONE, "temp health pulses this many times per second" );
-ConVar cl_temp_health_pulse_incap( "cl_temp_health_pulse_incap", "0", FCVAR_NONE, "incap health pulses in the same fashion as temp health" );
-ConVar cl_temp_health_fade( "cl_temp_health_fade", "0", FCVAR_NONE, "temp health fades top to bottom" );
+ConVar cl_temp_health_pulse_rate( "cl_temp_health_pulse_rate", "2.5", FCVAR_RELEASE, "temp health pulses this many times per second" );
+ConVar cl_temp_health_pulse_incap( "cl_temp_health_pulse_incap", "0", FCVAR_RELEASE, "incap health pulses in the same fashion as temp health" );
+ConVar cl_temp_health_fade( "cl_temp_health_fade", "0", FCVAR_RELEASE, "temp health fades top to bottom" );
 
 //--------------------------------------------------------------------------------------------------------
 HealthPanel::HealthPanel( vgui::Panel *parent, const char *panelName ) : BaseClass( parent, panelName )

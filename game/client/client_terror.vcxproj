@@ -1141,6 +1141,13 @@ exit 1
     <ClInclude Include="cstrike\vgui\backgroundpanel.h" />
     <ClInclude Include="cstrike\vgui\cstriketextwindow.h" />
     <ClInclude Include="terror\addonmodel.h" />
+    <ClInclude Include="terror\l4d2_workshop_manager.h" />
+    <ClInclude Include="terror\c_FuncVehicle.h" />
+    <ClInclude Include="terror\Destructible.h" />
+    <ClInclude Include="..\..\game\shared\terror\DestructionGeometry.h" />
+    <ClInclude Include="..\..\game\shared\terror\DestructionCollision.h" />
+    <ClInclude Include="..\..\game\shared\terror\DestructionEngineGeometry.h" />
+    <ClInclude Include="..\..\game\shared\terror\DestructionMaterials.h" />
     <ClInclude Include="..\..\game\shared\ambientlight.h" />
     <ClInclude Include="..\..\game\shared\terror\award.h" />
     <ClInclude Include="..\..\game\client\c_l4d_gamestats.h" />
@@ -1154,6 +1161,7 @@ exit 1
     <ClInclude Include="terror\clientsurvivordeathmodel.h" />
     <ClInclude Include="terror\clientsurvivorrescue.h" />
     <ClInclude Include="terror\clientterrorplayer.h" />
+    <ClInclude Include="terror\demo_recorder.h" />
     <ClInclude Include="terror\clientterrorplayerresource.h" />
     <ClInclude Include="..\..\game\shared\terror\EscapeRoute.h" />
     <ClInclude Include="..\..\game\shared\terror\finaletrigger.h" />
@@ -1275,6 +1283,13 @@ exit 1
     <ClInclude Include="..\..\game\shared\terror\weapons\item_vomitjar.h" />
     <ClInclude Include="..\..\game\shared\terror\weapons\jockeyclaw.h" />
     <ClInclude Include="..\..\game\shared\terror\weapons\meleeweaponinfo.h" />
+    <ClInclude Include="..\..\game\shared\terror\SIWIManager\siwi_info.h" />
+    <ClInclude Include="..\..\game\shared\terror\SIWIManager\siwi_manager.h" />
+    <ClInclude Include="..\..\game\shared\terror\SIWIManager\siwi_weapons.h" />
+    <ClInclude Include="..\..\game\shared\terror\SIWIManager\siwi_items.h" />
+    <ClInclude Include="..\..\game\shared\terror\SIWIManager\siwi_throwables.h" />
+    <ClInclude Include="..\..\game\shared\terror\SIWIManager\siwi_infected.h" />
+    <ClInclude Include="..\..\game\shared\terror\SIWIManager\siwi_claw.h" />
     <ClInclude Include="..\..\game\shared\terror\weapons\minigunclient.h" />
     <ClInclude Include="..\..\game\shared\terror\weapons\molotov.h" />
     <ClInclude Include="..\..\game\shared\terror\weapons\molotovprojectile.h" />
@@ -1991,6 +2006,9 @@ exit 1
     <ClCompile Include="cstrike\vgui\cstriketextwindow.cpp" />
     <ClCompile Include="..\..\game\shared\terror\achievements_left4dead.cpp" />
     <ClCompile Include="terror\addonmodel.cpp" />
+    <ClCompile Include="terror\l4d2_workshop_manager.cpp" />
+    <ClCompile Include="terror\c_FuncVehicle.cpp" />
+    <ClCompile Include="terror\Destructible.cpp" />
     <ClCompile Include="..\..\game\shared\ambientlight.cpp" />
     <ClCompile Include="..\..\game\shared\terror\award.cpp" />
     <ClCompile Include="terror\c_envweaponfire.cpp" />
@@ -2006,6 +2024,7 @@ exit 1
     <ClCompile Include="terror\clientsurvivordeathmodel.cpp" />
     <ClCompile Include="terror\clientsurvivorrescue.cpp" />
     <ClCompile Include="terror\clientterrorplayer.cpp" />
+    <ClCompile Include="terror\demo_recorder.cpp" />
     <ClCompile Include="terror\clientterrorplayerresource.cpp" />
     <ClCompile Include="terror\escaperouteclient.cpp" />
     <ClCompile Include="..\..\game\shared\terror\finaletrigger.cpp" />
@@ -2162,6 +2181,13 @@ exit 1
     <ClCompile Include="..\..\game\shared\terror\weapons\item_vomitjar.cpp" />
     <ClCompile Include="..\..\game\shared\terror\weapons\jockeyclaw.cpp" />
     <ClCompile Include="..\..\game\shared\terror\weapons\meleeweaponinfo.cpp" />
+    <ClCompile Include="..\..\game\shared\terror\SIWIManager\siwi_info.cpp" />
+    <ClCompile Include="..\..\game\shared\terror\SIWIManager\siwi_manager.cpp" />
+    <ClCompile Include="..\..\game\shared\terror\SIWIManager\siwi_infected.cpp" />
+    <ClCompile Include="..\..\game\shared\terror\SIWIManager\siwi_claw.cpp" />
+    <ClCompile Include="..\..\game\shared\terror\SIWIManager\siwi_weapons.cpp" />
+    <ClCompile Include="..\..\game\shared\terror\SIWIManager\siwi_items.cpp" />
+    <ClCompile Include="..\..\game\shared\terror\SIWIManager\siwi_throwables.cpp" />
     <ClCompile Include="..\..\game\shared\terror\weapons\minigunclient.cpp" />
     <ClCompile Include="..\..\game\shared\terror\weapons\minigunshared.cpp" />
     <ClCompile Include="..\..\game\shared\terror\weapons\molotov.cpp" />
@@ -3168,8 +3194,8 @@ echo crc_complete &gt; C:\Users\jeffe\Downloads\l4d3-csgo\l4d3-csgobranch\game\c
     <ClInclude Include="c_env_cascade_light.h" />
     <ClCompile Include="csm_parallel_split.cpp" />
     <ClInclude Include="csm_parallel_split.h" />
-    <ClInclude Include="terror/TerrorVisualFilters.h" Condition="'$(Platform)'=='Win32'" />
-    <ClCompile Include="terror/TerrorVisualFilters.cpp" Condition="'$(Platform)'=='Win32'" />
+    <ClInclude Include="terror/TerrorVisualFilters.h" />
+    <ClCompile Include="terror/TerrorVisualFilters.cpp" />
     <ClCompile Include="..\..\public\tier0\memoverride_terror.cpp" Condition="'$(Platform)'=='x64'">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">NotUsing</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">NotUsing</PrecompiledHeader>

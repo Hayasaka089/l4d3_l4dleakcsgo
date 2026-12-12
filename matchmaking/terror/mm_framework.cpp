@@ -10,6 +10,7 @@
 #include "mm_title_gamesettingsmgr.h"
 #include "mm_loading_metadata.h"
 #include "matchmaking/iterror_match_host.h"
+#include "matchmaking/terror/terror_mode_metadata.h"
 #include "steam/steam_api.h"
 #include "tier1/fmtstr.h"
 #include "tier1/convar.h"
@@ -54,7 +55,8 @@ extern void L4D2UpdateOfflineSession( KeyValues *settings, bool &ready, IMatchEv
 static bool SelectQuickMatchMission( KeyValues *settings )
 {
 	const char *mode = ResolveMissionMode( settings->GetString( "game/mode", "coop" ) );
-	const bool single = !Q_stricmp( mode, "survival" ) || !Q_stricmp( mode, "scavenge" );
+	const bool single = !Q_stricmp( mode, "survival" ) || !Q_stricmp( mode, "scavenge" ) ||
+	                    !Q_stricmp( mode, "survivorsvssurvivors" );
 	const char *requested = settings->GetString( "game/campaign" );
 	const int requestedChapter = settings->GetInt( "game/chapter", 0 );
 	CUtlVector<const MissionInfo_t *> missions;
@@ -104,6 +106,52 @@ static bool SelectQuickMatchMission( KeyValues *settings )
 	     choice.mission->m_strName.Get(), choice.chapter->m_nChapter, choice.chapter->m_strMap.Get() );
 	return true;
 }
+static void InitializeTerrorSessionSettings( KeyValues *settings )
+{
+	if ( !*settings->GetString( "game/mode" ) )
+		settings->SetString( "game/mode", "coop" );
+	if ( !*settings->GetString( "game/difficulty" ) )
+		settings->SetString( "game/difficulty", "normal" );
+
+	const bool offline = !Q_stricmp( settings->GetString( "system/network", "offline" ), "offline" );
+	const char *server = settings->GetString( "options/server" );
+	if ( !offline && ( !*server || !Q_stricmp( server, "any" ) ) )
+		settings->SetString( "options/server", "listen" );
+
+	const char *campaign = settings->GetString( "game/campaign" );
+	const bool hasCampaign = *campaign && Q_stricmp( campaign, "any" );
+	if ( hasCampaign || *settings->GetString( "game/mission" ) )
+	{
+		if ( hasCampaign && !settings->GetInt( "game/chapter" ) )
+			settings->SetInt( "game/chapter", 1 );
+		return;
+	}
+
+	const char *play = settings->GetString( "options/play" );
+	if ( !Q_stricmp( play, "commentary" ) || !Q_stricmp( play, "credits" ) )
+	{
+		settings->SetString( "game/campaign", !Q_stricmp( play, "credits" ) ? "credits" : "L4D2C5" );
+		settings->SetInt( "game/chapter", 1 );
+		settings->SetString( "game/difficulty", "easy" );
+		return;
+	}
+
+	const char *mode = ResolveMissionMode( settings->GetString( "game/mode" ) );
+	if ( offline && ( !Q_stricmp( mode, "coop" ) || !Q_stricmp( mode, "realism" ) ) )
+	{
+		settings->SetString( "game/campaign", "L4D2C1" );
+		settings->SetInt( "game/chapter", 1 );
+		KeyValues *chapter = MatchExtTerror().GetMapInfo( settings );
+		if ( chapter && g_pFullFileSystem &&
+		     g_pFullFileSystem->FileExists( CFmtStr( "maps/%s.bsp", chapter->GetString( "map" ) ), "GAME" ) )
+			return;
+		settings->SetString( "game/campaign", "" );
+		settings->SetInt( "game/chapter", 0 );
+	}
+
+	SelectQuickMatchMission( settings );
+}
+
 static bool ParseTerrorUnsignedDecimal( const char *value, uint64 &result )
 {
 	result = 0;
@@ -119,6 +167,20 @@ static bool ParseTerrorUnsignedDecimal( const char *value, uint64 &result )
 			return false;
 		result = result * 10 + digit;
 	}
+	return true;
+}
+
+static bool GetTerrorLobbyHost( ISteamMatchmaking *mm, CSteamID lobby, CSteamID &host )
+{
+	host.Clear();
+	uint64 hostID = 0;
+	if ( !mm || !lobby.IsValid() || !lobby.IsLobby() ||
+	     !ParseTerrorUnsignedDecimal( mm->GetLobbyData( lobby, "lobby/host" ), hostID ) )
+		return false;
+	CSteamID candidate( hostID );
+	if ( !candidate.IsValid() || !candidate.BIndividualAccount() )
+		return false;
+	host = candidate;
 	return true;
 }
 
@@ -233,6 +295,13 @@ static void Event( const char *name, const char *key, const char *value )
 	e->deleteThis();
 }
 
+static void LobbyProgress( const char *progress )
+{
+	KeyValues::AutoDelete event( new KeyValues( "OnMatchSessionUpdate", "state", "progress" ) );
+	event->SetString( "progress", progress );
+	s_Events.BroadcastEvent( event );
+}
+
 static void SessionUpdated( KeyValues *settings )
 {
 	KeyValues *event = new KeyValues( "OnMatchSessionUpdate" );
@@ -258,9 +327,11 @@ static void ChatEvent( XUID sender, const wchar_t *text )
 {
 	KeyValues *event = new KeyValues( "Command::Game::Chat" );
 	event->SetUint64( "xuid", sender );
-	event->SetString( "name", Steam() && Steam()->SteamFriends()
-	                              ? Steam()->SteamFriends()->GetFriendPersonaName( CSteamID( sender ) )
-	                              : s_Host->GetLocalName() );
+	const CSteamID senderID( sender );
+	const char *senderName = senderID.IsValid() && senderID.BIndividualAccount() && Steam() && Steam()->SteamFriends()
+	                             ? Steam()->SteamFriends()->GetFriendPersonaName( senderID )
+	                             : NULL;
+	event->SetString( "name", senderName && *senderName ? senderName : s_Host->GetLocalName() );
 	event->SetWString( "chat", text );
 	s_Events.BroadcastEvent( event );
 	event->deleteThis();
@@ -349,17 +420,129 @@ static bool CompatiblePlayableLobby( ISteamMatchmaking *mm, CSteamID lobby )
 	if ( Q_stricmp( access, "public" ) && Q_stricmp( access, "friends" ) && Q_stricmp( access, "private" ) )
 		return false;
 	const char *state = mm->GetLobbyData( lobby, "game/state" );
-	return !Q_stricmp( state, "lobby" ) || !Q_stricmp( state, "game" );
+	CSteamID host;
+	return ( !Q_stricmp( state, "lobby" ) || !Q_stricmp( state, "game" ) ) &&
+	       GetTerrorLobbyHost( mm, lobby, host );
 }
 
-static void ApplyPlayableLobbyFilters( ISteamMatchmaking *mm, int slots )
+// Steam can confirm membership before the room metadata is available locally.
+static const char kLobbySettingsMemberKey[] = "l4d3_session_v1";
+static const int kLobbySettingsMaxSize = 4096;
+static const char *const s_LobbySnapshotKeys[] = {
+	"game/dir", TERROR_STEAM_LOBBY_MARKER, TERROR_STEAM_LOBBY_VERSION_KEY,
+	"server/p2p", "server/reservation"
+};
+
+static bool AppendLobbySnapshotValue( char *&out, const char *end, const char *value )
+{
+	const size_t length = strcspn( value, "\r\n" );
+	if ( length >= size_t( end - out ) )
+		return false;
+	memcpy( out, value, length );
+	out += length;
+	*out++ = '\n';
+	return true;
+}
+
+static void PublishLobbyMemberSettings( ISteamMatchmaking *mm, CSteamID lobby, KeyValues *settings )
+{
+	char snapshot[kLobbySettingsMaxSize];
+	char *out = snapshot;
+	const char *end = snapshot + sizeof( snapshot ) - 1;
+	const char *values[] = {
+		s_Host->GetModDirectory(), "1", TERROR_STEAM_LOBBY_VERSION,
+		settings->GetString( "server/p2p" ), mm->GetLobbyData( lobby, "server/reservation" )
+	};
+	COMPILE_TIME_ASSERT( ARRAYSIZE( values ) == ARRAYSIZE( s_LobbySnapshotKeys ) );
+	for ( int i = 0; i < ARRAYSIZE( values ); ++i )
+		if ( !AppendLobbySnapshotValue( out, end, values[i] ) )
+			return;
+	for ( int i = 0; i < ARRAYSIZE( s_LobbyKeys ); ++i )
+		if ( !AppendLobbySnapshotValue( out, end, settings->GetString( s_LobbyKeys[i] ) ) )
+			return;
+	*out = '\0';
+	const char *current = mm->GetLobbyMemberData( lobby, CSteamID( s_Host->GetLocalXUID() ), kLobbySettingsMemberKey );
+	if ( !current || Q_strcmp( current, snapshot ) )
+		mm->SetLobbyMemberData( lobby, kLobbySettingsMemberKey, snapshot );
+}
+
+static bool ReadLobbySnapshotValue( const char *&in, KeyValues *settings, const char *key )
+{
+	const char *separator = strchr( in, '\n' );
+	if ( !separator )
+		return false;
+	CUtlString value;
+	value.SetDirect( in, separator - in );
+	settings->SetString( key, value.Get() );
+	in = separator + 1;
+	return true;
+}
+
+static bool ReadLobbyOwnerSettings( ISteamMatchmaking *mm, CSteamID lobby, CSteamID owner, KeyValues *settings )
+{
+	const char *snapshot = mm->GetLobbyMemberData( lobby, owner, kLobbySettingsMemberKey );
+	if ( !snapshot || !*snapshot || strlen( snapshot ) >= kLobbySettingsMaxSize )
+		return false;
+	for ( int i = 0; i < ARRAYSIZE( s_LobbySnapshotKeys ); ++i )
+		if ( !ReadLobbySnapshotValue( snapshot, settings, s_LobbySnapshotKeys[i] ) )
+			return false;
+	for ( int i = 0; i < ARRAYSIZE( s_LobbyKeys ); ++i )
+		if ( !ReadLobbySnapshotValue( snapshot, settings, s_LobbyKeys[i] ) )
+			return false;
+
+	const char *access = settings->GetString( "system/access" );
+	const char *state = settings->GetString( "game/state" );
+	return !*snapshot &&
+	       !Q_stricmp( settings->GetString( "game/dir" ), s_Host->GetModDirectory() ) &&
+	       !Q_strcmp( settings->GetString( TERROR_STEAM_LOBBY_MARKER ), "1" ) &&
+	       !Q_strcmp( settings->GetString( TERROR_STEAM_LOBBY_VERSION_KEY ), TERROR_STEAM_LOBBY_VERSION ) &&
+	       IsTerrorModeName( settings->GetString( "game/mode" ) ) &&
+	       ( !Q_stricmp( access, "public" ) || !Q_stricmp( access, "friends" ) || !Q_stricmp( access, "private" ) ) &&
+	       ( !Q_stricmp( state, "lobby" ) || !Q_stricmp( state, "game" ) );
+}
+
+// The owner's snapshot keeps the phase and endpoint in the same update.
+static bool ReadJoinedLobbySettings( ISteamMatchmaking *mm, CSteamID lobby, CSteamID owner,
+                                     KeyValues *settings, bool &usedMirror )
+{
+	KeyValues::AutoDelete snapshot( new KeyValues( "owner" ) );
+	usedMirror = ReadLobbyOwnerSettings( mm, lobby, owner, snapshot );
+	if ( usedMirror )
+	{
+		ApplyTerrorSettingsUpdate( settings, snapshot );
+		return true;
+	}
+
+	CSteamID publishedHost;
+	if ( !CompatiblePlayableLobby( mm, lobby ) || !*mm->GetLobbyData( lobby, "game/mode" ) ||
+	     !GetTerrorLobbyHost( mm, lobby, publishedHost ) || publishedHost != owner )
+		return false;
+
+	for ( int i = 0; i < ARRAYSIZE( s_LobbyKeys ); ++i )
+		settings->SetString( s_LobbyKeys[i], mm->GetLobbyData( lobby, s_LobbyKeys[i] ) );
+	settings->SetString( "server/p2p", mm->GetLobbyData( lobby, "server/p2p" ) );
+	settings->SetString( "server/reservation", mm->GetLobbyData( lobby, "server/reservation" ) );
+	return true;
+}
+
+static bool LobbyMemberWasKicked( ISteamMatchmaking *mm, CSteamID lobby, CSteamID owner, XUID id )
+{
+	const CFmtStr key( "kick_%llu", id );
+	const char *memberKick = mm->GetLobbyMemberData( lobby, owner, key );
+	return *mm->GetLobbyData( lobby, key ) || ( memberKick && *memberKick );
+}
+
+static void ApplyPlayableLobbyFilters( ISteamMatchmaking *mm, int slots, bool requireAvailableSlots = true )
 {
 	mm->AddRequestLobbyListStringFilter( TERROR_STEAM_LOBBY_MARKER, "1", k_ELobbyComparisonEqual );
 	mm->AddRequestLobbyListStringFilter( TERROR_STEAM_LOBBY_VERSION_KEY, TERROR_STEAM_LOBBY_VERSION, k_ELobbyComparisonEqual );
 	mm->AddRequestLobbyListStringFilter( "game/dir", s_Host->GetModDirectory(), k_ELobbyComparisonEqual );
 	mm->AddRequestLobbyListStringFilter( "system/access", "public", k_ELobbyComparisonEqual );
 	ApplyTerrorLobbySearchDistance( mm );
-	mm->AddRequestLobbyListFilterSlotsAvailable( MAX( 1, slots ) );
+	// The public browser must also display full/in-progress matches as non-joinable.
+	// Quickmatch still requires free slots and uses the default value of true.
+	if ( requireAvailableSlots )
+		mm->AddRequestLobbyListFilterSlotsAvailable( MAX( 1, slots ) );
 	mm->AddRequestLobbyListResultCountFilter( 200 );
 }
 
@@ -402,6 +585,8 @@ static void CollectTerrorLobbyCandidates( ISteamMatchmaking *mm, uint32 count, C
 	for ( int i = 0; i < friends->GetFriendCount( k_EFriendFlagImmediate ); ++i )
 	{
 		const CSteamID id = friends->GetFriendByIndex( i, k_EFriendFlagImmediate );
+		if ( !id.IsValid() || !id.BIndividualAccount() )
+			continue;
 		FriendGameInfo_t game = {};
 		if ( !friends->GetFriendGamePlayed( id, &game ) || game.m_gameID.AppID() != utils->GetAppID() )
 			continue;
@@ -424,7 +609,109 @@ static bool SearchValueSpecified( const char *value )
 static bool SearchExactChapter( const char *mode, const char *base )
 {
 	return !Q_stricmp( base, "survival" ) || !Q_stricmp( base, "scavenge" ) ||
+	       !Q_stricmp( mode, "survivorsvssurvivors" ) ||
 	       !Q_strnicmp( mode, "team", 4 );
+}
+
+static const char kTerrorGamePresence[] = "l4d3_game";
+static const char *const s_GamePresenceFields[] = {
+	"game/mode", "game/state", "system/access", "system/lock", "game/mission",
+	"game/difficulty", "game/missioninfo/version", "members/numPlayers", "members/numSlots"
+};
+
+static bool ReadFriendLobbyPresence( ISteamFriends *friends, CSteamID id, CSteamID lobby, KeyValues *details )
+{
+	// AppID alone is shared with other games. Require our protocol identifier
+	// and a presence snapshot for the exact lobby advertised by this friend.
+	if ( Q_strcmp( friends->GetFriendRichPresence( id, TERROR_STEAM_LOBBY_MARKER ), "1" ) ||
+	     Q_strcmp( friends->GetFriendRichPresence( id, TERROR_STEAM_LOBBY_VERSION_KEY ), TERROR_STEAM_LOBBY_VERSION ) ||
+	     LobbyFromConnectString( CFmtStr( "+connect_lobby %s", friends->GetFriendRichPresence( id, "lobby" ) ) ) != lobby )
+		return false;
+
+	const char *snapshot = friends->GetFriendRichPresence( id, kTerrorGamePresence );
+	if ( !*snapshot || Q_strlen( snapshot ) >= k_cchMaxRichPresenceValueLength )
+		return false;
+
+	KeyValues::AutoDelete values( new KeyValues( "presence" ) );
+	if ( !ReadLobbySnapshotValue( snapshot, values, "system/lobby" ) )
+		return false;
+	uint64 advertised = 0;
+	if ( !ParseTerrorUnsignedDecimal( values->GetString( "system/lobby" ), advertised ) ||
+	     advertised != lobby.ConvertToUint64() )
+		return false;
+	for ( int i = 0; i < ARRAYSIZE( s_GamePresenceFields ); ++i )
+		if ( !ReadLobbySnapshotValue( snapshot, values, s_GamePresenceFields[i] ) )
+			return false;
+
+	const char *state = values->GetString( "game/state" );
+	const char *access = values->GetString( "system/access" );
+	const int slots = ParseTerrorLobbyCount( values->GetString( "members/numSlots" ) );
+	const int players = ParseTerrorLobbyCount( values->GetString( "members/numPlayers" ) );
+	const char *map = values->GetString( "game/mission" );
+	uint64 missionVersion = 0;
+	if ( *snapshot || ( Q_stricmp( state, "lobby" ) && Q_stricmp( state, "game" ) ) ||
+	     ( Q_stricmp( access, "public" ) && Q_stricmp( access, "friends" ) ) ||
+	     !IsTerrorModeName( values->GetString( "game/mode" ) ) ||
+	     !players || players > slots || !*map ||
+	     strspn( map, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_/-" ) != Q_strlen( map ) ||
+	     !ParseTerrorUnsignedDecimal( values->GetString( "game/missioninfo/version" ), missionVersion ) )
+		return false;
+
+	ApplyTerrorSettingsUpdate( details, values );
+	details->SetBool( "system/friendPresence", true );
+	return true;
+}
+
+static void NormalizeTerrorLobbyDetails( KeyValues *details )
+{
+	const char *map = details->GetString( "game/mission" );
+	details->SetString( "game/map", map );
+	const char *campaign = details->GetString( "game/campaign" );
+	const MissionInfo_t *mission = MatchExtTerror().FindMissionByName( campaign );
+	if ( !mission && *campaign )
+		mission = MatchExtTerror().FindMissionByFileBasename( campaign );
+
+	if ( *map && ( !mission || !Q_stricmp( details->GetString( "game/state" ), "game" ) ) )
+	{
+		// Multiple missions can reuse the same BSP. Look in the authored
+		// campaign before falling back to a map search across campaigns.
+		const MissionModeInfo_t *mode = mission ?
+		    mission->FindMode( ResolveMissionMode( details->GetString( "game/mode" ) ) ) : NULL;
+		bool foundChapter = false;
+		if ( mode )
+		{
+			FOR_EACH_VEC( mode->m_Chapters, i )
+			{
+				const MissionChapterInfo_t &chapter = mode->m_Chapters[i];
+				if ( !Q_stricmp( chapter.m_strMap.Get(), map ) )
+				{
+					details->SetInt( "game/chapter", chapter.m_nChapter );
+					foundChapter = true;
+					break;
+				}
+			}
+		}
+		if ( !foundChapter )
+		{
+			KeyValues *missionInfo = NULL;
+			KeyValues *chapter = MatchExtTerror().GetMapInfoByBspName( details, map, &missionInfo );
+			if ( chapter && missionInfo )
+			{
+				mission = MatchExtTerror().FindMissionByName( missionInfo->GetString( "name" ) );
+				details->SetInt( "game/chapter", chapter->GetInt( "chapter", 1 ) );
+			}
+		}
+	}
+
+	if ( !mission )
+		return;
+	details->SetString( "game/campaign", mission->m_strName.Get() );
+	details->SetString( "game/missioninfo/displaytitle", mission->m_strDisplayTitle.Get() );
+	details->SetBool( "game/missioninfo/builtin", mission->m_bBuiltin );
+	// Always keep a version the host supplied so a different add-on build
+	// still follows the existing missing-content path.
+	if ( mission->m_bBuiltin && !*details->GetString( "game/missioninfo/version" ) )
+		details->SetInt( "game/missioninfo/version", mission->m_nVersion );
 }
 
 static void DefineTerrorSessionSearchKeys( ISteamMatchmaking *mm, KeyValues *settings, const char *state )
@@ -484,6 +771,29 @@ static bool TerrorSessionSearchMatches( KeyValues *request, KeyValues *details )
 	if ( !Q_stricmp( request->GetString( "options/server" ), "official" ) &&
 	     Q_stricmp( details->GetString( "options/server" ), "official" ) )
 		return false;
+	return true;
+}
+
+static bool TerrorMissionInfoMatchesFilter( const char *filter, KeyValues *details )
+{
+	if ( !filter || !*filter || !Q_stricmp( filter, "any" ) )
+		return true;
+	const bool isBuiltin = details->GetBool( "game/missioninfo/builtin" );
+	bool isInstalled = MatchExtTerror().FindMissionByMap( details->GetString( "game/map" ) ) != NULL;
+	if ( !isInstalled )
+	{
+		const char *campaign = details->GetString( "game/campaign" );
+		if ( campaign && *campaign )
+			isInstalled = MatchExtTerror().FindMissionByName( campaign ) != NULL;
+	}
+	if ( !Q_stricmp( filter, "official" ) )
+		return isBuiltin;
+	if ( !Q_stricmp( filter, "addon" ) )
+		return !isBuiltin;
+	if ( !Q_stricmp( filter, "installedaddon" ) )
+		return !isBuiltin && isInstalled;
+	if ( !Q_stricmp( filter, "notinstalledaddon" ) )
+		return !isBuiltin && !isInstalled;
 	return true;
 }
 
@@ -824,7 +1134,7 @@ class TerrorFriend : public IPlayerFriend
 	void Refresh()
 	{
 		ISteamFriends *friends = Steam() ? Steam()->SteamFriends() : NULL;
-		if ( !friends )
+		if ( !friends || !m_Id.IsValid() || !m_Id.BIndividualAccount() )
 			return;
 		Q_strncpy( m_Name, friends->GetFriendPersonaName( m_Id ), sizeof( m_Name ) );
 		const CSteamID lastLobby = m_Game.m_steamIDLobby;
@@ -857,21 +1167,40 @@ class TerrorFriend : public IPlayerFriend
 			mm->RequestLobbyData( lobby );
 		}
 		const char *gameDir = mm->GetLobbyData( lobby, "game/dir" );
-		if ( !CompatiblePlayableLobby( mm, lobby ) ||
-		     !Q_stricmp( mm->GetLobbyData( lobby, "system/access" ), kTerrorPresenceAccess ) ||
-		     !*mm->GetLobbyData( lobby, "game/mode" ) || !*mm->GetLobbyData( lobby, "game/state" ) )
+		const char *access = mm->GetLobbyData( lobby, "system/access" );
+		const char *remoteVersion = mm->GetLobbyData( lobby, TERROR_STEAM_LOBBY_VERSION_KEY );
+		const char *marker = mm->GetLobbyData( lobby, TERROR_STEAM_LOBBY_MARKER );
+		if ( ( *gameDir && Q_stricmp( gameDir, s_Host->GetModDirectory() ) ) ||
+		     ( *remoteVersion && Q_strcmp( remoteVersion, TERROR_STEAM_LOBBY_VERSION ) ) ||
+		     ( *marker && Q_strcmp( marker, "1" ) ) ||
+		     !Q_stricmp( access, "private" ) || !Q_stricmp( access, kTerrorPresenceAccess ) ||
+		     *mm->GetLobbyData( lobby, CFmtStr( "kick_%llu", s_Host->GetLocalXUID() ) ) )
 			return;
 
-		m_Details->SetString( "game/dir", gameDir );
+		if ( CompatiblePlayableLobby( mm, lobby ) && *mm->GetLobbyData( lobby, "game/mode" ) &&
+		     *mm->GetLobbyData( lobby, "game/mission" ) && TerrorLobbySlotCount( mm, lobby ) > 0 )
+		{
+			for ( int i = 0; i < ARRAYSIZE( s_LobbyKeys ); ++i )
+				m_Details->SetString( s_LobbyKeys[i], mm->GetLobbyData( lobby, s_LobbyKeys[i] ) );
+			m_Details->SetInt( "members/numSlots", TerrorLobbySlotCount( mm, lobby ) );
+			m_Details->SetInt( "members/numPlayers", TerrorLobbyPlayerCount( mm, lobby ) );
+		}
+		else if ( !ReadFriendLobbyPresence( friends, m_Id, lobby, m_Details ) )
+		{
+			return;
+		}
+
+		// A known Steam access/lock decision takes precedence over a cached
+		// Rich Presence snapshot.
+		if ( *access )
+			m_Details->SetString( "system/access", access );
+		const char *lock = mm->GetLobbyData( lobby, "system/lock" );
+		if ( *lock )
+			m_Details->SetString( "system/lock", lock );
+		m_Details->SetString( "game/dir", s_Host->GetModDirectory() );
 		m_Details->SetString( "system/network", "LIVE" );
 		m_Details->SetUint64( "system/lobby", lobby.ConvertToUint64() );
-		const char *keys[] = { "system/access", "system/lock", "game/campaign", "game/difficulty", "game/mission",
-		                      "game/mode", "game/state", "game/chapter" };
-		for ( int i = 0; i < ARRAYSIZE( keys ); ++i )
-			m_Details->SetString( keys[i], mm->GetLobbyData( lobby, keys[i] ) );
-		m_Details->SetString( "game/map", m_Details->GetString( "game/mission" ) );
-		m_Details->SetInt( "members/numSlots", TerrorLobbySlotCount( mm, lobby ) );
-		m_Details->SetInt( "members/numPlayers", TerrorLobbyPlayerCount( mm, lobby ) );
+		NormalizeTerrorLobbyDetails( m_Details );
 	}
 
 	XUID GetXUID()
@@ -930,10 +1259,10 @@ class TerrorFriend : public IPlayerFriend
 			return false;
 		const char *access = m_Details->GetString( "system/access" );
 		const int slots = m_Details->GetInt( "members/numSlots" );
-		return m_Game.m_steamIDLobby.IsValid() && *access && Q_stricmp( access, "private" ) &&
-		       Q_stricmp( access, kTerrorPresenceAccess ) &&
-		       Q_stricmp( m_Details->GetString( "system/lock" ), "loading" ) &&
-		       ( slots <= 0 || m_Details->GetInt( "members/numPlayers" ) < slots );
+		return m_Game.m_steamIDLobby.IsValid() &&
+		       ( !Q_stricmp( access, "public" ) || !Q_stricmp( access, "friends" ) ) &&
+		       !*m_Details->GetString( "system/lock" ) && slots > 0 &&
+		       m_Details->GetInt( "members/numPlayers" ) < slots;
 	}
 
 	void Join()
@@ -969,10 +1298,13 @@ class TerrorPlayers : public IPlayerManager
 		ISteamFriends *friends = Steam() ? Steam()->SteamFriends() : NULL;
 		if ( !friends )
 			return;
+		const int previousCount = m_Friends.Count();
 		CUtlVector<XUID> seen;
 		for ( int i = 0; i < friends->GetFriendCount( k_EFriendFlagImmediate ); ++i )
 		{
 			CSteamID id = friends->GetFriendByIndex( i, k_EFriendFlagImmediate );
+			if ( !id.IsValid() || !id.BIndividualAccount() )
+				continue;
 			seen.AddToTail( id.ConvertToUint64() );
 			TerrorFriend *f = static_cast<TerrorFriend *>( GetFriendByXUID( id.ConvertToUint64() ) );
 			if ( f )
@@ -986,6 +1318,8 @@ class TerrorPlayers : public IPlayerManager
 				delete m_Friends[i];
 				m_Friends.Remove( i );
 			}
+		if ( previousCount || m_Friends.Count() )
+			Event( "OnMatchPlayerMgrUpdate", "update", "friend" );
 	}
 
 	IPlayerLocal *GetLocalPlayer( int controller )
@@ -1061,8 +1395,7 @@ class TerrorSession : public IMatchSession
 			return;
 		CSteamID lobby( m_Settings->GetUint64( "system/lobby" ) );
 		// Only the leader may change shared settings; guests own their avatar.
-		if ( lobby.IsValid() && Steam() && Steam()->SteamMatchmaking() &&
-		     Steam()->SteamMatchmaking()->GetLobbyOwner( lobby ) != Steam()->SteamUser()->GetSteamID() )
+			if ( lobby.IsValid() && m_Settings->GetUint64( "system/xuidHost" ) != s_Host->GetLocalXUID() )
 		{
 			if ( update->FindKey( "game/avatar" ) )
 			{
@@ -1074,6 +1407,9 @@ class TerrorSession : public IMatchSession
 			return;
 		}
 		ApplyTerrorSettingsUpdate( m_Settings, update );
+		if ( ( update->FindKey( "game/campaign" ) || update->FindKey( "game/chapter" ) ) &&
+		     !update->FindKey( "game/mission" ) )
+			m_Settings->SetString( "game/mission", "" );
 		if ( s_Host )
 			s_Host->PopulateSettings( m_Settings );
 		PopulateL4D2NativeSessionMetadata( m_Settings );
@@ -1426,6 +1762,11 @@ class TerrorSearchResult : public IMatchSearchResult, public IMatchServer
 	bool m_PublicServerBrowser = false;
 
   public:
+	TerrorSearchResult( CSteamID lobby, KeyValues *details )
+	    : m_Lobby( lobby ), m_Details( details->MakeCopy() )
+	{
+	}
+
 	TerrorSearchResult( CSteamID lobby ) : m_Lobby( lobby ), m_Details( new KeyValues( "details" ) )
 	{
 		ISteamMatchmaking *mm = Steam()->SteamMatchmaking();
@@ -1442,15 +1783,7 @@ class TerrorSearchResult : public IMatchSearchResult, public IMatchServer
 		m_Details->SetString( "system/network", "LIVE" );
 		m_Details->SetInt( "members/numPlayers", TerrorLobbyPlayerCount( mm, lobby ) );
 		m_Details->SetInt( "members/numSlots", TerrorLobbySlotCount( mm, lobby ) );
-		const MissionInfo_t *mission =
-		    MatchExtTerror().FindMissionByName( m_Details->GetString( "game/campaign" ) );
-		if ( mission || !*m_Details->GetString( "game/missioninfo/displaytitle" ) )
-			m_Details->SetString( "game/missioninfo/displaytitle",
-			                      mission ? mission->m_strDisplayTitle.Get()
-			                              : m_Details->GetString( "game/campaign" ) );
-		m_Details->SetInt( "game/missioninfo/builtin",
-		                   mission ? mission->m_bBuiltin
-		                           : atoi( mm->GetLobbyData( lobby, "game/missioninfo/builtin" ) ) );
+		NormalizeTerrorLobbyDetails( m_Details );
 	}
 
 	explicit TerrorSearchResult( const gameserveritem_t &server, bool publicServerBrowser = false )
@@ -1469,7 +1802,7 @@ class TerrorSearchResult : public IMatchSearchResult, public IMatchServer
 		m_Details->SetString( "game/missioninfo/displaytitle",
 		                      mission ? mission->m_strDisplayTitle.Get() : server.GetName() );
 		m_Details->SetInt( "game/missioninfo/builtin", mission && mission->m_bBuiltin );
-		const char *modes[] = { "realismversus", "versus", "scavenge", "survival", "realism", "coop" };
+		const char *modes[] = { "survivorsvssurvivors", "realismversus", "versus", "scavenge", "survival", "realism", "coop" };
 		for ( int i = 0; i < ARRAYSIZE( modes ); ++i )
 			if ( Q_stristr( server.m_szGameTags, modes[i] ) )
 			{
@@ -1514,12 +1847,30 @@ class TerrorSearchResult : public IMatchSearchResult, public IMatchServer
 		{
 			if ( !Steam() || !Steam()->SteamMatchmaking() )
 				return;
-			TerrorSearchResult refreshed( m_Lobby );
-			if ( !s_Host || !refreshed.IsJoinable() ||
-			     !CompatiblePlayableLobby( Steam()->SteamMatchmaking(), m_Lobby ) ||
-			     !TerrorAdvanced::Matches( refreshed.GetGameDetails() ) )
+			ISteamMatchmaking *mm = Steam()->SteamMatchmaking();
+			const char *access = mm->GetLobbyData( m_Lobby, "system/access" );
+			if ( !s_Host || ( *access && Q_stricmp( access, "public" ) ) ||
+			     *mm->GetLobbyData( m_Lobby, "system/lock" ) ||
+			     *mm->GetLobbyData( m_Lobby, CFmtStr( "kick_%llu", s_Host->GetLocalXUID() ) ) )
 				return;
-			if ( const char *error = ProtectedMatchError( refreshed.GetGameDetails() ) )
+			TerrorSearchResult refreshed( m_Lobby );
+			KeyValues *details = refreshed.GetGameDetails();
+			if ( CompatiblePlayableLobby( mm, m_Lobby ) && details->GetInt( "members/numSlots" ) > 0 )
+			{
+				if ( !refreshed.IsJoinable() || !TerrorAdvanced::Matches( details ) )
+					return;
+			}
+			else if ( m_Details->GetBool( "system/friendPresence" ) )
+			{
+				// Steam checks admission; the normal join path then validates
+				// the current owner's settings, including protected mode.
+				details = m_Details;
+			}
+			else
+			{
+				return;
+			}
+			if ( const char *error = ProtectedMatchError( details ) )
 			{
 				ProtectedMatchDenied( error, GetTerrorMatchFramework()->GetMatchSession() != NULL );
 				return;
@@ -1554,6 +1905,16 @@ class TerrorSearchManager : public ISearchManager, private ISteamMatchmakingServ
 	KeyValues *m_Params;
 	CUtlVector<TerrorSearchResult *> m_Results;
 	CUtlVector<CSteamID> m_DiscoveredLobbies;
+	struct LobbyMetadataRetry_t
+	{
+		CSteamID lobby;
+		double nextRequest;
+		double cooldownUntil;
+		int attemptsInWindow;
+		int totalAttempts;
+		bool abandoned;
+	};
+	CUtlVector<LobbyMetadataRetry_t> m_MetadataRetries;
 	double m_LastSuccessfulLobbySearch = 0;
 	double m_NextLobbyRefresh = 0;
 	double m_NextServerSearch = 0;
@@ -1638,10 +1999,7 @@ class TerrorSearchManager : public ISearchManager, private ISteamMatchmakingServ
 		     ( *mode && Q_stricmp( mode, "any" ) && Q_stricmp( mode, details->GetString( "game/mode" ) ) ) ||
 		     ( *difficulty && Q_stricmp( difficulty, "any" ) &&
 		       Q_stricmp( difficulty, details->GetString( "game/difficulty" ) ) ) ||
-		     ( !Q_stricmp( builtin, "official" ) && !details->GetInt( "game/missioninfo/builtin" ) ) ||
-		     ( !Q_stricmp( builtin, "installedaddon" ) &&
-		       ( !MatchExtTerror().FindMissionByMap( details->GetString( "game/map" ) ) ||
-		         details->GetInt( "game/missioninfo/builtin" ) ) ) )
+		     !TerrorMissionInfoMatchesFilter( builtin, details ) )
 		{
 			delete result;
 			return;
@@ -1720,6 +2078,49 @@ class TerrorSearchManager : public ISearchManager, private ISteamMatchmakingServ
 		e->deleteThis();
 	}
 
+	bool RequestMissingLobbyMetadata( ISteamMatchmaking *mm, CSteamID lobby, double now )
+	{
+		int index = m_MetadataRetries.InvalidIndex();
+		for ( int i = 0; i < m_MetadataRetries.Count(); ++i )
+			if ( m_MetadataRetries[i].lobby == lobby )
+			{
+				index = i;
+				break;
+			}
+		if ( index == m_MetadataRetries.InvalidIndex() )
+		{
+			LobbyMetadataRetry_t retry = {};
+			retry.lobby = lobby;
+			retry.nextRequest = now;
+			index = m_MetadataRetries.AddToTail( retry );
+		}
+
+		LobbyMetadataRetry_t &retry = m_MetadataRetries[index];
+		if ( retry.abandoned || now < retry.cooldownUntil )
+			return false;
+		if ( retry.attemptsInWindow >= 6 )
+		{
+			if ( retry.totalAttempts >= 18 )
+			{
+				retry.abandoned = true;
+				Warning( "[Matchmaking] Stopped requesting metadata for lobby %llu after %d attempts; refresh the browser to retry.\n",
+				         lobby.ConvertToUint64(), retry.totalAttempts );
+				return false;
+			}
+			retry.cooldownUntil = now + 60.0;
+			retry.attemptsInWindow = 0;
+			return false;
+		}
+		if ( now >= retry.nextRequest )
+		{
+			mm->RequestLobbyData( lobby );
+			retry.nextRequest = now + 2.0;
+			++retry.attemptsInWindow;
+			++retry.totalAttempts;
+		}
+		return true;
+	}
+
 	void RefreshLobbyResults()
 	{
 		ISteamMatchmaking *mm = Steam() ? Steam()->SteamMatchmaking() : NULL;
@@ -1730,25 +2131,38 @@ class TerrorSearchManager : public ISearchManager, private ISteamMatchmakingServ
 			candidates.AddVectorToTail( m_DiscoveredLobbies );
 		CollectTerrorLobbyCandidates( mm, 0, candidates );
 		m_Results.PurgeAndDeleteElements();
+		bool pendingLobbyMetadata = false;
 		FOR_EACH_VEC( candidates, i )
 		{
 			const CSteamID lobby = candidates[i];
+			// RequestLobbyList can return a valid lobby ID before all of its
+			// custom metadata is present in the local cache. Retry with a bounded
+			// per-lobby schedule instead of dropping it or spamming Steam every frame.
+			if ( !*mm->GetLobbyData( lobby, "game/dir" ) ||
+			     !*mm->GetLobbyData( lobby, TERROR_STEAM_LOBBY_MARKER ) ||
+			     !*mm->GetLobbyData( lobby, TERROR_STEAM_LOBBY_VERSION_KEY ) ||
+			     !*mm->GetLobbyData( lobby, "game/state" ) ||
+			     !*mm->GetLobbyData( lobby, "system/access" ) ||
+				     !*mm->GetLobbyData( lobby, "game/mode" ) ||
+				     !*mm->GetLobbyData( lobby, "lobby/host" ) )
+			{
+				if ( RequestMissingLobbyMetadata( mm, lobby, Plat_FloatTime() ) )
+					pendingLobbyMetadata = true;
+				continue;
+			}
+			for ( int pending = m_MetadataRetries.Count() - 1; pending >= 0; --pending )
+				if ( m_MetadataRetries[pending].lobby == lobby )
+					m_MetadataRetries.Remove( pending );
 			if ( !CompatiblePlayableLobby( mm, lobby ) ||
 			     Q_stricmp( mm->GetLobbyData( lobby, "system/access" ), "public" ) ||
 			     !*mm->GetLobbyData( lobby, "game/mode" ) || !*mm->GetLobbyData( lobby, "game/state" ) ||
 			     *mm->GetLobbyData( lobby, CFmtStr( "kick_%llu", s_Host->GetLocalXUID() ) ) ||
-			     V_atoui64( mm->GetLobbyData( lobby, "lobby/host" ) ) == s_Host->GetLocalXUID() ||
-			     TerrorLobbySlotCount( mm, lobby ) - TerrorLobbyPlayerCount( mm, lobby ) < MAX( 1, m_Params->GetInt( "members/numPlayers", 1 ) ) )
-				continue;
-			if ( !Q_stricmp( m_Params->GetString( "game/missioninfo/builtin" ), "installedaddon" ) &&
-			     !MatchExtTerror().FindMissionByName( mm->GetLobbyData( lobby, "game/campaign" ) ) )
+			     V_atoui64( mm->GetLobbyData( lobby, "lobby/host" ) ) == s_Host->GetLocalXUID() )
 				continue;
 			TerrorSearchResult *candidate = new TerrorSearchResult( lobby );
 			KeyValues *details = candidate->GetGameDetails();
 			const char *builtin = m_Params->GetString( "game/missioninfo/builtin" );
-			const bool isBuiltin = details->GetBool( "game/missioninfo/builtin" );
-			if ( ( Q_stricmp( builtin, "official" ) || isBuiltin ) &&
-			     ( Q_stricmp( builtin, "installedaddon" ) || !isBuiltin ) &&
+			if ( TerrorMissionInfoMatchesFilter( builtin, details ) &&
 			     TerrorAdvanced::Matches( details ) && TerrorSessionSearchMatches( m_Params, details ) &&
 			     ( !SearchValueSpecified( m_Params->GetString( "game/state" ) ) ||
 			       !Q_stricmp( m_Params->GetString( "game/state" ), details->GetString( "game/state" ) ) ) )
@@ -1756,7 +2170,32 @@ class TerrorSearchManager : public ISearchManager, private ISteamMatchmakingServ
 			else
 				delete candidate;
 		}
-		m_NextLobbyRefresh = Plat_FloatTime() + 2;
+		// The friends list can supply a public listing even when Steam
+		// returned no searchable lobby metadata for that friend.
+		IPlayerManager *players = GetTerrorMatchFramework()->GetMatchSystem()->GetPlayerManager();
+		IMatchSession *local = GetTerrorMatchFramework()->GetMatchSession();
+		const int numFriends = players->GetNumFriends();
+		for ( int i = 0; i < numFriends; ++i )
+		{
+			IPlayerFriend *player = players->GetFriendByIndex( i );
+			KeyValues *details = player ? player->GetGameDetails() : NULL;
+			if ( !details || !details->GetBool( "system/friendPresence" ) ||
+			     Q_stricmp( details->GetString( "system/access" ), "public" ) )
+				continue;
+			const uint64 lobbyId = details->GetUint64( "system/lobby" );
+			if ( ( local && local->GetSessionID() == lobbyId ) || GetResultByOnlineId( lobbyId ) )
+				continue;
+			const char *state = m_Params->GetString( "game/state" );
+			if ( TerrorMissionInfoMatchesFilter( m_Params->GetString( "game/missioninfo/builtin" ), details ) &&
+			     TerrorAdvanced::Matches( details ) && TerrorSessionSearchMatches( m_Params, details ) &&
+			     ( !SearchValueSpecified( state ) || !Q_stricmp( state, details->GetString( "game/state" ) ) ) )
+				m_Results.AddToTail( new TerrorSearchResult( CSteamID( lobbyId ), details ) );
+		}
+
+		for ( int pending = m_MetadataRetries.Count() - 1; pending >= 0; --pending )
+			if ( candidates.Find( m_MetadataRetries[pending].lobby ) == candidates.InvalidIndex() )
+				m_MetadataRetries.Remove( pending );
+		m_NextLobbyRefresh = Plat_FloatTime() + ( pendingLobbyMetadata ? 1.0 : 2.0 );
 	}
 
 	void Completed( LobbyMatchList_t *response, bool failed )
@@ -1877,6 +2316,7 @@ class TerrorSearchManager : public ISearchManager, private ISteamMatchmakingServ
 		m_Deadline = 0;
 		m_Enabled = enable;
 		m_DiscoveredLobbies.Purge();
+			m_MetadataRetries.Purge();
 		m_Results.PurgeAndDeleteElements();
 		m_NextLobbyRefresh = m_NextServerSearch = m_NextPopulationSearch = 0;
 		if ( params )
@@ -2010,7 +2450,7 @@ class TerrorSearchManager : public ISearchManager, private ISteamMatchmakingServ
 			Notify( "searchfinished" );
 			return;
 		}
-		ApplyPlayableLobbyFilters( mm, m_Params->GetInt( "members/numPlayers", 1 ) );
+		ApplyPlayableLobbyFilters( mm, m_Params->GetInt( "members/numPlayers", 1 ), false );
 		m_Deadline = now + 25;
 		s_pActiveBrowserSearch = this;
 		m_PublicLobbyCall = mm->RequestLobbyList();
@@ -2023,6 +2463,10 @@ class TerrorSearchManager : public ISearchManager, private ISteamMatchmakingServ
 		Notify( "searchstarted" );
 	}
 };
+
+// Legacy GameUI adds license bits for specials such as the preorder bat.
+ConVar mm_dlcs_mask_fake( "mm_dlcs_mask_fake", "" );
+ConVar mm_dlcs_mask_extras( "mm_dlcs_mask_extras", "" );
 
 // PC DLC state comes from the same Steam Apps interface as the native manager.
 class TerrorDlcManager : public IDlcManager
@@ -2043,7 +2487,6 @@ class TerrorDlcManager : public IDlcManager
 		if ( !apps )
 			return;
 		m_Data->Clear();
-		m_Data->SetUint64( "@info/installed", 0 ); // Terror declares no separately licensed DLC masks.
 		for ( int i = 0; i < apps->GetDLCCount(); ++i )
 		{
 			AppId_t id = 0;
@@ -2069,6 +2512,10 @@ class TerrorDlcManager : public IDlcManager
 	{
 		if ( !m_Ready )
 			RequestDlcUpdate();
+		const char *pszOverride = mm_dlcs_mask_fake.GetString();
+		const uint64 installed = *pszOverride ? static_cast<uint32>( mm_dlcs_mask_fake.GetInt() )
+		                                     : static_cast<uint32>( mm_dlcs_mask_extras.GetInt() );
+		m_Data->SetUint64( "@info/installed", installed );
 		return m_Data;
 	}
 };
@@ -2265,6 +2712,9 @@ class TerrorFramework : public IMatchFramework, public ITerrorMatchModule, priva
 	uint32 m_ConnectIP = 0;
 	uint16 m_ConnectPort = 0;
 	CSteamID m_ConnectSteamID;
+	CSteamID m_ConnectLobby;
+	bool m_bConnectRetryHandled = false;
+	bool m_bConnectRetryDispatch = false;
 	bool m_Ready;
 	double m_CreateStarted;
 	SteamAPICall_t m_CreateCall;
@@ -2298,7 +2748,8 @@ class TerrorFramework : public IMatchFramework, public ITerrorMatchModule, priva
 	void FinishJoin();
 	bool ConnectToLobbyServer();
 	bool WaitForLobbyServer();
-	bool ResolveLocalListenServer( KeyValues *settings, uint32 &ip, uint16 &port );
+	bool ResolveLocalListenServer( KeyValues *settings, uint32 &ip, uint16 &port, CSteamID &peer, const char *&map, bool &loading );
+	bool ResolveLobbyServer( KeyValues *settings, uint32 &ip, uint16 &port, CSteamID &server, bool &dedicated );
 	double m_ChatSent;
 	double m_JoinStarted;
 	double m_SearchStarted = 0;
@@ -2389,7 +2840,10 @@ class TerrorFramework : public IMatchFramework, public ITerrorMatchModule, priva
 			m_PresenceCreated.Cancel();
 			PresenceCreated( received ? &result : NULL, failed || !received );
 		}
-		if ( m_PresenceLobby.IsValid() && mm->GetLobbyOwner( m_PresenceLobby ) != local )
+			// This invisible presence room is created by this client and is not
+			// a playable lobby. Membership is enough to detect that we left it;
+			// GetLobbyOwner can warn before its metadata has been cached.
+			if ( m_PresenceLobby.IsValid() && !IsLocalLobbyMember( m_PresenceLobby ) )
 			StopPresence();
 		if ( now < m_NextPresence )
 			return;
@@ -2449,6 +2903,7 @@ class TerrorFramework : public IMatchFramework, public ITerrorMatchModule, priva
 		if ( m_Session )
 		{
 			m_Session->GetSessionSettings()->SetUint64( "system/lobby", m_Lobby.ConvertToUint64() );
+				m_Session->GetSessionSystemData()->SetUint64( "xuidHost", s_Host->GetLocalXUID() );
 			UpdateSteamLobby( m_Session->GetSessionSettings() );
 			Refresh();
 			m_CreateStarted = 0;
@@ -2490,7 +2945,8 @@ class TerrorFramework : public IMatchFramework, public ITerrorMatchModule, priva
 			CSteamID lobby = candidates[i];
 			if ( !*MM()->GetLobbyData( lobby, "game/dir" ) ||
 			     !*MM()->GetLobbyData( lobby, "game/state" ) ||
-			     !*MM()->GetLobbyData( lobby, "system/access" ) )
+				     !*MM()->GetLobbyData( lobby, "system/access" ) ||
+				     !*MM()->GetLobbyData( lobby, "lobby/host" ) )
 			{
 				MM()->RequestLobbyData( lobby );
 				pendingMetadata = true;
@@ -2587,24 +3043,32 @@ class TerrorFramework : public IMatchFramework, public ITerrorMatchModule, priva
 	{
 		if ( !m_Session || !m_Lobby.IsValid() || !Online() || !IsLocalLobbyMember( m_Lobby ) )
 			return;
+		const CSteamID lobbyOwner = MM()->GetLobbyOwner( m_Lobby );
+		if ( !lobbyOwner.IsValid() || !lobbyOwner.BIndividualAccount() )
+		{
+			MM()->RequestLobbyData( m_Lobby );
+			return;
+		}
 		KeyValues *settings = m_Session->GetSessionSettings();
 		const XUID previousLeader = settings->GetUint64( "system/xuidHost" );
-		const XUID leader = MM()->GetLobbyOwner( m_Lobby ).ConvertToUint64();
-		bool host = MM()->GetLobbyOwner( m_Lobby ) == Steam()->SteamUser()->GetSteamID();
+		const XUID leader = lobbyOwner.ConvertToUint64();
+		const bool host = lobbyOwner == Steam()->SteamUser()->GetSteamID();
 		const bool leaderChanged = previousLeader && previousLeader != leader;
 		settings->SetString( "system/type", host ? "host" : "client" );
-		settings->SetUint64( "system/xuidHost", MM()->GetLobbyOwner( m_Lobby ).ConvertToUint64() );
-		if ( *MM()->GetLobbyData( m_Lobby, CFmtStr( "kick_%llu", s_Host->GetLocalXUID() ) ) )
+		settings->SetUint64( "system/xuidHost", leader );
+		if ( LobbyMemberWasKicked( MM(), m_Lobby, lobbyOwner, s_Host->GetLocalXUID() ) )
 		{
 			m_CloseRequested = true;
 			return;
 		}
 		// A newly promoted owner inherits the last published settings before
 		// publishing again, rather than replacing them with stale local values.
-		if ( !host || leaderChanged )
+		if ( !host )
 		{
-			for ( int i = 0; i < ARRAYSIZE( s_LobbyKeys ); ++i )
-				settings->SetString( s_LobbyKeys[i], MM()->GetLobbyData( m_Lobby, s_LobbyKeys[i] ) );
+			KeyValues::AutoDelete shared( new KeyValues( "shared" ) );
+			bool usedMirror = false;
+			if ( ReadJoinedLobbySettings( MM(), m_Lobby, lobbyOwner, shared, usedMirror ) )
+				ApplyTerrorSettingsUpdate( settings, shared );
 		}
 		const MissionInfo_t *mission =
 		    MatchExtTerror().FindMissionByName( settings->GetString( "game/campaign" ) );
@@ -2649,7 +3113,8 @@ class TerrorFramework : public IMatchFramework, public ITerrorMatchModule, priva
 			if ( Q_strcmp( MM()->GetLobbyData( m_Lobby, "members/numPlayers" ), playerCount.Get() ) )
 				MM()->SetLobbyData( m_Lobby, "members/numPlayers", playerCount.Get() );
 		}
-		members->SetInt( "numSlots", MM()->GetLobbyMemberLimit( m_Lobby ) );
+		const int memberLimit = MM()->GetLobbyMemberLimit( m_Lobby );
+		members->SetInt( "numSlots", memberLimit > 0 ? memberLimit : MAX( count, GetTerrorConfiguredPlayerLimit( settings ) ) );
 		for ( int i = 0; i < count; ++i )
 		{
 			CSteamID id = MM()->GetLobbyMemberByIndex( m_Lobby, i );
@@ -2660,12 +3125,16 @@ class TerrorFramework : public IMatchFramework, public ITerrorMatchModule, priva
 			machine->SetInt( "numPlayers", 1 );
 			KeyValues *player = machine->FindKey( "player0", true );
 			player->SetUint64( "xuid", id.ConvertToUint64() );
-			player->SetString( "name", Steam()->SteamFriends()->GetFriendPersonaName( id ) );
-			player->SetString( "game/avatar",
-			                   host ? avatars[i].Get()
-			                        : ValidAvatar( MM()->GetLobbyData(
-			                              m_Lobby, CFmtStr( "avatar_%llu", id.ConvertToUint64() ) ) ) );
-			if ( id.ConvertToUint64() == s_Host->GetLocalXUID() )
+				ISteamFriends *friends = Steam() ? Steam()->SteamFriends() : NULL;
+				const char *persona = friends && id.IsValid() && id.BIndividualAccount()
+				                          ? friends->GetFriendPersonaName( id )
+				                          : NULL;
+				player->SetString( "name", persona && *persona ? persona : "Unknown" );
+			const bool localPlayer = id.ConvertToUint64() == s_Host->GetLocalXUID();
+			const char *publishedAvatar = MM()->GetLobbyData( m_Lobby, CFmtStr( "avatar_%llu", id.ConvertToUint64() ) );
+			player->SetString( "game/avatar", host || localPlayer || !*publishedAvatar
+			                   ? avatars[i].Get() : ValidAvatar( publishedAvatar ) );
+			if ( localPlayer )
 			{
 				settings->SetString( "game/avatar", player->GetString( "game/avatar" ) );
 				s_Host->ApplyAvatar( player->GetString( "game/avatar" ) );
@@ -2821,7 +3290,11 @@ class TerrorFramework : public IMatchFramework, public ITerrorMatchModule, priva
 			m_QueuedInvite.Clear();
 			JoinLobby( invite );
 		}
-		if ( Online() && m_QueuedEnteredLobby.IsValid() )
+			// Do not classify an unexpected LobbyEnter while our own presence or
+			// playable-lobby creation is still resolving. The corresponding create
+			// callback identifies that room; an explicit invite can proceed sooner.
+			if ( Online() && m_QueuedEnteredLobby.IsValid() &&
+			     ( m_ExpectedLobby.IsValid() || ( !m_CreateStarted && m_PresenceCall == k_uAPICallInvalid ) ) )
 		{
 			const CSteamID entered = m_QueuedEnteredLobby;
 			m_QueuedEnteredLobby.Clear();
@@ -2833,6 +3306,7 @@ class TerrorFramework : public IMatchFramework, public ITerrorMatchModule, priva
 				{
 					if ( m_SearchStarted )
 						CloseSession();
+					const bool announceJoin = entered != m_ExpectedLobby;
 					m_ExpectedLobby = entered;
 					m_Join.Cancel();
 					m_JoinCall = k_uAPICallInvalid;
@@ -2840,6 +3314,8 @@ class TerrorFramework : public IMatchFramework, public ITerrorMatchModule, priva
 					m_JoinStarted = Plat_FloatTime();
 					m_NextJoinMetadataRequest = 0;
 					Msg( "[Matchmaking] Adopting Steam-confirmed lobby entry %llu.\n", entered.ConvertToUint64() );
+					if ( announceJoin )
+						LobbyProgress( "joining" );
 				}
 				else
 					MM()->LeaveLobby( entered );
@@ -2915,8 +3391,9 @@ class TerrorFramework : public IMatchFramework, public ITerrorMatchModule, priva
 		{
 			Warning( "[Matchmaking] Joining Steam lobby %llu timed out after 30 seconds (phase=%s, call=%llu).\n",
 			         m_ExpectedLobby.ConvertToUint64(), m_WaitingForLobbyData ? "metadata" : "membership", m_JoinCall );
+			const char *error = m_WaitingForLobbyData ? "lobbymetadata" : "connect";
 			ClearPendingJoin( true );
-			Error( Online() ? "connect" : "SteamServersDisconnected", m_Session != NULL );
+			Error( Online() ? error : "SteamServersDisconnected", m_Session != NULL );
 			return;
 		}
 		SendPendingJoin();
@@ -2931,17 +3408,28 @@ class TerrorFramework : public IMatchFramework, public ITerrorMatchModule, priva
 		{
 			m_LastRefresh = Plat_FloatTime();
 			Refresh();
-			if ( m_Session && m_Lobby.IsValid() && Online() &&
-			     MM()->GetLobbyOwner( m_Lobby ) == Steam()->SteamUser()->GetSteamID() )
+				KeyValues *settings = m_Session ? m_Session->GetSessionSettings() : NULL;
+				if ( settings && s_Host && m_Lobby.IsValid() && Online() &&
+				     settings->GetUint64( "system/xuidHost" ) == s_Host->GetLocalXUID() )
 			{
-				KeyValues *settings = m_Session->GetSessionSettings();
 				const bool startingListen = m_ListenLaunchPending ||
 				                            ( !Q_stricmp( settings->GetString( "system/lock" ), "loading" ) &&
 				                              !Q_stricmp( settings->GetString( "options/server" ), "listen" ) );
 				uint32 ip = 0;
 				uint16 port = 0;
-				const bool hosted = ( startingListen || m_HostedPort || m_HostedSteamID.IsValid() ) &&
-				                    ResolveLocalListenServer( settings, ip, port );
+				CSteamID server;
+				const char *map = NULL;
+				const bool publishedListen = m_HostedPort || m_HostedSteamID.IsValid();
+				const bool changingLevel = !Q_stricmp( settings->GetString( "system/lock" ), "changinglevel" );
+				bool loading = false;
+				const bool hosted = ( startingListen || publishedListen ) &&
+				                    ResolveLocalListenServer( settings, ip, port, server, map, loading );
+				if ( !hosted && loading && publishedListen && !*settings->GetString( "system/lock" ) )
+				{
+					settings->SetString( "system/lock", "changinglevel" );
+					UpdateSteamLobby( settings );
+					SessionUpdated( settings );
+				}
 				if ( startingListen && !hosted && Plat_FloatTime() >= m_NextListenDiagnostic )
 				{
 					m_NextListenDiagnostic = Plat_FloatTime() + 5;
@@ -2950,35 +3438,83 @@ class TerrorFramework : public IMatchFramework, public ITerrorMatchModule, priva
 				}
 				if ( hosted )
 				{
-					const CSteamID owner = MM()->GetLobbyOwner( m_Lobby );
-					const CSteamID advertised( V_atoui64( MM()->GetLobbyData( m_Lobby, "server/p2p" ) ) );
-					const CSteamID server = advertised.IsValid() && advertised == owner && advertised.BIndividualAccount() ? advertised : CSteamID();
-					if ( ( ip && port ) || server.IsValid() )
+					const bool endpointChanged = startingListen || ip != m_HostedIP ||
+					                             port != m_HostedPort || server != m_HostedSteamID;
+					const bool chapterChanged = Q_stricmp( map, settings->GetString( "game/mission" ) ) != 0;
+					if ( endpointChanged )
 					{
-						if ( startingListen || ip != m_HostedIP || port != m_HostedPort || server != m_HostedSteamID )
-						{
-							m_HostedIP = ip;
-							m_HostedPort = port;
-							m_HostedSteamID = server;
-							m_ListenLaunchPending = false;
-							// Steam delivers LobbyGameCreated_t to all members. The SteamID
-							// is the P2P endpoint; an IP endpoint is optional for UDP fallback.
-							MM()->SetLobbyGameServer( m_Lobby, ip, port, server );
-							// Do not advertise an unlocked running game before assigning
-							// its actual Steam server association.
-							settings->SetString( "game/state", "game" );
-							settings->SetString( "system/lock", "" );
-							UpdateSteamLobby( settings );
-							Msg( "[Matchmaking] Listen server published (Steam P2P=%d, UDP=%d).\n", server.IsValid(), ip && port );
-							SessionUpdated( settings );
-						}
+						m_HostedIP = ip;
+						m_HostedPort = port;
+						m_HostedSteamID = server;
+						m_ListenLaunchPending = false;
+						MM()->SetLobbyGameServer( m_Lobby, ip, port, server );
+						settings->SetString( "server/p2p", server.IsValid() ? CFmtStr( "%llu", server.ConvertToUint64() ).Get() : "" );
+						settings->SetString( "game/state", "game" );
+						settings->SetString( "system/lock", "" );
+						Msg( "[Matchmaking] Listen server published (Steam P2P=%d, UDP=%d).\n", server.IsValid(), ip && port );
+					}
+					if ( chapterChanged )
+					{
+						settings->SetString( "game/mission", map );
+						NormalizeTerrorLobbyDetails( settings );
+						PopulateL4D2NativeSessionMetadata( settings );
+						Msg( "[Matchmaking] Lobby %llu is now on %s (chapter %d).\n",
+						     m_Lobby.ConvertToUint64(), map, settings->GetInt( "game/chapter" ) );
+					}
+					if ( changingLevel )
+						settings->SetString( "system/lock", "" );
+					ConVarRef difficulty( "z_difficulty", true );
+					const bool difficultyChanged = difficulty.IsValid() &&
+						Q_stricmp( difficulty.GetString(), settings->GetString( "game/difficulty" ) );
+					if ( difficultyChanged )
+					{
+						char name[32];
+						Q_strncpy( name, difficulty.GetString(), sizeof( name ) );
+						Q_strlower( name );
+						settings->SetString( "game/difficulty", name );
+					}
+
+					if ( endpointChanged || chapterChanged || changingLevel || difficultyChanged )
+					{
+						UpdateSteamLobby( settings );
+						SessionUpdated( settings );
 					}
 				}
 			}
 			else if ( !m_CloseRequested && m_Lobby.IsValid() && Online() )
 			{
-				// Steam automatically pushes data for rooms we belong to.
-				// Resolve the association after the callback batch, not inside it.
+				INetSupport::ClientInfo_t client = {};
+				if ( m_NetSupport )
+					m_NetSupport->GetClientInfo( &client );
+				if ( !client.m_bSteamP2PRetryExhausted )
+					m_bConnectRetryHandled = false;
+
+				if ( client.m_bSteamP2PRetryExhausted && !m_bConnectRetryDispatch &&
+				     client.m_nSignonState == SIGNONSTATE_NONE && m_ConnectLobby == m_Lobby )
+				{
+					if ( !m_bConnectRetryHandled )
+					{
+						m_bConnectRetryHandled = true;
+						Warning( "[Matchmaking] Steam connection timed out for lobby %llu. Keeping the lobby open.\n",
+						         m_Lobby.ConvertToUint64() );
+						s_Host->LobbyReady( settings );
+						Error( "timeout", true );
+					}
+					return;
+				}
+
+				if ( m_bConnectRetryDispatch )
+				{
+					if ( client.m_nSignonState != SIGNONSTATE_NONE )
+						return;
+					if ( !Q_stricmp( settings->GetString( "game/state" ), "lobby" ) &&
+					     !*settings->GetString( "system/lock" ) )
+					{
+						m_bConnectRetryDispatch = false;
+						s_Host->LobbyReady( settings );
+						return;
+					}
+				}
 				if ( !ConnectToLobbyServer() )
 					WaitForLobbyServer();
 			}
@@ -3145,8 +3681,10 @@ class TerrorFramework : public IMatchFramework, public ITerrorMatchModule, priva
 			Error( error, m_Session != NULL );
 			return;
 		}
+		KeyValues::AutoDelete initialSettings( settings->MakeCopy() );
+		InitializeTerrorSessionSettings( initialSettings );
 		CloseSession();
-		m_Session = new TerrorSession( settings );
+		m_Session = new TerrorSession( initialSettings );
 		KeyValues *normalized = m_Session->GetSessionSettings();
 		const char *network = normalized->GetString( "system/network", "offline" );
 		// An offline custom session completes on the next RunFrame, just as
@@ -3173,11 +3711,8 @@ class TerrorFramework : public IMatchFramework, public ITerrorMatchModule, priva
 		m_CreateStarted = Plat_FloatTime();
 		if ( !*normalized->GetString( "system/access" ) )
 			normalized->SetString( "system/access", "public" );
-		const char *access = normalized->GetString( "system/access" );
-		ELobbyType type = !Q_stricmp( access, "private" )   ? k_ELobbyTypePrivate
-		                  : !Q_stricmp( access, "friends" ) ? k_ELobbyTypeFriendsOnly
-		                                                    : k_ELobbyTypePublic;
-		SteamAPICall_t call = MM()->CreateLobby( type, normalized->GetInt( "members/numSlots", 4 ) );
+		// Advertise the lobby only after its mode, map, access and version are set.
+		SteamAPICall_t call = MM()->CreateLobby( k_ELobbyTypePrivate, normalized->GetInt( "members/numSlots", 4 ) );
 		if ( call == k_uAPICallInvalid )
 		{
 			CloseSession();
@@ -3187,6 +3722,7 @@ class TerrorFramework : public IMatchFramework, public ITerrorMatchModule, priva
 		Msg( "[Matchmaking] Creating Steam lobby (call=%llu, network=%s).\n", call, network );
 		m_CreateCall = call;
 		m_Create.Set( call, this, &TerrorFramework::Created );
+		LobbyProgress( "creating" );
 	}
 
 	void BeginSessionSearchPass( KeyValues *settings )
@@ -3245,7 +3781,31 @@ class TerrorFramework : public IMatchFramework, public ITerrorMatchModule, priva
 			Error( "connect", m_Session != NULL );
 			return;
 		}
-		if ( lobby == m_Lobby || lobby == m_ExpectedLobby )
+		if ( lobby == m_Lobby )
+		{
+			if ( IsLocalLobbyMember( lobby ) )
+			{
+				INetSupport::ClientInfo_t client = {};
+				if ( !m_NetSupport || !m_Session ||
+				     m_Session->GetSessionSettings()->GetUint64( "system/xuidHost" ) == s_Host->GetLocalXUID() )
+					return;
+				m_NetSupport->GetClientInfo( &client );
+				if ( !m_bConnectRetryDispatch && client.m_nSignonState == SIGNONSTATE_NONE &&
+				     ( !Q_stricmp( m_Session->GetSessionSettings()->GetString( "game/state" ), "game" ) ||
+				       client.m_bSteamP2PRetryExhausted ) )
+				{
+					m_bConnectRetryHandled = true;
+					m_bConnectRetryDispatch = true;
+					m_EndpointWaitStarted = m_NextEndpointLog = 0;
+					m_LastRefresh = -1;
+					MM()->RequestLobbyData( lobby );
+					LobbyProgress( "joining" );
+				}
+				return;
+			}
+			CloseSession();
+		}
+		if ( lobby == m_ExpectedLobby )
 			return;
 
 		if ( m_CreateStarted || m_SearchStarted )
@@ -3255,6 +3815,7 @@ class TerrorFramework : public IMatchFramework, public ITerrorMatchModule, priva
 			m_AbandonedLobby.Clear();
 		m_ExpectedLobby = lobby;
 		m_JoinStarted = Plat_FloatTime();
+		LobbyProgress( "joining" );
 		if ( IsLocalLobbyMember( lobby ) || lobby == m_QueuedEnteredLobby )
 		{
 			m_WaitingForLobbyData = true;
@@ -3300,7 +3861,7 @@ class TerrorFramework : public IMatchFramework, public ITerrorMatchModule, priva
 		}
 		m_System.voice.Reset();
 		ClearPendingJoin( true );
-	m_EndpointWaitStarted = m_NextEndpointLog = 0;
+			m_EndpointWaitStarted = m_NextEndpointLog = 0;
 		m_CloseRequested = false;
 		m_Ready = false;
 		m_CreateStarted = 0;
@@ -3310,6 +3871,9 @@ class TerrorFramework : public IMatchFramework, public ITerrorMatchModule, priva
 		m_ListenLaunchPending = false;
 		m_NextListenDiagnostic = 0;
 		m_ConnectSteamID.Clear();
+			m_ConnectLobby.Clear();
+		m_bConnectRetryHandled = true;
+		m_bConnectRetryDispatch = false;
 		m_CreateCall = k_uAPICallInvalid;
 		m_Create.Cancel();
 		m_Search.Cancel();
@@ -3321,6 +3885,7 @@ class TerrorFramework : public IMatchFramework, public ITerrorMatchModule, priva
 		{
 			Steam()->SteamFriends()->SetRichPresence( "connect", NULL );
 			Steam()->SteamFriends()->SetRichPresence( "lobby", NULL );
+			Steam()->SteamFriends()->SetRichPresence( kTerrorGamePresence, NULL );
 			Steam()->SteamFriends()->SetRichPresence( TERROR_STEAM_LOBBY_MARKER, NULL );
 			Steam()->SteamFriends()->SetRichPresence( TERROR_STEAM_LOBBY_VERSION_KEY, NULL );
 			Steam()->SteamFriends()->SetRichPresence( "gamemode", NULL );
@@ -3430,8 +3995,6 @@ void TerrorFramework::OnEnter( LobbyEnter_t *result )
 	CSteamID lobby( result->m_ulSteamIDLobby );
 	if ( !lobby.IsValid() || lobby == m_Lobby || lobby == m_PresenceLobby )
 		return;
-	if ( m_PresenceCall != k_uAPICallInvalid && lobby != m_ExpectedLobby && MM()->GetLobbyOwner( lobby ) == Steam()->SteamUser()->GetSteamID() )
-		return; // Presence creation is consumed separately, not a playable session.
 	if ( lobby != m_ExpectedLobby )
 	{
 		if ( lobby == m_AbandonedLobby && Plat_FloatTime() < m_AbandonedLobbyUntil && lobby != m_QueuedInvite )
@@ -3439,14 +4002,14 @@ void TerrorFramework::OnEnter( LobbyEnter_t *result )
 			MM()->LeaveLobby( lobby );
 			return;
 		}
-		// LobbyCreated_t owns our own creation. Other successful entries may
-		// come from the Steam overlay before its invite callback.
-		if ( MM()->GetLobbyOwner( lobby ) == Steam()->SteamUser()->GetSteamID() && lobby != m_QueuedInvite )
-		{
-			if ( !m_CreateStarted )
-				MM()->LeaveLobby( lobby );
-			return;
-		}
+			// CreateLobby/PresenceCreated own their LobbyEnter callbacks. If an
+			// invite races either operation, its GameLobbyJoinRequested_t callback
+			// will call JoinLobby, which detects that Steam membership already exists.
+			if ( lobby != m_QueuedInvite && ( m_CreateStarted || m_PresenceCall != k_uAPICallInvalid ) )
+				return;
+			// Do not call GetLobbyOwner here: LobbyEnter_t can arrive before
+			// LobbyDataUpdate_t, and Steam requires cached metadata for that query.
+			// Queue the entry and let the create/invite callbacks identify it.
 		if ( m_QueuedEnteredLobby.IsValid() && m_QueuedEnteredLobby != lobby )
 			MM()->LeaveLobby( m_QueuedEnteredLobby );
 		m_QueuedEnteredLobby = lobby;
@@ -3479,30 +4042,33 @@ void TerrorFramework::FinishJoin()
 		Error( "connect", m_Session != NULL );
 		return;
 	}
-	if ( !IsLocalLobbyMember( m_ExpectedLobby ) || dir.IsEmpty() || !*MM()->GetLobbyData( m_ExpectedLobby, TERROR_STEAM_LOBBY_MARKER ) ||
-	     !*MM()->GetLobbyData( m_ExpectedLobby, TERROR_STEAM_LOBBY_VERSION_KEY ) || !*MM()->GetLobbyData( m_ExpectedLobby, "game/mode" ) ||
-	     !*MM()->GetLobbyData( m_ExpectedLobby, "game/state" ) || !*MM()->GetLobbyData( m_ExpectedLobby, "system/access" ) )
+	const bool member = IsLocalLobbyMember( m_ExpectedLobby );
+	const CSteamID joinedHost = member ? MM()->GetLobbyOwner( m_ExpectedLobby ) : CSteamID();
+	if ( joinedHost.IsValid() && LobbyMemberWasKicked( MM(), m_ExpectedLobby, joinedHost, s_Host->GetLocalXUID() ) )
+	{
+		ClearPendingJoin( true );
+		Error( "kicked", m_Session != NULL );
+		return;
+	}
+
+	KeyValues::AutoDelete shared( new KeyValues( "settings" ) );
+	bool usedMirror = false;
+	if ( !joinedHost.IsValid() || !joinedHost.BIndividualAccount() ||
+	     !ReadJoinedLobbySettings( MM(), m_ExpectedLobby, joinedHost, shared, usedMirror ) )
 	{
 		const double now = Plat_FloatTime();
 		if ( now >= m_NextJoinMetadataRequest )
 		{
 			m_NextJoinMetadataRequest = now + 2.0;
-			const bool requested = MM()->RequestLobbyData( m_ExpectedLobby );
-			Msg( "[Matchmaking] Waiting for lobby %llu metadata: dir=%s mode=%s state=%s access=%s request=%d.\n",
-			     m_ExpectedLobby.ConvertToUint64(), dir.Get(), MM()->GetLobbyData( m_ExpectedLobby, "game/mode" ),
-			     MM()->GetLobbyData( m_ExpectedLobby, "game/state" ), MM()->GetLobbyData( m_ExpectedLobby, "system/access" ), requested );
+			const bool requested = !member && MM()->RequestLobbyData( m_ExpectedLobby );
+			Msg( "[Matchmaking] Waiting for lobby %llu settings (member=%d, owner=%llu, cachedKeys=%d, requested=%d).\n",
+			     m_ExpectedLobby.ConvertToUint64(), member, joinedHost.ConvertToUint64(),
+			     MM()->GetLobbyDataCount( m_ExpectedLobby ), requested );
 		}
-		return; // Never fabricate missing lobby settings.
-	}
-
-	const bool kicked = *MM()->GetLobbyData( m_ExpectedLobby, CFmtStr( "kick_%llu", s_Host->GetLocalXUID() ) );
-	if ( kicked || !CompatiblePlayableLobby( MM(), m_ExpectedLobby ) )
-	{
-		ClearPendingJoin( true );
-		Error( kicked ? "kicked" : "connect", m_Session != NULL );
 		return;
 	}
-	if ( !Q_strcmp( MM()->GetLobbyData( m_ExpectedLobby, "game/advanced/anticheatz" ), "1" ) )
+
+	if ( shared->GetBool( "game/advanced/anticheatz" ) )
 	{
 		if ( const char *error = s_Host->GetProtectedMatchError() )
 		{
@@ -3515,14 +4081,17 @@ void TerrorFramework::FinishJoin()
 	// Keep the current session until Steam confirms the requested lobby and
 	// its mod. Closing it here must leave only the previous room.
 	const CSteamID joinedLobby = m_ExpectedLobby;
-	Msg( "[Matchmaking] Steam lobby %llu metadata accepted; opening local session.\n", joinedLobby.ConvertToUint64() );
+	Msg( "[Matchmaking] Steam lobby %llu settings accepted through %s.\n", joinedLobby.ConvertToUint64(),
+	     usedMirror ? "owner member data" : "lobby data" );
 	ClearPendingJoin( false );
 	CloseSession();
 	m_Lobby = joinedLobby;
-	m_Session = new TerrorSession( NULL );
+	shared->SetString( "system/network", "LIVE" );
+	shared->SetUint64( "system/lobby", m_Lobby.ConvertToUint64() );
+	shared->SetUint64( "system/xuidHost", joinedHost.ConvertToUint64() );
+	m_Session = new TerrorSession( shared );
 	KeyValues *settings = m_Session->GetSessionSettings();
-	settings->SetString( "system/network", "LIVE" );
-	settings->SetUint64( "system/lobby", m_Lobby.ConvertToUint64() );
+	settings->SetString( "game/state", shared->GetString( "game/state" ) );
 	Refresh();
 	if ( m_CloseRequested )
 		return;
@@ -3541,7 +4110,8 @@ bool TerrorFramework::WaitForLobbyServer()
 	if ( !m_Session || !m_Lobby.IsValid() || !Online() )
 		return false;
 	KeyValues *settings = m_Session->GetSessionSettings();
-	if ( Q_stricmp( settings->GetString( "game/state" ), "game" ) )
+	if ( Q_stricmp( settings->GetString( "game/state" ), "game" ) ||
+	     !Q_stricmp( settings->GetString( "system/lock" ), "changinglevel" ) )
 	{
 		m_EndpointWaitStarted = m_NextEndpointLog = 0;
 		return false;
@@ -3557,19 +4127,27 @@ bool TerrorFramework::WaitForLobbyServer()
 	if ( now - m_EndpointWaitStarted > 30 )
 	{
 		Warning( "[Matchmaking] Lobby %llu has no usable game-server endpoint after 30 seconds.\n", m_Lobby.ConvertToUint64() );
-		CloseSession();
-		Error( "connect" );
+		if ( m_bConnectRetryDispatch )
+		{
+			m_bConnectRetryDispatch = false;
+			m_EndpointWaitStarted = m_NextEndpointLog = 0;
+			s_Host->LobbyReady( settings );
+			Error( "timeout", true );
+		}
+		else
+		{
+			CloseSession();
+			Error( "connect" );
+		}
 	}
 	return true;
 }
 
-bool TerrorFramework::ResolveLocalListenServer( KeyValues *settings, uint32 &ip, uint16 &port )
+bool TerrorFramework::ResolveLocalListenServer( KeyValues *settings, uint32 &ip, uint16 &port, CSteamID &peer, const char *&map, bool &loading )
 {
-	if ( s_Host->GetHostedServer( ip, port ) )
-		return true;
-	if ( !m_NetSupport || !settings || !m_Lobby.IsValid() || !Online() ||
+	if ( !s_Host || !m_NetSupport || !settings || !m_Lobby.IsValid() || !Online() ||
 	     Q_stricmp( settings->GetString( "options/server" ), "listen" ) ||
-	     MM()->GetLobbyOwner( m_Lobby ) != Steam()->SteamUser()->GetSteamID() )
+	     settings->GetUint64( "system/xuidHost" ) != s_Host->GetLocalXUID() )
 		return false;
 
 	INetSupport::ServerInfo_t server = {};
@@ -3577,12 +4155,15 @@ bool TerrorFramework::ResolveLocalListenServer( KeyValues *settings, uint32 &ip,
 	m_NetSupport->GetServerInfo( &server );
 	m_NetSupport->GetClientInfo( &client );
 	const char *mission = settings->GetString( "game/mission" );
-	// A real local server, never a menu background or remote server. Wait
-	// until the local listen client has completed signon before advertising.
-	const bool ready = server.m_bActive && !server.m_bDedicated && !server.m_bInMainMenuBkgnd &&
-	                   server.m_numHumanPlayers > 0 && client.m_nSignonState == SIGNONSTATE_FULL &&
-	                   client.m_pNetChannel && client.m_pNetChannel->IsLoopback() &&
-	                   server.m_szMapName && *mission && !Q_stricmp( server.m_szMapName, mission );
+	const bool localListen = !server.m_bDedicated && !server.m_bInMainMenuBkgnd &&
+	                         client.m_pNetChannel && client.m_pNetChannel->IsLoopback();
+	loading = localListen && client.m_nSignonState >= SIGNONSTATE_CONNECTED &&
+	          client.m_nSignonState != SIGNONSTATE_FULL;
+	// Wait until the local listen client has completed signon before advertising.
+	const bool ready = localListen && server.m_bActive && server.m_numHumanPlayers > 0 &&
+	                   client.m_nSignonState == SIGNONSTATE_FULL &&
+	                   server.m_szMapName && *server.m_szMapName &&
+	                   ( !m_ListenLaunchPending || ( *mission && !Q_stricmp( server.m_szMapName, mission ) ) );
 	if ( !ready )
 	{
 		if ( Plat_FloatTime() >= m_NextListenDiagnostic )
@@ -3592,78 +4173,105 @@ bool TerrorFramework::ResolveLocalListenServer( KeyValues *settings, uint32 &ip,
 			     server.m_szMapName ? server.m_szMapName : "" );
 		return false;
 	}
+	map = server.m_szMapName;
 	ip = server.m_netAdrOnline.GetIPHostByteOrder();
 	ConVarRef publicAddress( "net_public_adr", true );
 	port = publicAddress.IsValid() && *publicAddress.GetString() ? server.m_netAdrOnline.GetPort() : server.m_nPort;
 	ConVarRef p2p( "net_steam_p2p_available", true );
-	const bool available = p2p.IsValid() && p2p.GetBool();
-	const CSteamID owner = Steam()->SteamUser()->GetSteamID();
-	const CFmtStr value( "%llu", owner.ConvertToUint64() );
-	const bool advertised = MM()->SetLobbyData( m_Lobby, "server/p2p", available ? value.Get() : "" );
-	return ( available && advertised ) || ( ip && port );
+	if ( p2p.IsValid() && p2p.GetBool() )
+		peer = Steam()->SteamUser()->GetSteamID();
+	return peer.IsValid() || ( ip && port );
 }
 
-bool TerrorFramework::ConnectToLobbyServer()
+bool TerrorFramework::ResolveLobbyServer( KeyValues *settings, uint32 &ip, uint16 &port, CSteamID &server, bool &dedicated )
 {
-	if ( !m_Session || !Online() || !IsLocalLobbyMember( m_Lobby ) )
+	if ( !settings || !Online() || !IsLocalLobbyMember( m_Lobby ) )
 		return false;
-	const CSteamID owner = MM()->GetLobbyOwner( m_Lobby );
-	if ( !owner.IsValid() || owner == Steam()->SteamUser()->GetSteamID() )
+	const CSteamID owner( settings->GetUint64( "system/xuidHost" ) );
+	if ( !owner.IsValid() || !owner.BIndividualAccount() || owner == Steam()->SteamUser()->GetSteamID() ||
+	     owner != MM()->GetLobbyOwner( m_Lobby ) )
 		return false;
-	const bool running = !Q_stricmp( MM()->GetLobbyData( m_Lobby, "game/state" ), "game" );
-	const bool inLobby = !Q_stricmp( MM()->GetLobbyData( m_Lobby, "game/state" ), "lobby" );
-	const char *kind = MM()->GetLobbyData( m_Lobby, "options/server" );
-	const bool dedicated = !Q_stricmp( kind, "dedicated" ) || !Q_stricmp( kind, "official" ) || !Q_stricmp( kind, "group" );
+	const bool running = !Q_stricmp( settings->GetString( "game/state" ), "game" );
+	const bool inLobby = !Q_stricmp( settings->GetString( "game/state" ), "lobby" );
+	const char *kind = settings->GetString( "options/server" );
+	dedicated = !Q_stricmp( kind, "dedicated" ) || !Q_stricmp( kind, "official" ) || !Q_stricmp( kind, "group" );
 	if ( ( !running && !inLobby ) || ( !dedicated && Q_stricmp( kind, "listen" ) ) )
 		return false;
 	// Dedicated reservation may legitimately be assigned while the lobby
 	// is still loading. A listen endpoint, however, must be a running game.
-	if ( !running && ( !dedicated || Q_stricmp( MM()->GetLobbyData( m_Lobby, "system/lock" ), "loading" ) ) )
+	if ( !running && ( !dedicated || Q_stricmp( settings->GetString( "system/lock" ), "loading" ) ) )
 		return false;
+	const bool associated = MM()->GetLobbyGameServer( m_Lobby, &ip, &port, &server );
+	if ( !associated || ( server.BIndividualAccount() && ( dedicated || server != owner ) ) )
+	{
+		ip = 0;
+		port = 0;
+		server.Clear();
+	}
+
+	if ( dedicated )
+		return ip && port;
+
+	// Steam member data can arrive without the separate game-server association.
+	// A running listen server is reachable through its verified lobby owner's identity.
+	uint64 advertised = 0;
+	ConVarRef p2p( "net_steam_p2p_available", true );
+	if ( p2p.IsValid() && p2p.GetBool() &&
+	     ParseTerrorUnsignedDecimal( settings->GetString( "server/p2p" ), advertised ) &&
+	     advertised == owner.ConvertToUint64() )
+	{
+		server = owner;
+		return true;
+	}
+	server.Clear();
+	return ip && port;
+}
+
+bool TerrorFramework::ConnectToLobbyServer()
+{
+	KeyValues *settings = m_Session ? m_Session->GetSessionSettings() : NULL;
 	uint32 ip = 0;
 	uint16 port = 0;
 	CSteamID server;
-	if ( !MM()->GetLobbyGameServer( m_Lobby, &ip, &port, &server ) )
+	bool dedicated = false;
+	if ( !ResolveLobbyServer( settings, ip, port, server, dedicated ) )
 		return false;
-	const char *advertised = MM()->GetLobbyData( m_Lobby, "server/p2p" );
-	uint64 advertisedID = 0;
-	const bool bP2P = !dedicated && server.IsValid() && server.BIndividualAccount() && server == owner &&
-		running && *advertised != '0' && ParseTerrorUnsignedDecimal( advertised, advertisedID ) &&
-		server.ConvertToUint64() == advertisedID;
-	if ( server.BIndividualAccount() && !bP2P )
-		return false; // Wait for the owner-published metadata, never trust an unrelated identity.
-	ConVarRef p2p( "net_steam_p2p_available", true );
-	const bool localP2P = bP2P && p2p.IsValid() && p2p.GetBool();
-	if ( !localP2P && ( !ip || !port ) )
-		return false;
+
+	const bool localP2P = !dedicated && server.IsValid() && server.BIndividualAccount();
 
 	// Dedicated servers publish the reservation separately from the endpoint.
 	// Validate the same decimal contract the client bridge requires before
 	// recording the endpoint as dispatched; otherwise it silently refuses.
-	const char *reservation = MM()->GetLobbyData( m_Lobby, "server/reservation" );
+	const char *reservation = settings->GetString( "server/reservation" );
 	uint64 cookie = 0;
 	if ( ( *reservation && !ParseTerrorUnsignedDecimal( reservation, cookie ) ) ||
 	     ( dedicated && !cookie ) )
 		return false;
 
 	m_EndpointWaitStarted = m_NextEndpointLog = 0;
-	if ( ip != m_ConnectIP || port != m_ConnectPort || server != m_ConnectSteamID )
+	const bool endpointChanged = m_ConnectLobby != m_Lobby || server != m_ConnectSteamID ||
+	                             ( !localP2P && ( ip != m_ConnectIP || port != m_ConnectPort ) );
+	const bool forceRetry = m_bConnectRetryDispatch;
+	if ( endpointChanged || forceRetry )
 	{
-		if ( m_Session )
+		if ( !Q_stricmp( settings->GetString( "system/lock" ), "changinglevel" ) )
+			return false;
+		if ( const char *error = ProtectedMatchError( settings ) )
 		{
-			if ( const char *error = ProtectedMatchError( m_Session->GetSessionSettings() ) )
-			{
-				CloseSession();
-				Error( error );
-				return true;
-			}
+			CloseSession();
+			Error( error );
+			return true;
 		}
-		m_Session->GetSessionSystemData()->SetUint64( "xuidReserve", cookie );
+		KeyValues *system = m_Session->GetSessionSystemData();
+		system->SetUint64( "xuidReserve", cookie );
+		system->SetUint64( "steamConnectPeer", localP2P ? server.ConvertToUint64() : 0ull );
 		m_ConnectIP = ip;
 		m_ConnectPort = port;
 		m_ConnectSteamID = server;
+			m_ConnectLobby = m_Lobby;
+			m_bConnectRetryDispatch = false;
 		Msg( "[Matchmaking] Connecting from lobby %llu (Steam P2P=%d, UDP=%d, dedicated=%d).\n",
-		     m_Lobby.ConvertToUint64(), bP2P, ip && port, dedicated );
+		     m_Lobby.ConvertToUint64(), localP2P, ip && port, dedicated );
 		s_Host->ConnectToServer( ip, port );
 	}
 	return true;
@@ -3671,8 +4279,7 @@ bool TerrorFramework::ConnectToLobbyServer()
 
 void TerrorFramework::OnServer( LobbyGameCreated_t *server )
 {
-	if ( !s_Host || !Online() || server->m_ulSteamIDLobby != m_Lobby.ConvertToUint64() ||
-	     MM()->GetLobbyOwner( m_Lobby ) == Steam()->SteamUser()->GetSteamID() )
+	if ( !s_Host || !Online() || !m_Lobby.IsValid() || server->m_ulSteamIDLobby != m_Lobby.ConvertToUint64() )
 		return;
 
 	// Process on the next framework tick, after metadata and membership
@@ -3712,13 +4319,42 @@ void TerrorFramework::OnRichInvite( GameRichPresenceJoinRequested_t *invite )
 	if ( lobby.IsValid() )
 		m_QueuedInvite = lobby;
 }
-CON_COMMAND( connect_lobby, "Join a Left 4 Dead 3 Steam lobby by ID." )
+// GameUI already owns a ConVar named connect_lobby for the +connect_lobby
+// startup parameter. Keep the manual console command distinct so the two
+// registrations do not collide while Steam overlay rich-presence continues
+// to use the native +connect_lobby <id> connect string.
+CON_COMMAND( l4d3_join_lobby, "Join a Steam lobby by ID, or retry the current lobby without an ID." )
 {
+	if ( args.ArgC() == 1 )
+	{
+		IMatchSession *session = g_pMatchFramework ? g_pMatchFramework->GetMatchSession() : NULL;
+		if ( session )
+			JoinTerrorLobby( CSteamID( session->GetSessionSettings()->GetUint64( "system/lobby" ) ) );
+		return;
+	}
 	if ( args.ArgC() != 2 )
 		return;
 	CSteamID lobby = LobbyFromConnectString( CFmtStr( "+connect_lobby %s", args[1] ) );
 	if ( lobby.IsValid() )
 		JoinTerrorLobby( lobby );
+}
+
+CON_COMMAND( lobby_connect_info, "Show your current Steam lobby ID and the command for an invited friend to join." )
+{
+	IMatchSession *session = GetTerrorMatchFramework()->GetMatchSession();
+	const CSteamID lobby( session ? session->GetSessionID() : 0ull );
+	if ( !lobby.IsValid() || !lobby.IsLobby() )
+	{
+		Msg( "[Matchmaking] No active Steam lobby.\n" );
+		return;
+	}
+
+	KeyValues *settings = session->GetSessionSettings();
+	ISteamUtils *utils = Steam() ? Steam()->SteamUtils() : NULL;
+	Msg( "[Matchmaking] AppID %u | lobby %llu | %s | %s\n",
+	     utils ? utils->GetAppID() : 0, lobby.ConvertToUint64(),
+	     settings->GetString( "system/access" ), settings->GetString( "game/state" ) );
+	Msg( "[Matchmaking] Open L4D3, then enter: l4d3_join_lobby %llu\n", lobby.ConvertToUint64() );
 }
 
 static void UpdateSteamPresence( KeyValues *settings )
@@ -3731,16 +4367,25 @@ static void UpdateSteamPresence( KeyValues *settings )
 	const CSteamID lobby( settings->GetUint64( "system/lobby" ) );
 	const int count = settings->GetInt( "members/numPlayers" );
 	const int slots = settings->GetInt( "members/numSlots" );
-	const bool joinable = lobby.IsValid() && lobby.IsLobby() && *access && Q_stricmp( access, "private" ) &&
-	                      ( slots <= 0 || count < slots ) && !*settings->GetString( "system/lock" );
+	const bool visible = lobby.IsValid() && lobby.IsLobby() &&
+	                     ( !Q_stricmp( access, "public" ) || !Q_stricmp( access, "friends" ) );
+	const bool joinable = visible && count < slots && !*settings->GetString( "system/lock" );
 	const bool grouped = lobby.IsValid() && lobby.IsLobby() && count > 1;
 	friends->SetRichPresence( "steam_player_group", grouped ? CFmtStr( "l4d3_%llu", lobby.ConvertToUint64() ).Get() : NULL );
 	friends->SetRichPresence( "steam_player_group_size", grouped ? CFmtStr( "%d", count ).Get() : NULL );
 	const CFmtStr connect( "+connect_lobby %llu", settings->GetUint64( "system/lobby" ) );
 	friends->SetRichPresence( "connect", joinable ? connect.Get() : NULL );
-	friends->SetRichPresence( "lobby", joinable ? CFmtStr( "%llu", lobby.ConvertToUint64() ).Get() : NULL );
-	friends->SetRichPresence( TERROR_STEAM_LOBBY_MARKER, joinable ? "1" : NULL );
-	friends->SetRichPresence( TERROR_STEAM_LOBBY_VERSION_KEY, joinable ? TERROR_STEAM_LOBBY_VERSION : NULL );
+	friends->SetRichPresence( "lobby", visible ? CFmtStr( "%llu", lobby.ConvertToUint64() ).Get() : NULL );
+	friends->SetRichPresence( TERROR_STEAM_LOBBY_MARKER, visible ? "1" : NULL );
+	friends->SetRichPresence( TERROR_STEAM_LOBBY_VERSION_KEY, visible ? TERROR_STEAM_LOBBY_VERSION : NULL );
+	char snapshot[k_cchMaxRichPresenceValueLength];
+	char *out = snapshot;
+	char *end = snapshot + sizeof( snapshot ) - 1;
+	bool fits = visible && AppendLobbySnapshotValue( out, end, CFmtStr( "%llu", lobby.ConvertToUint64() ) );
+	for ( int i = 0; fits && i < ARRAYSIZE( s_GamePresenceFields ); ++i )
+		fits = AppendLobbySnapshotValue( out, end, settings->GetString( s_GamePresenceFields[i] ) );
+	*out = '\0';
+	friends->SetRichPresence( kTerrorGamePresence, fits ? snapshot : NULL );
 	friends->SetRichPresence( "gamemode", settings->GetString( "game/mode" ) );
 	friends->SetRichPresence( "map", settings->GetString( "game/mission" ) );
 }
@@ -3754,16 +4399,18 @@ static void UpdateSteamLobby( KeyValues *settings )
 	if ( !lobby.IsValid() )
 		return;
 	mm->SetLobbyMemberData( lobby, "avatar", settings->GetString( "game/avatar", "random" ) );
-	if ( mm->GetLobbyOwner( lobby ) != Steam()->SteamUser()->GetSteamID() )
+	const XUID hostXuid = settings->GetUint64( "system/xuidHost" );
+	if ( !s_Host || hostXuid != s_Host->GetLocalXUID() )
 	{
 		UpdateSteamPresence( settings );
 		return;
 	}
-	if ( !mm->SetLobbyData( lobby, "game/dir", s_Host->GetModDirectory() ) )
+	const bool directoryPublished = mm->SetLobbyData( lobby, "game/dir", s_Host->GetModDirectory() );
+	if ( !directoryPublished )
 		Warning( "[Matchmaking] Failed to publish Steam lobby game directory.\n" );
 	const bool markerPublished = mm->SetLobbyData( lobby, TERROR_STEAM_LOBBY_MARKER, "1" );
 	const bool versionPublished = mm->SetLobbyData( lobby, TERROR_STEAM_LOBBY_VERSION_KEY, TERROR_STEAM_LOBBY_VERSION );
-	const bool hostPublished = mm->SetLobbyData( lobby, "lobby/host", CFmtStr( "%llu", Steam()->SteamUser()->GetSteamID().ConvertToUint64() ) );
+	const bool hostPublished = mm->SetLobbyData( lobby, "lobby/host", CFmtStr( "%llu", hostXuid ) );
 	if ( !markerPublished || !versionPublished || !hostPublished )
 		Warning( "[Matchmaking] Failed to publish Steam lobby identity/version.\n" );
 	mm->SetLobbyData( lobby, "game/missioninfo/builtin",
@@ -3791,17 +4438,32 @@ static void UpdateSteamLobby( KeyValues *settings )
 		if ( Q_stricmp( mm->GetLobbyData( lobby, key ), settings->GetString( key ) ) )
 			mm->SetLobbyData( lobby, key, settings->GetString( key ) );
 	}
+	for ( int i = 0; i < ARRAYSIZE( s_LobbyKeys ); ++i )
+	{
+		const char *key = s_LobbyKeys[i];
+		if ( Q_stricmp( mm->GetLobbyData( lobby, key ), settings->GetString( key ) ) &&
+		     !mm->SetLobbyData( lobby, key, settings->GetString( key ) ) )
+		{
+			Warning( "[Matchmaking] Failed to publish lobby key %s.\n", key );
+		}
+	}
+	const char *peer = settings->GetString( "server/p2p" );
+	if ( Q_strcmp( mm->GetLobbyData( lobby, "server/p2p" ), peer ) )
+		mm->SetLobbyData( lobby, "server/p2p", peer );
+	PublishLobbyMemberSettings( mm, lobby, settings );
 	const char *access = settings->GetString( "system/access", "public" );
-	const bool typeUpdated = mm->SetLobbyType( lobby, !Q_stricmp( access, "private" )   ? k_ELobbyTypePrivate
+	const char *state = settings->GetString( "game/state" );
+	const bool published = directoryPublished && markerPublished && versionPublished && hostPublished &&
+	                       !Q_stricmp( mm->GetLobbyData( lobby, "system/access" ), access ) &&
+	                       !Q_stricmp( mm->GetLobbyData( lobby, "game/state" ), state ) &&
+	                       !Q_stricmp( mm->GetLobbyData( lobby, "game/mode" ), settings->GetString( "game/mode" ) );
+	const bool joinable = published && !*settings->GetString( "system/lock" );
+	const bool typeUpdated = mm->SetLobbyType( lobby, !published || !Q_stricmp( access, "private" ) ? k_ELobbyTypePrivate
 	                         : !Q_stricmp( access, "friends" ) ? k_ELobbyTypeFriendsOnly
 	                                                           : k_ELobbyTypePublic );
-	const bool joinableUpdated = mm->SetLobbyJoinable( lobby, !*settings->GetString( "system/lock" ) );
+	const bool joinableUpdated = mm->SetLobbyJoinable( lobby, joinable && typeUpdated );
 	if ( !typeUpdated || !joinableUpdated )
 		Warning( "[Matchmaking] Steam lobby visibility update failed (type=%d, joinable=%d).\n", typeUpdated, joinableUpdated );
-	for ( int i = 0; i < ARRAYSIZE( s_LobbyKeys ); ++i )
-		if ( Q_stricmp( mm->GetLobbyData( lobby, s_LobbyKeys[i] ), settings->GetString( s_LobbyKeys[i] ) ) )
-			if ( !mm->SetLobbyData( lobby, s_LobbyKeys[i], settings->GetString( s_LobbyKeys[i] ) ) )
-				Warning( "[Matchmaking] Failed to publish lobby key %s.\n", s_LobbyKeys[i] );
 	UpdateSteamPresence( settings );
 }
 static TerrorFramework s_Framework;
@@ -3815,8 +4477,23 @@ CON_COMMAND_F( terror_steam_probe, "Inspect an owned Steam matchmaking integrati
 	IMatchSession *session = s_Framework.GetMatchSession();
 	ISteamMatchmaking *mm = Steam() ? Steam()->SteamMatchmaking() : NULL;
 	const CSteamID lobby( session ? session->GetSessionID() : 0ull );
-	if ( !Q_stricmp( args[1], "public" ) && session && mm && lobby.IsValid() &&
-	     Steam()->SteamUser() && mm->GetLobbyOwner( lobby ) == Steam()->SteamUser()->GetSteamID() )
+	if ( !Q_stricmp( args[1], "create" ) && !session )
+	{
+		KeyValues::AutoDelete settings( new KeyValues( "settings" ) );
+		settings->SetString( "system/network", "LIVE" );
+		settings->SetString( "system/access", "private" );
+		settings->SetString( "game/mode", "coop" );
+		settings->SetString( "game/mission", "c1m1_hotel" );
+		settings->SetString( "options/server", "listen" );
+		s_Framework.CreateSession( settings );
+	}
+	else if ( !Q_stricmp( args[1], "launch" ) && session )
+	{
+		KeyValues::AutoDelete command( new KeyValues( "Start" ) );
+		session->Command( command );
+	}
+	else if ( !Q_stricmp( args[1], "public" ) && session && mm && lobby.IsValid() &&
+		     session->GetSessionSystemData()->GetUint64( "xuidHost" ) == s_Host->GetLocalXUID() )
 	{
 		KeyValues::AutoDelete update( new KeyValues( "update" ) );
 		update->SetString( "system/access", "public" );
@@ -3845,14 +4522,17 @@ CON_COMMAND_F( terror_steam_probe, "Inspect an owned Steam matchmaking integrati
 		uint16 port = 0;
 		const bool valid = mm && lobby.IsValid();
 		const bool endpoint = valid && mm->GetLobbyGameServer( lobby, &ip, &port, &server );
-		Msg( "STEAM_PROBE lobby=%llu state=%s access=%s marker=%s schema=%s members=%d endpoint=%d p2p=%d udp=%d browser=%d\n",
+		Msg( "STEAM_PROBE lobby=%llu state=%s access=%s marker=%s schema=%s members=%d endpoint=%d p2p=%d udp=%d browser=%d map=%s chapter=%s lock=%s\n",
 		     lobby.ConvertToUint64(), valid ? mm->GetLobbyData( lobby, "game/state" ) : "",
 		     valid ? mm->GetLobbyData( lobby, "system/access" ) : "",
 		     valid ? mm->GetLobbyData( lobby, TERROR_STEAM_LOBBY_MARKER ) : "",
 		     valid ? mm->GetLobbyData( lobby, TERROR_STEAM_LOBBY_VERSION_KEY ) : "",
 		     valid ? mm->GetNumLobbyMembers( lobby ) : 0, endpoint,
 		     endpoint && server.IsValid() && server.BIndividualAccount(), endpoint && ip && port,
-		     search ? search->GetNumResults() : -1 );
+		     search ? search->GetNumResults() : -1,
+		     valid ? mm->GetLobbyData( lobby, "game/mission" ) : "",
+		     valid ? mm->GetLobbyData( lobby, "game/chapter" ) : "",
+		     valid ? mm->GetLobbyData( lobby, "system/lock" ) : "" );
 	}
 }
 static void JoinTerrorLobby( CSteamID lobby )
@@ -3891,8 +4571,7 @@ static void DispatchSessionCommand( KeyValues *settings, KeyValues *command )
 	const char *name = command->GetName();
 	CSteamID lobby( settings->GetUint64( "system/lobby" ) );
 	ISteamMatchmaking *mm = Steam() ? Steam()->SteamMatchmaking() : NULL;
-	bool host =
-	    !lobby.IsValid() || ( mm && mm->GetLobbyOwner( lobby ).ConvertToUint64() == s_Host->GetLocalXUID() );
+	const bool host = !lobby.IsValid() || ( s_Host && settings->GetUint64( "system/xuidHost" ) == s_Host->GetLocalXUID() );
 	if ( !Q_stricmp( name, "Game::Avatar" ) )
 	{
 		const char *avatar = ValidAvatar( command->GetString( "avatar" ) );
@@ -3948,7 +4627,11 @@ static void DispatchSessionCommand( KeyValues *settings, KeyValues *command )
 			if ( mm->GetLobbyMemberByIndex( lobby, i ).ConvertToUint64() == target )
 				member = true;
 		if ( member )
-			mm->SetLobbyData( lobby, CFmtStr( "kick_%llu", target ), "1" );
+		{
+			const CFmtStr key( "kick_%llu", target );
+			mm->SetLobbyData( lobby, key, "1" );
+			mm->SetLobbyMemberData( lobby, key, "1" );
+		}
 		return;
 	}
 	if ( !Q_stricmp( name, "Cancel" ) )
@@ -3982,9 +4665,8 @@ static void DispatchSessionCommand( KeyValues *settings, KeyValues *command )
 			SessionUpdated( settings );
 			KeyValues *event = new KeyValues( "OnMatchSessionUpdate" );
 			event->SetString( "state", "error" );
-			event->SetString(
-			    "error", Q_stricmp( settings->GetString( "options/server", "listen" ), "listen" ) ? "connect"
-			                                                                                      : "map" );
+			event->SetBool( "preserve_session", true );
+			event->SetString( "error", dedicated ? "connect" : "nomap" );
 			s_Events.BroadcastEvent( event );
 			event->deleteThis();
 			return;

@@ -1162,6 +1162,7 @@ void CTerrorPlayer::UpdateDraggingSomeone( void )
 
 	if ( !survivor_allow_dragincap.GetBool() || SurvivorDragType.GetInt() == 0 ||
 		!IsOnASurvivorTeam() || !dragTarget->IsOnASurvivorTeam() ||
+		AreOpposingSurvivorTeams( GetTeamNumber(), dragTarget->GetTeamNumber() ) ||
 		IsDominatedBySpecialInfected() || dragTarget->IsDominatedBySpecialInfected() ||
 		!dragTarget->GetGroundEntity() ||
 		( dragTarget->GetAbsOrigin() - GetAbsOrigin() ).LengthSqr() > Square( 112.0f ) ||
@@ -1448,8 +1449,17 @@ void CTerrorPlayer::UpdateBloodSpatters( void )
 }
 
 				
+static ConVar z_burn_fade_time( "z_burn_fade_time", "5.0", FCVAR_RELEASE,
+	"Seconds for the active burn material effect to fade after flames go out.", true, 0.1f, true, 60.0f );
+
 void CTerrorPlayer::UpdateBeingOnFire( void )
 {
+	if ( !IsOnFire() )
+	{
+		m_burnPercent = MAX( 0.0f, m_burnPercent.Get() - TICK_INTERVAL / z_burn_fade_time.GetFloat() );
+		return;
+	}
+
 	if ( IsOnFire() )
 	{
 		// If I'm underwater, extinguish flames.
@@ -1804,6 +1814,7 @@ void CTerrorPlayer::UpdateIncapacitatedAndRevival( void )
 		( !IsAlive() || !IsOnASurvivorTeam() || IsIncapacitated() ||
 		  IsDominatedBySpecialInfected() || !reviveTarget->IsAlive() ||
 		  !reviveTarget->IsOnASurvivorTeam() || !reviveTarget->IsIncapacitatedRevivable() ||
+		  AreOpposingSurvivorTeams( GetTeamNumber(), reviveTarget->GetTeamNumber() ) ||
 		  reviveTarget->GetRevivingPlayer() != this ) )
 	{
 		StopRevivingSomeone( STOP_REVIVING_SOUND );

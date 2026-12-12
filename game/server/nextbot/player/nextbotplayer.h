@@ -521,7 +521,7 @@ inline void NextBotPlayer< PlayerType >::PhysicsSimulate( void )
 		return;
 	}
 
-	if ( PlayerType::m_lifeState == LIFE_DEAD || NextBotStop.GetBool() || (this->GetFlags() & FL_FROZEN) != 0 )
+	if ( PlayerType::m_lifeState == LIFE_DEAD || NextBotStop.GetBool() || (this->GetFlags() & FL_NEXTBOT_FROZEN) != 0 )
 	{
 		// death animation complete - nothing left to do except let PhysicsSimulate run PreThink etc
 		PlayerType::PhysicsSimulate();

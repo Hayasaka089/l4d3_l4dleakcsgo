@@ -7,13 +7,19 @@
 
 using namespace MapEnvironment;
 
-ConVar sv_procedural_sky_enabled( "sv_procedural_sky_enabled", "0", FCVAR_REPLICATED | FCVAR_RELEASE,
-	"Master switch for map-authored procedural sky rendering. No effect unless a map contains env_procedural_sky." );
+extern ConVar sv_procedural_sky_enabled;
 
 LINK_ENTITY_TO_CLASS( env_procedural_sky, CEnvProceduralSky );
 
 BEGIN_DATADESC( CEnvProceduralSky )
 	DEFINE_KEYFIELD( m_bEnabled, FIELD_BOOLEAN, "enabled" ),
+	DEFINE_FIELD( m_bRenderEnabled, FIELD_BOOLEAN ),
+	DEFINE_FIELD( m_bProfileReady, FIELD_BOOLEAN ),
+	DEFINE_FIELD( m_flProfileStart, FIELD_TIME ),
+	DEFINE_FIELD( m_flProfileDuration, FIELD_FLOAT ),
+	DEFINE_AUTO_ARRAY( m_flProfileFrom, FIELD_FLOAT ),
+	DEFINE_AUTO_ARRAY( m_flProfileTo, FIELD_FLOAT ),
+	DEFINE_THINKFUNC( AtmosphereThink ),
 	DEFINE_KEYFIELD( m_bUseEnvironmentPreset, FIELD_BOOLEAN, "useenvironmentpreset" ),
 	DEFINE_KEYFIELD( m_nDefaultPreset, FIELD_INTEGER, "defaultpreset" ),
 	DEFINE_FIELD( m_nPreset, FIELD_INTEGER ),
@@ -115,6 +121,12 @@ END_DATADESC()
 
 IMPLEMENT_SERVERCLASS_ST( CEnvProceduralSky, DT_EnvProceduralSky )
 	SendPropBool( SENDINFO( m_bEnabled ) ),
+	SendPropBool( SENDINFO( m_bRenderEnabled ) ),
+	SendPropBool( SENDINFO( m_bProfileReady ) ),
+	SendPropFloat( SENDINFO( m_flProfileStart ), 0, SPROP_NOSCALE ),
+	SendPropFloat( SENDINFO( m_flProfileDuration ), 0, SPROP_NOSCALE ),
+	SendPropArray3( SENDINFO_ARRAY3( m_flProfileFrom ), SendPropFloat( SENDINFO_ARRAY( m_flProfileFrom ), 0, SPROP_NOSCALE ) ),
+	SendPropArray3( SENDINFO_ARRAY3( m_flProfileTo ), SendPropFloat( SENDINFO_ARRAY( m_flProfileTo ), 0, SPROP_NOSCALE ) ),
 	SendPropBool( SENDINFO( m_bUseEnvironmentPreset ) ),
 	SendPropInt( SENDINFO( m_nPreset ), 5, SPROP_UNSIGNED ),
 	SendPropInt( SENDINFO( m_nPresetDay ), 6, 0 ),
@@ -168,6 +180,14 @@ END_SEND_TABLE()
 CEnvProceduralSky::CEnvProceduralSky()
 {
 	m_bEnabled = true;
+	m_bRenderEnabled = false;
+	m_bProfileReady = false;
+	m_flProfileStart = m_flProfileDuration = 0.0f;
+	for ( int i = 0; i < PROCEDURAL_SKY_PROFILE_COMPONENTS; ++i )
+	{
+		m_flProfileFrom.m_Value[i] = 0.0f;
+		m_flProfileTo.m_Value[i] = 0.0f;
+	}
 	m_bUseEnvironmentPreset = true;
 	m_nPreset = PROCEDURAL_SKY_CLEAR;
 	m_nPresetDay = m_nPresetNoon = m_nPresetNight = m_nPresetRain = -1;
@@ -200,9 +220,17 @@ void CEnvProceduralSky::Spawn()
 		m_nDefaultPreset = PROCEDURAL_SKY_CLEAR;
 	if ( m_flPrecipitation >= 0.0f )
 		m_flPrecipitation = MAX( 0.0f, MIN( 1.0f, m_flPrecipitation ) );
-	if ( !sv_procedural_sky_enabled.GetBool() )
-		m_bEnabled = false;
+	// Keep the authored enable state independent of the global master switch.
 	m_nPreset = m_nDefaultPreset;
+	SetThink( &CEnvProceduralSky::AtmosphereThink );
+	SetNextThink( gpGlobals->curtime + TICK_INTERVAL );
+}
+
+void CEnvProceduralSky::OnRestore()
+{
+	BaseClass::OnRestore();
+	SetThink( &CEnvProceduralSky::AtmosphereThink );
+	SetNextThink( gpGlobals->curtime + TICK_INTERVAL );
 }
 
 int CEnvProceduralSky::UpdateTransmitState()
@@ -213,6 +241,51 @@ int CEnvProceduralSky::UpdateTransmitState()
 bool CEnvProceduralSky::IsActive() const
 {
 	return m_bEnabled && sv_procedural_sky_enabled.GetBool();
+}
+
+void CEnvProceduralSky::AtmosphereThink()
+{
+	LogicDayNightCycleManager *manager = static_cast<LogicDayNightCycleManager *>(
+		gEntList.FindEntityByClassname( NULL, "logic_daynightcycle_manager" ) );
+	const bool selected = !manager || manager->FindProceduralSky() == this;
+	m_bRenderEnabled = selected && IsActive();
+
+	float target[PROCEDURAL_SKY_PROFILE_COMPONENTS];
+	PackProceduralSkyProfile( BuildMapProceduralSkyProfile( this, m_nPreset.Get() ), target );
+	bool changed = !m_bProfileReady;
+	for ( int i = 0; !changed && i < PROCEDURAL_SKY_PROFILE_COMPONENTS; ++i )
+		changed = target[i] != m_flProfileTo[i];
+
+	if ( changed )
+	{
+		float previous[PROCEDURAL_SKY_PROFILE_COMPONENTS];
+		const float now = gpGlobals->curtime;
+		if ( m_bProfileReady )
+		{
+			const float duration = m_flProfileDuration.Get();
+			const float t = duration > 0.001f ? clamp( ( now - m_flProfileStart.Get() ) / duration, 0.0f, 1.0f ) : 1.0f;
+			PackProceduralSkyProfile( LerpProceduralSkyProfile(
+				UnpackProceduralSkyProfile( m_flProfileFrom.Base() ),
+				UnpackProceduralSkyProfile( m_flProfileTo.Base() ), t ), previous );
+		}
+		else
+		{
+			for ( int i = 0; i < PROCEDURAL_SKY_PROFILE_COMPONENTS; ++i )
+				previous[i] = target[i];
+		}
+		const float requested = m_flTransitionTime >= 0.0f ? m_flTransitionTime.Get() : m_flManagerTransitionTime.Get();
+		m_flProfileStart = now;
+		m_flProfileDuration = m_bProfileReady ? ( requested >= 0.0f ? clamp( requested, 0.0f, 60.0f ) : 4.0f ) : 0.0f;
+		for ( int i = 0; i < PROCEDURAL_SKY_PROFILE_COMPONENTS; ++i )
+		{
+			m_flProfileFrom.Set( i, previous[i] );
+			m_flProfileTo.Set( i, target[i] );
+		}
+		m_bProfileReady = true;
+	}
+
+	// Only changed endpoints are replicated. No per-frame profile transmission.
+	SetNextThink( gpGlobals->curtime + 0.05f );
 }
 
 void CEnvProceduralSky::ApplyEnvironmentPreset( int environmentPreset )

@@ -58,8 +58,8 @@ ConVar z_lunge_specials( "z_lunge_specials", "0", FCVAR_REPLICATED | FCVAR_RELEA
 ConVar ZombieLungeInterval( "z_lunge_interval", "0.1", FCVAR_CHEAT | FCVAR_REPLICATED );	// set this to 1 for PvP mode
 ConVar ZombiePounceCrouchDelay( "z_pounce_crouch_delay", "1", FCVAR_CHEAT | FCVAR_REPLICATED );
 ConVar ZombieLungePower( "z_lunge_power", "600", FCVAR_CHEAT | FCVAR_REPLICATED );
-ConVar ZombieLungeReflect( "z_lunge_reflect", "0", FCVAR_REPLICATED, "Reflects wall-kick lunges" );
-ConVar ZombieLungeCooldown( "z_lunge_cooldown", "0.1", FCVAR_REPLICATED, "Cooldown after lunge where zombies can't attack" );
+ConVar ZombieLungeReflect( "z_lunge_reflect", "0", FCVAR_REPLICATED | FCVAR_RELEASE, "Reflects wall-kick lunges" );
+ConVar ZombieLungeCooldown( "z_lunge_cooldown", "0.1", FCVAR_REPLICATED | FCVAR_RELEASE, "Cooldown after lunge where zombies can't attack" );
 #ifdef GAME_DLL
 ConVar ZombiePounceDoorDamage( "z_pounce_door_damage", "500", FCVAR_CHEAT );
 #endif

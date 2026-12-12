@@ -64,6 +64,7 @@
 #include "director_music.h"
 #include "director_session.h"
 #include "director_scavenge.h"
+#include "director_survivorvssurvivor.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -87,12 +88,12 @@ CDirectorSessionManager::CDirectorSessionManager()
 
 void CDirectorSessionManager::Reset( void )
 {
-	SetAllowBotTakeover( true );
+	SetAllowBotTakeover( GetSurvivorVsSurvivorMode()->ShouldUseSurvivorBots() );
 
 	m_teamReadyCountdown.Invalidate();
 
 	// Freeze the team when starting campaigns so the intro doesn't start until everyone connects
-	m_isTeamFrozen = ( DirectorMinStartPlayers.GetInt() > 0 ) && !GetOuter()->IsBackgroundMap() && ( GetOuter()->IsMissionStartMap() || !GetOuter()->IsTransitioned() || CTerrorGameRules::IsScavengeMode() ) && m_fullyConnectedUserIDs.Count() == 0;
+	m_isTeamFrozen = GetSurvivorVsSurvivorMode()->ShouldUpdateTeamReadiness() && ( DirectorMinStartPlayers.GetInt() > 0 ) && !GetOuter()->IsBackgroundMap() && ( GetOuter()->IsMissionStartMap() || !GetOuter()->IsTransitioned() || CTerrorGameRules::IsScavengeMode() ) && m_fullyConnectedUserIDs.Count() == 0;
 	DevMsg( "[INTROS] Team %s\n", m_isTeamFrozen ? "is frozen" : "is NOT frozen" );
 	if ( !m_isTeamFrozen )
 	{
@@ -116,11 +117,14 @@ void CDirectorSessionManager::Reset( void )
 	m_flTeamUnfreezeTime = 0;
 	m_flForceUnfreezeTime = 0;
 
-	m_isTeamReady = ( DirectorReadyDuration.GetFloat() <= 0.0f && !m_isTeamFrozen );
+	m_isTeamReady = !GetSurvivorVsSurvivorMode()->ShouldUpdateTeamReadiness() || ( DirectorReadyDuration.GetFloat() <= 0.0f && !m_isTeamFrozen );
 }
 
 void CDirectorSessionManager::UpdateTeamReadiness( void )
 {
+	if ( !GetSurvivorVsSurvivorMode()->ShouldUpdateTeamReadiness() )
+		return;
+
 	if ( GetOuter()->IsPlayingIntro() )
 		return;
 
@@ -259,6 +263,9 @@ bool CDirectorSessionManager::MapAllowsPlayers( void ) const
 
 void CDirectorSessionManager::FillRemainingSurvivorTeamSlotsWithBots()
 {
+	if ( !GetSurvivorVsSurvivorMode()->ShouldUseSurvivorBots() )
+		return;
+
 	CTeam *survivors = GetGlobalTeam( TEAM_SURVIVOR );
 	ConVarRef limit( "survivor_limit" );
 	const int slots = clamp( limit.GetInt(), 1, (int)NUM_SURVIVOR_CHARACTERS );

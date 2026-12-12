@@ -3,6 +3,10 @@
 // Author: Michael Booth, Copyright 2005 Turtle Rock Studios, Inc.
 
 #include "cbase.h"
+#include "filesystem.h"
+#include "keyvalues.h"
+#include "physics_shared.h"
+#include "vphysics_interface.h"
 #include "terrorshared.h"
 #ifdef CLIENT_DLL
 	#include "clientterrorplayer.h"
@@ -31,12 +35,12 @@
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
-ConVar z_infected_damage_cutouts( "z_infected_damage_cutouts", "1", FCVAR_REPLICATED );
-ConVar z_infected_tinting( "z_infected_tinting", "1", FCVAR_REPLICATED );
+ConVar z_infected_damage_cutouts( "z_infected_damage_cutouts", "1", FCVAR_REPLICATED | FCVAR_RELEASE );
+ConVar z_infected_tinting( "z_infected_tinting", "1", FCVAR_REPLICATED | FCVAR_RELEASE );
 
 // Convars used to control Realism mode
-ConVar sv_disable_glow_survivors( "sv_disable_glow_survivors", "0", FCVAR_REPLICATED, "Disable glows around Survivors." );
-ConVar sv_disable_glow_faritems( "sv_disable_glow_faritems", "0", FCVAR_REPLICATED, "Disable glows around items that are too far away to pickup." );
+ConVar sv_disable_glow_survivors( "sv_disable_glow_survivors", "0", FCVAR_REPLICATED | FCVAR_RELEASE, "Disable glows around Survivors." );
+ConVar sv_disable_glow_faritems( "sv_disable_glow_faritems", "0", FCVAR_REPLICATED | FCVAR_RELEASE, "Disable glows around items that are too far away to pickup." );
 #ifdef GAME_DLL
 ConVar sv_gameinstructor_disable( "sv_gameinstructor_disable", "0", FCVAR_REPLICATED | FCVAR_DEVELOPMENTONLY, "Force all clients to disable their game instructors." );
 #endif
@@ -52,7 +56,15 @@ ConVar z_gun_swing_coop_max_penalty( "z_gun_swing_coop_max_penalty", "8", FCVAR_
 
 bool IsASurvivorTeam( int iTeam )
 {
-	return ( iTeam == TEAM_SURVIVOR || iTeam == TEAM_L4D1_SURVIVOR );
+	return ( iTeam == TEAM_SURVIVOR || iTeam == TEAM_L4D1_SURVIVOR ||
+		( iTeam == TEAM_SURVIVOR2 && CTerrorGameRules::IsSurvivorsVsSurvivorsMode() ) );
+}
+
+bool AreOpposingSurvivorTeams( int firstTeam, int secondTeam )
+{
+	return CTerrorGameRules::IsSurvivorsVsSurvivorsMode() &&
+		( ( firstTeam == TEAM_SURVIVOR1 && secondTeam == TEAM_SURVIVOR2 ) ||
+		  ( firstTeam == TEAM_SURVIVOR2 && secondTeam == TEAM_SURVIVOR1 ) );
 }
 
 //----------------------------------------------------------------------------------------------------
@@ -110,7 +122,8 @@ static const char *sDifficultyStrings[ DIFFICULTY_MAX ] =
 	"Easy",
 	"Normal",
 	"Hard",
-	"Impossible"
+	"Impossible",
+	"Apocalypse"
 };
 
 //----------------------------------------------------------------------------------------------------
@@ -126,6 +139,8 @@ const char *GetDifficultyDisplayString( DifficultyType difficulty )
 		return "#L4D_DifficultyHard";
 	case DIFFICULTY_IMPOSSIBLE:
 		return "#L4D_DifficultyImpossible";
+	case DIFFICULTY_APOCALYPSE:
+		return "#L4D_DifficultyApocalypse";
 	}
 
 	return "Unknown";
@@ -147,7 +162,7 @@ DifficultyType GetDifficultyFromString( const char *s )
 {
 	for ( int i = 0; i < DIFFICULTY_MAX; ++i )
 	{
-		if ( FStrEq( s, sDifficultyStrings[i] ) )
+		if ( s && !Q_stricmp( s, sDifficultyStrings[i] ) )
 		{
 			return static_cast< DifficultyType >( i );
 		}
@@ -175,6 +190,9 @@ static void DifficultyChanged( IConVar *var, const char *pOldValue, float flOldV
 	
 	if ( newDifficulty == oldDifficulty )
 	{
+		// Canonicalize unknown names and reset unsupported difficulty settings.
+		if ( Q_strcmp( pNewValue, GetDifficultyString( newDifficulty ) ) )
+			c.SetValue( GetDifficultyString( newDifficulty ) );
 		return;
 	}
 
@@ -196,7 +214,7 @@ static void DifficultyChanged( IConVar *var, const char *pOldValue, float flOldV
 }
 #endif // GAME_DLL
 
-ConVar ZombieDifficulty( "z_difficulty", "Normal", FCVAR_REPLICATED | FCVAR_RELEASE, "Difficulty of the current game (Easy, Normal, Hard, Impossible)", false, 0.0f, false, 0.0f
+ConVar ZombieDifficulty( "z_difficulty", "Normal", FCVAR_REPLICATED | FCVAR_RELEASE, "Difficulty of the current game (Easy, Normal, Hard, Impossible, Apocalypse)", false, 0.0f, false, 0.0f
 #ifdef GAME_DLL
 						 , DifficultyChanged 
 #endif // GAME_DLL
@@ -204,6 +222,12 @@ ConVar ZombieDifficulty( "z_difficulty", "Normal", FCVAR_REPLICATED | FCVAR_RELE
 
 //----------------------------------------------------------------------------------------------------
 DifficultyType GetDifficulty( void )
+{
+	const DifficultyType selected = GetSelectedDifficulty();
+	return selected == DIFFICULTY_APOCALYPSE ? DIFFICULTY_IMPOSSIBLE : selected;
+}
+
+DifficultyType GetSelectedDifficulty( void )
 {
 #ifdef GAME_DLL
 	return s_difficulty;
@@ -242,6 +266,7 @@ const char *ZombieClassName( ZombieClassType zombieClass )
 		ZOMBIE_NAME_CHARGER,
 		ZOMBIE_NAME_WITCH,
 		ZOMBIE_NAME_TANK,
+		"SIWI",
 	};
 
 	COMPILE_TIME_ASSERT( ARRAYSIZE(classNames) == NUM_ZOMBIE_CLASSES );
@@ -268,6 +293,7 @@ const char *ZombieClassLocalizedName( ZombieClassType zombieClass )
 	case ZOMBIE_SPITTER:	return "#L4D_class_spitter_name";
 	case ZOMBIE_JOCKEY:		return "#L4D_class_jockey_name";
 	case ZOMBIE_CHARGER:	return "#L4D_class_charger_name";
+	case ZOMBIE_SIWI:       return "SIWI";
 	default:				return ZOMBIE_NAME_NORMAL;
 	}
 }
@@ -329,6 +355,7 @@ bool IsZombieClassHumanControlable( ZombieClassType zombieClass )
 		case ZOMBIE_JOCKEY:		return true;
 		case ZOMBIE_SPITTER:	return true;
 		case ZOMBIE_CHARGER:	return true;
+		case ZOMBIE_SIWI:       return true;
 		default:				return false;
 	}
 }
@@ -555,8 +582,8 @@ static void ColorChangeCallback( IConVar *var, const char *oldString, float oldF
 	(*color)[1] = g;
 	(*color)[2] = b;
 }
-static ConVar SurvivorColor( "cl_color_survivor", "138 182 220", FCVAR_NONE, "", ColorChangeCallback );
-static ConVar ZombieColor( "cl_color_zombie", "209 199 151", FCVAR_NONE, "", ColorChangeCallback );
+static ConVar SurvivorColor( "cl_color_survivor", "138 182 220", FCVAR_RELEASE, "", ColorChangeCallback );
+static ConVar ZombieColor( "cl_color_zombie", "209 199 151", FCVAR_RELEASE, "", ColorChangeCallback );
 #endif
 
 //--------------------------------------------------------------------------------------------------------
@@ -1481,3 +1508,260 @@ CON_COMMAND_F( z_unwound_all, "Clears all wounds from all infected", FCVAR_CHEAT
 
 
 #endif
+
+//----------------------------------------------------------------------------------------------------
+// Dynamic Surface Map
+//----------------------------------------------------------------------------------------------------
+namespace
+{
+	static const int MAX_DYNAMIC_SURFACE_PROFILES = 32;
+	static const int MAX_DYNAMIC_SURFACE_ZONES = 64;
+
+	struct DynamicSurfaceProfileInternal_t
+	{
+		char m_szName[64];
+		DynamicSurfaceType_t m_nType;
+		float m_flSurfaceDepth;
+		float m_flSurfaceWetness;
+		float m_flSurfaceCompaction;
+		float m_flFrictionScale;
+		float m_flSpeedScale;
+		float m_flJumpScale;
+		float m_flRecoveryTime;
+		float m_flFootstepVolumeScale;
+		int m_nSoundSurfaceProps;
+	};
+
+	struct DynamicSurfaceZoneInternal_t
+	{
+		Vector m_vecMins;
+		Vector m_vecMaxs;
+		int m_nProfile;
+		int m_nPriority;
+	};
+
+	static DynamicSurfaceProfileInternal_t s_DynamicSurfaceProfiles[MAX_DYNAMIC_SURFACE_PROFILES];
+	static DynamicSurfaceZoneInternal_t s_DynamicSurfaceZones[MAX_DYNAMIC_SURFACE_ZONES];
+	static int s_nDynamicSurfaceProfiles = 0;
+	static int s_nDynamicSurfaceZones = 0;
+
+	static int DynamicSurface_FindProfile( const char *pszName )
+	{
+		if ( !pszName || !pszName[0] )
+			return -1;
+
+		for ( int i = 0; i < s_nDynamicSurfaceProfiles; ++i )
+		{
+			if ( !Q_stricmp( s_DynamicSurfaceProfiles[i].m_szName, pszName ) )
+				return i;
+		}
+
+		return -1;
+	}
+
+	static DynamicSurfaceType_t DynamicSurface_ParseType( const char *pszType )
+	{
+		if ( pszType && !Q_stricmp( pszType, "snow" ) )
+			return DYNAMIC_SURFACE_SNOW;
+		if ( pszType && !Q_stricmp( pszType, "sand" ) )
+			return DYNAMIC_SURFACE_SAND;
+		if ( pszType && !Q_stricmp( pszType, "mud" ) )
+			return DYNAMIC_SURFACE_MUD;
+		if ( pszType && !Q_stricmp( pszType, "gravel" ) )
+			return DYNAMIC_SURFACE_GRAVEL;
+		return DYNAMIC_SURFACE_NORMAL;
+	}
+
+	static bool DynamicSurface_ParseVector( const char *pszValue, Vector &value )
+	{
+		if ( !pszValue || !pszValue[0] )
+			return false;
+
+		return sscanf( pszValue, "%f %f %f", &value.x, &value.y, &value.z ) == 3;
+	}
+
+	static void DynamicSurface_ParseProfile( KeyValues *pNode )
+	{
+		if ( !pNode || !pNode->GetName() || !pNode->GetName()[0] )
+			return;
+		if ( Q_strlen( pNode->GetName() ) >= sizeof( s_DynamicSurfaceProfiles[0].m_szName ) )
+			return;
+
+		int index = DynamicSurface_FindProfile( pNode->GetName() );
+		if ( index < 0 )
+		{
+			if ( s_nDynamicSurfaceProfiles >= MAX_DYNAMIC_SURFACE_PROFILES )
+				return;
+			index = s_nDynamicSurfaceProfiles++;
+		}
+
+		DynamicSurfaceProfileInternal_t &profile = s_DynamicSurfaceProfiles[index];
+		V_memset( &profile, 0, sizeof( profile ) );
+		Q_strncpy( profile.m_szName, pNode->GetName(), sizeof( profile.m_szName ) );
+		profile.m_nType = DynamicSurface_ParseType( pNode->GetString( "type", "normal" ) );
+		profile.m_flSurfaceDepth = clamp( pNode->GetFloat( "depth", 0.0f ), 0.0f, 128.0f );
+		profile.m_flSurfaceWetness = clamp( pNode->GetFloat( "wetness", 0.0f ), 0.0f, 1.0f );
+		profile.m_flSurfaceCompaction = clamp( pNode->GetFloat( "compaction", 0.0f ), 0.0f, 1.0f );
+		profile.m_flFrictionScale = clamp( pNode->GetFloat( "friction_scale", 1.0f ), 0.1f, 2.0f );
+		profile.m_flSpeedScale = clamp( pNode->GetFloat( "speed_scale", 1.0f ), 0.1f, 2.0f );
+		profile.m_flJumpScale = clamp( pNode->GetFloat( "jump_scale", 1.0f ), 0.1f, 2.0f );
+		profile.m_flRecoveryTime = clamp( pNode->GetFloat( "recovery_time", 0.0f ), 0.0f, 3600.0f );
+		profile.m_flFootstepVolumeScale = clamp( pNode->GetFloat( "footstep_volume_scale", 1.0f ), 0.0f, 2.0f );
+		profile.m_nSoundSurfaceProps = -1;
+
+		const char *pszSoundSurface = pNode->GetString( "sound_surface", "" );
+		if ( pszSoundSurface[0] && physprops )
+		{
+			const int soundSurface = physprops->GetSurfaceIndex( pszSoundSurface );
+			const char *pszResolvedName = soundSurface >= 0 ? physprops->GetPropName( soundSurface ) : NULL;
+			if ( pszResolvedName && !Q_stricmp( pszResolvedName, pszSoundSurface ) )
+				profile.m_nSoundSurfaceProps = soundSurface;
+		}
+	}
+
+	static void DynamicSurface_ParseZone( KeyValues *pNode )
+	{
+		if ( !pNode || s_nDynamicSurfaceZones >= MAX_DYNAMIC_SURFACE_ZONES )
+			return;
+
+		DynamicSurfaceZoneInternal_t zone;
+		if ( !DynamicSurface_ParseVector( pNode->GetString( "mins", "" ), zone.m_vecMins ) ||
+			 !DynamicSurface_ParseVector( pNode->GetString( "maxs", "" ), zone.m_vecMaxs ) )
+		{
+			return;
+		}
+
+		if ( zone.m_vecMins.x > zone.m_vecMaxs.x || zone.m_vecMins.y > zone.m_vecMaxs.y || zone.m_vecMins.z > zone.m_vecMaxs.z )
+			return;
+
+		zone.m_nProfile = DynamicSurface_FindProfile( pNode->GetString( "profile", "" ) );
+		if ( zone.m_nProfile < 0 )
+			return;
+
+		zone.m_nPriority = pNode->GetInt( "priority", 0 );
+		s_DynamicSurfaceZones[s_nDynamicSurfaceZones++] = zone;
+	}
+
+	static bool DynamicSurface_ParseConfigFile( const char *pszPath )
+	{
+		if ( !filesystem || !pszPath || !pszPath[0] )
+			return false;
+
+		KeyValues *pRoot = new KeyValues( "DynamicSurfaceMap" );
+		if ( !pRoot->LoadFromFile( filesystem, pszPath, "GAME" ) )
+		{
+			pRoot->deleteThis();
+			return false;
+		}
+
+		KeyValues *pProfiles = pRoot->FindKey( "profiles" );
+		if ( pProfiles )
+		{
+			for ( KeyValues *pProfile = pProfiles->GetFirstSubKey(); pProfile; pProfile = pProfile->GetNextKey() )
+				DynamicSurface_ParseProfile( pProfile );
+		}
+
+		// Profiles are parsed before zones so each zone can resolve its profile name.
+		KeyValues *pZones = pRoot->FindKey( "zones" );
+		if ( pZones )
+		{
+			for ( KeyValues *pZone = pZones->GetFirstSubKey(); pZone; pZone = pZone->GetNextKey() )
+				DynamicSurface_ParseZone( pZone );
+		}
+
+		pRoot->deleteThis();
+		return true;
+	}
+}
+
+void DynamicSurface_InitMapConfig()
+{
+	s_nDynamicSurfaceProfiles = 0;
+	s_nDynamicSurfaceZones = 0;
+
+	DynamicSurface_ParseConfigFile( "scripts/dynamic_surfaces/default.txt" );
+
+#ifdef CLIENT_DLL
+	// CGlobalVarsBase has no mapname member on the client.  Match GetMissionName()
+	// and extract the BSP basename from the engine's current level path.
+	char mapName[MAX_MAP_NAME];
+	const char *pszLevelName = engine ? engine->GetLevelName() : NULL;
+	V_FileBase( pszLevelName ? pszLevelName : "", mapName, sizeof( mapName ) );
+	const char *pszMapName = mapName;
+#else
+	const char *pszMapName = gpGlobals ? STRING( gpGlobals->mapname ) : "";
+#endif
+	if ( pszMapName && pszMapName[0] )
+	{
+		char mapConfig[256];
+		Q_snprintf( mapConfig, sizeof( mapConfig ), "scripts/dynamic_surfaces/%s.txt", pszMapName );
+		DynamicSurface_ParseConfigFile( mapConfig );
+	}
+
+	DevMsg( "DynamicSurfaceMap: %d profiles, %d zones loaded for %s\n",
+		s_nDynamicSurfaceProfiles, s_nDynamicSurfaceZones, pszMapName && pszMapName[0] ? pszMapName : "unknown map" );
+}
+
+bool DynamicSurface_GetSample( int surfaceProps, const Vector &position, DynamicSurfaceSample_t &sample )
+{
+	sample.m_nType = DYNAMIC_SURFACE_NORMAL;
+	sample.m_pszSurfaceName = NULL;
+	sample.m_flSurfaceDepth = 0.0f;
+	sample.m_flSurfaceWetness = 0.0f;
+	sample.m_flSurfaceCompaction = 0.0f;
+	sample.m_flFrictionScale = 1.0f;
+	sample.m_flSpeedScale = 1.0f;
+	sample.m_flJumpScale = 1.0f;
+	sample.m_flRecoveryTime = 0.0f;
+	sample.m_flFootstepVolumeScale = 1.0f;
+	sample.m_nSoundSurfaceProps = -1;
+
+	if ( !physprops )
+		return false;
+
+	int profileIndex = -1;
+	if ( surfaceProps >= 0 && surfaceProps < physprops->SurfacePropCount() )
+	{
+		const char *pszSurfaceName = physprops->GetPropName( surfaceProps );
+		sample.m_pszSurfaceName = pszSurfaceName;
+		profileIndex = DynamicSurface_FindProfile( pszSurfaceName );
+	}
+
+	int zoneProfile = -1;
+	int bestPriority = -2147483647;
+	for ( int i = 0; i < s_nDynamicSurfaceZones; ++i )
+	{
+		const DynamicSurfaceZoneInternal_t &zone = s_DynamicSurfaceZones[i];
+		if ( position.x < zone.m_vecMins.x || position.y < zone.m_vecMins.y || position.z < zone.m_vecMins.z ||
+			 position.x > zone.m_vecMaxs.x || position.y > zone.m_vecMaxs.y || position.z > zone.m_vecMaxs.z )
+		{
+			continue;
+		}
+
+		if ( zone.m_nPriority >= bestPriority )
+		{
+			bestPriority = zone.m_nPriority;
+			zoneProfile = zone.m_nProfile;
+		}
+	}
+
+	if ( zoneProfile >= 0 )
+		profileIndex = zoneProfile;
+
+	if ( profileIndex < 0 || profileIndex >= s_nDynamicSurfaceProfiles )
+		return false;
+
+	const DynamicSurfaceProfileInternal_t &profile = s_DynamicSurfaceProfiles[profileIndex];
+	sample.m_nType = profile.m_nType;
+	sample.m_pszSurfaceName = profile.m_szName;
+	sample.m_flSurfaceDepth = profile.m_flSurfaceDepth;
+	sample.m_flSurfaceWetness = profile.m_flSurfaceWetness;
+	sample.m_flSurfaceCompaction = profile.m_flSurfaceCompaction;
+	sample.m_flFrictionScale = profile.m_flFrictionScale;
+	sample.m_flSpeedScale = profile.m_flSpeedScale;
+	sample.m_flJumpScale = profile.m_flJumpScale;
+	sample.m_flRecoveryTime = profile.m_flRecoveryTime;
+	sample.m_flFootstepVolumeScale = profile.m_flFootstepVolumeScale;
+	sample.m_nSoundSurfaceProps = profile.m_nSoundSurfaceProps;
+	return true;
+}

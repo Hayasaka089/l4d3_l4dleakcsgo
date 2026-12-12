@@ -29,6 +29,7 @@ public:
 
 	virtual void Initialize( CreateInterfaceFn appFactory );
 	virtual void Connect( CreateInterfaceFn gameFactory );
+	CreateInterfaceFn GetClientFactory() const { return m_GameFactory; }
 	virtual void Start();
 	virtual void Shutdown();
 	virtual void RunFrame();

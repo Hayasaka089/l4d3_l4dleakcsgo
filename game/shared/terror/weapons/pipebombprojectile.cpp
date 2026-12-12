@@ -95,6 +95,8 @@ bool C_PipeBombProjectile::Simulate( void )
 ConVar PipeBombShakeAmplitude( "pipe_bomb_shake_amplitude", "50" );
 ConVar PipeBombShakeRadius( "pipe_bomb_shake_radius", "750" );
 ConVar PipeBombTimerDuration( "pipe_bomb_timer_duration", "6" );
+ConVar pipe_bomb_damage( "pipe_bomb_damage", "25", FCVAR_CHEAT, "Base pipe bomb blast damage before distance and cover attenuation", true, 0.0f, false, 0.0f );
+ConVar pipe_bomb_radius( "pipe_bomb_radius", "400", FCVAR_CHEAT, "Pipe bomb blast radius in world units", true, 1.0f, false, 0.0f );
 ConVar PipeBombInitialBeepInterval( "pipe_bomb_initial_beep_interval", "0.5" );
 ConVar PipeBombBeepIntervalDelta( "pipe_bomb_beep_interval_delta", "0.025" );
 ConVar PipeBombBeepMinInterval( "pipe_bomb_beep_min_interval", "0.1" );
@@ -121,7 +123,7 @@ CPipeBombProjectile* CPipeBombProjectile::Create(
 	// Set the timer for 1 second less than requested. We're going to issue a SOUND_DANGER
 	// one second before detonation.
 
-	pGrenade->SetDetonateTimerLength( PipeBombTimerDuration.GetFloat() );
+	pGrenade->SetDetonateTimerLength( MAX( 0.1f, PipeBombTimerDuration.GetFloat() ) );
 	pGrenade->SetAbsVelocity( velocity );
 	pGrenade->SetupInitialTransmittedGrenadeVelocity( velocity );
 	pGrenade->SetThrower( pOwner ); 
@@ -130,8 +132,8 @@ CPipeBombProjectile* CPipeBombProjectile::Create(
 	pGrenade->SetFriction( BaseClass::GetGrenadeFriction() );
 	pGrenade->SetElasticity( BaseClass::GetGrenadeElasticity() );
 
-	pGrenade->m_flDamage = 25;
-	pGrenade->m_DmgRadius = 400.0f;
+	pGrenade->m_flDamage = pipe_bomb_damage.GetFloat();
+	pGrenade->m_DmgRadius = pipe_bomb_radius.GetFloat();
 	if ( pOwner )
 	{
 		pGrenade->ChangeTeam( pOwner->GetTeamNumber() );

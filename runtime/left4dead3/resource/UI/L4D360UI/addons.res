@@ -34,6 +34,38 @@
 		"scaleImage"			"1"
 	}
 
+	"LblAddonSearch"
+	{
+		"ControlName"  "Label"
+		"fieldName"    "LblAddonSearch"
+		"xpos"         "c-256"
+		"ypos"         "93"
+		"wide"         "84"
+		"tall"         "18"
+		"visible"      "1"
+		"labelText"    "#L4D360UI_Addon_Search"
+		"font"         "DefaultMedium"
+		"textAlignment" "west"
+	}
+
+	"TxtAddonSearch"
+	{
+		"ControlName"  "TextEntry"
+		"fieldName"    "TxtAddonSearch"
+		"xpos"         "c-168"
+		"ypos"         "93"
+		"wide"         "162"
+		"tall"         "18"
+		"visible"      "1"
+		"enabled"      "1"
+		"font"         "DefaultMedium"
+		"zpos"         "4"
+		"editable"     "1"
+		"unicode"      "1"
+		"maxchars"     "80"
+		"tabPosition"  "1"
+	}
+
 	"GplAddons"
 	{
 		"ControlName"			"GenericPanelList"
@@ -47,7 +79,7 @@
 		"pinCorner"				"0"
 		"visible"				"1"
 		"enabled"				"1"
-		"tabPosition"			"1"
+		"tabPosition"			"2"
 	}
 	
 	"Divider2"
@@ -414,6 +446,24 @@
 		"dulltext"			"1"		
 	}
 	
+	"LblWorkshopOrigin"
+	{
+		"ControlName"		"Label"
+		"fieldName"			"LblWorkshopOrigin"
+		"xpos"				"c+128"
+		"ypos"				"151"
+		"wide"				"165"
+		"tall"				"15"
+		"zpos"				"1"
+		"visible"			"0"
+		"enabled"			"1"
+		"tabPosition"		"0"
+		"Font"				"DefaultMedium"
+		"textAlignment"		"north-west"
+		"labelText"			"L4D2 Workshop"
+		"dulltext"			"1"
+	}
+
 	"LblDescription"
 	{
 		"ControlName"		"Label"

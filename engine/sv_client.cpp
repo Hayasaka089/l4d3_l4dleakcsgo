@@ -801,6 +801,12 @@ void CGameClient::Inactivate( void )
 	}
 #endif
 
+#if defined( TERROR )
+	// Extend the server's timeout before loading the BSP, since the client
+	// cannot acknowledge the new signon until the server starts ticking again.
+	if ( m_NetChannel && !IsFakeClient() && !m_NetChannel->IsLoopback() )
+		m_NetChannel->SetTimeout( SIGNON_TIME_OUT );
+#endif
 	BaseClass::Inactivate();
 
 	m_Sounds.Purge();

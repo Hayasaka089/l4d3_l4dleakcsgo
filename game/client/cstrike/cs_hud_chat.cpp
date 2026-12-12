@@ -372,6 +372,7 @@ Color GetClientColor( int clientIndex )
 		case TEAM_SURVIVOR:
 		case TEAM_L4D1_SURVIVOR:
 			return g_ColorSurvivor;
+		case TEAM_SURVIVOR2:
 		case TEAM_ZOMBIE:
 			return g_ColorZombie;
 		default:

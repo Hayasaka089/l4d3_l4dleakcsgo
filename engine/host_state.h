@@ -29,6 +29,9 @@ void		HostState_OnClientConnected();
 void		HostState_OnClientDisconnected();
 void		HostState_SetSpawnPoint(Vector &position, QAngle &angle);
 bool		HostState_IsTransitioningToLoad();
+#if defined( TERROR )
+bool		HostState_IsChangingLevel();
+#endif
 bool		HostState_GameHasShutDownAndFlushedMemory();
 void		HostState_Pre_LoadMapIntoMemory();
 void		HostState_Post_FlushMapFromMemory();

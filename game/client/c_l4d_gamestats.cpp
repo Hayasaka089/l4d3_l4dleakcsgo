@@ -279,9 +279,14 @@ void C_SessionStats::UpdateFriendCnt( void )
 	if ( LoggedIntoSteam() )
 	{
 		// Let's get our game info so we can use that to test if our friends are connected to the same game as us
-		FriendGameInfo_t myGameInfo;
-		steamapicontext->SteamFriends()->GetFriendGamePlayed( m_SteamID, &myGameInfo );
-		CSteamID myLobby = steamapicontext->SteamMatchmaking()->GetLobbyOwner( myGameInfo.m_steamIDLobby );
+		FriendGameInfo_t myGameInfo = {};
+		if ( !steamapicontext->SteamFriends()->GetFriendGamePlayed( m_SteamID, &myGameInfo ) ||
+			 !myGameInfo.m_gameID.IsValid() || !myGameInfo.m_steamIDLobby.IsValid() || !myGameInfo.m_steamIDLobby.IsLobby() )
+		{
+			m_Data[L4D_SESSION_STATS::STEAM_FRIEND_CNT] = 0;
+			return;
+		}
+		const CSteamID myLobby = myGameInfo.m_steamIDLobby;
 
 		// This returns the number of friends that are playing a game
 		int activeFriendCnt = steamapicontext->SteamFriends()->GetFriendCount( k_EFriendFlagImmediate );
@@ -289,22 +294,18 @@ void C_SessionStats::UpdateFriendCnt( void )
 		// Check each active friend's lobby ID to see if they are in our game
 		for ( int h=0; h< activeFriendCnt ; ++h )
 		{
-			FriendGameInfo_t friendInfo;
+			FriendGameInfo_t friendInfo = {};
 			CSteamID friendID = steamapicontext->SteamFriends()->GetFriendByIndex( h, k_EFriendFlagImmediate );
 
-			if ( steamapicontext->SteamFriends()->GetFriendGamePlayed( friendID, &friendInfo ) )
+			if ( friendID.IsValid() && steamapicontext->SteamFriends()->GetFriendGamePlayed( friendID, &friendInfo ) )
 			{
-				// Does our friend have a valid lobby ID?
-				if ( friendInfo.m_gameID.IsValid() )
+				// Compare the exact lobby IDs. GetLobbyOwner requires cached lobby
+				// metadata and is unsafe for arbitrary friends' AppID 480 lobbies.
+				if ( friendInfo.m_gameID.IsValid() && friendInfo.m_gameID.AppID() == myGameInfo.m_gameID.AppID() &&
+					 friendInfo.m_steamIDLobby.IsValid() && friendInfo.m_steamIDLobby.IsLobby() &&
+					 friendInfo.m_steamIDLobby == myLobby )
 				{
-					// Get our friend's lobby info
-					CSteamID friendLobby = steamapicontext->SteamMatchmaking()->GetLobbyOwner( friendInfo.m_steamIDLobby );
-
-					// Double check the validity of the friend lobby ID then check to see if they are in our game
-					if ( friendLobby.IsValid() && myLobby == friendLobby )
-					{
-						++friendsInOurGame;
-					}
+					++friendsInOurGame;
 				}
 			}
 		}
@@ -319,19 +320,10 @@ void C_SessionStats::UpdateFriendCnt( void )
 */
 void C_SessionStats::UpdateIsLobbyLeader( void )
 {
-	if ( LoggedIntoSteam() )
-	{
-		// Lets get our game info and check to see if we are the lobby owner
-		FriendGameInfo_t myGameInfo;
-		steamapicontext->SteamFriends()->GetFriendGamePlayed( m_SteamID, &myGameInfo );
-		CSteamID lobbyID = steamapicontext->SteamMatchmaking()->GetLobbyOwner( myGameInfo.m_steamIDLobby );
-
-		// are we the lobby leader?
-		if ( m_SteamID == lobbyID )
-		{
-			m_Data[L4D_SESSION_STATS::IS_LOBBY_LEADER] = true;
-		}
-	}
+	IMatchSession *session = g_pMatchFramework ? g_pMatchFramework->GetMatchSession() : NULL;
+	const XUID hostXuid = session ? session->GetSessionSystemData()->GetUint64( "xuidHost" ) : 0;
+	m_Data[L4D_SESSION_STATS::IS_LOBBY_LEADER] = m_SteamID.IsValid() && hostXuid &&
+		m_SteamID.ConvertToUint64() == hostXuid;
 }
 
 C_CL4DGameStats::C_CL4DGameStats() : m_DeathDataForBugs( 0, 0, CUtlBuffer::TEXT_BUFFER )

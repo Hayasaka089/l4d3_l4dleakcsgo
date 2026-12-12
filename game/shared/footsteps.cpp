@@ -7,6 +7,9 @@
 #include "cbase.h"
 #include "soundemittersystem/isoundemittersystembase.h"
 #include "engine/ivdebugoverlay.h"
+#ifdef TERROR
+#include "terror/terrorshared.h"
+#endif
 
 #ifdef CLIENT_DLL
 	#include "prediction.h"
@@ -33,6 +36,33 @@ static ConVar cl_footstep_fx( "cl_footstep_fx", "0", FCVAR_DEVELOPMENTONLY );
 
 const char *GetTranslatedSurface( const Vector& origin, const char *surfaceName );
 
+#ifdef TERROR
+static surfacedata_t *GetGroundSurfaceForFootstep( CBaseCombatCharacter *pCharacter, IPhysicsSurfaceProps *pSurfaceProps, int &surfaceProps, Vector &groundPosition )
+{
+    surfaceProps = -1;
+    if ( !pCharacter || !pSurfaceProps )
+        return NULL;
+
+    Vector start( vec3_origin );
+    Vector end( 0, 0, -64 );
+    Vector vecMins, vecMaxs;
+    pCharacter->CollisionProp()->WorldSpaceAABB( &vecMins, &vecMaxs );
+
+    Ray_t ray;
+    ray.Init( start, end, vecMins, vecMaxs );
+
+    trace_t trace;
+    UTIL_TraceRay( ray, MASK_SOLID, pCharacter, COLLISION_GROUP_PLAYER_MOVEMENT, &trace );
+    if ( trace.fraction == 1.0f )
+        return NULL;
+
+    surfaceProps = trace.surface.surfaceProps;
+    if ( surfaceProps < 0 || surfaceProps >= pSurfaceProps->SurfacePropCount() )
+        return NULL;
+    groundPosition = trace.endpos;
+    return pSurfaceProps->GetSurfaceData( surfaceProps );
+}
+#endif
 //--------------------------------------------------------------------------------------------------------
 float CBaseCombatCharacter::GetFootstepRunThreshold( void ) const
 {
@@ -85,6 +115,18 @@ void CBaseCombatCharacter::PlayFootstepSound( const Vector& origin, bool leftFoo
 	{
 		return;
 	}
+#ifdef TERROR
+#ifdef GAME_DLL
+    // Create the server move helper before querying surfaces; infected can step
+    // during background-map population before a player has run a command.
+    IPhysicsSurfaceProps *pSurfaceProps = MoveHelperServer()->GetSurfaceProps();
+#else
+    IPhysicsSurfaceProps *pSurfaceProps = MoveHelper()->GetSurfaceProps();
+#endif
+    int groundSurfaceProps = -1;
+    float dynamicFootstepVolumeScale = 1.0f;
+    Vector groundPosition = origin;
+#endif
 
 	if ( GetMoveType() == MOVETYPE_LADDER )
 	{
@@ -115,13 +157,34 @@ void CBaseCombatCharacter::PlayFootstepSound( const Vector& origin, bool leftFoo
 		// walking speed is 100 in CS - see CCSGameMovement::CheckParameters()
 		if ( !IsFootstepAudible( speed, jumping ) )
 			return; // player is not running, so no footsteps
-
-		psurface = GetGroundSurface();
+#ifdef TERROR
+        // Players use CBasePlayer::UpdateStepSound; this path handles animated infected.
+        psurface = IsPlayer() ? GetGroundSurface() : GetGroundSurfaceForFootstep( this, pSurfaceProps, groundSurfaceProps, groundPosition );
+#else
+        psurface = GetGroundSurface();
+#endif
 	}
 
 	if ( !psurface )
 		return;
 
+
+#ifdef TERROR
+    if ( !IsPlayer() && groundSurfaceProps >= 0 )
+    {
+        DynamicSurfaceSample_t dynamicSurface;
+        if ( DynamicSurface_GetSample( groundSurfaceProps, groundPosition, dynamicSurface ) )
+        {
+            dynamicFootstepVolumeScale = dynamicSurface.m_flFootstepVolumeScale;
+            if ( dynamicSurface.m_nSoundSurfaceProps >= 0 )
+            {
+                surfacedata_t *pSoundSurface = pSurfaceProps->GetSurfaceData( dynamicSurface.m_nSoundSurfaceProps );
+                if ( pSoundSurface )
+                    psurface = pSoundSurface;
+            }
+        }
+    }
+#endif
 	bool running = speed >= GetFootstepRunThreshold();
 
 	unsigned short stepSoundName = 0;
@@ -137,12 +200,16 @@ void CBaseCombatCharacter::PlayFootstepSound( const Vector& origin, bool leftFoo
 	if ( !stepSoundName )
 		return;
 
-#ifdef GAME_DLL
-	// Background map can populate infected before a player runs a command.  MoveHelperServer() actually creates the singleton,
-	// so we force it to create itself here to avoid a crash.
-	IPhysicsSurfaceProps *physprops = MoveHelperServer()->GetSurfaceProps();
+#ifdef TERROR
+    IPhysicsSurfaceProps *physprops = pSurfaceProps;
 #else
-	IPhysicsSurfaceProps *physprops = MoveHelper()->GetSurfaceProps();
+#ifdef GAME_DLL
+    // Background map can populate infected before a player runs a command.  MoveHelperServer() actually creates the singleton,
+    // so we force it to create itself here to avoid a crash.
+    IPhysicsSurfaceProps *physprops = MoveHelperServer()->GetSurfaceProps();
+#else
+    IPhysicsSurfaceProps *physprops = MoveHelper()->GetSurfaceProps();
+#endif
 #endif
 	const char *pSoundName = physprops->GetString( stepSoundName );
 	const char *pTranslatedSoundName = GetFootstepSound( pSoundName, !leftFoot, speed, jumping );
@@ -158,7 +225,10 @@ void CBaseCombatCharacter::PlayFootstepSound( const Vector& origin, bool leftFoo
 		}
 	}
 
-	m_footstepTimer.Start( sv_footstepinterval.GetFloat() );	// we're playing a sound - don't do so again for a short interval
+	#ifdef TERROR
+		params.volume *= dynamicFootstepVolumeScale;
+#endif
+		m_footstepTimer.Start( sv_footstepinterval.GetFloat() );	// we're playing a sound - don't do so again for a short interval
 
 	CRecipientFilter filter;
 	filter.AddRecipientsByPAS( origin );

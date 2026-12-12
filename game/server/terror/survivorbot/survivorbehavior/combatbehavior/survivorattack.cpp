@@ -743,13 +743,14 @@ bool SurvivorAttack::FireWeapon( SurvivorBot *me )
 				UTIL_TraceHull( me->EyePosition(), me->EyePosition() + rangeToEnemy * forward, mins, maxs, MASK_SHOT, &filter, &trace );
 
 				//MB - adding this convar check so firing through a survivor is always an ok thing to do. Solves deadlocks when we are unable to sidestep to fire on a threat behind another survivor
-				if ( !sb_allow_shoot_through_survivors.GetBool() )
+				if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() || !sb_allow_shoot_through_survivors.GetBool() )
 				{
 					if ( trace.DidHitNonWorldEntity() )
 					{
 						if ( trace.m_pEnt->IsPlayer() &&
 							trace.m_pEnt->IsAlive() &&
-							IsASurvivorTeam( trace.m_pEnt->GetTeamNumber() ) )
+							IsASurvivorTeam( trace.m_pEnt->GetTeamNumber() ) &&
+							!AreOpposingSurvivorTeams( me->GetTeamNumber(), trace.m_pEnt->GetTeamNumber() ) )
 						{
 							// if friend is down, pummeled, tongued, hanging or jockeyed, OK to fire.
 							CTerrorPlayer *survivor = (CTerrorPlayer *)trace.m_pEnt;

@@ -1185,12 +1185,10 @@ CSplitPacketEntry *NET_FindOrCreateSplitPacketEntry( const int sock, const ns_ad
 
 	if ( i >= count )
 	{
-		CSplitPacketEntry newentry;
-		newentry.from = from;
-
-		splitPacketEntries.AddToTail( newentry );
-
-		entry = &splitPacketEntries[ splitPacketEntries.Count() - 1 ];
+		// TERROR's LONGPACKET buffer is NET_MAX_MESSAGE (2 MiB). Construct
+		// the entry directly in CUtlVector storage instead of on the stack.
+		entry = splitPacketEntries.AddToTailGetPtr();
+		entry->from = from;
 	}
 
 	Assert( entry );

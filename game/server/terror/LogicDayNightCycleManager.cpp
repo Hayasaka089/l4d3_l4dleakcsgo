@@ -85,6 +85,8 @@ BEGIN_DATADESC( LogicDayNightCycleManager )
 	DEFINE_KEYFIELD( m_bakedLights[5], FIELD_STRING, "bakedlight_afternoon" ),
 	DEFINE_KEYFIELD( m_bakedLights[6], FIELD_STRING, "bakedlight_sunset" ),
 	DEFINE_KEYFIELD( m_bakedLights[7], FIELD_STRING, "bakedlight_dusk" ),
+	DEFINE_INPUTFUNC( FIELD_STRING, "SetRGB", InputSetRGB ),
+	DEFINE_INPUTFUNC( FIELD_STRING, "SetLight", InputSetLight ),
 	DEFINE_INPUTFUNC( FIELD_STRING, "SetBakedLight", InputSetBakedLight ),
 	DEFINE_INPUTFUNC( FIELD_VOID, "ResetBakedLight", InputResetBakedLight ),
 	DEFINE_INPUTFUNC( FIELD_INTEGER, "SetPreset", InputSetPreset ),
@@ -237,9 +239,9 @@ void LogicDayNightCycleManager::OnRoundRestart()
 void LogicDayNightCycleManager::SetSky( string_t name )
 {
 	CEnvProceduralSky *proceduralSky = FindProceduralSky();
-	if ( proceduralSky && proceduralSky->IsActive() )
-		name = AllocPooledString( "procedural" );
-	else if ( proceduralSky && !IsSkyName( STRING( name ) ) )
+	// The client renderer selects procedural materials via r_procedural_sky_active.
+	// Keep a valid replicated legacy sky for clients without the required shaders.
+	if ( proceduralSky && !IsSkyName( STRING( name ) ) )
 		name = m_originalSky;
 
 	ConVarRef sky( "sv_skyname", true );
@@ -430,7 +432,7 @@ bool LogicDayNightCycleManager::WantsRain() const
 void LogicDayNightCycleManager::SetRainMode( RainMode mode, CBaseEntity *activator )
 {
 	// Maps that manage rain through their own outputs retain full ownership.
-	if ( !m_initialized || m_rainName == NULL_STRING || m_rainMode == mode )
+	if ( m_rainName == NULL_STRING || m_rainMode == mode )
 		return;
 	const bool wasRaining = WantsRain();
 	const int previousVisual = GetVisualPreset();
@@ -467,6 +469,67 @@ void LogicDayNightCycleManager::StepTimeOfDay( int step, CBaseEntity *activator 
 			return;
 		}
 	}
+}
+
+// RGB accepts an optional intensity. Validate the entire argument before
+// changing either light channel, and keep the selected environment intact.
+static bool ParseManagerRGB( const char *value, int &r, int &g, int &b, float &intensity )
+{
+	if ( !value )
+		return false;
+	char trailing;
+	intensity = 255.0f;
+	const int fields = sscanf( value, "%d %d %d %f %c", &r, &g, &b, &intensity, &trailing );
+	if ( fields == 3 )
+	{
+		// Reject non-numeric fourth arguments instead of treating them as absent.
+		char extra;
+		if ( sscanf( value, "%d %d %d %c", &r, &g, &b, &extra ) != 3 )
+			return false;
+	}
+	else if ( fields != 4 )
+		return false;
+	if ( !IsFinite( intensity ) )
+		return false;
+	r = clamp( r, 0, 255 );
+	g = clamp( g, 0, 255 );
+	b = clamp( b, 0, 255 );
+	intensity = clamp( intensity, 0.0f, 4096.0f );
+	return true;
+}
+
+void LogicDayNightCycleManager::InputSetRGB( inputdata_t &input )
+{
+	int r, g, b;
+	float intensity;
+	if ( !ParseManagerRGB( input.value.String(), r, g, b, intensity ) )
+	{
+		Warning( "logic_daynightcycle_manager: SetRGB expects R G B [intensity]\n" );
+		return;
+	}
+	CLightEnvironmentDynamic *sun = CLightEnvironmentDynamic::FindForMap( m_sunName );
+	if ( !sun )
+	{
+		Warning( "logic_daynightcycle_manager: no light_environment_dynamic for SetRGB\n" );
+		return;
+	}
+	// Do not call ApplyPreset: it would also change sky, fog, weather and angles.
+	const CFmtStr light( "%d %d %d %g", r, g, b, intensity );
+	sun->SetLight( light.Get() );
+	sun->SetBakedLight( light.Get(), input.pActivator );
+}
+
+void LogicDayNightCycleManager::InputSetLight( inputdata_t &input )
+{
+	int r, g, b;
+	float intensity;
+	if ( !ParseManagerRGB( input.value.String(), r, g, b, intensity ) )
+	{
+		Warning( "logic_daynightcycle_manager: SetLight expects R G B [intensity]\n" );
+		return;
+	}
+	if ( CLightEnvironmentDynamic *sun = CLightEnvironmentDynamic::FindForMap( m_sunName ) )
+		sun->SetLight( CFmtStr( "%d %d %d %g", r, g, b, intensity ).Get() );
 }
 
 void LogicDayNightCycleManager::InputSetBakedLight( inputdata_t &input )
@@ -586,6 +649,10 @@ void LogicDayNightCycleManager::InputSetNight( inputdata_t &input )
 void LogicDayNightCycleManager::InputSetRain( inputdata_t &input )
 {
 	ApplyPreset( Rain, input.pActivator );
+	// The map can have a linked rain volume even when no rain lighting
+	// preset is available, or while rain was manually disabled.
+	if ( !WantsRain() )
+		SetRainMode( ForceRain, input.pActivator );
 }
 
 void LogicDayNightCycleManager::InputSetDawn( inputdata_t &input )

@@ -15,6 +15,7 @@
 #include "vgui/isurface.h"
 #include "vgui_controls/controls.h"
 #include "hud_crosshair.h"
+#include "TerrorCrosshairGeometry.h"
 #include "weapons/mountedgunclient.h"
 #include "terrorclientmode.h"
 #include "view.h"
@@ -34,75 +35,13 @@ ConVar CrosshairBlue( "cl_crosshair_blue", "220", FCVAR_ARCHIVE, "Crosshair blue
 ConVar CrosshairAlpha( "cl_crosshair_alpha", "255", FCVAR_ARCHIVE, "Crosshair alpha", true, 0, true, 255 );
 ConVar CrosshairThickness( "cl_crosshair_thickness", "2", FCVAR_ARCHIVE, "Crosshair thickness in pixels", true, 1, true, 5 );
 ConVar CrosshairDynamic( "cl_crosshair_dynamic", "1", FCVAR_ARCHIVE, "Crosshair scales based on accuracy" );
-ConVar CrosshairCircleAlpha( "cl_crosshair_circle_alpha", "0", FCVAR_NONE, "Crosshair circle alpha" );
-ConVar CrosshairCircleMode( "cl_crosshair_circle_mode", "0", FCVAR_NONE, "Crosshair circle mode (0=actual aim error + pellet scatter, 1=green is aim error, red is pellet scatter, 2=inside of crosshair lines" );
+ConVar CrosshairCircleAlpha( "cl_crosshair_circle_alpha", "0", FCVAR_RELEASE, "Crosshair circle alpha" );
+ConVar CrosshairCircleMode( "cl_crosshair_circle_mode", "0", FCVAR_RELEASE, "Crosshair circle mode (0=actual aim error + pellet scatter, 1=green is aim error, red is pellet scatter, 2=inside of crosshair lines" );
 extern ConVar cl_predict;
 extern ConVar MinigunSpread;
 extern ConVar gameui_ingame_menu_active;
 
 extern void TerrorWeaponSound( C_TerrorPlayer *owner, int ownerIndex, WeaponSound_t soundtype, const Vector &origin, CCSWeaponInfo *weaponInfo, float soundTime );
-
-struct CrossHairRect_t : public Rect_t
-{
-public:
-	void Init( int x1, int y1, int x2, int y2 )
-	{
-		x = x1;
-		y = y1;
-		width = x2 - x1;
-		height = y2 - y1;
-	}
-};
-
-//--------------------------------------------------------------------------------------------------------
-// Shared with the menu preview; keep the L4D2 gun's original geometry.
-static void BuildTerrorCrosshairRects( int centerX, int centerY, int screenWidth,
-    float radius, int crosshairThickness, bool dynamic, bool bCenterDot,
-    CUtlVector< CrossHairRect_t > &vecRects, int &gap )
-{
-	// show crosshair
-
-	int crosshairSize = screenWidth / 128;
-	gap = crosshairSize/2;
-	if ( dynamic )
-	{
-		const float gapScale = 0.4f;
-		const float lineScale = 0.1f;
-		gap = radius * gapScale;
-		gap = MAX( 2, gap );
-
-		float dynamicCrosshairSize = 2.0f * radius * lineScale;
-		crosshairSize = MAX( crosshairSize, dynamicCrosshairSize );
-		crosshairSize = MAX(crosshairSize, gap*2);
-
-		float linePercent = crosshairSize / (float)screenWidth;
-		linePercent = MIN( 0.0125, linePercent );
-		crosshairSize = screenWidth * linePercent;
-	}
-
-
-	int crosshairThicknessOffset = crosshairThickness * 0.5f;
-	
-
-	CrossHairRect_t r;
-	r.Init( centerX - gap - crosshairSize, centerY - crosshairThicknessOffset, centerX - gap, centerY + crosshairThickness - crosshairThicknessOffset );
-	vecRects.AddToTail( r );
-	r.Init( centerX + gap, centerY - crosshairThicknessOffset, centerX + gap + crosshairSize, centerY + crosshairThickness - crosshairThicknessOffset );
-	vecRects.AddToTail( r );
-	// top bar
-	r.Init( centerX - crosshairThicknessOffset, centerY - gap - crosshairSize, centerX + crosshairThickness - crosshairThicknessOffset, centerY - gap);
-	vecRects.AddToTail( r );
-	// bottom bar
-	r.Init( centerX - crosshairThicknessOffset, centerY + gap, centerX + crosshairThickness - crosshairThicknessOffset, centerY + gap + crosshairSize );
-	vecRects.AddToTail( r );
-	// center dot
-	if ( bCenterDot )
-	{
-		r.Init( centerX - crosshairThicknessOffset, centerY - crosshairThicknessOffset, centerX + crosshairThickness - crosshairThicknessOffset, centerY + crosshairThickness - crosshairThicknessOffset );
-		vecRects.AddToTail( r );
-	}
-
-}
 
 // VGUI preview uses the same rectangles as the actual weapon; no weapon state is changed.
 void PaintTerrorCrosshairPreview( int centerX, int centerY, int screenWidth, int thickness,

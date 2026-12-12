@@ -256,7 +256,9 @@ void SurvivorIntention::UpdateThreats( void )
 		// clear visible flag - it will be reset below if we're still visible
 		recon.MarkAsNotVisible();
 
-		if ( recon.GetActor() == NULL || !recon.GetActor()->IsAlive() || recon.GetActor()->IsGhost() )
+		if ( recon.GetActor() == NULL || !recon.GetActor()->IsAlive() || recon.GetActor()->IsGhost() ||
+			 ( AreOpposingSurvivorTeams( GetBot()->GetEntity()->GetTeamNumber(), recon.GetActor()->GetTeamNumber() ) &&
+			   !GetBot()->IsEnemy( recon.GetActor() ) ) )
 		{
 			isGone = true;
 		}
@@ -616,6 +618,9 @@ bool SurvivorIntention::IsImmediatelyDangerousTo( const CTerrorPlayer *survivor,
 {
 	if ( infected && infected->IsAlive() )
 	{
+		if ( AreOpposingSurvivorTeams( survivor->GetTeamNumber(), infected->GetTeamNumber() ) )
+			return m_survivorBot->IsEnemy( infected ) && infected->GetDistanceToEntity( survivor ) < SurvivorBotThreatCloseRange.GetFloat();
+
 		switch ( m_survivorBot->ClassifyZombie( infected ) )
 		{
 		case ZOMBIE_TANK:
@@ -662,6 +667,9 @@ bool SurvivorIntention::IsDangerousTo( const CTerrorPlayer *survivor, CBaseComba
 
 	if ( infected && infected->IsAlive() )
 	{
+		if ( AreOpposingSurvivorTeams( survivor->GetTeamNumber(), infected->GetTeamNumber() ) )
+			return m_survivorBot->IsEnemy( infected ) && infected->GetDistanceToEntity( survivor ) < SurvivorBotThreatVeryFarRange.GetFloat();
+
 		switch ( m_survivorBot->ClassifyZombie( infected ) )
 		{
 		case ZOMBIE_TANK:

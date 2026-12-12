@@ -2876,7 +2876,7 @@ size_t CStdMemAlloc::DefaultFailHandler( size_t nBytes )
 
 void CStdMemAlloc::SetStatsExtraInfo( const char *pMapName, const char *pComment )
 {
-}
+}	
 
 void CStdMemAlloc::SetCRTAllocFailed( size_t nSize )
 {

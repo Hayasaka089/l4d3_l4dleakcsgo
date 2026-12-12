@@ -106,6 +106,16 @@ IEntityFactoryDictionary *EntityFactoryDictionary()
 	return &s_EntityFactory;
 }
 
+#ifdef TERROR
+void SIWI_RemoveEntityFactory( const char *name, IEntityFactory *factory )
+{
+	CEntityFactoryDictionary *dict = static_cast<CEntityFactoryDictionary *>( EntityFactoryDictionary() );
+	const unsigned short index = dict->m_Factories.Find( name );
+	if ( index != dict->m_Factories.InvalidIndex() && dict->m_Factories[index] == factory )
+		dict->m_Factories.RemoveAt( index );
+}
+#endif
+
 void DumpEntityFactories_f()
 {
 	CEntityFactoryDictionary *dict = ( CEntityFactoryDictionary * )EntityFactoryDictionary();

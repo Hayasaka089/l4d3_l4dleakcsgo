@@ -450,9 +450,10 @@ SurvivorAction *SurvivorBehavior::InitialContainedAction( SurvivorBot *me )
 //----------------------------------------------------------------------------------------------
 SurvivorActionResult SurvivorBehavior::OnStart( SurvivorBot *me, SurvivorAction *priorAction )
 {
-	m_goalCheckpoint = TheTerrorNavMesh()->GetLastCheckpoint();
+	const bool bSvS = CTerrorGameRules::IsSurvivorsVsSurvivorsMode();
+	m_goalCheckpoint = bSvS ? NULL : TheTerrorNavMesh()->GetLastCheckpoint();
 	me->FlashlightTurnOn();
-	m_didLeaveCheckpoint = false;
+	m_didLeaveCheckpoint = bSvS;
 
 	return Continue();
 }

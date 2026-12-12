@@ -545,11 +545,13 @@ public:
 						&CHideDesires::NoHiding,	// ZOMBIE_CHARGER
 						&CHideDesires::NoHiding,	// ZOMBIE_WITCH	
 						&CHideDesires::Hiding<0>,	// ZOMBIE_TANK
+						&CHideDesires::NoHiding,    // ZOMBIE_SIWI
 					};
 
 					COMPILE_TIME_ASSERT( ARRAYSIZE(hideDesire) == NUM_ZOMBIE_CLASSES );
 
-					(hideDesire[m_zombieClass])( &range, goalArea);
+					if ( m_zombieClass >= 0 && m_zombieClass < NUM_ZOMBIE_CLASSES )
+						(hideDesire[m_zombieClass])( &range, goalArea);
 				}
 
 				if ( m_player && area->HasAttributes( NAV_MESH_CROUCH ) )

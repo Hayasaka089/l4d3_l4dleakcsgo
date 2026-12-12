@@ -17,6 +17,8 @@ public:
 
 	static C_EnvProceduralSky *GetActive();
 	bool IsEnabled() const;
+	bool HasServerProfile() const { return m_bProfileReady; }
+	ProceduralSkyProfile_t SampleServerProfile( float now ) const;
 	bool GetRenderState( ProceduralSkyRenderState_t &state ) const;
 
 	bool UsesEnvironmentPreset() const { return m_bUseEnvironmentPreset; }
@@ -69,7 +71,13 @@ public:
 	const Vector &GetMieDirection() const { return m_vecMieDirection; }
 
 private:
-	static C_EnvProceduralSky *s_pActive;
+	static CUtlVector<C_EnvProceduralSky *> s_Skies;
+	bool m_bRenderEnabled;
+	bool m_bProfileReady;
+	float m_flProfileStart;
+	float m_flProfileDuration;
+	float m_flProfileFrom[PROCEDURAL_SKY_PROFILE_COMPONENTS];
+	float m_flProfileTo[PROCEDURAL_SKY_PROFILE_COMPONENTS];
 
 	bool m_bEnabled;
 	bool m_bUseEnvironmentPreset;

@@ -191,6 +191,16 @@ public:
 	// Computes where we're gonna emit
 	bool ComputeEmissionArea( Vector& origin, Vector2D& size, C_BaseCombatCharacter *pCharacter );
 
+#if defined( TERROR )
+	bool ContainsRain( const Vector &position )
+	{
+		return !m_bDisabled && !IsDormant() &&
+		       ( m_nPrecipType == PRECIPITATION_TYPE_RAIN ||
+		         m_nPrecipType == PRECIPITATION_TYPE_PARTICLERAIN ||
+		         m_nPrecipType == PRECIPITATION_TYPE_PARTICLERAINSTORM ) &&
+		       CollisionProp()->IsPointInBounds( position );
+	}
+#endif
 	float GetMinSpeed( void ) const { return m_minSpeed; }
 	float GetMaxSpeed( void ) const { return m_maxSpeed; }
 
@@ -248,6 +258,10 @@ private:
 	float			m_Speed;		// Precip speed
 	float			m_Width;		// Tracer width
 	float			m_Remainder;	// particles we should render next time
+#if defined( TERROR )
+	bool m_bDisabled = false;
+	bool m_bWasDisabled = false;
+#endif
 	PrecipitationType_t	m_nPrecipType;			// Precip type
 	float			m_flHalfScreenWidth;	// Precalculated each frame.
 
@@ -303,11 +317,34 @@ private:
 };
 
 
+#if defined( TERROR )
+bool IsTerrorCharacterExposedToRain( C_BaseEntity *entity, const Vector &position )
+{
+	FOR_EACH_VEC( g_Precipitations, i )
+	{
+		if ( !g_Precipitations[i]->ContainsRain( position ) )
+			continue;
+
+		const Vector sky = position + Vector( 0, 0, MAX_TRACE_LENGTH );
+		if ( ParticleIsBlocked( position, sky ) )
+			return false;
+
+		trace_t trace;
+		UTIL_TraceLine( position, sky, MASK_SOLID_BRUSHONLY, entity, COLLISION_GROUP_NONE, &trace );
+		return !trace.startsolid && ( !trace.DidHit() || ( trace.surface.flags & SURF_SKY ) != 0 );
+	}
+	return false;
+}
+#endif
+
 // Just receive the normal data table stuff
 IMPLEMENT_CLIENTCLASS_DT(CClient_Precipitation, DT_Precipitation, CPrecipitation)
 	RecvPropInt( RECVINFO( m_nPrecipType ) ),
 	RecvPropFloat( RECVINFO( m_minSpeed  ) ),
 	RecvPropFloat( RECVINFO( m_maxSpeed  ) ),
+#if defined( TERROR )
+	RecvPropBool( RECVINFO( m_bDisabled ) ),
+#endif
 END_RECV_TABLE()
 
 static ConVar r_SnowEnable( "r_SnowEnable", "1", FCVAR_CHEAT, "Snow Enable" );
@@ -419,6 +456,24 @@ void CClient_Precipitation::OnDataChanged( DataUpdateType_t updateType )
 		}
 	}
 
+#if defined( TERROR )
+	if ( m_bWasDisabled != m_bDisabled )
+	{
+		m_bWasDisabled = m_bDisabled;
+		if ( m_bDisabled )
+		{
+			m_Particles.RemoveAll();
+			m_Remainder = 0.0f;
+			for ( int slot = 0; slot < MAX_SPLITSCREEN_PLAYERS; ++slot )
+			{
+				DestroyInnerParticlePrecip( slot );
+				DestroyOuterParticlePrecip( slot );
+			}
+		}
+		FOR_EACH_VEC( g_Precipitations, index )
+			g_Precipitations[index]->m_bParticlePrecipInitialized = false;
+	}
+#endif
 	m_flDensity = RemapVal( GetRenderAlpha(), 0, 100, 0, 1 );
 
 	BaseClass::OnDataChanged( updateType );
@@ -427,6 +482,10 @@ void CClient_Precipitation::OnDataChanged( DataUpdateType_t updateType )
 
 void CClient_Precipitation::ClientThink()
 {
+#if defined( TERROR )
+	if ( m_bDisabled )
+		return;
+#endif
 	Simulate( gpGlobals->frametime );
 }
 
@@ -721,6 +780,10 @@ void CClient_Precipitation::CreateWaterSplashes()
 
 void CClient_Precipitation::Render()
 {
+#if defined( TERROR )
+	if ( m_bDisabled )
+		return;
+#endif
 	ASSERT_LOCAL_PLAYER_RESOLVABLE();
 	int nSlot = GET_ACTIVE_SPLITSCREEN_SLOT();
 	if ( !r_DrawRain.GetInt() )
@@ -1419,6 +1482,10 @@ void CClient_Precipitation::InitializeParticlePrecip( void )
 	for ( int i=0; i<g_Precipitations.Count(); ++i )
 	{
 		CClient_Precipitation *volume = g_Precipitations[i];
+#if defined( TERROR )
+		if ( volume->m_bDisabled )
+			continue;
+#endif
 		
 		if( bUsePhys2 )
 		{

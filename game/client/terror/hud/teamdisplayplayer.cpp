@@ -503,7 +503,7 @@ void TeamDisplayPlayer::Update( void )
 //--------------------------------------------------------------------------------------------------------
 void TeamDisplayPlayer::UpdateData( void )
 {
-	Assert( m_team == TEAM_SURVIVOR || m_team == TEAM_ZOMBIE );
+	Assert( ( m_team == TEAM_SURVIVOR || m_team == TEAM_SURVIVOR2 ) || m_team == TEAM_ZOMBIE );
 	Assert( m_playerIndex > 0 );
 
 	if ( gameui_ingame_menu_active.GetBool() )
@@ -547,7 +547,7 @@ void TeamDisplayPlayer::UpdateData( void )
 			healthBuffer = (int)player->GetHealthBuffer();
 			m_isGoingToDie = player->IsGoingToDie();
 
-			if ( m_team == TEAM_SURVIVOR )
+			if ( ( m_team == TEAM_SURVIVOR || m_team == TEAM_SURVIVOR2 ) )
 			{
 				m_character = player->GetCharacter();
 			}
@@ -561,7 +561,7 @@ void TeamDisplayPlayer::UpdateData( void )
 		{
 			m_isGoingToDie = false;
 		}
-		if ( m_team == TEAM_SURVIVOR && m_character == INVALID_SURVIVOR_CHARACTER )
+		if ( ( m_team == TEAM_SURVIVOR || m_team == TEAM_SURVIVOR2 ) && m_character == INVALID_SURVIVOR_CHARACTER )
 		{
 			// A newly assigned dormant entity has no reliable portrait yet.
 			SetVisible( false );
@@ -607,7 +607,7 @@ void TeamDisplayPlayer::UpdateData( void )
 	}
 
 	// Check for transitioning players
-	if ( m_team == TEAM_SURVIVOR )
+	if ( ( m_team == TEAM_SURVIVOR || m_team == TEAM_SURVIVOR2 ) )
 	{
 		for ( int i=0; i<g_TransitioningPlayers.Count(); ++i )
 		{

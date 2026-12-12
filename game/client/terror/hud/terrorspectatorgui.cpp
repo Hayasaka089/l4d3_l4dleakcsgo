@@ -293,7 +293,7 @@ void CTerrorSpectatorGUI::ApplySchemeSettings( vgui::IScheme *pScheme )
 			deathPanel->SetDeathStats( m_deathStats );
 		}
 	}
-	else if ( player && player->GetTeamNumber() == TEAM_SURVIVOR )
+	else if ( player && ( player->GetTeamNumber() == TEAM_SURVIVOR || ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() && IsASurvivorTeam( player->GetTeamNumber() ) ) ) )
 	{
 		if ( !LoadTerrorControlResource( this, "Resource/UI/SpectatorSurvivor.res", NULL, pConditions ) )
 			LoadControlSettings("Resource/UI/SpectatorSurvivor.res", 0, 0, pConditions );
@@ -337,6 +337,13 @@ void CTerrorSpectatorGUI::ApplySchemeSettings( vgui::IScheme *pScheme )
 	{
 		SetControlVisible( "RescueMessage", true );
 	}
+	if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() )
+	{
+		SetControlVisible( "SkullIcon", false );
+		SetControlVisible( "DeathMessage", false );
+		SetControlVisible( "RescueMessage", false );
+		SetControlVisible( "death", false );
+	}
 }
 
 
@@ -375,6 +382,13 @@ void CTerrorSpectatorGUI::Update( void )
 		SetControlVisible( "SkullIcon", false );
 		SetControlVisible( "DeathMessage", false );
 		SetControlVisible( "RescueMessage", false );
+	}
+	else if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() )
+	{
+		SetControlVisible( "SkullIcon", false );
+		SetControlVisible( "DeathMessage", false );
+		SetControlVisible( "RescueMessage", false );
+		SetControlVisible( "death", false );
 	}
 
 	C_TerrorPlayer *localPlayer = C_TerrorPlayer::GetLocalTerrorPlayer();

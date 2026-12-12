@@ -5,6 +5,11 @@
 //===========================================================================//
 
 #include "cbase.h"
+#ifdef TERROR
+#include "terror/FuncVehicle.h"
+#include "terror/Destructible.h"
+#include "vphysics/friction.h"
+#endif
 #include "const.h"
 #include "baseplayer_shared.h"
 #include "trains.h"
@@ -3909,7 +3914,14 @@ void CBasePlayer::PlayerRunCommand(CUserCmd *ucmd, IMoveHelper *moveHelper)
 
 void CBasePlayer::HandleFuncTrain(void)
 {
+#ifdef TERROR
+	// Preserve finale train restrictions, but let authored brush vehicles remain driveable.
+	if ( TheDirector->IsFinale() &&
+	     !dynamic_cast<CFuncVehicle *>( GetGroundEntity() ) &&
+	     !dynamic_cast<CFuncVehicle *>( GetMoveParent() ) )
+#else
 	if ( TheDirector->IsFinale() )
+#endif
 		return;
 
 	if ( m_afPhysicsFlags & PFLAG_DIROVERRIDE )
@@ -3936,9 +3948,37 @@ void CBasePlayer::HandleFuncTrain(void)
 			pTrain = NULL;
 	}
 	
+#ifdef TERROR
+	if ( !pTrain )
+		pTrain = dynamic_cast<CFuncVehicle *>( GetMoveParent() );
+	if ( CFuncVehicle *vehicle = dynamic_cast<CFuncVehicle *>( pTrain ) )
+	{
+		if ( !IsAlive() || !vehicle->OnControls( this ) )
+		{
+			m_afPhysicsFlags &= ~PFLAG_DIROVERRIDE;
+			RemoveFlag( FL_ONTRAIN );
+			m_iTrain = TRAIN_NEW | TRAIN_OFF;
+			return;
+		}
+		if ( GetMoveParent() == vehicle )
+			SetLocalVelocity( vec3_origin );
+		else
+			SetAbsVelocity( vec3_origin );
+		vehicle->Drive( this );
+		if ( !vehicle->IsDriver( this ) )
+		{
+			m_afPhysicsFlags &= ~PFLAG_DIROVERRIDE;
+			RemoveFlag( FL_ONTRAIN );
+			m_iTrain = TRAIN_NEW | TRAIN_OFF;
+			return;
+		}
+		m_iTrain = TrainSpeed( vehicle->m_flSpeed, vehicle->GetMaxSpeed() ) | TRAIN_ACTIVE | TRAIN_NEW;
+		return;
+	}
+#endif
 	if ( !pTrain )
 	{
-		if ( GetActiveWeapon()->ObjectCaps() & FCAP_DIRECTIONAL_USE )
+		if ( GetActiveWeapon() && ( GetActiveWeapon()->ObjectCaps() & FCAP_DIRECTIONAL_USE ) )
 		{
 			m_iTrain = TRAIN_ACTIVE | TRAIN_NEW;
 
@@ -4043,7 +4083,14 @@ void CBasePlayer::PreThink(void)
 
 	HandleFuncTrain();
 
-	if (m_nButtons & IN_JUMP)
+#ifdef TERROR
+	// Driver movement is supplied by the brush, not jump/duck input.
+	CFuncVehicle *drivenBrush = dynamic_cast<CFuncVehicle *>( GetMoveParent() );
+	const bool drivingBrush = drivenBrush && drivenBrush->IsDriver( this );
+#else
+	const bool drivingBrush = false;
+#endif
+	if ( !drivingBrush && (m_nButtons & IN_JUMP) )
 	{
 		// If on a ladder, jump off the ladder
 		// else Jump
@@ -4051,7 +4098,7 @@ void CBasePlayer::PreThink(void)
 	}
 
 	// If trying to duck, already ducked, or in the process of ducking
-	if ((m_nButtons & IN_DUCK) || (GetFlags() & FL_DUCKING) || (m_afPhysicsFlags & PFLAG_DUCKING) )
+	if ( !drivingBrush && ((m_nButtons & IN_DUCK) || (GetFlags() & FL_DUCKING) || (m_afPhysicsFlags & PFLAG_DUCKING)) )
 		Duck();
 
 	/* TERROR: this happens in gamemovement also.  wth?
@@ -8769,6 +8816,48 @@ void CBasePlayer::VPhysicsShadowUpdate( IPhysicsObject *pPhysics )
 	Vector newVelocity;
 	pPhysics->GetPosition( &newPosition, 0 );
 	m_pPhysicsController->GetShadowVelocity( &newVelocity );
+#ifdef TERROR
+	if ( m_touchedPhysObject && ( newPosition - GetAbsOrigin() ).LengthSqr() > 1.0f &&
+	     !( m_afPhysicsFlags & PFLAG_VPHYSICS_MOTIONCONTROLLER ) && !IsFollowingPhysics() )
+	{
+		bool touchingRubble = false, touchingOtherMover = false;
+		IPhysicsFrictionSnapshot *contacts = pPhysics->CreateFrictionSnapshot();
+		for ( ; contacts && contacts->IsValid(); contacts->NextFrictionData() )
+		{
+			IPhysicsObject *other = contacts->GetObject( 1 );
+			if ( !other || !other->IsMoveable() )
+				continue;
+			CBaseEntity *entity = static_cast<CBaseEntity *>( other->GetGameData() );
+			if ( entity && FClassnameIs( entity, "func_destructible" ) &&
+			     static_cast<CDestructible *>( entity )->IsRubble() )
+				touchingRubble = true;
+			else
+				touchingOtherMover = true;
+		}
+		if ( contacts )
+			pPhysics->DestroyFrictionSnapshot( contacts );
+		if ( touchingRubble && !touchingOtherMover && !IsRideablePhysics( pPhysGround ) )
+		{
+			CTraceFilterSimple filter( this, COLLISION_GROUP_PLAYER_MOVEMENT, []( IHandleEntity *handle, int )
+			{
+				CBaseEntity *entity = EntityFromEntityHandle( handle );
+				return !entity || !FClassnameIs( entity, "func_destructible" ) ||
+				       !static_cast<CDestructible *>( entity )->IsRubble();
+			} );
+			trace_t trace;
+			const Vector origin = GetAbsOrigin();
+			UTIL_TraceHull( origin, origin, WorldAlignMins(), WorldAlignMaxs(),
+			                PhysicsSolidMaskForEntity(), &filter, &trace );
+			if ( !trace.startsolid && !trace.allsolid )
+			{
+				pPhysics->SetPosition( origin, vec3_angle, true );
+				UpdateVPhysicsPosition( origin, GetAbsVelocity(), 0.0f );
+				m_oldOrigin = origin;
+				return;
+			}
+		}
+	}
+#endif
 	// assume vphysics gave us back a position without penetration
 	Vector lastValidPosition = newPosition;
 

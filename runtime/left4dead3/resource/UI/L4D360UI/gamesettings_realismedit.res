@@ -459,20 +459,5 @@
 		OpenTextInsetX			"2"
 	}
 
-	"BtnAdvancedSettings" [$WIN32]
-	{
-		"ControlName" "L4D360HybridButton"
-		"fieldName" "BtnAdvancedSettings"
-		"xpos" "c-250"
-		"ypos" "238"
-		"wide" "220"
-		"tall" "15"
-		"labelText" "#L4D360UI_LobbyAdvanced_Title"
-		"style" "MainMenuSmallButton"
-		"command" "AdvancedSettings"
-		"navUp" "BtnCancel"
-		"navDown" "DrpMission"
-		"visible" "1"
-		"enabled" "1"
-	}
+
 }

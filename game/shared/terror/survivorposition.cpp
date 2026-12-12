@@ -22,6 +22,7 @@
 BEGIN_DATADESC( CSurvivorPosition )
 
 	DEFINE_INPUTFUNC( FIELD_STRING, "SetViewControl", InputSetViewControl ),
+	DEFINE_OUTPUT( m_OnInitialSpawn, "OnInitialSpawn" ),
 
  	DEFINE_KEYFIELD( m_order, FIELD_INTEGER, "Order" ),
  	DEFINE_KEYFIELD( m_iszSurvivorName, FIELD_STRING, "SurvivorName" ),
@@ -33,6 +34,8 @@ BEGIN_DATADESC( CSurvivorPosition )
 END_DATADESC()
 
 LINK_ENTITY_TO_CLASS( info_survivor_position, CSurvivorPosition );
+LINK_ENTITY_TO_CLASS( info_survivor1_start, CSurvivorPosition );
+LINK_ENTITY_TO_CLASS( info_survivor2_start, CSurvivorPosition );
 
 //--------------------------------------------------------------------------------------------------------
 CSurvivorPosition::CSurvivorPosition( void )
@@ -82,6 +85,14 @@ void CSurvivorPosition::InputSetViewControl( inputdata_t &inputdata )
 		variant_t dummy;
 		camera->AcceptInput( "Enable", m_hPlayer, NULL, dummy, 0 );
 	}
+}
+
+// SvS calls this after a successful initial spawn at an authored faction point.
+// It does not bind the player or start a cinematic unless the map requests it.
+void CSurvivorPosition::FireInitialSpawn( CBasePlayer *player )
+{
+	if ( player )
+		m_OnInitialSpawn.FireOutput( player, this );
 }
 
 

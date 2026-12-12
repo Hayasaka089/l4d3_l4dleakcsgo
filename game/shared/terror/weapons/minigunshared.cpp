@@ -33,11 +33,11 @@
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
-ConVar MinigunSpinUpSpeed( "z_minigun_spin_up_speed", "15", FCVAR_REPLICATED );
-ConVar MinigunSpinDownSpeed( "z_minigun_spin_down_speed", "4", FCVAR_REPLICATED );
-ConVar MinigunFiringSpeed( "z_minigun_firing_speed", "15", FCVAR_REPLICATED );
-ConVar MinigunStandDistance( "z_minigun_stand_distance", "36", FCVAR_REPLICATED );
-ConVar MinigunSpread( "z_minigun_spread", "7", FCVAR_REPLICATED, "Minigun spray in degrees from forward" );
+ConVar MinigunSpinUpSpeed( "z_minigun_spin_up_speed", "15", FCVAR_REPLICATED | FCVAR_RELEASE );
+ConVar MinigunSpinDownSpeed( "z_minigun_spin_down_speed", "4", FCVAR_REPLICATED | FCVAR_RELEASE );
+ConVar MinigunFiringSpeed( "z_minigun_firing_speed", "15", FCVAR_REPLICATED | FCVAR_RELEASE );
+ConVar MinigunStandDistance( "z_minigun_stand_distance", "36", FCVAR_REPLICATED | FCVAR_RELEASE );
+ConVar MinigunSpread( "z_minigun_spread", "7", FCVAR_REPLICATED | FCVAR_RELEASE, "Minigun spray in degrees from forward" );
 ConVar MinigunDebug( "z_minigun_debug", "0", FCVAR_REPLICATED );
 
 #ifdef GAME_DLL

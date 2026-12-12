@@ -43,13 +43,13 @@ extern ConVar cl_showanimstate;
 extern int GetRagdollVersion();
 ConVar z_debug_infected_anim( "z_debug_infected_anim", "0" );
 ConVar NextBotStop( "nb_stop", "0", FCVAR_CHEAT | FCVAR_REPLICATED, "Stop all NextBots" );
-ConVar z_infected_decals( "z_infected_decals", "0" );
+ConVar z_infected_decals( "z_infected_decals", "0", FCVAR_RELEASE );
 ConVar z_mob_simple_shadows( "z_mob_simple_shadows", IsX360() ? "2" : "0", 0, "Control shadow quality on mobs: 0 - full shadows, 1 - blobby, 2 - no shadows" );
-ConVar z_infected_shadows( "z_infected_shadows", "1" );
+ConVar z_infected_shadows( "z_infected_shadows", "1", FCVAR_RELEASE );
 ConVar z_infected_gib_count( "z_infected_gib_count", IsX360() ? "0" : "1" );
-ConVar z_infected_gib_min_speed( "z_infected_gib_min_speed", "300" );
-ConVar z_infected_gib_max_speed( "z_infected_gib_max_speed", "500" );
-ConVar z_atomize_gibbed_limbs_probability("z_atomize_gibbed_limbs_probability", "100");
+ConVar z_infected_gib_min_speed( "z_infected_gib_min_speed", "300", FCVAR_RELEASE );
+ConVar z_infected_gib_max_speed( "z_infected_gib_max_speed", "500", FCVAR_RELEASE );
+ConVar z_atomize_gibbed_limbs_probability("z_atomize_gibbed_limbs_probability", "100", FCVAR_RELEASE);
 ConVar z_burn_effect_duration( "z_burn_effect_duration", "10.0f", FCVAR_CHEAT );
 ConVar z_burn_effect_strength( "z_burn_effect_strength", "0.6f", FCVAR_CHEAT );
 ConVar z_wound_particles( "z_wound_particles", "1", FCVAR_CHEAT );
@@ -1403,9 +1403,9 @@ void C_Infected::EmitWoundParticles( C_BaseAnimating *pEntity, int iWound, const
 }
 
 #define GIB_PROFILE(NAME) 
-ConVar z_gib_spread_force( "z_gib_spread_force", "10000" );
-ConVar z_gib_spread_torque( "z_gib_spread_torque", "150" );
-ConVar z_gib_spread_randomize( "z_gib_spread_randomize", "0.1" );
+ConVar z_gib_spread_force( "z_gib_spread_force", "10000", FCVAR_RELEASE );
+ConVar z_gib_spread_torque( "z_gib_spread_torque", "150", FCVAR_RELEASE );
+ConVar z_gib_spread_randomize( "z_gib_spread_randomize", "0.1", FCVAR_RELEASE );
 
 void C_Infected::EmitGibs( C_BaseAnimating *pEntity, bool bDoParticles )
 {

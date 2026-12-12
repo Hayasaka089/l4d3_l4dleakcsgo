@@ -3,6 +3,7 @@
 // Copyright (c) Turtle Rock Studios, Inc.
 
 #include "cbase.h"
+#include "../SIWIManager/siwi_manager.h"
 #include "weapons/terrorgun.h"
 #include "cs_gamerules.h"
 #include "terrorshared.h"
@@ -36,12 +37,13 @@ extern ConVar TongueVictimAccuracyPenalty;
 ConVar ZombieGunKick( "z_gun_kick", "0", FCVAR_REPLICATED | FCVAR_CHEAT, "Firing a gun can knock the player's view this amount of the current spread" );
 ConVar ZombieGunHorizPunch( "z_gun_horiz_punch", "0", FCVAR_REPLICATED | FCVAR_CHEAT, "Toggles horizontal punchangles for guns" );
 ConVar ZombieGunVerticalPunch( "z_gun_vertical_punch", "1", FCVAR_REPLICATED | FCVAR_CHEAT, "Toggles vertical punchangles for guns" );
-static ConVar sv_weapon_recoil( "sv_weapon_recoil", "0", FCVAR_REPLICATED | FCVAR_RELEASE,
+ConVar sv_weapon_recoil( "sv_weapon_recoil", "0", FCVAR_REPLICATED | FCVAR_RELEASE,
 	"Use directional, accumulating survivor firearm recoil.", true, 0.0f, true, 1.0f );
-static ConVar ammo_magazine_system( "ammo_magazine_system", "0", FCVAR_REPLICATED | FCVAR_HIDDEN,
+static ConVar sv_weapon_recoil_scale( "sv_weapon_recoil_scale", "1", FCVAR_REPLICATED | FCVAR_RELEASE, "Scale directional firearm recoil.", true, 0.0f, true, 4.0f );
+static ConVar ammo_magazine_system( "ammo_magazine_system", "0", FCVAR_REPLICATED | FCVAR_RELEASE,
 	"Use finite firearm reserves and discard a magazine on reload.", true, 0.0f, true, 1.0f );
-static ConVar ammo_magazine_count( "ammo_magazine_count", "3", FCVAR_REPLICATED | FCVAR_HIDDEN,
-	"Spare magazines or equivalent loose ammunition for new firearms.", true, 0.0f, true, 30.0f );
+static ConVar ammo_magazine_count( "ammo_magazine_count", "3", FCVAR_REPLICATED | FCVAR_RELEASE,
+	"Fallback spare magazines or equivalent loose ammunition for firearms with MagazineCount -1 or no script override.", true, 0.0f, true, 30.0f );
 ConVar GunDebugPlayerIndex( "z_gun_debug_player_index", "0", FCVAR_REPLICATED | FCVAR_CHEAT );
 ConVar SurvivorAccuracyUpgradeFactor( "survivor_accuracy_upgrade_factor", "0.5", FCVAR_REPLICATED | FCVAR_CHEAT );
 ConVar upgrade_laser_sight_spread_factor( "upgrade_laser_sight_spread_factor", "0.4", FCVAR_REPLICATED | FCVAR_CHEAT );
@@ -661,7 +663,9 @@ int CTerrorGun::GetInitialSpareAmmo() const
 	if ( !UsesFiniteFirearmReserve() || capacity <= 0 || GetWeaponID() == WEAPON_RIFLE_M60 )
 		return 0;
 	// The existing player reserve send property has ten unsigned bits.
-	return MIN( ammo_magazine_count.GetInt(), 1023 / capacity ) * capacity;
+	const int scriptCount = GetTerrorWeaponData().GetMagazineCount();
+	const int count = scriptCount < 0 ? ammo_magazine_count.GetInt() : scriptCount;
+	return MIN( count, 1023 / capacity ) * capacity;
 }
 
 int CTerrorGun::GetSpareMagazineCount() const
@@ -890,7 +894,10 @@ bool CTerrorGun::SendWeaponAnim( int iActivity )
 		}
 	}
 
-	return BaseClass::SendWeaponAnim( iActivity );
+	const bool played = BaseClass::SendWeaponAnim( iActivity );
+	if ( !played && GetSIWIScriptName() && iActivity != originalActivity )
+		return BaseClass::SendWeaponAnim( originalActivity );
+	return played;
 }
 
 
@@ -1089,7 +1096,7 @@ void CTerrorGun::FireBullet( void )
 			GetWeaponID(),
 			IsFiringOnRightSide()?Primary_Mode:Secondary_Mode,
 			CBaseEntity::GetPredictionRandomSeed(),
-			gpGlobals->curtime );	// bullets
+			gpGlobals->curtime, GetSIWIScriptName() );	// bullets
 
 		if ( !m_bReloadsSingly || player->IsZoomed() )
 		{
@@ -1115,7 +1122,7 @@ void CTerrorGun::FireBullet( void )
 				GetWeaponID(),
 				IsFiringOnRightSide()?Primary_Mode:Secondary_Mode,
 				CBaseEntity::GetPredictionRandomSeed(),
-				m_flNextPrimaryAttack );	// bullets
+				m_flNextPrimaryAttack, GetSIWIScriptName() );	// bullets
 
 			WeaponSound( soundType, m_flNextPrimaryAttack );
 			m_flNextPrimaryAttack = m_flNextPrimaryAttack + fireRate;
@@ -1128,6 +1135,11 @@ void CTerrorGun::FireBullet( void )
 	}
 
 #ifdef GAME_DLL
+	if ( GetSIWIScriptName() )
+	{
+		for ( int shot = 0; shot < iBulletsToFire; ++shot )
+			SIWI_QueueEvent( this, "OnFire", player );
+	}
 	if ( !bInfiniteClip )
 	{
 		if( HasUpgrade( UPGRADE_WEAPON_INCENDIARY_AMMO ) ||  HasUpgrade( UPGRADE_WEAPON_EXPLOSIVE_AMMO ) )
@@ -1190,7 +1202,7 @@ void CTerrorGun::DoViewPunch( CTerrorPlayer *player )
 		// Native L4D2 stores a direct punch angle, not CS:GO's separate
 		// aim-punch velocity. Undo the historical script impulse conversion
 		// and retain L4D2's original decay and roll behavior.
-		const float kick = MAX( 0.0f, magnitude ) * scale / 20.0f;
+		const float kick = MAX( 0.0f, magnitude ) * scale * sv_weapon_recoil_scale.GetFloat() / 20.0f;
 		QAngle punch = player->GetPunchAngle();
 		punch[PITCH] -= cosf( DEG2RAD( angle ) ) * kick;
 		punch[YAW] -= sinf( DEG2RAD( angle ) ) * kick;

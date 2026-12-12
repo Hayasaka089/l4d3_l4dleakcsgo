@@ -1,8 +1,0 @@
-import "steammessages.proto";
-message TerrorSharedObjectTest {
- optional uint64 id=1 [(key_field)=true];
- optional string variant=2 [(key_field)=true];
- optional int32 amount=3;
- optional string text=4;
- repeated uint32 samples=5;
-}

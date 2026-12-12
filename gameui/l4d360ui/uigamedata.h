@@ -266,6 +266,7 @@ extern ConVar demo_ui_enable;
 extern ConVar demo_connect_string;
 
 uint64 GetDlcInstalledMask();
+void UpdateDlcExpressionSymbols();
 
 bool GameModeHasDifficulty( char const *szGameMode );
 bool GameModeHasRoundLimit( char const *szGameMode );

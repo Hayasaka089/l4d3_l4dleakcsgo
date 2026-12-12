@@ -20,7 +20,7 @@
   "labelText" "#L4D360UI_MP_Red"
   "font" "DefaultBold"
   "xpos" "c-270"
-  "ypos" "100"
+  "ypos" "117"
   "wide" "290"
   "tall" "20"
   "visible" "1"
@@ -71,7 +71,7 @@
   "labelText" "#L4D360UI_MP_Green"
   "font" "DefaultBold"
   "xpos" "c-270"
-  "ypos" "128"
+  "ypos" "145"
   "wide" "290"
   "tall" "20"
   "visible" "1"
@@ -122,7 +122,7 @@
   "labelText" "#L4D360UI_MP_Blue"
   "font" "DefaultBold"
   "xpos" "c-270"
-  "ypos" "156"
+  "ypos" "173"
   "wide" "290"
   "tall" "20"
   "visible" "1"
@@ -173,7 +173,7 @@
   "labelText" "#L4D360UI_MP_Alpha"
   "font" "DefaultBold"
   "xpos" "c-270"
-  "ypos" "184"
+  "ypos" "201"
   "wide" "290"
   "tall" "20"
   "visible" "1"
@@ -224,7 +224,7 @@
   "labelText" "#L4D360UI_MP_Thickness"
   "font" "DefaultBold"
   "xpos" "c-270"
-  "ypos" "212"
+  "ypos" "229"
   "wide" "290"
   "tall" "20"
   "visible" "1"
@@ -273,7 +273,7 @@
   "ControlName" "MultiplayerCrosshairPreview"
   "fieldName" "CrosshairPreview"
   "xpos" "c50"
-  "ypos" "100"
+  "ypos" "117"
   "wide" "220"
   "tall" "132"
   "visible" "1"
@@ -285,7 +285,7 @@
   "ControlName" "Label"
   "fieldName" "LblPreview"
   "xpos" "c50"
-  "ypos" "237"
+  "ypos" "257"
   "wide" "220"
   "tall" "36"
   "visible" "1"
@@ -307,8 +307,7 @@
   "visible" "1"
   "enabled" "1"
   "navUp" "SldThickness"
-  "navDown" "BtnFilters"
-  "navRight" "BtnFilters"
+  "navDown" "DrpFirstPersonLegs"
   "BtnDropButton"
   {
    "ControlName" "L4D360HybridButton"
@@ -349,8 +348,8 @@
  {
   "ControlName" "L4D360HybridButton"
   "fieldName" "BtnFilters"
-  "xpos" "c50"
-  "ypos" "274"
+  "xpos" "c-20"
+  "ypos" "454"
   "wide" "220"
   "tall" "20"
   "visible" "1"
@@ -360,13 +359,13 @@
   "AllCaps" "1"
   "style" "DefaultButton"
   "command" "OpenFilters"
-  "navUp" "DrpDynamic"
-  "navDown" "DrpFirstPersonLegs"
-  "navLeft" "DrpDynamic"
+  "navUp" "DrpViewmodelSway"
+  "navDown" "SldRed"
+  "navLeft" "BtnDone"
   "OnlyActiveUser" "1"
  }
 
- "DrpFirstPersonLegs" { "ControlName" "DropDownMenu" "fieldName" "DrpFirstPersonLegs" "xpos" "c-270" "ypos" "296" "wide" "540" "tall" "20" "visible" "1" "enabled" "1" "navUp" "BtnFilters" "navDown" "DrpCasterCamera"
+ "DrpFirstPersonLegs" { "ControlName" "DropDownMenu" "fieldName" "DrpFirstPersonLegs" "xpos" "c-270" "ypos" "296" "wide" "540" "tall" "20" "visible" "1" "enabled" "1" "navUp" "DrpDynamic" "navDown" "DrpCasterCamera"
  "BtnDropButton" { "ControlName" "L4D360HybridButton" "fieldName" "BtnDropButton" "wide" "540" "tall" "20" "labelText" "#L4D360UI_MP_FirstPersonLegs" "tooltiptext" "#L4D360UI_MP_FirstPersonLegs" "AllCaps" "1" "style" "DropDownButton" "command" "FlmFirstPersonLegs" "ActivationType" "1" "OnlyActiveUser" "1" } }
  "FlmFirstPersonLegs" { "ControlName" "FlyoutMenu" "fieldName" "FlmFirstPersonLegs" "visible" "0" "wide" "0" "tall" "0" "zpos" "4" "InitialFocus" "BtnOn" "ResourceFile" "resource/UI/L4D360UI/dropdownfirstpersonlegs.res" "OnlyActiveUser" "1" }
  "DrpCasterCamera" { "ControlName" "DropDownMenu" "fieldName" "DrpCasterCamera" "xpos" "c-270" "ypos" "318" "wide" "540" "tall" "20" "visible" "1" "enabled" "1" "navUp" "DrpFirstPersonLegs" "navDown" "DrpAutoRecord"
@@ -381,11 +380,8 @@
  "DrpWeaponHand" { "ControlName" "DropDownMenu" "fieldName" "DrpWeaponHand" "xpos" "c-270" "ypos" "384" "wide" "540" "tall" "20" "visible" "1" "enabled" "1" "navUp" "DrpStreamerMode" "navDown" "DrpViewmodelSway"
  "BtnDropButton" { "ControlName" "L4D360HybridButton" "fieldName" "BtnDropButton" "wide" "540" "tall" "20" "labelText" "#L4D360UI_MP_WeaponHand" "tooltiptext" "#L4D360UI_MP_WeaponHand" "AllCaps" "1" "style" "DropDownButton" "command" "FlmWeaponHand" "ActivationType" "1" "OnlyActiveUser" "1" } }
  "FlmWeaponHand" { "ControlName" "FlyoutMenu" "fieldName" "FlmWeaponHand" "visible" "0" "wide" "0" "tall" "0" "zpos" "4" "InitialFocus" "BtnOn" "ResourceFile" "resource/UI/L4D360UI/dropdownweaponhand.res" "OnlyActiveUser" "1" }
- "DrpViewmodelSway" { "ControlName" "DropDownMenu" "fieldName" "DrpViewmodelSway" "xpos" "c-270" "ypos" "406" "wide" "540" "tall" "20" "visible" "1" "enabled" "1" "navUp" "DrpWeaponHand" "navDown" "DrpDiscordPresence"
+ "DrpViewmodelSway" { "ControlName" "DropDownMenu" "fieldName" "DrpViewmodelSway" "xpos" "c-270" "ypos" "406" "wide" "540" "tall" "20" "visible" "1" "enabled" "1" "navUp" "DrpWeaponHand" "navDown" "BtnDone"
  "BtnDropButton" { "ControlName" "L4D360HybridButton" "fieldName" "BtnDropButton" "wide" "540" "tall" "20" "labelText" "#L4D360UI_MP_ViewmodelSway" "tooltiptext" "#L4D360UI_MP_ViewmodelSway" "AllCaps" "1" "style" "DropDownButton" "command" "FlmViewmodelSway" "ActivationType" "1" "OnlyActiveUser" "1" } }
  "FlmViewmodelSway" { "ControlName" "FlyoutMenu" "fieldName" "FlmViewmodelSway" "visible" "0" "wide" "0" "tall" "0" "zpos" "4" "InitialFocus" "BtnOn" "ResourceFile" "resource/UI/L4D360UI/dropdownviewmodelsway.res" "OnlyActiveUser" "1" }
- "DrpDiscordPresence" { "ControlName" "DropDownMenu" "fieldName" "DrpDiscordPresence" "xpos" "c-270" "ypos" "428" "wide" "540" "tall" "20" "visible" "1" "enabled" "1" "navUp" "DrpViewmodelSway" "navDown" "BtnDone"
- "BtnDropButton" { "ControlName" "L4D360HybridButton" "fieldName" "BtnDropButton" "wide" "540" "tall" "20" "labelText" "#L4D3_Discord_ShowActivity" "tooltiptext" "#L4D3_Discord_ShowActivityHint" "AllCaps" "1" "style" "DropDownButton" "command" "FlmDiscordPresence" "ActivationType" "1" "OnlyActiveUser" "1" } }
- "FlmDiscordPresence" { "ControlName" "FlyoutMenu" "fieldName" "FlmDiscordPresence" "visible" "0" "wide" "0" "tall" "0" "zpos" "4" "InitialFocus" "BtnOn" "ResourceFile" "resource/UI/L4D360UI/dropdowndiscordpresence.res" "OnlyActiveUser" "1" }
- "BtnDone" { "ControlName" "L4D360HybridButton" "fieldName" "BtnDone" "xpos" "c-270" "ypos" "454" "wide" "220" "tall" "18" "visible" "1" "enabled" "1" "labelText" "#L4D360UI_Done" "tooltiptext" "#L4D360UI_Controller_Done" "AllCaps" "1" "style" "RedButton" "command" "Back" "navUp" "DrpDiscordPresence" "navDown" "SldRed" "OnlyActiveUser" "1" }
+ "BtnDone" { "ControlName" "L4D360HybridButton" "fieldName" "BtnDone" "xpos" "c-270" "ypos" "454" "wide" "220" "tall" "18" "visible" "1" "enabled" "1" "labelText" "#L4D360UI_Done" "tooltiptext" "#L4D360UI_Controller_Done" "AllCaps" "1" "style" "RedButton" "command" "Back" "navUp" "DrpViewmodelSway" "navDown" "SldRed" "navRight" "BtnFilters" "OnlyActiveUser" "1" }
 }

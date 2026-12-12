@@ -317,6 +317,8 @@ public:
 	virtual int			OnTakeDamage_Alive( const CTakeDamageInfo &info );
 	int					CheckAttackFrequency( const CTakeDamageInfo &baseInfo, bool bSetTimer );
 	virtual void		Event_Killed( const CTakeDamageInfo &info );
+	void				Event_Dying( void ) override;
+	void				PlayerDeathThink( void ) override;
 	virtual void		OnTakeDamageInternal( CTakeDamageInfo& info );
 	virtual void		DoBloodEffect( float flDamage, const CTakeDamageInfo &info, const Vector &vecDir, trace_t *ptr ); // We are getting hit and need to bleed
 	virtual bool		AllowDamage( const CTakeDamageInfo& info );
@@ -393,7 +395,7 @@ public:
 		const Vector origin,
 		const QAngle &angles,
 		CSWeaponID weaponID,
-		int additionalSeed );
+		int additionalSeed, const class CTerrorWeaponInfo *scriptInfo = NULL );
 	virtual void KickBack(
 		float up_base,
 		float lateral_base,
@@ -964,6 +966,8 @@ public:
 	void ScriptRemoveUpgrade( int upgrade ) { RemoveUpgrade( (SurvivorUpgradeType)upgrade ); }
 
 	void SetPreSpawnClass( ZombieClassType newClass );			// Used by the spawn manager before spawning
+	bool SetSIWIInfectedForSpawn( const char *definition );
+	const char *GetSIWIInfectedName() const { return m_szSIWIInfectedName; }
 	virtual void SetClass( ZombieClassType newClass );			// Used when spawning, and by map transitions
 	ZombieClassType GetClass( void ) const;						// what kind of zombie is this
 	ZombieClassType GetZombieClass( void ) const;				// New function used by script, only returns the zombie type for zombie characters.
@@ -1319,6 +1323,8 @@ private:
 
 	CNetworkVar( SurvivorCharacterType, m_survivorCharacter );
 	CNetworkVar( ZombieClassType, m_zombieClass );
+	char m_szSIWIInfectedName[64];
+	char m_szSIWIPendingInfected[64];
 	int m_spawnID;												// Unique ID for a given spawn as a special zombie
 	ZombieClassType m_randomizedClass;							// If we desire random, each time we die we pick a new class to try to spawn as
 
@@ -1501,6 +1507,7 @@ private:
 
 	CountdownTimer	m_heroismTimer;								// If this timer is running, a survivorbot will be more daring (sjb:bots)
 
+	int m_iSvSJoinedFaction;
 	SurvivorCharacterType m_desiredCharacter;					// the character we wish to occupy, used on initial join and across level transition
 
 	mutable CountdownTimer m_zombieSightingTimer;
@@ -2158,6 +2165,7 @@ inline bool CTerrorPlayer::CanBeA( ZombieClassType type ) const
 	case ZOMBIE_JOCKEY:
 	case ZOMBIE_SPITTER:
 	case ZOMBIE_CHARGER:
+	case ZOMBIE_SIWI:
 		return true;
 
 	default:
@@ -3111,11 +3119,13 @@ public:
 	void SetPlayer( CTerrorPlayer *pPlayer );
 	CTerrorPlayer *GetPlayer( void );
 	bool IsOwnedBy( const CTerrorPlayer *player ) const { return m_hDeathOwner.Get() == player; } // Hayasaka890
+	void ScheduleRemoval( float delay );
 
 	void InputShock( inputdata_t &inputdata );
 
 private:
 	void CorpseThink();
+	void RemoveThink();
 	CNetworkVar( SurvivorCharacterType, m_nCharacterType );
 	CNetworkHandle( CBaseEntity, m_hCorpseRagdoll );
 	CHandle<CTerrorPlayer> m_hDeathOwner; // Hayasaka890: server-only identity; no sendtable change.

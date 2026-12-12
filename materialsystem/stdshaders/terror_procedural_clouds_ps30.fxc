@@ -36,7 +36,7 @@ float4 ViewForward : register(c9);
 float4 ViewRight : register(c10);
 float4 ViewUp : register(c11);
 float4 TanHalfFov : register(c12);
-struct PS_INPUT { float2 uv : TEXCOORD0; float2 pixel : VPOS; };
+struct PS_INPUT { float2 uv : TEXCOORD0; };
 // Low-frequency weather that groups the volume into separate cumulus banks.
 float WeatherHash(float2 cell)
 {
@@ -55,6 +55,35 @@ float WeatherField(float2 position)
         lerp(WeatherHash(cell + float2(0.0f, 1.0f)), WeatherHash(cell + 1.0f), u.x), u.y);
 }
 
+// Evaluate the four nearest cells. Each has independently jittered position,
+// radius and aspect ratio, with a dry margin between most neighboring cores.
+float BrokenCloudField(float2 position, float coverage)
+{
+    float2 baseCell = floor(position - 0.5f);
+    float4 cellX = baseCell.x + float4(0.0f, 1.0f, 0.0f, 1.0f);
+    float4 cellY = baseCell.y + float4(0.0f, 0.0f, 1.0f, 1.0f);
+    float4 x = frac(cellX * 0.1031f);
+    float4 y = frac(cellY * 0.1030f);
+    float4 z = frac(cellX * 0.0973f + 0.173f);
+    float4 shuffle = x * (y + 33.33f) + y * (z + 33.33f) + z * (x + 33.33f);
+    x += shuffle;
+    y += shuffle;
+    z += shuffle;
+
+    float4 size = frac((x + z) * y);
+    float4 aspect = frac((z + y) * x);
+    float4 presence = frac((x + y) * z);
+    float4 offsetX = (presence - 0.5f) * 0.48f;
+    float4 offsetY = (aspect - 0.5f) * 0.42f;
+    float4 radius = lerp(0.19f, 0.43f, size) * lerp(0.68f, 1.12f, coverage);
+    float4 deltaX = (position.x - cellX - 0.5f - offsetX) * lerp(0.77f, 0.98f, aspect);
+    float4 deltaY = (position.y - cellY - 0.5f - offsetY) * lerp(1.35f, 1.05f, aspect);
+    float4 distanceSquared = deltaX * deltaX + deltaY * deltaY;
+    float4 footprint = 1.0f - smoothstep(radius * radius * 0.11f, radius * radius, distanceSquared);
+    footprint *= smoothstep(0.50f, 0.73f, presence + (coverage - 0.5f) * 0.95f);
+    return max(max(footprint.x, footprint.y), max(footprint.z, footprint.w));
+}
+
 // Weather remapping, height gradients and sun transmittance adapted from
 // Jaagup Kuhi's MIT-licensed volumetric-clouds (Assets/Shaders/Clouds.shader).
 float CloudFootprint(float3 worldPos, float3 wind)
@@ -65,16 +94,34 @@ float CloudFootprint(float3 worldPos, float3 wind)
     float2 weatherPosition = worldPos.xy * (shapeScale * 1.40f) + wind.xy * 0.85f;
     float2 windward = float2(weatherPosition.x * 0.82f + weatherPosition.y * 0.57f,
         weatherPosition.y * 0.82f - weatherPosition.x * 0.57f);
-    float2 warp = float2(WeatherField(windward * 0.38f + 17.0f),
-        WeatherField(windward * 0.38f - 9.0f)) - 0.5f;
-    float2 bankPosition = (windward + warp * 1.7f) * float2(0.56f, 1.04f);
-    float regionalWeather = WeatherField(windward * 0.19f + 33.0f);
-    float bank = WeatherField(bankPosition);
-    float lobes = WeatherField(bankPosition * 2.2f + 7.3f);
-    float weather = bank * 0.61f + regionalWeather * 0.26f + lobes * 0.13f;
-    float coverage = lerp(lerp(CoverageDensity.z, CoverageDensity.x, height),
-        CoverageDensity.y, 1.0f - abs(height * 2.0f - 1.0f));
-    return smoothstep(0.0f, 0.25f, weather - lerp(0.94f, 0.19f, coverage));
+    float coverage = saturate(lerp(lerp(CoverageDensity.z, CoverageDensity.x, height),
+        CoverageDensity.y, 1.0f - abs(height * 2.0f - 1.0f)));
+    float cloudType = EdgeBrightnessPrecipType.w;
+    float layered = saturate(max(1.0f - abs(cloudType - 1.0f), 1.0f - abs(cloudType - 3.0f)));
+    float sheet = max(layered, smoothstep(0.72f, 0.89f, coverage));
+
+    // A slower regional field varies the spacing and bends rows of cells.
+    float weather = WeatherField(windward * 0.24f + 33.0f);
+    float2 warped = windward * float2(0.76f, 0.82f) + (weather - 0.5f) * float2(0.65f, -0.48f);
+    float regionalCoverage = saturate(coverage + (weather - 0.5f) * 0.40f);
+    // Displace the footprint through the volume so silhouettes break into lobes.
+    float3 noisePosition = float3(warped * 0.72f, height * 0.36f);
+    float2 shapeWind = float2(
+        tex3Dlod(ShapeSampler, float4(frac(noisePosition), 1.0f)).a,
+        tex3Dlod(ShapeSampler, float4(frac(noisePosition + float3(0.37f, 0.23f, 0.52f)), 1.0f)).a);
+    warped += (shapeWind - 0.78f) * 0.69f;
+    float patches = BrokenCloudField(warped, regionalCoverage);
+
+    // At overcast settings the gaps gradually close. Cirrus and stratus keep a layered shape.
+    [branch]
+    if (sheet > 0.001f)
+    {
+        float broad = WeatherField(warped * float2(0.66f, 1.2f));
+        float bank = broad * 0.72f + weather * 0.28f;
+        float continuous = smoothstep(0.0f, 0.25f, bank - lerp(0.94f, 0.19f, coverage));
+        patches = lerp(patches, continuous, sheet);
+    }
+    return patches;
 }
 
 float CloudDensity(float3 worldPos, float3 wind, float footprint, bool detailSample)
@@ -89,24 +136,26 @@ float CloudDensity(float3 worldPos, float3 wind, float footprint, bool detailSam
     float3 shapePosition = worldPos * shapeScale + wind;
     shapePosition.xy += height * wind.xy * 0.12f;
     float noise = tex3Dlod(ShapeSampler, float4(frac(shapePosition), 1.0f)).a;
-    float billow = saturate((noise - 0.69f) * 3.65f);
+    // Medium-scale lobes break up the crown without making the base fray.
+    float billow = smoothstep(0.67f, 0.95f, noise);
     float tallCloud = saturate(cloudType - 4.0f);
     float crown = lerp(0.43f, 0.92f, footprint) * lerp(0.61f, 1.12f, billow);
     crown = lerp(crown, lerp(0.56f, 1.18f, footprint) * lerp(0.56f, 1.17f, billow), tallCloud);
     float ceiling = lerp(crown, crown * 0.46f, saturate(flatCloud));
-    float profile = smoothstep(0.0f, 0.13f, height) * (1.0f - smoothstep(ceiling * 0.50f, min(1.0f, ceiling), height));
-    float shape = lerp(0.62f, 1.0f, billow) * profile;
+    float base = smoothstep(0.035f, lerp(0.18f, 0.10f, footprint), height);
+    float profile = base * (1.0f - smoothstep(ceiling * 0.52f, min(1.0f, ceiling), height));
+    float shape = lerp(0.46f, 1.0f, billow) * profile;
     float density = saturate((shape - (1.0f - footprint)) / max(0.08f, footprint));
 
     if (detailSample && density > 0.001f)
     {
         float detailScale = max(2.0f, SizeDetailThicknessHeight.y * 1.65f);
         float detail = tex3Dlod(ErosionSampler, float4(frac(shapePosition * detailScale), 1.0f)).a;
-        float erosion = (1.0f - detail) * lerp(0.40f, 0.12f, footprint);
+        float erosion = (1.0f - detail) * lerp(0.37f, 0.08f, density) * lerp(0.65f, 1.0f, height);
         density = saturate((density - erosion) / (1.0f - erosion));
     }
 
-    return density * footprint * CoverageDensity.w * lerp(0.32f, 0.22f, saturate(EdgeBrightnessPrecipType.z));
+    return density * footprint * CoverageDensity.w * lerp(0.27f, 0.19f, saturate(EdgeBrightnessPrecipType.z));
 }
 
 float4 main(PS_INPUT i) : COLOR
@@ -124,9 +173,11 @@ float4 main(PS_INPUT i) : COLOR
     if (end <= start)
         return 0.0f;
 
-    int steps = (int)lerp(24.0f, 68.0f, saturate(QualityAndTime.x / 3.0f));
+    // Shallow rays need smaller steps to avoid stippling after the cloud buffer is upscaled.
+    float samples = lerp(24.0f, 68.0f, saturate(QualityAndTime.x / 3.0f));
+    int steps = (int)max(samples, min(samples * 1.8f, (end - start) / 110.0f));
     float distanceStep = (end - start) / steps;
-    float sampleOffset = lerp(0.2f, 0.8f, frac(52.9829189f * frac(dot(i.pixel, float2(0.06711056f, 0.00583715f)))));
+    const float sampleOffset = 0.5f;
     float2 direction;
     sincos(radians(WindAndShading.y), direction.y, direction.x);
     float3 wind = float3(direction * WindAndShading.x, WindAndShading.z * 0.0001f) * QualityAndTime.y;
@@ -149,19 +200,20 @@ float4 main(PS_INPUT i) : COLOR
         float density = CloudDensity(position, wind, footprint, true);
         if (density > 0.00001f)
         {
-            float opticalDepth = CloudDensity(position + sun * lightStep, wind, footprint, false);
-            opticalDepth += CloudDensity(position + sun * (lightStep * 2.6f), wind, footprint, false) * 1.6f;
-            opticalDepth *= lightStep;
+            // Approximate the light path from local extinction and one sunward probe.
+            // Only the view march needs full weather and erosion samples.
+            float sunwardDensity = CloudDensity(position + sun * lightStep * 1.6f, wind, footprint, false);
+            float opticalDepth = (density * 0.55f + sunwardDensity * 2.05f) * lightStep;
             // A broad secondary lobe approximates light that scatters multiple times.
             float sunlight = 0.55f * exp(-opticalDepth) + 0.45f * exp(-opticalDepth * 0.17f);
             float edgeShadow = saturate(EdgeBrightnessPrecipType.x * 0.5f);
             sunlight *= lerp(1.0f, 0.82f + 0.18f * saturate(density * 480.0f), edgeShadow);
             float height = saturate((position.z - SizeDetailThicknessHeight.w) / SizeDetailThicknessHeight.z);
-            float ambientVisibility = lerp(0.60f, 0.92f, height);
-            float3 groundTint = float3(0.74f, 0.82f, 1.0f);
+            float ambientVisibility = lerp(0.56f, 1.04f, height);
+            float3 groundTint = float3(0.86f, 0.90f, 0.97f);
             float3 ambient = AmbientColor.rgb * lerp(groundTint, float3(1,1,1), height) * ambientVisibility;
             // The narrow forward lobe is strongest on thin, sunlit edges.
-            float silverLining = forward * exp(-opticalDepth * 1.45f) * 1.18f;
+            float silverLining = forward * exp(-opticalDepth * 1.45f) * 0.85f;
             float directEnergy = sunlight * lerp(1.30f, 1.92f, sunAngle) + silverLining;
             float3 direct = SunColor.rgb * SunColor.a * directEnergy * sunlightHeight;
             float3 light = (ambient + direct) * EdgeBrightnessPrecipType.y * WindAndShading.w;

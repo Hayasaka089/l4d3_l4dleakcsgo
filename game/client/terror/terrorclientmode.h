@@ -98,6 +98,7 @@ public:
 
 	void MarkDeathPanelOpen( void );
 	virtual void OverrideView( CViewSetup *pSetup );
+	virtual bool ShouldDrawViewModel( void );
 	virtual bool CreateMove( float sampleTime, CUserCmd *cmd );
 	float GetViewYawOffset( void ) const
 	{
@@ -179,6 +180,9 @@ private:
 	bool m_bBlurFadeActive;
 	bool m_bHoldBlurFade;
 	CountdownTimer m_blurFadeTimer;
+	bool m_bSvSDeathFadePending;
+	bool m_bSvSDeathPostProcessActive;
+	CountdownTimer m_svSDeathFadeTimer;
 	float m_BlurFadeScale;
 
 	static PostProcessEffectParams_t ms_postProcessParams[];

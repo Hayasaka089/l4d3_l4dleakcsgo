@@ -25,6 +25,7 @@
 #include "utlbuffer.h"
 #include "filesystem/ixboxinstaller.h"
 #include "tier1/tokenset.h"
+#include "../../matchmaking/terror/mm_loading_metadata.h"
 #include "filesystem.h"
 #include "filesystem/ixboxinstaller.h"
 
@@ -79,18 +80,18 @@ ConVar mm_ping_max_red( "ping_max_red", "250" );
 //=============================================================================
 static tokenset_t< const char * > s_L4D1CharacterPortraits[] =
 {
-	{ "",			"select_Random" },
-	{ "random",		"select_Random" },
+	{ "",			"select_random" },
+	{ "random",		"select_random" },
 
-	//{ "BtnNamVet",	"select_Bill" },
-	//{ "BtnTeenGirl",	"select_Zoey" },
-	//{ "BtnBiker",		"select_Francis" },
-	//{ "BtnManager",	"select_Louis" },
+	{ "namvet",		"select_bill" },
+	{ "teengirl",		"select_zoey" },
+	{ "biker",		"select_francis" },
+	{ "manager",		"select_louis" },
 
-	{ "coach",		"select_Louis" },
-	{ "producer",	"select_Zoey" },
-	{ "gambler",	"select_Bill" },
-	{ "mechanic",	"select_Francis" },
+	{ "coach",		"select_francis" },
+	{ "producer",		"select_zoey" },
+	{ "gambler",		"select_bill" },
+	{ "mechanic",		"select_louis" },
 
 	{ "infected",	"s_panel_hand" },
 
@@ -117,10 +118,15 @@ static tokenset_t< const char * > s_L4D1CharacterLocalizedNames[] =
 	{ "",			"#L4D360UI_Random" },
 	{ "random",		"#L4D360UI_Random" },
 
-	{ "coach",		"#L4D360UI_Manager" },
-	{ "producer",	"#L4D360UI_TeenGirl" },
-	{ "gambler",	"#L4D360UI_NamVet" },
-	{ "mechanic",	"#L4D360UI_Biker" },
+	{ "namvet",		"#L4D360UI_NamVet" },
+	{ "teengirl",		"#L4D360UI_TeenGirl" },
+	{ "biker",		"#L4D360UI_Biker" },
+	{ "manager",		"#L4D360UI_Manager" },
+
+	{ "coach",		"#L4D360UI_Biker" },
+	{ "producer",		"#L4D360UI_TeenGirl" },
+	{ "gambler",		"#L4D360UI_NamVet" },
+	{ "mechanic",		"#L4D360UI_Manager" },
 
 	{ "infected",	"#L4D360UI_Infected" },
 
@@ -153,47 +159,49 @@ static int GetSurvivorSet( KeyValues *pGameSettings )
 	if ( !pGameSettings )
 		return 2;
 
-	const int selected = pGameSettings->GetInt( "game/advanced/survivor_set", 0 );
-	if ( selected == 1 || selected == 2 )
-		return selected;
+	const char *campaign = pGameSettings->GetString( "Game/campaign",
+		pGameSettings->GetString( "game/campaign", "" ) );
+	int campaignSet = pGameSettings->GetInt( "Game/MissionInfo/SurvivorSet",
+		pGameSettings->GetInt( "game/missioninfo/survivorset", 2 ) );
 
-	// Local settings may not yet have published MissionInfo.
-	const char *campaign = pGameSettings->GetString( "game/campaign", "" );
-	if ( !*campaign || !Q_stricmp( campaign, "any" ) )
-		return 2;
-	if ( g_pIMatchExtL4D )
+	if ( *campaign && Q_stricmp( campaign, "any" ) && g_pIMatchExtL4D )
 	{
 		KeyValues *missions = g_pIMatchExtL4D->GetAllMissions();
 		KeyValues *mission = missions ? missions->FindKey( campaign, false ) : NULL;
 		if ( mission )
-			return mission->GetInt( "survivor_set", 2 ) == 1 ? 1 : 2;
+			campaignSet = GetTerrorMissionSurvivorSet( mission );
 	}
-	return pGameSettings->GetInt( "game/missioninfo/survivorset", 2 ) == 1 ? 1 : 2;
+
+	return GetTerrorSelectedSurvivorSet( pGameSettings, campaignSet );
 }
 
 //--------------------------------------------------------------------------------------------------------
 const char *L4D360UI::GetCharacterPortrait( const char *pAvatar, KeyValues *pGameSettings )
 {
-	if ( GetSurvivorSet( pGameSettings ) == 1 )
+	const int survivorSet = GetSurvivorSet( pGameSettings );
+	const char *avatar = GetTerrorAvatarForSurvivorSet( pAvatar, survivorSet );
+	if ( survivorSet == 1 )
 	{
-		return s_L4D1CharacterPortraits->GetTokenI( pAvatar );
+		return s_L4D1CharacterPortraits->GetTokenI( avatar );
 	}
 	else
 	{
-		return s_L4D2CharacterPortraits->GetTokenI( pAvatar );
+		return s_L4D2CharacterPortraits->GetTokenI( avatar );
 	}
 }
 
 //--------------------------------------------------------------------------------------------------------
 const char *L4D360UI::GetCharacterLocalizedName( const char *pCharacterName, KeyValues *pGameSettings )
 {
-	if ( GetSurvivorSet( pGameSettings ) == 1 )
+	const int survivorSet = GetSurvivorSet( pGameSettings );
+	const char *character = GetTerrorAvatarForSurvivorSet( pCharacterName, survivorSet );
+	if ( survivorSet == 1 )
 	{
-		return s_L4D1CharacterLocalizedNames->GetTokenI( pCharacterName );
+		return s_L4D1CharacterLocalizedNames->GetTokenI( character );
 	}
 	else
 	{
-		return s_L4D2CharacterLocalizedNames->GetTokenI( pCharacterName );
+		return s_L4D2CharacterLocalizedNames->GetTokenI( character );
 	}
 }
 
@@ -1345,7 +1353,11 @@ void CUIGameData::OnEvent( KeyValues *pEvent )
 	{
 		if ( !Q_stricmp( "error", pEvent->GetString( "state", "" ) ) )
 		{
-			g_pMatchFramework->CloseSession();
+			if ( CL4DFrame *waitScreen = CL4DBasePanel::GetSingleton().GetWindow( WT_GENERICWAITSCREEN ) )
+				waitScreen->Close();
+			const bool keepSession = pEvent->GetBool( "preserve_session" ) && g_pMatchFramework->GetMatchSession();
+			if ( !keepSession )
+				g_pMatchFramework->CloseSession();
 
 			char chErrorMsgBuffer[128] = {0};
 			char const *szError = pEvent->GetString( "error", "" );
@@ -1360,6 +1372,8 @@ void CUIGameData::OnEvent( KeyValues *pEvent )
 				{ "create", "#SessionError_Create", RemapText_t::MATCH_FULL },
 				{ "createclient", "#SessionError_NotAvailable", RemapText_t::MATCH_FULL },
 				{ "connect", "#SessionError_Connect", RemapText_t::MATCH_FULL },
+				{ "timeout", "#SessionError_SteamLobbyTimeout", RemapText_t::MATCH_FULL },
+				{ "lobbymetadata", "#SessionError_NotAvailable", RemapText_t::MATCH_FULL },
 				{ "full", "#SessionError_Full", RemapText_t::MATCH_FULL },
 				{ "lock", "#SessionError_Lock", RemapText_t::MATCH_FULL },
 				{ "kicked", "#SessionError_Kicked", RemapText_t::MATCH_FULL },
@@ -1369,6 +1383,7 @@ void CUIGameData::OnEvent( KeyValues *pEvent )
 				{ NULL, NULL, RemapText_t::MATCH_FULL }
 			};
 
+			const bool retryLobby = keepSession && !Q_stricmp( szError, "timeout" );
 			szError = RemapText_t::RemapRawText( arrText, szError );
 
 			if ( !Q_stricmp( "turequired", szError ) )
@@ -1390,12 +1405,15 @@ void CUIGameData::OnEvent( KeyValues *pEvent )
 				szErrorTitle = "#SessionError_TU_RequiredTitle";
 			}
 
-			// Go to the main menu
-			CL4DBasePanel::GetSingleton().CloseAllWindows( CL4DBasePanel::CLOSE_POLICY_EVEN_MSGS );
+			CL4DBasePanel &basePanel = CL4DBasePanel::GetSingleton();
+			CL4DFrame *backPanel = keepSession ? basePanel.GetWindow( WT_GAMELOBBY ) : NULL;
+			if ( !keepSession )
+				basePanel.CloseAllWindows( CL4DBasePanel::CLOSE_POLICY_EVEN_MSGS );
 
-			// Show the message box
-			GenericConfirmation* confirmation = static_cast<GenericConfirmation*>( CL4DBasePanel::GetSingleton().OpenWindow( WT_GENERICCONFIRMATION, NULL, false ) );
-			CL4DBasePanel::GetSingleton().OpenWindow( WT_MAINMENU, NULL );
+			GenericConfirmation *confirmation = static_cast<GenericConfirmation *>(
+				basePanel.OpenWindow( WT_GENERICCONFIRMATION, backPanel, false ) );
+			if ( !keepSession )
+				basePanel.OpenWindow( WT_MAINMENU, NULL );
 
 			if ( !Q_stricmp( "dlcrequired", szError ) )
 			{
@@ -1422,6 +1440,12 @@ void CUIGameData::OnEvent( KeyValues *pEvent )
 
 				data.pWindowTitle = szErrorTitle;
 				data.pMessageText = szError;
+				if ( retryLobby && IsPC() )
+				{
+					data.pOkButtonText = "#L4D360UI_RetryConnection";
+					data.pfnOkCallback = []() { engine->ClientCmd_Unrestricted( "l4d3_join_lobby\n" ); };
+					data.bCancelButtonEnabled = true;
+				}
 				data.bOkButtonEnabled = true;
 
 				confirmation->SetUsageData(data);

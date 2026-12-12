@@ -35,12 +35,12 @@ ConVar ZombieWitchRelaxRate( "z_witch_relax_rate", "0.05", FCVAR_CHEAT );
 ConVar ZombieWitchThreatNormalRange( "z_witch_threat_normal_range", "300", FCVAR_CHEAT );
 ConVar ZombieWitchThreatHostileRange( "z_witch_threat_hostile_range", "600", FCVAR_CHEAT );
 ConVar ZombieWitchHostileAtMeAnger( "z_witch_hostile_at_me_anger", "2", FCVAR_CHEAT );
-ConVar ZombieWitchTongueRange( "z_witch_tongue_range", "100", 0, "If a tongue passes this close to a witch's head, she will snap it" );
+ConVar ZombieWitchTongueRange( "z_witch_tongue_range", "100", FCVAR_RELEASE, "If a tongue passes this close to a witch's head, she will snap it" );
 ConVar ZombieWitchAttackRange( "z_witch_attack_range", "60", FCVAR_CHEAT );
 
 ConVar ZombieWitchFlashlightRange( "z_witch_flashlight_range", "400", FCVAR_CHEAT );
 
-ConVar ZombieWitchAlwaysKills( "z_witch_always_kills", "0", FCVAR_NONE );
+ConVar ZombieWitchAlwaysKills( "z_witch_always_kills", "0", FCVAR_RELEASE );
 
 extern ConVar ZombieWitchThreatHostileRange;
 extern ConVar ZombieWitchPersonalSpace;

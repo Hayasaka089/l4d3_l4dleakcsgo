@@ -60,8 +60,12 @@ public:
 
 #ifndef CLIENT_DLL
 	virtual void CompleteUse( CTerrorPlayer *pPlayer ) {}
+	virtual bool ShouldConsumeOnUse() const { return true; }
 #endif
 
+protected:
+	bool IsBeltUseActive() const { return m_UseTimer.HasStarted(); }
+	void CancelBeltUse() { m_UseTimer.Invalidate(); }
 private:
 	CBaseBeltItem( const CBaseBeltItem & ) {}
 

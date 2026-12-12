@@ -269,9 +269,18 @@ ScriptedModes::~ScriptedModes()
 //-----------------------------------------------------------------------------
 void ScriptedModes::GetPersonaNameForSteamID( wchar_t *pDest, size_t nDestSize, uint64 unSteamID )
 {
+	if ( !pDest || !nDestSize )
+		return;
+	pDest[0] = L'\\0';
+	if ( !unSteamID || !steamapicontext || !steamapicontext->SteamUtils() || !steamapicontext->SteamFriends() )
+		return;
 	// Setup our author name
 	CSteamID steamID( unSteamID, steamapicontext->SteamUtils()->GetConnectedUniverse(), k_EAccountTypeIndividual );
-	g_pVGuiLocalize->ConvertANSIToUnicode( steamapicontext->SteamFriends()->GetFriendPersonaName( steamID ), pDest, nDestSize );
+	if ( !steamID.IsValid() || !steamID.BIndividualAccount() )
+		return;
+	const char *persona = steamapicontext->SteamFriends()->GetFriendPersonaName( steamID );
+	if ( persona && *persona )
+		g_pVGuiLocalize->ConvertANSIToUnicode( persona, pDest, nDestSize );
 }
 
 #endif // !NO_STEAM

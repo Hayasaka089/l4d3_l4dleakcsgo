@@ -12,6 +12,7 @@
 #include "vstdlib/random.h"
 #include "checksum_crc.h"
 #include "fmtstr.h"
+#include "tier1/utlvector.h"
 
 #include <locale>
 
@@ -1037,10 +1038,73 @@ KeyValues * CMatchTitleGameSettingsMgr::PrepareForSessionCreate( KeyValues *pSet
 // Prepares the lobby for game or adjust settings of new players who
 // join a game in progress, this function is allowed to modify
 // Members/Game subkeys and has to write modified players XUIDs
+static const char * const s_SvSAvatars[] = { "gambler", "producer", "coach", "mechanic" };
+
+static int SvSAvatarIndex( const char *avatar )
+{
+	for ( int i = 0; i < ARRAYSIZE( s_SvSAvatars ); ++i )
+		if ( !Q_stricmp( avatar, s_SvSAvatars[i] ) )
+			return i;
+	return -1;
+}
+
 void CMatchTitleGameSettingsMgr::PrepareLobbyForGame( KeyValues *pSettings, KeyValues **ppPlayersUpdated )
 {
 	MEM_ALLOC_CREDIT();
 	KeyValues **ppPlayersUpdatedBegin = ppPlayersUpdated;
+
+	if ( !Q_stricmp( pSettings->GetString( "Game/mode", "" ), "survivorsvssurvivors" ) )
+	{
+		// Both factions are survivors. Preserve valid choices and reserve up to
+		// two instances of each avatar; the game server assigns actual teams.
+		KeyValues *members = pSettings->FindKey( "Members" );
+		if ( !members )
+			return;
+
+		int freeAvatars[ ARRAYSIZE( s_SvSAvatars ) ] = { 2, 2, 2, 2 };
+		CUtlVector<KeyValues *> pending;
+		for ( int m = 0; m < members->GetInt( "numMachines" ); ++m )
+		{
+			KeyValues *machine = members->FindKey( CFmtStr( "machine%d", m ) );
+			if ( !machine )
+				continue;
+			for ( int p = 0; p < machine->GetInt( "numPlayers" ); ++p )
+			{
+				KeyValues *player = machine->FindKey( CFmtStr( "player%d", p ) );
+				if ( !player )
+					continue;
+				int avatar = SvSAvatarIndex( player->GetString( "Game/avatar", "" ) );
+				if ( avatar >= 0 && freeAvatars[avatar] > 0 )
+					--freeAvatars[avatar];
+				else
+					pending.AddToTail( player );
+			}
+		}
+
+		FOR_EACH_VEC( pending, i )
+		{
+			const int first = RandomInt( 0, ARRAYSIZE( s_SvSAvatars ) - 1 );
+			int avatar = -1;
+			for ( int offset = 0; offset < ARRAYSIZE( s_SvSAvatars ); ++offset )
+			{
+				const int candidate = ( first + offset ) % ARRAYSIZE( s_SvSAvatars );
+				if ( freeAvatars[candidate] > 0 )
+				{
+					avatar = candidate;
+					break;
+				}
+			}
+			const char *choice = avatar >= 0 ? s_SvSAvatars[avatar] : "";
+			if ( avatar >= 0 )
+				--freeAvatars[avatar];
+			if ( Q_stricmp( pending[i]->GetString( "Game/avatar", "" ), choice ) )
+			{
+				pending[i]->SetString( "Game/avatar", choice );
+				*( ppPlayersUpdated++ ) = pending[i];
+			}
+		}
+		return;
+	}
 	
 	char const * arrAvatars[5] = { "gambler", "producer", "coach", "mechanic", "infected" };
 	const int nTeamSize = 4;
@@ -1910,6 +1974,9 @@ static void OnRunCommand_Avatar( KeyValues *pCommand, KeyValues *pSettings, KeyV
 	MEM_ALLOC_CREDIT();
 	XUID xuid = pCommand->GetUint64( "xuid" );
 	char const *szAvatar = pCommand->GetString( "avatar", "" );
+	const bool bSvS = !Q_stricmp( pSettings->GetString( "Game/mode", "" ), "survivorsvssurvivors" );
+	if ( bSvS && *szAvatar && SvSAvatarIndex( szAvatar ) < 0 )
+		return;
 
 	KeyValues *pMembers = pSettings->FindKey( "Members" );
 	if ( !pMembers )
@@ -1962,7 +2029,7 @@ static void OnRunCommand_Avatar( KeyValues *pCommand, KeyValues *pSettings, KeyV
 		}
 		else
 		{
-			if ( numCurrentlyUsed >= 1 )
+			if ( numCurrentlyUsed >= ( bSvS ? 2 : 1 ) )
 				return;
 		}
 

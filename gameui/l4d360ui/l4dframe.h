@@ -151,7 +151,7 @@ namespace L4D360UI {
 
 		char m_ResourceName[64];
 
-	private:
+	public:
 		friend class CL4DBasePanel;
 
 		void SetWindowType(WINDOW_TYPE windowType);

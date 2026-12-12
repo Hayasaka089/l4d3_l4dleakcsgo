@@ -104,7 +104,7 @@ ConVar SurvivalMaxSpitters( "survival_max_spitters", "3", FCVAR_CHEAT | FCVAR_DE
 ConVar SurvivalMaxJockeys( "survival_max_jockeys", "2", FCVAR_CHEAT | FCVAR_DEVELOPMENTONLY, "Max jockeys alive at one time." );
 ConVar SurvivalMaxSpecials( "survival_max_specials", "8", FCVAR_CHEAT | FCVAR_DEVELOPMENTONLY, "Max number of special zombies alive at one time." );
 
-ConVar DirectorPrivate_DirectorSurvivalSetupTime( "director_survival_setup_time", "0", FCVAR_NONE, "Time limit to set up before the round auto-starts." );
+ConVar DirectorPrivate_DirectorSurvivalSetupTime( "director_survival_setup_time", "0", FCVAR_RELEASE, "Time limit to set up before the round auto-starts." );
 
 extern void AddDebugTextLine( float x, float y, int line, const char *text, int r, int g, int b, int a, float deltaT );
 

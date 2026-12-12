@@ -22,7 +22,7 @@
 #include "vgui_controls/Label.h"
 #include "vgui_controls/Button.h"
 
-static ConVar r_procedural_sky_active( "r_procedural_sky_active", "0", FCVAR_HIDDEN, "Renderer sky selection." );
+static ConVar r_procedural_sky_active( "r_procedural_sky_active", "0", FCVAR_HIDDEN | FCVAR_RELEASE, "Renderer sky selection." );
 static ConVar r_procedural_sky( "r_procedural_sky", "1", FCVAR_ARCHIVE, "Show enabled procedural skies." );
 static ConVar r_procedural_sky_clouds( "r_procedural_sky_clouds", "1", FCVAR_ARCHIVE, "Render volumetric clouds." );
 static ConVar r_procedural_sky_coverage( "r_procedural_sky_coverage", "1", FCVAR_ARCHIVE, "Cloud coverage multiplier.", true, 0.0f, true, 2.0f );
@@ -31,7 +31,13 @@ static ConVar r_procedural_sky_wind( "r_procedural_sky_wind", "1", FCVAR_ARCHIVE
 
 static bool g_bProceduralSkyStateDirty = true;
 
-C_EnvProceduralSky *C_EnvProceduralSky::s_pActive = NULL;
+static bool AllowLocalSkyPreview()
+{
+	static ConVarRef cheats( "sv_cheats", true );
+	return !engine->IsInGame() || engine->GetMaxClients() <= 1 || ( cheats.IsValid() && cheats.GetBool() );
+}
+
+CUtlVector<C_EnvProceduralSky *> C_EnvProceduralSky::s_Skies;
 
 static ConVar r_procedural_sky_quality(
 	"r_procedural_sky_quality", "1", FCVAR_ARCHIVE,
@@ -48,6 +54,11 @@ static ConVar r_procedural_sky_cloud_resolution(
  C_EnvProceduralSky::C_EnvProceduralSky()
 {
 	m_bEnabled = false;
+	m_bRenderEnabled = m_bProfileReady = false;
+	m_flProfileStart = m_flProfileDuration = 0.0f;
+	V_memset( m_flProfileFrom, 0, sizeof( m_flProfileFrom ) );
+	V_memset( m_flProfileTo, 0, sizeof( m_flProfileTo ) );
+	s_Skies.AddToTail( this );
 	m_bUseEnvironmentPreset = true;
 	m_nPreset = PROCEDURAL_SKY_CLEAR;
 	m_nPresetDay = m_nPresetNoon = m_nPresetNight = -1;
@@ -73,33 +84,44 @@ static ConVar r_procedural_sky_cloud_resolution(
 
 C_EnvProceduralSky::~C_EnvProceduralSky()
 {
-	if ( s_pActive == this )
-		s_pActive = NULL;
+	s_Skies.FindAndRemove( this );
 }
 
 void C_EnvProceduralSky::OnDataChanged( DataUpdateType_t updateType )
 {
 	BaseClass::OnDataChanged( updateType );
 	g_bProceduralSkyStateDirty = true;
-	if ( m_bEnabled )
-		s_pActive = this;
-	else if ( s_pActive == this )
-		s_pActive = NULL;
+
 }
 
 bool C_EnvProceduralSky::IsEnabled() const
 {
-	return m_bEnabled;
+	return m_bRenderEnabled && m_bProfileReady && !IsDormant();
 }
 
 C_EnvProceduralSky *C_EnvProceduralSky::GetActive()
 {
-	return s_pActive;
+	C_EnvProceduralSky *active = NULL;
+	FOR_EACH_VEC( s_Skies, i )
+	{
+		C_EnvProceduralSky *sky = s_Skies[i];
+		if ( sky->IsEnabled() && ( !active || sky->entindex() < active->entindex() ) )
+			active = sky;
+	}
+	return active;
+}
+
+ProceduralSkyProfile_t C_EnvProceduralSky::SampleServerProfile( float now ) const
+{
+	const float t = m_flProfileDuration > 0.001f
+		? clamp( ( now - m_flProfileStart ) / m_flProfileDuration, 0.0f, 1.0f ) : 1.0f;
+	return LerpProceduralSkyProfile( UnpackProceduralSkyProfile( m_flProfileFrom ),
+		UnpackProceduralSkyProfile( m_flProfileTo ), t );
 }
 
 bool C_EnvProceduralSky::GetRenderState( ProceduralSkyRenderState_t &state ) const
 {
-	state.enabled = m_bEnabled;
+	state.enabled = IsEnabled();
 	state.preset = m_nPreset;
 	state.cloudType = m_nCloudType;
 	state.quality = m_nQuality;
@@ -130,11 +152,17 @@ bool C_EnvProceduralSky::GetRenderState( ProceduralSkyRenderState_t &state ) con
 	state.moonColor = m_vecMoonColor;
 	state.colorBias = m_vecColorBias;
 	state.mieDirection = m_vecMieDirection;
-	return m_bEnabled;
+	return state.enabled;
 }
 
 IMPLEMENT_CLIENTCLASS_DT( C_EnvProceduralSky, DT_EnvProceduralSky, CEnvProceduralSky )
 	RecvPropBool( RECVINFO( m_bEnabled ) ),
+	RecvPropBool( RECVINFO( m_bRenderEnabled ) ),
+	RecvPropBool( RECVINFO( m_bProfileReady ) ),
+	RecvPropFloat( RECVINFO( m_flProfileStart ) ),
+	RecvPropFloat( RECVINFO( m_flProfileDuration ) ),
+	RecvPropArray3( RECVINFO_ARRAY( m_flProfileFrom ), RecvPropFloat( RECVINFO( m_flProfileFrom[0] ) ) ),
+	RecvPropArray3( RECVINFO_ARRAY( m_flProfileTo ), RecvPropFloat( RECVINFO( m_flProfileTo[0] ) ) ),
 	RecvPropBool( RECVINFO( m_bUseEnvironmentPreset ) ),
 	RecvPropInt( RECVINFO( m_nPreset ) ),
 	RecvPropInt( RECVINFO( m_nPresetDay ) ),
@@ -184,44 +212,6 @@ IMPLEMENT_CLIENTCLASS_DT( C_EnvProceduralSky, DT_EnvProceduralSky, CEnvProcedura
 	RecvPropVector( RECVINFO( m_vecColorBias ) ),
 	RecvPropVector( RECVINFO( m_vecMieDirection ) ),
 END_RECV_TABLE()
-
-struct ProceduralSkyProfile_t
-{
-	float coverageTop;
-	float coverageMiddle;
-	float coverageBottom;
-	float density;
-	float size;
-	float detailScale;
-	float thickness;
-	float height;
-	float windSpeed;
-	float windDirection;
-	float risingFactor;
-	float shadingPercent;
-	float edgeDarken;
-	float brightness;
-	float precipitation;
-	int cloudType;
-	float atmosphereIntensity;
-	float turbidity;
-	float rayleigh;
-	float mie;
-	float mieG;
-	float groundAlbedo;
-	float starIntensity;
-	float moonPhase;
-	float sunSize;
-	float moonSize;
-	Vector sunColor;
-	Vector ambientColor;
-	float sunPitch;
-	float sunYaw;
-	float sunAlpha;
-	float moonAlpha;
-	Vector moonColor;
-	Vector colorBias;
-};
 
 struct ProceduralSkyControl_t
 {
@@ -287,6 +277,8 @@ static float g_SkyControlValues[SKY_CONTROL_COUNT];
 
 static void ApplySkyPreview( ProceduralSkyProfile_t &profile )
 {
+	if ( !AllowLocalSkyPreview() )
+		return;
 	for ( int i = 0; i < SKY_CONTROL_COUNT; ++i )
 	{
 		if ( g_SkyControlActive[i] )
@@ -296,6 +288,8 @@ static void ApplySkyPreview( ProceduralSkyProfile_t &profile )
 
 static bool IsSkyPreviewActive( float ProceduralSkyProfile_t::*scalar, Vector ProceduralSkyProfile_t::*color = NULL )
 {
+	if ( !AllowLocalSkyPreview() )
+		return false;
 	for ( int i = 0; i < SKY_CONTROL_COUNT; ++i )
 	{
 		if ( g_SkyControlActive[i] && g_SkyControls[i].scalar == scalar && g_SkyControls[i].color == color )
@@ -304,93 +298,13 @@ static bool IsSkyPreviewActive( float ProceduralSkyProfile_t::*scalar, Vector Pr
 	return false;
 }
 
-static ProceduralSkyProfile_t MakeProceduralSkyProfile(
-	float top, float middle, float bottom, float density, int cloudType,
-	float turbidity, float stars, float moonPhase,
-	const Vector &sunColor, const Vector &ambientColor, float brightness,
-	float precipitation = 0.0f, float sunPitch = 137.0f, float sunYaw = 0.0f )
-{
-	ProceduralSkyProfile_t p;
-	p.coverageTop = top;
-	p.coverageMiddle = middle;
-	p.coverageBottom = bottom;
-	p.density = density;
-	p.size = 1.0f;
-	p.detailScale = 1.0f;
-	p.thickness = 513.87f;
-	p.height = 1709.49f;
-	p.windSpeed = 0.01f;
-	p.windDirection = 0.0f;
-	p.risingFactor = 0.0f;
-	p.shadingPercent = 1.0f;
-	p.edgeDarken = 1.5f;
-	p.brightness = brightness;
-	p.precipitation = precipitation;
-	p.cloudType = cloudType;
-	p.atmosphereIntensity = 1.0f;
-	p.turbidity = turbidity;
-	p.rayleigh = 1.0f;
-	p.mie = 1.0f;
-	p.mieG = 0.76f;
-	p.groundAlbedo = 0.2f;
-	p.starIntensity = stars;
-	p.moonPhase = moonPhase;
-	p.sunSize = 0.00465f;
-	p.moonSize = 0.0045f;
-	p.sunColor = sunColor;
-	p.ambientColor = ambientColor;
-	p.sunPitch = sunPitch;
-	p.sunYaw = sunYaw;
-	p.sunAlpha = 1.0f;
-	p.moonAlpha = 1.0f;
-	p.moonColor.Init( 0.68f, 0.78f, 1.0f );
-	p.colorBias.Init( 0.0f, 0.0f, 0.0f );
-	return p;
-}
-
-static const ProceduralSkyProfile_t g_ProceduralSkyProfiles[PROCEDURAL_SKY_PRESET_COUNT] =
-{
-	MakeProceduralSkyProfile( 0.08f, 0.04f, 0.02f, 0.035f, PROCEDURAL_SKY_CLOUDTYPE_CUMULUS, 2.0f, 0.0f, 0.0f, Vector( 1.00f, 0.98f, 0.92f ), Vector( 0.35f, 0.45f, 0.65f ), 10.0f ),
-	MakeProceduralSkyProfile( 0.40f, 0.66f, 0.60f, 0.040f, PROCEDURAL_SKY_CLOUDTYPE_CUMULUS, 2.5f, 0.0f, 0.0f, Vector( 1.00f, 1.00f, 0.92f ), Vector( 0.80f, 0.80f, 0.85f ), 11.0f ),
-	MakeProceduralSkyProfile( 0.32f, 0.48f, 0.36f, 0.040f, PROCEDURAL_SKY_CLOUDTYPE_CUMULUS, 2.8f, 0.0f, 0.0f, Vector( 1.00f, 0.96f, 0.88f ), Vector( 0.65f, 0.72f, 0.80f ), 10.5f ),
-	MakeProceduralSkyProfile( 0.55f, 0.72f, 0.60f, 0.050f, PROCEDURAL_SKY_CLOUDTYPE_STRATOCUMULUS, 3.2f, 0.0f, 0.0f, Vector( 0.95f, 0.93f, 0.88f ), Vector( 0.48f, 0.53f, 0.62f ), 9.0f ),
-	MakeProceduralSkyProfile( 0.60f, 0.72f, 0.70f, 0.050f, PROCEDURAL_SKY_CLOUDTYPE_STRATUS, 4.0f, 0.0f, 0.0f, Vector( 0.70f, 0.72f, 0.78f ), Vector( 0.28f, 0.32f, 0.40f ), 7.0f ),
-	MakeProceduralSkyProfile( 0.18f, 0.26f, 0.18f, 0.035f, PROCEDURAL_SKY_CLOUDTYPE_CUMULUS, 4.5f, 0.05f, 0.10f, Vector( 1.00f, 0.55f, 0.32f ), Vector( 0.18f, 0.16f, 0.25f ), 9.5f, 0.0f, 178.0f ),
-	MakeProceduralSkyProfile( 0.30f, 0.38f, 0.28f, 0.040f, PROCEDURAL_SKY_CLOUDTYPE_STRATOCUMULUS, 5.0f, 0.10f, 0.15f, Vector( 1.00f, 0.42f, 0.22f ), Vector( 0.16f, 0.14f, 0.22f ), 9.0f, 0.0f, 178.0f ),
-	MakeProceduralSkyProfile( 0.45f, 0.52f, 0.38f, 0.045f, PROCEDURAL_SKY_CLOUDTYPE_CUMULUS, 5.5f, 0.15f, 0.20f, Vector( 0.95f, 0.32f, 0.20f ), Vector( 0.12f, 0.12f, 0.20f ), 8.5f, 0.0f, 181.0f ),
-	MakeProceduralSkyProfile( 0.55f, 0.68f, 0.50f, 0.050f, PROCEDURAL_SKY_CLOUDTYPE_STRATOCUMULUS, 5.2f, 0.10f, 0.10f, Vector( 1.00f, 0.48f, 0.28f ), Vector( 0.16f, 0.15f, 0.22f ), 10.0f, 0.0f, 181.0f ),
-	MakeProceduralSkyProfile( 0.48f, 0.60f, 0.45f, 0.045f, PROCEDURAL_SKY_CLOUDTYPE_STRATOCUMULUS, 4.8f, 0.60f, 0.35f, Vector( 0.80f, 0.48f, 0.38f ), Vector( 0.12f, 0.13f, 0.20f ), 8.5f, 0.0f, 181.0f ),
-	MakeProceduralSkyProfile( 0.35f, 0.50f, 0.62f, 0.050f, PROCEDURAL_SKY_CLOUDTYPE_STRATUS, 6.5f, 0.0f, 0.0f, Vector( 0.68f, 0.70f, 0.72f ), Vector( 0.50f, 0.53f, 0.57f ), 7.5f, 0.20f ),
-	MakeProceduralSkyProfile( 0.08f, 0.08f, 0.04f, 0.030f, PROCEDURAL_SKY_CLOUDTYPE_CUMULUS, 2.8f, 1.0f, 1.0f, Vector( 0.08f, 0.09f, 0.14f ), Vector( 0.10f, 0.12f, 0.20f ), 5.0f, 0.0f, 180.0f, 180.0f ),
-	MakeProceduralSkyProfile( 0.32f, 0.42f, 0.32f, 0.040f, PROCEDURAL_SKY_CLOUDTYPE_STRATOCUMULUS, 3.5f, 0.85f, 1.0f, Vector( 0.08f, 0.10f, 0.18f ), Vector( 0.12f, 0.15f, 0.24f ), 6.0f, 0.0f, 180.0f, 180.0f ),
-	MakeProceduralSkyProfile( 0.08f, 0.12f, 0.06f, 0.030f, PROCEDURAL_SKY_CLOUDTYPE_CUMULUS, 2.5f, 0.75f, 0.25f, Vector( 0.10f, 0.11f, 0.18f ), Vector( 0.12f, 0.15f, 0.22f ), 5.5f, 0.0f, 144.0f ),
-	MakeProceduralSkyProfile( 0.18f, 0.20f, 0.12f, 0.035f, PROCEDURAL_SKY_CLOUDTYPE_STRATUS, 3.0f, 0.80f, 0.50f, Vector( 0.10f, 0.12f, 0.20f ), Vector( 0.14f, 0.16f, 0.24f ), 5.8f, 0.0f, 144.0f ),
-	MakeProceduralSkyProfile( 0.28f, 0.32f, 0.20f, 0.040f, PROCEDURAL_SKY_CLOUDTYPE_STRATOCUMULUS, 3.2f, 0.70f, 0.75f, Vector( 0.10f, 0.12f, 0.20f ), Vector( 0.16f, 0.18f, 0.26f ), 6.2f, 0.0f, 144.0f ),
-	MakeProceduralSkyProfile( 0.05f, 0.06f, 0.04f, 0.025f, PROCEDURAL_SKY_CLOUDTYPE_CIRRUS, 2.5f, 0.85f, 0.0f, Vector( 0.05f, 0.07f, 0.12f ), Vector( 0.08f, 0.10f, 0.16f ), 4.5f, 0.0f, 144.0f ),
-	MakeProceduralSkyProfile( 0.25f, 0.36f, 0.24f, 0.035f, PROCEDURAL_SKY_CLOUDTYPE_STRATUS, 3.0f, 0.75f, 0.0f, Vector( 0.05f, 0.07f, 0.12f ), Vector( 0.09f, 0.11f, 0.18f ), 5.0f, 0.0f, 144.0f ),
-	MakeProceduralSkyProfile( 0.78f, 0.84f, 0.72f, 0.055f, PROCEDURAL_SKY_CLOUDTYPE_STRATOCUMULUS, 4.5f, 0.0f, 0.0f, Vector( 0.52f, 0.55f, 0.60f ), Vector( 0.42f, 0.45f, 0.50f ), 8.0f ),
-	MakeProceduralSkyProfile( 0.88f, 0.92f, 0.82f, 0.060f, PROCEDURAL_SKY_CLOUDTYPE_STRATUS, 5.5f, 0.0f, 0.0f, Vector( 0.48f, 0.50f, 0.54f ), Vector( 0.40f, 0.42f, 0.46f ), 7.5f ),
-	MakeProceduralSkyProfile( 0.70f, 0.84f, 0.75f, 0.060f, PROCEDURAL_SKY_CLOUDTYPE_CUMULONIMBUS, 4.2f, 0.0f, 0.0f, Vector( 0.50f, 0.53f, 0.58f ), Vector( 0.38f, 0.42f, 0.48f ), 9.0f ),
-	MakeProceduralSkyProfile( 0.92f, 0.96f, 0.88f, 0.065f, PROCEDURAL_SKY_CLOUDTYPE_STRATUS, 6.0f, 0.0f, 0.0f, Vector( 0.42f, 0.45f, 0.50f ), Vector( 0.35f, 0.38f, 0.44f ), 7.0f ),
-	MakeProceduralSkyProfile( 0.65f, 0.78f, 0.68f, 0.055f, PROCEDURAL_SKY_CLOUDTYPE_STRATOCUMULUS, 4.8f, 0.0f, 0.0f, Vector( 0.55f, 0.57f, 0.62f ), Vector( 0.43f, 0.45f, 0.50f ), 8.5f ),
-	MakeProceduralSkyProfile( 0.25f, 0.36f, 0.24f, 0.040f, PROCEDURAL_SKY_CLOUDTYPE_CUMULUS, 3.8f, 0.05f, 0.0f, Vector( 1.00f, 0.56f, 0.34f ), Vector( 0.30f, 0.24f, 0.30f ), 9.5f, 0.0f, 178.0f ),
-	MakeProceduralSkyProfile( 0.36f, 0.48f, 0.32f, 0.045f, PROCEDURAL_SKY_CLOUDTYPE_STRATOCUMULUS, 4.5f, 0.0f, 0.0f, Vector( 1.00f, 0.48f, 0.26f ), Vector( 0.28f, 0.22f, 0.30f ), 10.0f, 0.0f, 181.0f ),
-	MakeProceduralSkyProfile( 0.25f, 0.32f, 0.22f, 0.040f, PROCEDURAL_SKY_CLOUDTYPE_CUMULUS, 5.0f, 0.10f, 0.05f, Vector( 1.00f, 0.42f, 0.20f ), Vector( 0.18f, 0.14f, 0.24f ), 10.5f, 0.0f, 181.0f ),
-	MakeProceduralSkyProfile( 0.38f, 0.45f, 0.30f, 0.045f, PROCEDURAL_SKY_CLOUDTYPE_STRATOCUMULUS, 5.5f, 0.15f, 0.10f, Vector( 1.00f, 0.34f, 0.18f ), Vector( 0.16f, 0.12f, 0.22f ), 10.0f, 0.0f, 181.0f ),
-	MakeProceduralSkyProfile( 0.58f, 0.68f, 0.50f, 0.050f, PROCEDURAL_SKY_CLOUDTYPE_CUMULONIMBUS, 5.8f, 0.10f, 0.05f, Vector( 1.00f, 0.38f, 0.22f ), Vector( 0.18f, 0.13f, 0.22f ), 11.0f, 0.0f, 181.0f ),
-	MakeProceduralSkyProfile( 0.68f, 0.75f, 0.58f, 0.055f, PROCEDURAL_SKY_CLOUDTYPE_CUMULONIMBUS, 6.2f, 0.12f, 0.08f, Vector( 1.00f, 0.30f, 0.16f ), Vector( 0.16f, 0.11f, 0.20f ), 11.0f, 0.0f, 181.0f )
-};
-
-static float ClampProceduralSkyFloat( float value, float low, float high )
-{
-	return ( value < low ) ? low : ( value > high ) ? high : value;
-}
-
 static const int COASTAL_PRESET = PROCEDURAL_SKY_PRESET_COUNT;
 static const char *const COASTAL_PRESET_NAME = "coastal_cumulus";
 
 static int GetLocalSkyPreset()
 {
+	if ( !AllowLocalSkyPreview() )
+		return -1;
 	const char *name = r_procedural_sky_preset.GetString();
 	return !Q_stricmp( name, COASTAL_PRESET_NAME ) ? COASTAL_PRESET : ProceduralSkyPresetFromName( name );
 }
@@ -417,48 +331,7 @@ static ProceduralSkyProfile_t BuildProceduralSkyProfile( const C_EnvProceduralSk
 	const int localPreset = GetLocalSkyPreset();
 	if ( localPreset == COASTAL_PRESET )
 		return MakeCoastalProfile();
-
-	int preset = localPreset >= 0 ? localPreset : pSky->GetPreset();
-	if ( preset < 0 || preset >= PROCEDURAL_SKY_PRESET_COUNT )
-		preset = PROCEDURAL_SKY_CLEAR;
-
-	ProceduralSkyProfile_t p = g_ProceduralSkyProfiles[preset];
-	if ( pSky->GetCloudType() >= 0 ) p.cloudType = pSky->GetCloudType();
-	if ( pSky->GetAtmosphereIntensity() >= 0.0f ) p.atmosphereIntensity = pSky->GetAtmosphereIntensity();
-	if ( pSky->GetTurbidity() >= 0.0f ) p.turbidity = pSky->GetTurbidity();
-	if ( pSky->GetRayleigh() >= 0.0f ) p.rayleigh = pSky->GetRayleigh();
-	if ( pSky->GetMie() >= 0.0f ) p.mie = pSky->GetMie();
-	if ( pSky->GetMieG() >= 0.0f ) p.mieG = pSky->GetMieG();
-	if ( pSky->GetGroundAlbedo() >= 0.0f ) p.groundAlbedo = pSky->GetGroundAlbedo();
-	if ( pSky->GetCloudCoverageTop() >= 0.0f ) p.coverageTop = pSky->GetCloudCoverageTop();
-	if ( pSky->GetCloudCoverageMiddle() >= 0.0f ) p.coverageMiddle = pSky->GetCloudCoverageMiddle();
-	if ( pSky->GetCloudCoverageBottom() >= 0.0f ) p.coverageBottom = pSky->GetCloudCoverageBottom();
-	if ( pSky->GetCloudDensity() >= 0.0f ) p.density = pSky->GetCloudDensity();
-	if ( pSky->GetCloudSize() >= 0.0f ) p.size = pSky->GetCloudSize();
-	if ( pSky->GetDetailScale() >= 0.0f ) p.detailScale = pSky->GetDetailScale();
-	if ( pSky->GetCloudThickness() >= 0.0f ) p.thickness = pSky->GetCloudThickness();
-	if ( pSky->GetCloudHeight() >= 0.0f ) p.height = pSky->GetCloudHeight();
-	if ( pSky->GetWindSpeed() >= 0.0f ) p.windSpeed = pSky->GetWindSpeed();
-	if ( pSky->GetWindDirection() >= 0.0f ) p.windDirection = pSky->GetWindDirection();
-	if ( pSky->GetRisingFactor() >= 0.0f ) p.risingFactor = pSky->GetRisingFactor();
-	if ( pSky->GetShadingPercent() >= 0.0f ) p.shadingPercent = pSky->GetShadingPercent();
-	if ( pSky->GetEdgeDarken() >= 0.0f ) p.edgeDarken = pSky->GetEdgeDarken();
-	if ( pSky->GetCloudBrightness() >= 0.0f ) p.brightness = pSky->GetCloudBrightness();
-	if ( pSky->GetPrecipitation() >= 0.0f ) p.precipitation = pSky->GetPrecipitation();
-	if ( pSky->GetSunSize() >= 0.0f ) p.sunSize = pSky->GetSunSize();
-	if ( pSky->GetMoonSize() >= 0.0f ) p.moonSize = pSky->GetMoonSize();
-	if ( pSky->GetStarIntensity() >= 0.0f ) p.starIntensity = pSky->GetStarIntensity();
-	if ( pSky->GetMoonPhase() >= 0.0f ) p.moonPhase = pSky->GetMoonPhase();
-	if ( pSky->GetSunColor().x >= 0.0f ) p.sunColor = pSky->GetSunColor();
-	if ( pSky->GetAmbientColor().x >= 0.0f ) p.ambientColor = pSky->GetAmbientColor();
-	if ( pSky->GetSunPitch() >= 0.0f ) p.sunPitch = pSky->GetSunPitch();
-	if ( pSky->GetSunYaw() >= 0.0f ) p.sunYaw = pSky->GetSunYaw();
-	if ( pSky->GetSunAlpha() >= 0.0f ) p.sunAlpha = ClampProceduralSkyFloat( pSky->GetSunAlpha(), 0.0f, 1.0f );
-	if ( pSky->GetMoonAlpha() >= 0.0f ) p.moonAlpha = ClampProceduralSkyFloat( pSky->GetMoonAlpha(), 0.0f, 1.0f );
-	if ( pSky->GetMoonColor().x > -0.999f || pSky->GetMoonColor().y > -0.999f || pSky->GetMoonColor().z > -0.999f )
-		p.moonColor = pSky->GetMoonColor();
-	if ( pSky->GetColorBias().x > -0.999f || pSky->GetColorBias().y > -0.999f || pSky->GetColorBias().z > -0.999f )
-		p.colorBias = pSky->GetColorBias();
+	ProceduralSkyProfile_t p = BuildMapProceduralSkyProfile( pSky, localPreset >= 0 ? localPreset : pSky->GetPreset() );
 	// A preset selected in the editor owns the sky lighting while keeping the map's cloud layer geometry.
 	if ( localPreset >= 0 )
 	{
@@ -474,48 +347,6 @@ static ProceduralSkyProfile_t BuildProceduralSkyProfile( const C_EnvProceduralSk
 		p.starIntensity = lighting.starIntensity;
 		p.turbidity = lighting.turbidity;
 	}
-	return p;
-}
-
-static ProceduralSkyProfile_t LerpProceduralSkyProfile( const ProceduralSkyProfile_t &a, const ProceduralSkyProfile_t &b, float t )
-{
-	ProceduralSkyProfile_t p;
-#define LERP_SKY_FIELD( field ) p.field = a.field + ( b.field - a.field ) * t
-	LERP_SKY_FIELD( coverageTop );
-	LERP_SKY_FIELD( coverageMiddle );
-	LERP_SKY_FIELD( coverageBottom );
-	LERP_SKY_FIELD( density );
-	LERP_SKY_FIELD( size );
-	LERP_SKY_FIELD( detailScale );
-	LERP_SKY_FIELD( thickness );
-	LERP_SKY_FIELD( height );
-	LERP_SKY_FIELD( windSpeed );
-	LERP_SKY_FIELD( windDirection );
-	LERP_SKY_FIELD( risingFactor );
-	LERP_SKY_FIELD( shadingPercent );
-	LERP_SKY_FIELD( edgeDarken );
-	LERP_SKY_FIELD( brightness );
-	LERP_SKY_FIELD( precipitation );
-	LERP_SKY_FIELD( atmosphereIntensity );
-	LERP_SKY_FIELD( turbidity );
-	LERP_SKY_FIELD( rayleigh );
-	LERP_SKY_FIELD( mie );
-	LERP_SKY_FIELD( mieG );
-	LERP_SKY_FIELD( groundAlbedo );
-	LERP_SKY_FIELD( starIntensity );
-	LERP_SKY_FIELD( moonPhase );
-	LERP_SKY_FIELD( sunSize );
-	LERP_SKY_FIELD( moonSize );
-	LERP_SKY_FIELD( sunAlpha );
-	LERP_SKY_FIELD( moonAlpha );
-	LERP_SKY_FIELD( sunPitch );
-	LERP_SKY_FIELD( sunYaw );
-	p.cloudType = ( t < 0.5f ) ? a.cloudType : b.cloudType;
-	p.sunColor = a.sunColor + ( b.sunColor - a.sunColor ) * t;
-	p.ambientColor = a.ambientColor + ( b.ambientColor - a.ambientColor ) * t;
-	p.moonColor = a.moonColor + ( b.moonColor - a.moonColor ) * t;
-	p.colorBias = a.colorBias + ( b.colorBias - a.colorBias ) * t;
-#undef LERP_SKY_FIELD
 	return p;
 }
 
@@ -604,20 +435,34 @@ public:
 	virtual void PreRender()
 	{
 		C_EnvProceduralSky *pSky = C_EnvProceduralSky::GetActive();
-		const bool enabled = pSky && pSky->IsEnabled() && r_procedural_sky.GetBool();
+		const bool enabled = pSky && pSky->IsEnabled() &&
+			( !AllowLocalSkyPreview() || r_procedural_sky.GetBool() );
 		const bool ready = enabled && AreMaterialsReady() &&
 			g_pTerrorRenderTargets && g_pTerrorRenderTargets->GetProceduralSkyCloudsTexture();
 		if ( r_procedural_sky_active.GetBool() != ready )
 			r_procedural_sky_active.SetValue( ready );
-		if ( !enabled )
+		if ( !ready )
+		{
+			m_bHaveProfile = false;
 			return;
+		}
 
 		VPROF_BUDGET( "CProceduralSkyRenderer::PreRender", VPROF_BUDGETGROUP_WORLD_RENDERING );
 
 		const int localPreset = GetLocalSkyPreset();
 		const int activePreset = localPreset >= 0 ? localPreset : pSky->GetPreset();
-		ProceduralSkyProfile_t targetProfile = BuildProceduralSkyProfile( pSky );
-		if ( !m_bHaveProfile )
+		ProceduralSkyProfile_t targetProfile = localPreset < 0
+			? pSky->SampleServerProfile( gpGlobals->curtime ) : BuildProceduralSkyProfile( pSky );
+		if ( localPreset < 0 && pSky->HasServerProfile() )
+		{
+			m_CurrentProfile = targetProfile;
+			m_PreviousProfile = m_TargetProfile = m_CurrentProfile;
+			m_bHaveProfile = true;
+			m_nLastPreset = activePreset;
+			m_flTransitionDuration = 0.0f;
+			g_bProceduralSkyStateDirty = false;
+		}
+		else if ( !m_bHaveProfile )
 		{
 			m_PreviousProfile = targetProfile;
 			m_TargetProfile = targetProfile;
@@ -648,7 +493,7 @@ public:
 			float t = ClampProceduralSkyFloat( ( gpGlobals->curtime - m_flTransitionStart ) / m_flTransitionDuration, 0.0f, 1.0f );
 			m_CurrentProfile = LerpProceduralSkyProfile( m_PreviousProfile, m_TargetProfile, t );
 		}
-		else if ( m_bHaveProfile )
+		else if ( m_bHaveProfile && localPreset >= 0 )
 		{
 			m_CurrentProfile = targetProfile;
 		}
@@ -683,7 +528,7 @@ public:
 	void RenderForCurrentView( const Vector *pWorldOrigin )
 	{
 		C_EnvProceduralSky *pSky = C_EnvProceduralSky::GetActive();
-		if ( !pSky || !pSky->IsEnabled() || !r_procedural_sky.GetBool() || !materials || !m_bHaveProfile || !IsCurrentViewAccessAllowed() )
+		if ( !pSky || !pSky->IsEnabled() || !r_procedural_sky_active.GetBool() || !materials || !m_bHaveProfile || !IsCurrentViewAccessAllowed() )
 			return;
 
 		VPROF_BUDGET( "CProceduralSkyRenderer::RenderForCurrentView", VPROF_BUDGETGROUP_WORLD_RENDERING );
@@ -728,7 +573,7 @@ public:
 		pRenderContext->PushRenderTargetAndViewport( pCloudTexture, 0, 0, renderWidth, renderHeight );
 		pRenderContext->ClearColor4ub( 0, 0, 0, 0 );
 		pRenderContext->ClearBuffers( true, false, false );
-		if ( r_procedural_sky_clouds.GetBool() )
+		if ( !AllowLocalSkyPreview() || r_procedural_sky_clouds.GetBool() )
 			pRenderContext->DrawScreenSpaceRectangle( m_pCloudMaterial,
 			0, 0, renderWidth, renderHeight,
 			0, 0, renderWidth - 1, renderHeight - 1,
@@ -836,17 +681,17 @@ private:
 		float sunAlpha, int quality )
 	{
 		IMaterial *pMaterial = m_pCloudMaterial;
-		const float coverage = r_procedural_sky_coverage.GetFloat();
+		const float coverage = AllowLocalSkyPreview() ? r_procedural_sky_coverage.GetFloat() : 1.0f;
 		SetProceduralSkyVector( pMaterial, "$cloudcoverage", Vector(
 			clamp( m_RenderProfile.coverageTop * coverage, 0.0f, 1.0f ),
 			clamp( m_RenderProfile.coverageMiddle * coverage, 0.0f, 1.0f ),
 			clamp( m_RenderProfile.coverageBottom * coverage, 0.0f, 1.0f ) ) );
-		SetProceduralSkyFloat( pMaterial, "$clouddensity", m_RenderProfile.density * r_procedural_sky_density.GetFloat() );
+		SetProceduralSkyFloat( pMaterial, "$clouddensity", m_RenderProfile.density * ( AllowLocalSkyPreview() ? r_procedural_sky_density.GetFloat() : 1.0f ) );
 		SetProceduralSkyFloat( pMaterial, "$cloudsize", m_RenderProfile.size );
 		SetProceduralSkyFloat( pMaterial, "$detailscale", m_RenderProfile.detailScale );
 		SetProceduralSkyFloat( pMaterial, "$cloudthickness", m_RenderProfile.thickness );
 		SetProceduralSkyFloat( pMaterial, "$cloudheight", m_RenderProfile.height );
-		SetProceduralSkyFloat( pMaterial, "$windspeed", m_RenderProfile.windSpeed * r_procedural_sky_wind.GetFloat() );
+		SetProceduralSkyFloat( pMaterial, "$windspeed", m_RenderProfile.windSpeed * ( AllowLocalSkyPreview() ? r_procedural_sky_wind.GetFloat() : 1.0f ) );
 		SetProceduralSkyFloat( pMaterial, "$winddirection", m_RenderProfile.windDirection );
 		SetProceduralSkyFloat( pMaterial, "$risingfactor", m_RenderProfile.risingFactor );
 		SetProceduralSkyFloat( pMaterial, "$shadingpercent", m_RenderProfile.shadingPercent );

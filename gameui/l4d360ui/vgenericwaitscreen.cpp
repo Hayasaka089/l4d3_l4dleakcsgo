@@ -164,7 +164,8 @@ void GenericWaitScreen::RunFrame()
 
 void GenericWaitScreen::SetDataSettings( KeyValues *pSettings )
 {
-	m_pAsyncOperationAbortable = ( IMatchAsyncOperation * ) pSettings->GetPtr( "Options/asyncoperation", NULL );
+	m_pAsyncOperationAbortable = pSettings ?
+		static_cast< IMatchAsyncOperation * >( pSettings->GetPtr( "Options/asyncoperation", NULL ) ) : NULL;
 }
 
 void GenericWaitScreen::OnKeyCodePressed(vgui::KeyCode code)

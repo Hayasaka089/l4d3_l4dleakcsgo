@@ -908,12 +908,16 @@ bool CServerGameDLL::DLLInit( CreateInterfaceFn appSystemFactory,
 	bool bPrecacheParticles = IsPC() && !engine->IsCreatingXboxReslist();
 	if ( !g_pParticleSystemMgr->Init( g_pParticleSystemQuery, bPrecacheParticles ) )
 	{
+		ConVar_Unregister();
 		return false;
 	}
 
 	sv_cheats = g_pCVar->FindVar( "sv_cheats" );
 	if ( !sv_cheats )
+	{
+		ConVar_Unregister();
 		return false;
+	}
 
 	g_pcv_commentary = g_pCVar->FindVar( "commentary" );
 	g_pcv_ThreadMode = g_pCVar->FindVar( "host_thread_mode" );
@@ -970,6 +974,9 @@ bool CServerGameDLL::DLLInit( CreateInterfaceFn appSystemFactory,
 	// try to get debug overlay, may be NULL if on HLDS
 	debugoverlay = (IVDebugOverlay *)appSystemFactory( VDEBUG_OVERLAY_INTERFACE_VERSION, NULL );
 
+	// DLLInit can fail after InitializeCvars without a normal DLLShutdown.
+	if ( !bInitSuccess )
+		ConVar_Unregister();
 	return bInitSuccess;
 }
 
@@ -2340,6 +2347,7 @@ void CServerGameDLL::ApplyGameSettings( KeyValues *pKV )
 			{
 				bLocalHostLaunch = true;
 				KeyValues *game = pKV->FindKey( "game", true );
+				game->SetString( "difficulty", host->GetString( "game/difficulty", "Normal" ) );
 				KeyValues *advanced = host->FindKey( "game/advanced", false );
 				if ( advanced && !game->FindKey( "advanced", false ) )
 					game->AddSubKey( advanced->MakeCopy() );

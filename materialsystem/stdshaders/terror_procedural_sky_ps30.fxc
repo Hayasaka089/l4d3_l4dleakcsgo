@@ -33,22 +33,23 @@ float4 main(PS_INPUT i):COLOR
  float day=saturate(sun.z*4.0f+0.08f);sky=lerp(AmbientColor.rgb*0.12f,sky,day);
     // Daylight haze brings the zenith and the horizon into the same color palette.
     float daylight = smoothstep(0.08f, 0.46f, sun.z);
-    float haze = daylight * lerp(0.26f, 0.49f, saturate(1.0f - ray.z));
+    float horizon = pow(1.0f - saturate(abs(ray.z)), 4.0f);
+    float haze = daylight * lerp(0.12f, 0.52f, horizon);
     float luminance = dot(sky, float3(0.2126f, 0.7152f, 0.0722f));
     sky = lerp(sky, luminance * float3(0.92f, 0.99f, 1.05f), haze);
     // Preserve the color of bright sky instead of driving all three channels into clipping.
     float peak = max(sky.r, max(sky.g, sky.b));
     sky /= 1.0f + max(peak - 0.36f, 0.0f) * 1.60f;
     // Humid air adds a neutral blue-grey band near the horizon.
-    float horizon = pow(1.0f - saturate(abs(ray.z)), 5.0f);
-    float3 coastalAir = float3(0.28f, 0.40f, 0.50f);
+    float3 coastalAir = float3(0.28f, 0.38f, 0.47f);
     sky = lerp(sky, coastalAir, daylight * horizon * 0.24f);
     float muSun = dot(ray, sun);
-    float warm = saturate(1.0f - abs(sun.z - 0.045f) * 7.0f);
-    float nearHorizon = 1.0f - saturate(abs(ray.z) * 2.8f);
-    float sunriseGlow = warm * nearHorizon * (0.28f + 0.72f * saturate(muSun * 0.5f + 0.5f));
-    sky = lerp(sky, float3(0.72f, 0.24f, 0.085f), sunriseGlow * 0.74f);
-    float halo = MieHalo(dot(ray, normalize(MieDirection.xyz))) * saturate(sun.z * 4.0f) * 0.13f;
+    float twilight = smoothstep(-0.16f, -0.025f, sun.z) * (1.0f - smoothstep(0.02f, 0.24f, sun.z));
+    float warmDirection = smoothstep(-0.35f, 1.0f, muSun);
+    float sunriseGlow = twilight * horizon * lerp(0.17f, 0.67f, warmDirection);
+    float3 twilightColor = lerp(float3(0.35f, 0.24f, 0.27f), float3(0.71f, 0.32f, 0.14f), warmDirection);
+    sky = lerp(sky, twilightColor, sunriseGlow);
+    float halo = MieHalo(dot(ray, normalize(MieDirection.xyz))) * smoothstep(-0.01f, 0.18f, sun.z) * 0.085f;
     float sunRadius = max(0.0001f, SunMoonSizeUV.y);
     float sunDisk = smoothstep(cos(sunRadius * 1.35f), cos(sunRadius * 0.80f), muSun);
     sky += SunColor.rgb * (halo + sunDisk * 1.22f * step(0.0f, sun.z));

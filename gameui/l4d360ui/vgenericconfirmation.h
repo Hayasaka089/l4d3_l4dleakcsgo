@@ -35,6 +35,7 @@ public:
 		
 		bool        bOkButtonEnabled;
 		Callback_t	pfnOkCallback;
+		const char *pOkButtonText;
 
 		bool        bCancelButtonEnabled;
 		Callback_t	pfnCancelCallback;

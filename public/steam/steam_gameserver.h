@@ -127,7 +127,12 @@ private:
 //----------------------------------------------------------------------------------------------------------------------------------------------------------//
 S_API HSteamPipe S_CALLTYPE SteamGameServer_GetHSteamPipe();
 S_API HSteamUser S_CALLTYPE SteamGameServer_GetHSteamUser();
+#if defined( TERROR ) && defined( _WIN64 )
+S_API ESteamAPIInitResult S_CALLTYPE SteamInternal_GameServer_Init_V2( uint32 unIP, uint16 usGamePort, uint16 usQueryPort,
+	EServerMode eServerMode, const char *pchVersionString, const char *pszInterfaceVersions, SteamErrMsg *pOutErrMsg );
+#else
 S_API bool S_CALLTYPE SteamInternal_GameServer_Init( uint32 unIP, uint16 usPort, uint16 usGamePort, uint16 usQueryPort, EServerMode eServerMode, const char *pchVersionString );
+#endif
 
 #if defined( VERSION_SAFE_STEAM_API_INTERFACES )
 #define SteamGameServer_InitSafe SteamGameServer_Init
@@ -217,8 +222,15 @@ inline bool CSteamGameServerAPIContext::Init()
 
 inline bool SteamGameServer_Init( uint32 unIP, uint16 usSteamPort, uint16 usGamePort, uint16 usQueryPort, EServerMode eServerMode, const char *pchVersionString )
 {
+#if defined( TERROR ) && defined( _WIN64 )
+	// The separate Steam port was removed from the SDK. Request the interfaces
+	// the engine actually uses through CSteamGameServerAPIContext::Init below.
+	if ( SteamInternal_GameServer_Init_V2( unIP, usGamePort, usQueryPort, eServerMode, pchVersionString, "\0", NULL ) != k_ESteamAPIInitResult_OK )
+		return false;
+#else
 	if ( !SteamInternal_GameServer_Init( unIP, usSteamPort, usGamePort, usQueryPort, eServerMode, pchVersionString ) )
 		return false;
+#endif
 
 #if !defined( VERSION_SAFE_STEAM_API_INTERFACES ) && !defined( STEAM_API_EXPORTS )
 	if ( !SteamInternal_GlobalContextGameServer().Init() )

@@ -55,7 +55,7 @@
 ConVar ZombieAvoidTeammates( "z_avoidteammates", "1", FCVAR_REPLICATED | FCVAR_CHEAT  );
 ConVar ZombieAvoidForce( "z_avoidforce", "2500", FCVAR_REPLICATED | FCVAR_CHEAT  );
 
-ConVar ZombieGhostFriction( "z_ghost_friction", "1.5", FCVAR_REPLICATED );
+ConVar ZombieGhostFriction( "z_ghost_friction", "1.5", FCVAR_REPLICATED | FCVAR_RELEASE );
 
 ConVar ZombieLungeUp( "z_lunge_up", "200", FCVAR_REPLICATED | FCVAR_CHEAT );
 ConVar ZombiePlayerLungeUp( "z_player_lunge_up", "150", FCVAR_REPLICATED | FCVAR_CHEAT );
@@ -69,6 +69,8 @@ ConVar SurvivorCrouchSpeed( "survivor_crouch_speed", "75", FCVAR_REPLICATED | FC
 ConVar ZombieCrouchSpeed( "z_crouch_speed", "75", FCVAR_REPLICATED | FCVAR_CHEAT );
 
 ConVar SurvivorCrawlSpeed( "survivor_crawl_speed", "15", FCVAR_REPLICATED | FCVAR_CHEAT );
+ConVar survivor_crawl_back_speed( "survivor_crawl_back_speed", "1", FCVAR_REPLICATED | FCVAR_RELEASE, "Backward crawling speed as a fraction of survivor_crawl_speed.", true, 0, true, 1 );
+ConVar survivor_crawl_side_speed( "survivor_crawl_side_speed", "1", FCVAR_REPLICATED | FCVAR_RELEASE, "Sideways crawling speed as a fraction of survivor_crawl_speed.", true, 0, true, 1 );
 
 extern ConVar SurvivorReviveContinuousFire;
 ConVar SurvivorIncapRoll( "survivor_incapacitated_roll", "20", FCVAR_REPLICATED | FCVAR_CHEAT );
@@ -84,12 +86,14 @@ ConVar SurvivorHangingFromTongueEyeHeight( "survivor_hanging_from_tongue_eye_hei
 ConVar ZombieMinLadderMountDot( "z_min_ladder_mount_dot", "0.5", FCVAR_REPLICATED | FCVAR_CHEAT, "Minimum 2D dot product from player's view to a ladder to be able to grab it" );
 
 ConVar survivor_allow_sprint( "survivor_allow_sprint", "0", FCVAR_REPLICATED | FCVAR_NOTIFY | FCVAR_RELEASE, "Enable sprint with +speed for human survivors; +walk keeps walking." );
+static ConVar survivor_can_swim( "survivor_can_swim", "0", FCVAR_REPLICATED | FCVAR_NOTIFY | FCVAR_RELEASE, "Allow survivors to swim in deep water instead of sinking.", true, 0, true, 1 );
+static ConVar z_can_swim( "z_can_swim", "0", FCVAR_REPLICATED | FCVAR_RELEASE, "Allow living infected players to swim.", true, 0, true, 1 );
 ConVar SurvivorSprintMultiplier( "survivor_sprint_multiplier", "1.5", FCVAR_CHEAT | FCVAR_REPLICATED | FCVAR_RELEASE, "Multiplier to normal survivor run speed while sprinting.", true, 1.0f, true, 2.0f );
 
 
 #ifdef GAME_DLL
-ConVar ZombieHunterLungeDistance( "z_hunter_lunge_distance", "750", 0, "Distance at which bot hunters will try to lunge", true, 1, false, 5000.0f );
-ConVar ZombieHunterLungePitch( "z_hunter_lunge_pitch", "25", 0, "Extra pitch bot hunters will lunge with at their max range (goes to 0 when bots are lunging up close)" );
+ConVar ZombieHunterLungeDistance( "z_hunter_lunge_distance", "750", FCVAR_RELEASE, "Distance at which bot hunters will try to lunge", true, 1, false, 5000.0f );
+ConVar ZombieHunterLungePitch( "z_hunter_lunge_pitch", "25", FCVAR_RELEASE, "Extra pitch bot hunters will lunge with at their max range (goes to 0 when bots are lunging up close)" );
 #endif
 
 #define STAMINA_MAX				100.0
@@ -347,24 +351,26 @@ void CTerrorGameMovement::CheckParameters( void )
 	}
 	else if ( m_terrorPlayer->IsIncapacitated() )
 	{
-		// incapacitated survivors can't move
-		mv->m_nButtons &= ~(IN_JUMP|IN_BACK|IN_USE|IN_MOVELEFT|IN_MOVERIGHT|IN_ATTACK2);
+		mv->m_nButtons &= ~(IN_JUMP|IN_USE|IN_ATTACK2);
 		mv->m_flUpMove = 0.0f;
-		mv->m_flSideMove = 0.0f;
-
-		// but they may be able to crawl
 		if ( m_terrorPlayer->CanCrawl() )
 		{
-			if ( mv->m_flForwardMove < 0.f )
+			if ( !survivor_crawl_back_speed.GetBool() )
 			{
-				mv->m_flForwardMove = 0.f;
+				mv->m_nButtons &= ~IN_BACK;
+				mv->m_flForwardMove = MAX( 0.0f, mv->m_flForwardMove );
+			}
+			if ( !survivor_crawl_side_speed.GetBool() )
+			{
+				mv->m_nButtons &= ~(IN_MOVELEFT|IN_MOVERIGHT);
+				mv->m_flSideMove = 0.0f;
 			}
 			mv->m_flClientMaxSpeed = m_terrorPlayer->GetCrawlTopSpeed();
 		}
 		else
 		{
-			mv->m_nButtons &= ~(IN_FORWARD);
-			mv->m_flForwardMove = 0.0f;
+			mv->m_nButtons &= ~(IN_FORWARD|IN_BACK|IN_MOVELEFT|IN_MOVERIGHT);
+			mv->m_flForwardMove = mv->m_flSideMove = 0.0f;
 		}
 	}
 	else if ( m_terrorPlayer->IsRevivingSomeone() && m_terrorPlayer->GetProgressBarPercent() < 0.1f && !SurvivorReviveContinuousFire.GetBool() )
@@ -490,8 +496,10 @@ void CTerrorGameMovement::CheckParameters( void )
 	{
 		if ( player->GetMoveType() != MOVETYPE_NOCLIP )
 		{
-			// Nobody can swim.  With no jump key, they will sink in Movement's WaterMove, and drown in Player's WaterMove.  
-			mv->m_nButtons &= ~(IN_JUMP|IN_ATTACK|IN_ATTACK2);
+			// Keep underwater attacks disabled; only the swim option unlocks ascent.
+			mv->m_nButtons &= ~(IN_ATTACK|IN_ATTACK2);
+			if ( !CanPlayerSwim() )
+				mv->m_nButtons &= ~IN_JUMP;
 		}
 	}
 
@@ -513,6 +521,13 @@ void CTerrorGameMovement::CheckParameters( void )
 	if ( m_terrorPlayer->IsDraggingSomeone() )
 		mv->m_flClientMaxSpeed = MIN( mv->m_flClientMaxSpeed, m_terrorPlayer->GetRunTopSpeed() );
 	ComputeSpeeds();
+	// Apply directional fractions AFTER the common input-speed clamp.
+	if ( m_terrorPlayer->IsIncapacitatedOnGround() && m_terrorPlayer->CanCrawl() )
+	{
+		if ( mv->m_flForwardMove < 0.0f )
+			mv->m_flForwardMove *= survivor_crawl_back_speed.GetFloat();
+		mv->m_flSideMove *= survivor_crawl_side_speed.GetFloat();
+	}
 	ComputeAngles();
 	CheckStacking();
 }
@@ -542,11 +557,19 @@ void CTerrorGameMovement::CategorizeGroundSurface( trace_t &pm )
 	{
 		player->m_surfaceFriction *= ZombieGhostFriction.GetFloat();
 	}
+
+	DynamicSurfaceSample_t surfaceSample;
+	if ( DynamicSurface_GetSample( pm.surface.surfaceProps, pm.endpos, surfaceSample ) )
+	{
+		player->m_surfaceFriction *= surfaceSample.m_flFrictionScale;
+	}
 }
 
 
 //--------------------------------------------------------------------------------------------------------
-ConVar PunchAngleDecayRate( "punch_angle_decay_rate", "20", FCVAR_REPLICATED );
+ConVar PunchAngleDecayRate( "punch_angle_decay_rate", "20", FCVAR_REPLICATED | FCVAR_RELEASE );
+extern ConVar sv_weapon_recoil;
+static ConVar sv_weapon_recoil_decay_rate( "sv_weapon_recoil_decay_rate", "4", FCVAR_REPLICATED | FCVAR_RELEASE, "Linear recovery rate for directional firearm recoil, in degrees per second.", true, 0.0f, true, 40.0f );
 void CTerrorGameMovement::DecayPunchAngle( void )
 {
 	if ( !m_terrorPlayer )
@@ -564,7 +587,8 @@ void CTerrorGameMovement::DecayPunchAngle( void )
 		targetRoll = ZombieHulkGrenadeRoll.GetFloat();
 	}
 
-	if ( targetRoll == 0.0f )
+	const bool directional = sv_weapon_recoil.GetBool() && m_terrorPlayer->IsOnASurvivorTeam();
+	if ( targetRoll == 0.0f && !directional )
 	{
 		BaseClass::DecayPunchAngle();
 	}
@@ -582,7 +606,8 @@ void CTerrorGameMovement::DecayPunchAngle( void )
 		vPunchAngle.z = 0.0f;
 
 		len = VectorNormalize ( vPunchAngle );
-		len -= (PunchAngleDecayRate.GetFloat() + len * 0.5) * gpGlobals->frametime;
+		const float decayRate = directional ? sv_weapon_recoil_decay_rate.GetFloat() : PunchAngleDecayRate.GetFloat();
+		len -= ( decayRate + len * 0.5f ) * gpGlobals->frametime;
 		len = MAX( len, 0.0 );
 		VectorScale ( vPunchAngle, len, vPunchAngle );
 
@@ -752,15 +777,12 @@ void CTerrorGameMovement::PlayerMove( void )
 
 	if ( m_terrorPlayer->IsImmobilized() && !m_terrorPlayer->IsJockeyAttacker() )
 	{
-		// No voluntary movement under these conditions
-		mv->m_flSideMove = 0;
 		mv->m_flUpMove = 0;
-		mv->m_nButtons &= ~(IN_JUMP | IN_BACK | IN_MOVELEFT | IN_MOVERIGHT);
-
-		if ( !m_terrorPlayer->IsIncapacitated() || !m_terrorPlayer->CanCrawl() )
+		mv->m_nButtons &= ~IN_JUMP;
+		if ( !m_terrorPlayer->IsIncapacitatedOnGround() || !m_terrorPlayer->CanCrawl() )
 		{
-			mv->m_flForwardMove = 0;
-			mv->m_nButtons &= ~(IN_FORWARD);
+			mv->m_flForwardMove = mv->m_flSideMove = 0;
+			mv->m_nButtons &= ~(IN_FORWARD | IN_BACK | IN_MOVELEFT | IN_MOVERIGHT);
 		}
 	}
 
@@ -1967,6 +1989,12 @@ void CTerrorGameMovement::DoJump( Vector *lungeVector )
 		flGroundFactor = player->GetSurfaceData()->game.jumpFactor; 
 	}
 
+	DynamicSurfaceSample_t surfaceSample;
+	if ( DynamicSurface_GetSample( player->m_surfaceProps, mv->GetAbsOrigin(), surfaceSample ) )
+	{
+		flGroundFactor *= surfaceSample.m_flJumpScale;
+	}
+
 	double flJumpHeight = 57.0;
 
 	// This makes characters pop a lot when jumping and doesn't actually seem to help
@@ -2375,8 +2403,16 @@ void CTerrorGameMovement::LedgeMove( void )
 //--------------------------------------------------------------------------------------------------------
 bool CTerrorGameMovement::CanPlayerSwim( void )
 {
-	if ( m_terrorPlayer && ( m_terrorPlayer->IsOnASurvivorTeam() || m_terrorPlayer->GetTeamNumber() == TEAM_ZOMBIE ) )
-		return false;
+	if ( m_terrorPlayer )
+	{
+		if ( m_terrorPlayer->IsOnASurvivorTeam() )
+			return ( survivor_can_swim.GetBool() ) && m_terrorPlayer->IsAlive() &&
+				!m_terrorPlayer->IsIncapacitated() && !m_terrorPlayer->IsImmobilized() &&
+				!m_terrorPlayer->IsDominatedBySpecialInfected() && !m_terrorPlayer->HasSurvivorFallBody();
+		if ( m_terrorPlayer->GetTeamNumber() == TEAM_ZOMBIE )
+			return z_can_swim.GetBool() && m_terrorPlayer->IsAlive() && !m_terrorPlayer->IsIncapacitated() &&
+				!m_terrorPlayer->IsImmobilized() && !m_terrorPlayer->IsGhost();
+	}
 
 	return BaseClass::CanPlayerSwim();
 }
@@ -2931,14 +2967,26 @@ void CTerrorGameMovement::UnblockPusher( CBasePlayer *pPlayer, CBaseEntity *pPus
 //--------------------------------------------------------------------------------------------------------
 float CTerrorGameMovement::GetVelocityModifier( void )
 {
+	float flVelocityModifier = 1.0f;
+
 	// Tanks in Versus! - Don't apply the slowdown due to damage or attacking if we're ducked, it just makes us too slow
 	// this set of conditions should be same as we use to check when applying the duck speed fraction
 	if ( m_terrorPlayer->IsA( ZOMBIE_TANK ) &&  
 		CTerrorGameRules::HasPlayerControlledZombies() &&
 		( ( mv->m_nButtons & IN_DUCK ) || ( player->IsDucking() ) || ( player->GetFlags() & FL_DUCKING ) ) )
 	{
-		return 1.0f;
+		flVelocityModifier = 1.0f;
+	}
+	else
+	{
+		flVelocityModifier = BaseClass::GetVelocityModifier();
 	}
 
-	return BaseClass::GetVelocityModifier();
+	DynamicSurfaceSample_t surfaceSample;
+	if ( DynamicSurface_GetSample( player->m_surfaceProps, mv->GetAbsOrigin(), surfaceSample ) )
+	{
+		flVelocityModifier *= surfaceSample.m_flSpeedScale;
+	}
+
+	return flVelocityModifier;
 }

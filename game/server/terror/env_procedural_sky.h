@@ -13,9 +13,45 @@ public:
 
 	CEnvProceduralSky();
 	void Spawn() override;
+	void OnRestore() override;
 	int UpdateTransmitState() override;
 
 	bool IsActive() const;
+	Vector GetAmbientColor() const { return m_vecAmbientColor; }
+	float GetAtmosphereIntensity() const { return m_flAtmosphereIntensity; }
+	float GetCloudBrightness() const { return m_flCloudBrightness; }
+	float GetCloudCoverageBottom() const { return m_flCloudCoverageBottom; }
+	float GetCloudCoverageMiddle() const { return m_flCloudCoverageMiddle; }
+	float GetCloudCoverageTop() const { return m_flCloudCoverageTop; }
+	float GetCloudDensity() const { return m_flCloudDensity; }
+	float GetCloudHeight() const { return m_flCloudHeight; }
+	float GetCloudSize() const { return m_flCloudSize; }
+	float GetCloudThickness() const { return m_flCloudThickness; }
+	int GetCloudType() const { return m_nCloudType; }
+	Vector GetColorBias() const { return m_vecColorBias; }
+	float GetDetailScale() const { return m_flDetailScale; }
+	float GetEdgeDarken() const { return m_flEdgeDarken; }
+	float GetGroundAlbedo() const { return m_flGroundAlbedo; }
+	float GetMie() const { return m_flMie; }
+	float GetMieG() const { return m_flMieG; }
+	float GetMoonAlpha() const { return m_flMoonAlpha; }
+	Vector GetMoonColor() const { return m_vecMoonColor; }
+	float GetMoonPhase() const { return m_flMoonPhase; }
+	float GetMoonSize() const { return m_flMoonSize; }
+	float GetPrecipitation() const { return m_flPrecipitation; }
+	float GetRayleigh() const { return m_flRayleigh; }
+	float GetRisingFactor() const { return m_flRisingFactor; }
+	float GetShadingPercent() const { return m_flShadingPercent; }
+	float GetStarIntensity() const { return m_flStarIntensity; }
+	float GetSunAlpha() const { return m_flSunAlpha; }
+	Vector GetSunColor() const { return m_vecSunColor; }
+	float GetSunPitch() const { return m_flSunPitch; }
+	float GetSunSize() const { return m_flSunSize; }
+	float GetSunYaw() const { return m_flSunYaw; }
+	float GetTurbidity() const { return m_flTurbidity; }
+	float GetWindDirection() const { return m_flWindDirection; }
+	float GetWindSpeed() const { return m_flWindSpeed; }
+	void AtmosphereThink();
 	void ApplyEnvironmentPreset( int environmentPreset );
 	void SetPrecipitation( float precipitation );
 	void SetManagerTransitionTime( float transitionTime );
@@ -67,6 +103,12 @@ private:
 	void InputSetMieDirection( inputdata_t &input );
 
 	CNetworkVar( bool, m_bEnabled );
+	CNetworkVar( bool, m_bRenderEnabled );
+	CNetworkVar( bool, m_bProfileReady );
+	CNetworkVar( float, m_flProfileStart );
+	CNetworkVar( float, m_flProfileDuration );
+	CNetworkArray( float, m_flProfileFrom, PROCEDURAL_SKY_PROFILE_COMPONENTS );
+	CNetworkArray( float, m_flProfileTo, PROCEDURAL_SKY_PROFILE_COMPONENTS );
 	CNetworkVar( bool, m_bUseEnvironmentPreset );
 	CNetworkVar( int, m_nPreset );
 	CNetworkVar( int, m_nPresetDay );

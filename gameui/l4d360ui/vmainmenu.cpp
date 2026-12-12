@@ -220,10 +220,17 @@ void MainMenu::OnCommand( const char *command )
 		Q_strncpy( s_szQuickMatchMode, szQuickMatch, sizeof( s_szQuickMatchMode ) );
 		FlyoutMenu *pQuickMatchFlyout = dynamic_cast< FlyoutMenu* >( FindChildByName( "FlmQuickMatchFlyout" ) );
 		L4D360HybridButton *pQuickMatchSource = NULL;
+		FlyoutMenu *pActiveSourceFlyout = FlyoutMenu::GetActiveMenu();
+		if ( pActiveSourceFlyout && pActiveSourceFlyout != pQuickMatchFlyout )
+		{
+			pQuickMatchSource = dynamic_cast< L4D360HybridButton* >(
+				pActiveSourceFlyout->FindChildButtonByCommand( command ) );
+		}
+
 		for ( int iChild = 0; iChild < GetChildCount() && !pQuickMatchSource; ++iChild )
 		{
 			GameModes *pGameModes = dynamic_cast< GameModes* >( GetChild( iChild ) );
-			if ( pGameModes )
+			if ( pGameModes && pGameModes->IsVisible() )
 			{
 				for ( int iGameMode = 0; iGameMode < pGameModes->GetNumGameInfos(); ++iGameMode )
 				{
@@ -240,14 +247,13 @@ void MainMenu::OnCommand( const char *command )
 			if ( !pQuickMatchSource )
 			{
 				FlyoutMenu *pModeFlyout = dynamic_cast< FlyoutMenu* >( GetChild( iChild ) );
-				if ( pModeFlyout )
+				if ( pModeFlyout && pModeFlyout->IsVisible() )
 					pQuickMatchSource = dynamic_cast< L4D360HybridButton* >( pModeFlyout->FindChildButtonByCommand( command ) );
 			}
 		}
 
 		if ( pQuickMatchFlyout && pQuickMatchSource )
 		{
-			pQuickMatchSource->NavigateFrom();
 			pQuickMatchFlyout->OpenMenu( pQuickMatchSource );
 			pQuickMatchFlyout->SetListener( this );
 			bOpeningFlyout = true;
@@ -255,6 +261,7 @@ void MainMenu::OnCommand( const char *command )
 		else
 		{
 			// Keep the retail default (official servers) if the optional flyout is absent.
+			FlyoutMenu::CloseActiveMenu( NULL );
 			OnCommand( "QuickMatchServer_official" );
 			return;
 		}
@@ -937,6 +944,18 @@ void MainMenu::OnCommand( const char *command )
 		// Pass it straight to the engine as a command
 		engine->ClientCmd_Unrestricted( command+1 );
 	}
+	else if ( !Q_stricmp( command, "GreenFluStories" ) )
+    {
+        FlyoutMenu::CloseActiveMenu();
+        CL4DBasePanel::GetSingleton().OpenWindow( WT_GREENFLUSTORIES, this, true );
+        return;
+    }
+    else if ( !Q_stricmp( command, "DemoLibrary" ) )
+	{
+		FlyoutMenu::CloseActiveMenu();
+		CL4DBasePanel::GetSingleton().OpenWindow( WT_DEMOS, this, true );
+		return;
+	}
 	else if( !Q_strcmp( command, "Addons" ) )
 	{
 #if !defined( NO_STEAM )
@@ -1232,7 +1251,7 @@ void MainMenu::OnOpen()
 {
 	if ( Addons::NeedsUpdate() )
 	{
-		engine->ExecuteClientCmd( "update_addon_paths; mission_reload" );	
+		// Addons queues the refresh on successful save; only refresh the menu here.
 #if !defined( NO_STEAM )
 		AddOnLoadComplete();
 #endif

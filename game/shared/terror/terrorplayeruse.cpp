@@ -99,7 +99,8 @@ public:
 				if ( player->IsGhost() || !player->IsAlive() )
 					return false;
 
-				if ( m_owner && m_owner->IsOnASurvivorTeam() && player->IsOnASurvivorTeam() )
+				if ( m_owner && m_owner->IsOnASurvivorTeam() && player->IsOnASurvivorTeam() &&
+					!AreOpposingSurvivorTeams( m_owner->GetTeamNumber(), player->GetTeamNumber() ) )
 				{
 					if ( player->IsIncapacitatedRevivable() )
 					{
@@ -597,6 +598,8 @@ CBaseEntity *CTerrorPlayer::FindUseEntity( float flUseRange, float flPreferredUs
 		{
 			CTerrorPlayer *incap = ToTerrorPlayer( UTIL_PlayerByIndex( i ) );
 			if ( !incap || incap == this || !incap->IsIncapacitatedRevivable() || !incap->IsOnASurvivorTeam() )
+				continue;
+			if ( AreOpposingSurvivorTeams( GetTeamNumber(), incap->GetTeamNumber() ) )
 				continue;
 
 			Vector incapPos = incap->GetAbsOrigin();

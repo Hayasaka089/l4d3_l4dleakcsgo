@@ -30,8 +30,8 @@ struct QueuedSplatter
 	SplatterType_t type;
 };
 
-ConVar z_splatter_delay( "z_splatter_delay", "0.25" );
-ConVar z_splatter_delay_melee( "z_splatter_delay_melee", "0.1" );
+ConVar z_splatter_delay( "z_splatter_delay", "0.25", FCVAR_RELEASE );
+ConVar z_splatter_delay_melee( "z_splatter_delay_melee", "0.1", FCVAR_RELEASE );
 
 //-----------------------------------------------------------------------------
 // Purpose: Draws the blood splatters

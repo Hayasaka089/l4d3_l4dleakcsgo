@@ -326,12 +326,40 @@ static void CollectInstalledAddons( IFileSystem *fs, const char *root, const cha
 			{
 				char path[MAX_PATH];
 				V_ComposeFileName( root, CFmtStr( "%s%s", folders[folder], name ), path, sizeof( path ) );
-				if ( !IsL4D2AddonKey( key ) || IsWorkshopVPK( fs, path ) )
+				if ( IsWorkshopVPK( fs, path ) )
 					packages.AddToTail( CUtlString( key ) );
 			}
 		}
 		fs->FindClose( handle );
 	}
+}
+
+// KeyValues treats '/' in FindKey(const char *) as a hierarchy separator.
+// Compare literal addon names instead and accept older Windows slash spellings.
+static bool SameAddonKey( const char *a, const char *b )
+{
+	char left[MAX_PATH], right[MAX_PATH];
+	V_strncpy( left, a, sizeof( left ) );
+	V_strncpy( right, b, sizeof( right ) );
+	V_FixSlashes( left, '/' );
+	V_FixSlashes( right, '/' );
+	return !V_stricmp( left, right );
+}
+
+static KeyValues *FindAddonListEntry( KeyValues *list, const char *name )
+{
+	for ( KeyValues *entry = list->GetFirstValue(); entry; entry = entry->GetNextValue() )
+		if ( SameAddonKey( entry->GetName(), name ) )
+			return entry;
+	return NULL;
+}
+
+static bool ContainsAddonKey( const CUtlVector<CUtlString> &entries, const char *name )
+{
+	FOR_EACH_VEC( entries, i )
+		if ( SameAddonKey( entries[i].Get(), name ) )
+			return true;
+	return false;
 }
 #endif
 
@@ -428,14 +456,19 @@ bool ReconcileAddonListFile( IFileSystem *pFileSystem, const char *pModPath )
 		FOR_EACH_VEC( entries, i )
 		{
 			const char *name = entries[i].Get();
-			const int symbol = KeyValuesSystem()->GetSymbolForString( name, false );
-			if ( !pAddonList->FindKey( symbol ) )
+			KeyValues *existing = FindAddonListEntry( pAddonList, name );
+			if ( !existing )
 			{
 				KeyValues *entry = new KeyValues( name );
 				entry->SetInt( NULL, IsL4D2AddonKey( name ) ? 0 : 1 );
 				pAddonList->AddSubKey( entry );
 				catalogChanged = true;
 				enabledPathsChanged |= entry->GetInt() != 0;
+			}
+			else if ( V_strcmp( existing->GetName(), name ) )
+			{
+				existing->SetName( name );
+				catalogChanged = true;
 			}
 		}
 	}
@@ -467,8 +500,13 @@ bool ReconcileAddonListFile( IFileSystem *pFileSystem, const char *pModPath )
 
 	while( pIter )
 	{
+#ifdef TERROR
+		if ( !ContainsAddonKey( vecAddonDirs, pIter->GetName() ) &&
+		     !ContainsAddonKey( vecAddonVPKs, pIter->GetName() ) )
+#else
 		if ( !vecAddonDirs.IsValidIndex( vecAddonDirs.Find( CUtlString( pIter->GetName() ) ) ) && 
 			!vecAddonVPKs.IsValidIndex( vecAddonVPKs.Find( CUtlString( pIter->GetName() ) ) ) )
+#endif
 		{
 #ifdef TERROR
 			if ( steamAddonsAvailable || !IsL4D2AddonKey( pIter->GetName() ) )
@@ -503,7 +541,8 @@ bool ReconcileAddonListFile( IFileSystem *pFileSystem, const char *pModPath )
 	{
 		
 #ifdef TERROR
-		pAddonList->SaveToFile(pFileSystem, ADDONLIST_FILENAME, "DEFAULT_WRITE_PATH");
+		if ( !pAddonList->SaveToFile( pFileSystem, addoninfoFilename ) )
+			Warning( "Unable to save addon list: %s\n", addoninfoFilename );
 #else
 		pAddonList->SaveToFile( pFileSystem, addoninfoFilename );
 #endif	
@@ -544,6 +583,8 @@ static CUtlVector<TerrorAddonDefinition> s_AddonDefinitions;
 static CUtlString s_AddonMission, s_AddonMode;
 static bool s_AddonVanilla = false;
 static bool s_AddonSessionApplied = false;
+static bool s_AddonRefreshPending = false;
+static void FileSystem_UpdateAddonSearchPathsInternal( IFileSystem *pFileSystem, bool reloadResources, bool scanOnly );
 
 static void AddAddonDefinition( int addon, bool campaign, const char *file )
 {
@@ -591,18 +632,8 @@ static void RegisterSessionAddon( IFileSystem *fs, const char *path )
 	entry.vpk = extension && !V_stricmp(extension, "vpk");
 	if ( entry.vpk )
 	{
-		FileHandle_t file = fs->Open( path, "rb" );
-		if ( file == FILESYSTEM_INVALID_HANDLE )
+		if ( !IsWorkshopVPK( fs, path ) )
 			return;
-
-		uint32 marker = 0;
-		const int bytes = fs->Read( &marker, sizeof( marker ), file );
-		fs->Close( file );
-		if ( bytes != sizeof( marker ) || marker != VPK_HEADER_MARKER )
-		{
-			Warning( "Skipping addon without a VPK header: %s\n", path );
-			return;
-		}
 	}
 	entry.campaign = entry.mode = entry.mapContent = false;
 	const int addon = s_AddonEntries.AddToTail( entry );
@@ -618,31 +649,73 @@ static void RegisterSessionAddon( IFileSystem *fs, const char *path )
 			s_AddonEntries.Remove( addon );
 			return;
 		}
-		CollectAddonDefinitions( fs, &pack, addon );
 		CPackedStoreFileHandle file = pack.OpenFile("addoninfo.txt");
-		if (file && file.m_nFileSize > 0 && file.m_nFileSize < 1024 * 1024)
+        CUtlVector<char> text;
+        bool valid = false;
+        if ( file && file.m_nFileSize > 0 && file.m_nFileSize <= 1024 * 1024 )
+        {
+            const int n = file.m_nFileSize;
+            text.SetCount( n + 1 );
+            if ( pack.ReadData( file, text.Base(), n ) == n )
+            {
+                text[n] = 0;
+                valid = L4D2_ParseAddonInfo( info, path, text );
+            }
+        }
+        if ( !valid )
+        {
+            info->deleteThis();
+            s_AddonEntries.Remove( addon );
+            return;
+        }
+        // Packed stores identify split VPKs by the basename without "_dir".
+		// Use that same identity when mounting, moving, or removing the store.
+		FOR_EACH_VEC( s_AddonEntries, i )
 		{
-			CUtlBuffer text;
-			text.EnsureCapacity(file.m_nFileSize + 1);
-			if (pack.ReadData(file, text.Base(), file.m_nFileSize) == file.m_nFileSize)
+			if ( i != addon && SameAddonKey( s_AddonEntries[i].path, pack.FullPathName() ) )
 			{
-				((char *)text.Base())[file.m_nFileSize] = 0;
-				info->LoadFromBuffer("addoninfo.txt", (const char *)text.Base());
+				info->deleteThis();
+				s_AddonEntries.Remove( addon );
+				return;
 			}
 		}
+		V_strncpy( s_AddonEntries[addon].path, pack.FullPathName(), sizeof( entry.path ) );
+		CollectAddonDefinitions( fs, &pack, addon );
 		CUtlStringList maps;
 		pack.GetFileList("maps/*.bsp", maps, false, false);
-		campaign = maps.Count() > 0;
+		campaign = maps.Count() > 0 || s_AddonEntries[addon].campaign;
 	}
 	else
 	{
-		CollectAddonDefinitions( fs, NULL, addon );
 		char metadata[MAX_PATH], wildcard[MAX_PATH];
 		V_snprintf(metadata, sizeof(metadata), "%s/addoninfo.txt", path);
-		info->LoadFromFile(fs, metadata);
+        FileHandle_t manifest = fs->Open( metadata, "rb" );
+        bool valid = false;
+        if ( manifest )
+        {
+            const unsigned n = fs->Size( manifest );
+            if ( n > 0 && n <= 1024 * 1024 )
+            {
+                CUtlVector<char> text;
+                text.SetCount( n + 1 );
+                if ( fs->Read( text.Base(), n, manifest ) == n )
+                {
+                    text[n] = 0;
+                    valid = L4D2_ParseAddonInfo( info, metadata, text );
+                }
+            }
+            fs->Close( manifest );
+        }
+        if ( !valid )
+        {
+            info->deleteThis();
+            s_AddonEntries.Remove( addon );
+            return;
+        }
+		CollectAddonDefinitions( fs, NULL, addon );
 		V_snprintf(wildcard, sizeof(wildcard), "%s/maps/*.bsp", path);
 		FileFindHandle_t handle;
-		campaign = fs->FindFirst(wildcard, &handle) != NULL;
+		campaign = fs->FindFirst(wildcard, &handle) != NULL || s_AddonEntries[addon].campaign;
 		fs->FindClose(handle);
 	}
 	campaign = campaign || info->GetInt("addonContent_Campaign") != 0;
@@ -777,6 +850,30 @@ void FileSystem_ManageAddonsForActiveSession( bool vanilla, const char *mission,
 	if ( IsX360() || !g_pFileSystem ) return;
 	mission = mission ? mission : "";
 	mode = mode ? mode : "";
+	// A refresh requested in-game is deferred until returning to the menu.
+	// Do this before the same-session early return, since the catalog may change
+	// while the session policy itself stays the same.
+	if ( s_AddonRefreshPending && !*mission && !*mode && !vanilla && !sv.IsDedicated() )
+	{
+#if !defined(SWDS) && !defined(DEDICATED)
+		if ( !GetBaseLocalClient().IsConnected() )
+		{
+			s_AddonVanilla = false;
+			s_AddonMission = "";
+			s_AddonMode = "";
+			s_AddonSessionApplied = true;
+			s_AddonRefreshPending = false;
+			FileSystem_UpdateAddonSearchPathsInternal( g_pFileSystem, true, false );
+			if ( ConCommand *command = g_pCVar->FindCommand( "mission_reload" ) )
+			{
+				CCommand args;
+				args.Tokenize( "mission_reload" );
+				command->Dispatch( args );
+			}
+			return;
+		}
+#endif
+	}
 	if ( s_AddonSessionApplied && s_AddonVanilla == vanilla && !V_stricmp(s_AddonMission.String(), mission) && !V_stricmp(s_AddonMode.String(), mode) ) return;
 	s_AddonVanilla = vanilla;
 	s_AddonMission = mission;
@@ -885,8 +982,10 @@ void FileSystem_UpdateAddonSearchPaths( IFileSystem *pFileSystem )
 	FOR_EACH_VEC( loadedVPKs, i )
 	{
 #ifdef TERROR
-		if ( IsMountedAddonPath( loadedVPKs[i], addonSearchString ) ||
-		     ( steamRoot[0] && IsMountedAddonPath( loadedVPKs[i], steamRoot ) ) )
+		// Local staged installers may replace archives. The imported Workshop
+		// root is read-only here; retain its mounted stores until the new
+		// enabled catalog is known.
+		if ( IsMountedAddonPath( loadedVPKs[i], addonSearchString ) )
 #else
 		if ( V_stristr( loadedVPKs[i], addonSearchString ) )
 #endif
@@ -945,6 +1044,23 @@ void FileSystem_UpdateAddonSearchPaths( IFileSystem *pFileSystem )
 	}
 
 #ifdef TERROR
+	// Unmount imported archives that are no longer enabled. Retained archives
+	// are moved by MountSessionAddons without deleting their packed stores.
+	FOR_EACH_VEC( loadedVPKs, i )
+	{
+		if ( !steamRoot[0] || !IsMountedAddonPath( loadedVPKs[i], steamRoot ) )
+			continue;
+		bool retained = false;
+		FOR_EACH_VEC( s_AddonEntries, j )
+		{
+			if ( s_AddonEntries[j].vpk && SameAddonKey( s_AddonEntries[j].path, loadedVPKs[i] ) )
+			{
+				retained = true;
+				break;
+			}
+		}
+		if ( !retained ) pFileSystem->RemoveVPKFile( loadedVPKs[i] );
+	}
 	MountSessionAddons( pFileSystem );
 	}
 	if (reloadResources) ReloadSessionAddonResources();
@@ -973,9 +1089,21 @@ CON_COMMAND( update_addon_paths, "Reloads the search paths for game addons." )
 	{
 #ifdef TERROR
 #if !defined(SWDS) && !defined(DEDICATED)
-		if ( GetBaseLocalClient().IsConnected() ) return;
+		if ( GetBaseLocalClient().IsConnected() )
+		{
+			s_AddonRefreshPending = true;
+			Msg( "Addon changes will be applied after disconnecting.\n" );
+			return;
+		}
 #endif
-		FileSystem_UpdateAddonSearchPathsInternal( g_pFileSystem, true, args.ArgC() == 2 && !V_stricmp( args[1], "scan" ) );
+		s_AddonRefreshPending = false;
+        FileSystem_UpdateAddonSearchPathsInternal( g_pFileSystem, true, args.ArgC() == 2 && !V_stricmp( args[1], "scan" ) );
+        if ( ConCommand *command = g_pCVar->FindCommand( "mission_reload" ) )
+        {
+            CCommand reload;
+            reload.Tokenize( "mission_reload" );
+            command->Dispatch( reload );
+        }
 #else
 		FileSystem_UpdateAddonSearchPaths( g_pFileSystem );
 #endif

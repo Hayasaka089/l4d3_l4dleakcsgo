@@ -438,6 +438,7 @@ public:
 	double			m_flConnectTime;	// If gap of connect_time to net_time > 3000, then resend connect packet
 	int				m_nRetryNumber;	// number of retry connection attempts
 	int				m_nRetryMax;	// max # of retry attempts allowed
+	bool			m_bSteamP2PRetryExhausted;	// latched until the next ConnectInternal; distinguishes timeout from user Disconnect
 
 	// Address for actual packets (may  differ from m_szRetryAddress)
 	CAddressList	m_Remote;

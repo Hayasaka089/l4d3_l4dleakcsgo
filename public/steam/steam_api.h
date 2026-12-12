@@ -67,6 +67,20 @@
 // error message will be output to the debugger (or stderr) with further information.
 S_API bool S_CALLTYPE SteamAPI_Init();
 
+#if defined( TERROR ) && defined( _WIN64 )
+// The Steamworks 1.65 flat initializer keeps this branch's versioned
+// CSteamAPIContext interfaces independent of new SDK vtable layouts.
+typedef char SteamErrMsg[1024];
+enum ESteamAPIInitResult
+{
+	k_ESteamAPIInitResult_OK = 0,
+	k_ESteamAPIInitResult_FailedGeneric = 1,
+	k_ESteamAPIInitResult_NoSteamClient = 2,
+	k_ESteamAPIInitResult_VersionMismatch = 3
+};
+S_API ESteamAPIInitResult S_CALLTYPE SteamAPI_InitFlat( SteamErrMsg *pOutErrMsg );
+#endif
+
 // SteamAPI_Shutdown should be called during process shutdown if possible.
 S_API void S_CALLTYPE SteamAPI_Shutdown();
 

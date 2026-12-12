@@ -112,7 +112,7 @@ bool CHudAbilityTimer::ShouldDraw( void )
 	if ( shouldBeOn && pPlayer->IsGhost() )
 		shouldBeOn = false;
 
-	if ( pPlayer->IsInThirdPersonView() )
+	if ( pPlayer->IsInThirdPersonView() && !pPlayer->IsInForcedShoulderView() )
 	{
 		shouldBeOn = false;
 	}

@@ -88,6 +88,7 @@ CInferno::CInferno()
 	// more or less max flames for this inferno.
 	SetMaxFlames( InfernoMaxFlames.GetInt() );
 	m_iCustomDamageType = TERROR_DMG_CUSTOM_NONE;
+	m_bMolotovSource = false;
 }
 
 //------------------------------------------------------------------------------------------
@@ -666,12 +667,11 @@ void CInferno::InfernoThink( void )
 			if( CanHarm( pEnt ) )
 			{
 				CTakeDamageInfo info( this, owner, damage, damageType, GetCustomDamageType() );
+				CTerrorPlayer *victim = ToTerrorPlayer( pEnt );
 
 				// Acid is never considered for friendly-fire
 				if ( GetInfernoType() != INFERNO_TYPE_ACID )
 				{
-					CTerrorPlayer *victim = ToTerrorPlayer( pEnt );
-
 					if ( victim && victim->IsOnASurvivorTeam() )
 					{
 						info.SetDamage( damage * victim->GetFriendlyFireScale( info ) );
@@ -685,6 +685,18 @@ void CInferno::InfernoThink( void )
 							info.SetDamage( damage * 0.2f );
 						}
 					}
+				}
+
+				// In Survivors vs Survivors, walking into the fire from your own
+				// molotov is fatal. Keep the original owner as attacker and let
+				// TakeDamage handle death, scoring and ticket accounting.
+				if ( m_bMolotovSource && CTerrorGameRules::IsSurvivorsVsSurvivorsMode() &&
+					victim && victim == owner && victim->IsOnASurvivorTeam() )
+				{
+					// CTerrorPlayer applies its burn/difficulty scale again inside
+					// TakeDamage. Keep enough damage to remain lethal after that
+					// normal processing; do not bypass Event_Killed or ticket logic.
+					info.SetDamage( MAX( info.GetDamage(), 1000000.0f ) );
 				}
 
 				pEnt->TakeDamage( info );

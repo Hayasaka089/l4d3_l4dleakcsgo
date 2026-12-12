@@ -14,6 +14,7 @@
 #else
 #include "terrorplayer.h"
 #include "weapon_csbase.h"
+#include "terror/SIWIManager/siwi_manager.h"
 #endif
 
 #include "terror/weapons/terrormeleeweapon.h"
@@ -4818,6 +4819,22 @@ protected:
 			CSWeaponID id = (CSWeaponID)event->GetInt( "weaponid" );
 			if ( id == WEAPON_NONE )
 			{
+				// SIWI has its own classname identity; its weapons intentionally have no retail ID.
+				// weapon_fire carries the alias without the weapon_ prefix.
+				const char *alias = event->GetString( "weapon" );
+				char classname[MAX_WEAPON_STRING];
+				if ( alias && Q_strlen( alias ) < sizeof( classname ) - 7 )
+				{
+					Q_snprintf( classname, sizeof( classname ), "weapon_%s", alias );
+					if ( SIWI_IsValidName( classname ) )
+					{
+						if ( SIWI_IsRegistered( classname ) )
+							return;
+						for ( int i = 0; i < SIWI_TYPE_COUNT; ++i )
+							if ( !Q_strcmp( classname, SIWI_GetNativeClassname( (SIWIType_t)i ) ) )
+								return;
+					}
+				}
 				Assert( false );
 				DevMsg( "weapon_fire message for %s is missing weapon ID!\n", event->GetString( "weapon" ) );
 				return;

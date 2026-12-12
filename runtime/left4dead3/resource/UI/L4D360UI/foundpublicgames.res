@@ -651,7 +651,7 @@
 		DisabledTextInsetX		"2"
 		FocusTextInsetX			"2"
 		OpenTextInsetX			"2"
-		"navRight"				"BtnJoinSelected"
+		"navRight"				"BtnAdvancedFilters"
 		"navUp"					"DrpCreateGame"
 		"navDown"				"GplGames"
 	}

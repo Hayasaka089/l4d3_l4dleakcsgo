@@ -1,0 +1,59 @@
+// Mapper definitions reconstructed from FuncVehicle.cpp datadesc.
+@SolidClass base(Targetname, Parentname) = func_vehicle : "Driveable brush vehicle (local -X is forward)"
+[
+    target(target_destination) : "Initial path_track"
+    speed(float) : "Maximum speed" : 165
+    length(float) : "Length" : 0
+    width(float) : "Width" : 0
+    height(float) : "Height" : 0
+    startspeed(float) : "Initial speed" : 0
+    sounds(integer) : "Engine sound set (1-6)" : 3
+    volume(float) : "Sound volume (0-10)" : 10
+    bank(float) : "Bank angle" : 0
+    acceleration(integer) : "Acceleration (1-10)" : 5
+    dmg(float) : "Crush damage" : 150
+    physicsmode(choices) : "Movement mode" : 0 =
+    [
+        0 : "GoldSrc brush movement"
+        1 : "VPhysics"
+    ]
+    mass(float) : "VPhysics mass (kg)" : 1200
+    spawnflags(flags) =
+    [
+        1 : "No pitch" : 0
+        2 : "No player control" : 0
+        4 : "Forward only" : 0
+        8 : "Passable" : 0
+        16 : "Block driver weapons" : 0
+        32 : "Allow incapacitated driver" : 0
+    ]
+    input StartForward(void) : "Start forward"
+    input Stop(void) : "Stop"
+    input Toggle(void) : "Toggle movement"
+    input Reverse(void) : "Reverse"
+    input SetSpeed(float) : "Set normalized speed"
+    input SetSpeedReal(float) : "Set speed in units per second"
+    input Lock(void) : "Lock controls"
+    input Unlock(void) : "Unlock controls"
+    input Reset(void) : "Reset to spawn"
+    input SetPhysicsMode(integer) : "Switch movement mode"
+    output OnStart(void) : "Movement starts"
+    output OnStop(void) : "Movement stops"
+    output OnDriverEnter(void) : "Driver enters"
+    output OnDriverExit(void) : "Driver exits"
+    output OnBlocked(void) : "Movement blocked"
+    output OnSpeedChanged(float) : "Speed changed"
+    output OnPhysicsModeChanged(integer) : "Movement mode changed"
+    output OnCollision(void) : "Collision"
+    output OnImpactSpeed(float) : "Impact speed"
+    output OnFall(void) : "Vehicle becomes airborne"
+    output OnLand(void) : "Vehicle lands"
+    output OnFallDuration(float) : "Duration of fall"
+    output OnEnterWater(void) : "Enters water"
+    output OnExitWater(void) : "Exits water"
+    output OnReset(void) : "Vehicle reset"
+]
+@SolidClass base(Targetname) = func_vehiclecontrols : "Brush volume defining the driver's controls"
+[
+    target(target_destination) : "Target func_vehicle"
+]

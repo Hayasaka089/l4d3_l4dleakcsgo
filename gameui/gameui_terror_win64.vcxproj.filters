@@ -203,6 +203,12 @@
     <ClInclude Include="l4d360ui\vaddonassociation.h">
       <Filter>L4D360UI</Filter>
     </ClInclude>
+    <ClInclude Include="l4d360ui\vgreenflustories.h">
+      <Filter>L4D360UI</Filter>
+    </ClInclude>
+    <ClInclude Include="l4d360ui\vdemos.h">
+      <Filter>L4D360UI</Filter>
+    </ClInclude>
     <ClInclude Include="l4d360ui\vaddons.h">
       <Filter>L4D360UI</Filter>
     </ClInclude>
@@ -500,6 +506,12 @@
       <Filter>L4D360UI</Filter>
     </ClCompile>
     <ClCompile Include="l4d360ui\vaddonassociation.cpp">
+      <Filter>L4D360UI</Filter>
+    </ClCompile>
+    <ClCompile Include="l4d360ui\vgreenflustories.cpp">
+      <Filter>L4D360UI</Filter>
+    </ClCompile>
+    <ClCompile Include="l4d360ui\vdemos.cpp">
       <Filter>L4D360UI</Filter>
     </ClCompile>
     <ClCompile Include="l4d360ui\vaddons.cpp">

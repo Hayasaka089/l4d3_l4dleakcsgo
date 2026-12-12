@@ -176,6 +176,7 @@ void CNetSupportImpl::GetClientInfo( ClientInfo_t *pClientInfo )
 	pClientInfo->m_nSignonState = rcs.m_nSignonState;
 	pClientInfo->m_nSocket = rcs.m_Socket;
 	pClientInfo->m_pNetChannel = rcs.m_NetChannel;
+	pClientInfo->m_bSteamP2PRetryExhausted = rcs.m_bSteamP2PRetryExhausted;
 #endif
 
 	// Compute number of human players on the server

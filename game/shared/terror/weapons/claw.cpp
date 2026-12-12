@@ -28,7 +28,7 @@
 	#include "doors.h"
 	#include "basepropdoor.h"
 
-	ConVar ZombieAttackMovementPenalty( "z_attack_movement_penalty", "0.5" );	
+	ConVar ZombieAttackMovementPenalty( "z_attack_movement_penalty", "0.5", FCVAR_RELEASE );
 
 #endif // CLIENT_DLL
 

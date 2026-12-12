@@ -1,0 +1,119 @@
+// Add this FGD to Hammer, or use the supplied left4dead3_destruction.fgd bundle.
+@SolidClass base(Targetname, Parentname) = func_destructible : "Pared o pieza con destruccion localizada y colapso estructural"
+[
+    structuralgroup(string) : "Edificio / grupo estructural" : "building"
+    cellid(integer) : "ID antiguo (dejar 0 para cortes dinamicos)" : 0
+    structuralmaterial(choices) : "Material de construccion" : "concrete" =
+    [
+        "concrete" : "Concreto"
+        "brick" : "Ladrillo"
+        "wood" : "Madera y astillas"
+        "metal" : "Metal y placas"
+        "glass" : "Vidrio fragil"
+        "plaster" : "Plaster / yeso"
+    ]
+    hardness(float) : "Dureza 0 a 1000 (100 normal)" : 100 : "0 muy fragil, 25 debil, 100 normal, 300 reforzado, 1000 muy duro. Escala la resistencia del material si resistance es 0."
+    resistance(float) : "Resistencia directa 0 a 10000" : 0 : "0 usa material y dureza. 1 a 10000 fija el dano necesario para abrir un corte localizado; no es la vida total del edificio."
+    minimumdamage(float) : "Dano minimo por impacto" : 0
+    crackstart(float) : "Porcentaje de dano antes de mostrar grietas (0 desactiva)" : 20 : "De 1 a 95. Las grietas no cambian la colision hasta que se alcanza la resistencia."
+    crackscale(float) : "Tamano de las grietas (0.25 a 4)" : 1
+    breakmode(choices) : "Tipo de rotura" : -1 =
+    [
+        -1 : "Automatico por material"
+        0 : "Huecos localizados"
+        1 : "Romper el panel completo al alcanzar resistencia"
+    ]
+    fracturephysics(choices) : "Fisica de escombros y colapso" : 1 =
+    [
+        0 : "Sin escombros fisicos"
+        1 : "Fragmentar y simular cada trozo"
+        2 : "Conservar la seccion sin apoyo al caer"
+    ]
+    fragmentsize(float) : "Tamano de escombro 0.25 a 4" : 1 : "0.5 fino, 1 normal, 2 grande. Madera se divide siguiendo su eje largo; metal conserva placas mayores."
+    fragmentcount(integer) : "Objetivo de fragmentos fisicos por corte (0 automatico)" : 0 : "De 1 a 32. Respeta la geometria valida y el presupuesto de fisica. Una seccion que cae entera sigue siendo un solo cuerpo."
+    woodgrain(choices) : "Direccion de la veta de madera" : -1 =
+    [
+        -1 : "Automatica segun la forma"
+        0 : "Eje X local"
+        1 : "Eje Y local"
+        2 : "Eje Z local"
+    ]
+    density(float) : "Densidad kg/m3 (0 automatica)" : 0
+    mass(float) : "Masa total kg (0 automatica)" : 0
+    interiormaterial(material) : "Textura del corte (vacio usa el brush)" : ""
+    exteriormaterial(material) : "Textura exterior tras romperse (vacio conserva Hammer)" : ""
+    surfaceprop(string) : "Propiedad fisica / sonido (vacio automatico)" : ""
+    cutradius(float) : "Radio base del corte" : 16
+    blastscale(float) : "Multiplicador explosiones (-1 material)" : -1
+    bulletscale(float) : "Multiplicador balas (-1 material)" : -1
+    meleescale(float) : "Multiplicador golpes (-1 material)" : -1
+    impactscale(float) : "Multiplicador impactos fisicos (-1 material)" : -1
+    impactminmass(float) : "Masa minima del objeto que golpea (kg)" : 20
+    impactminspeed(float) : "Velocidad minima contra la superficie" : 100 : "Unidades Source por segundo. Solo cuenta la velocidad normal al choque."
+    impactradius(float) : "Radio de corte por choque (0 segun energia)" : 0
+    impactcooldown(float) : "Pausa entre choques en esta pieza (segundos)" : 0.25
+    tankscale(float) : "Multiplicador de punetazo del Tank (0 desactiva)" : 1 : "En Terror. Se combina con meleescale y requiere la casilla Golpes."
+    tankradius(float) : "Radio base del golpe del Tank (0 usa el del brush)" : 64
+    firescale(float) : "Multiplicador fuego (-1 material)" : -1
+    damagesources(flags) : "Fuentes de dano" =
+    [
+        1 : "Explosiones" : 1
+        2 : "Balas" : 1
+        4 : "Golpes" : 1
+        8 : "Impactos fisicos" : 1
+        16 : "Fuego" : 1
+    ]
+    supportmass(float) : "Carga estructural maxima kg (0 sin limite)" : 0
+    collapsedelay(float) : "Aviso antes de caida (segundos)" : 0.65
+    debrislifetime(float) : "Duracion del escombro (0 permanente)" : 60
+    debrisspawnwindow(float) : "Tiempo maximo para soltar restos (0.05 a 1 s)" : 0.4 : "Si el presupuesto de cuerpos se llena, el hueco queda abierto y los trozos pendientes se descartan."
+    burndamage(float) : "Dano por segundo al quemarse" : 12
+    burntime(float) : "Duracion base de un foco en esta pieza" : 50 : "De 8 a 240. La llama erosiona cerca del frente. Al terminar, las zonas intactas permanecen."
+    burninterval(float) : "Pausa entre cortes de combustion (0 automatica)" : 0
+    burnspread(float) : "Alcance maximo de propagacion (0 desactiva)" : 84
+    burnerosion(float) : "Radio adicional de erosion al carbonizarse" : 40
+    burnweakening(float) : "Fraccion de carga perdida por carbonizacion (0 a 0.95)" : 0.65 : "Se aplica si se definio supportmass."
+    waterextinguishes(boolean) : "El agua impide prender y apaga la pieza" : 1
+    rainresponse(float) : "Respuesta del fuego a la lluvia (0 a 2)" : 1 : "0 ignora la lluvia. La lluvia real humedece solo los focos sin techo."
+    navpass(boolean) : "Abrir temporalmente para generar NAV" : 0
+    input Enable(void) : "Activar dano"
+    input Disable(void) : "Desactivar dano"
+    input ApplyDamage(float) : "Aplicar dano"
+    input Fracture(void) : "Fracturar con dano equivalente a resistencia"
+    input Detach(void) : "Desprender pieza"
+    input Collapse(void) : "Colapsar pieza"
+    input Ignite(void) : "Prender fuego si el material admite fuego"
+    input IgniteAt(vector) : "Prender el punto del brush mas cercano a la coordenada de mundo"
+    input Extinguish(void) : "Apagar fuego"
+    output OnDamaged(void) : "Recibe dano"
+    output OnCracked(void) : "Aparece una grieta en esta zona"
+    output OnWeakened(void) : "Pierde apoyo estructural"
+    output OnFractured(void) : "Se abre un corte"
+    output OnDetached(void) : "Se desprende"
+    output OnCollapsed(void) : "Cae por colapso"
+    output OnIgnited(void) : "Empieza a arder"
+    output OnExtinguished(void) : "Se apaga"
+    output OnBurned(void) : "El fuego consume la pieza"
+]
+@PointClass base(Targetname) color(80 180 255) sphere(radius) = info_destructible_anchor : "Anclaje al terreno de un edificio"
+[
+    structuralgroup(string) : "Edificio / grupo estructural" : "building"
+    radius(float) : "Radio del anclaje" : 24
+    input Enable(void) : "Activar apoyo"
+    input Disable(void) : "Retirar apoyo"
+]
+@PointClass base(Targetname) = logic_destruction : "Controlador estructural del edificio"
+[
+    structuralgroup(string) : "Edificio / grupo estructural" : "building"
+    input Enable(void) : "Activar evaluacion"
+    input Disable(void) : "Desactivar evaluacion"
+    input Collapse(void) : "Colapsar el grupo completo"
+]
+@PointClass base(Targetname, Angles) color(255 130 40) sphere(radius) = env_destruction_impulse : "Impacto estructural de prueba"
+[
+    structuralgroup(string) : "Grupo (vacio todos)" : ""
+    radius(float) : "Radio" : 96
+    energy(float) : "Dano" : 200
+    direction(vector) : "Direccion de expulsion (0 0 0 automatica)" : "0 0 0"
+    input Explode(void) : "Aplicar impacto"
+]

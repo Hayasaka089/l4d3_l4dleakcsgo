@@ -2166,7 +2166,10 @@ void Leaderboard::AddLeaderboardEntry( LeaderboardEntry_t *pEntry )
 	}
 
 	data.m_steamIDUser = pEntry->m_steamIDUser;
-	Q_strncpy( data.m_szName, steamapicontext->SteamFriends()->GetFriendPersonaName( data.m_steamIDUser ), MAX_PLAYER_NAME_LENGTH );
+	CSteamID steamID( data.m_steamIDUser );
+	const char *persona = steamapicontext && steamapicontext->SteamFriends() && steamID.IsValid() && steamID.BIndividualAccount()
+		? steamapicontext->SteamFriends()->GetFriendPersonaName( steamID ) : "";
+	Q_strncpy( data.m_szName, persona ? persona : "", MAX_PLAYER_NAME_LENGTH );
 
 	data.m_bLocalPlayer = false;
 

@@ -1,4 +1,4 @@
-﻿#ifndef L4D2_WORKSHOP_MANAGER_H
+#ifndef L4D2_WORKSHOP_MANAGER_H
 #define L4D2_WORKSHOP_MANAGER_H
 #ifdef _WIN32
 #pragma once

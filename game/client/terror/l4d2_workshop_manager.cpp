@@ -1,4 +1,4 @@
-﻿#include "cbase.h"
+#include "cbase.h"
 #include "cdll_client_int.h"
 #include "l4d2_workshop_manager.h"
 #include "l4d2_addon_paths.h"
@@ -36,7 +36,7 @@ bool CL4D2WorkshopManager::RegisterAddonDirectory()
 	if ( !g_pFullFileSystem )
 		return false;
 
-	char registered[MAX_PATH];
+	char registered[MAX_PATH] = {};
 	g_pFullFileSystem->GetSearchPath( L4D2_ADDON_PATH_ID, false, registered, sizeof( registered ) );
 	if ( registered[0] )
 		return true;

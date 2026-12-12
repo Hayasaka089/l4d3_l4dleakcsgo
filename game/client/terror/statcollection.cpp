@@ -343,7 +343,7 @@ bool CStatCollection::GetGameStat( statEntry_t &stat, StatType type )
 			}
 			else
 			{
-				pDifficulty = GetDifficultyDisplayString( GetDifficulty() );
+				pDifficulty = GetDifficultyDisplayString( GetSelectedDifficulty() );
 			}
 
 			if ( pDifficulty )

@@ -15,6 +15,7 @@
 #include "smoke_trail.h"
 #include "effects/inferno.h"
 #include "terrorplayer.h"
+#include "terrorgamerules.h"
 #endif
 
 // NOTE: This has to be the last file included!
@@ -71,6 +72,8 @@ bool C_MolotovProjectile::Simulate( void )
 
 //--------------------------------------------------------------------------------------------------------
 #define MOLOTOV_MODEL "models/w_models/weapons/w_eq_molotov.mdl"
+
+static ConVar molotov_direct_impact_damage( "molotov_direct_impact_damage", "0", FCVAR_RELEASE, "Damage to a survivor directly struck by a thrown molotov; zero preserves normal bouncing.", true, 0.0f, true, 10000.0f );
 
 
 LINK_ENTITY_TO_CLASS( molotov_projectile, CMolotovProjectile );
@@ -173,6 +176,30 @@ void CMolotovProjectile::BounceTouch( CBaseEntity *other )
 	}
 
 	const trace_t &hitTrace = GetTouchTrace();
+	CTerrorPlayer *victim = ToTerrorPlayer( other );
+	if ( molotov_direct_impact_damage.GetFloat() > 0.0f && victim && victim->IsAlive() &&
+		victim->IsOnASurvivorTeam() && hitTrace.m_pEnt == victim && IsASurvivorTeam( GetTeamNumber() ) )
+	{
+		// Consume the bottle once; impact uses the normal player damage/death path.
+		SetTouch( NULL );
+		SetThink( NULL );
+		CTakeDamageInfo info( this, GetThrower(), molotov_direct_impact_damage.GetFloat(), DMG_CLUB );
+		info.SetDamagePosition( hitTrace.endpos );
+		info.ScaleDamage( victim->GetFriendlyFireScale( info ) );
+		if ( info.GetDamage() > 0.0f )
+		{
+			victim->SetLastHitGroup( HITGROUP_GENERIC );
+			victim->TakeDamage( info );
+		}
+		Detonate();
+		// Detonate can return early on sky traces; never leave an inert bottle.
+		if ( !IsMarkedForDeletion() )
+		{
+			StopSound( "Molotov.Loop" );
+			UTIL_Remove( this );
+		}
+		return;
+	}
 	if ( hitTrace.m_pEnt && hitTrace.m_pEnt->MyCombatCharacterPointer() )
 	{
 		// don't break if we hit an actor - wait until we hit the environment
@@ -258,7 +285,13 @@ void CMolotovProjectile::Detonate( void )
 		// hit an object or player - find the world normal they are standing on and use it
 		// find the ground and surface normal
 		trace_t tr;
-		UTIL_TraceLine( GetAbsOrigin() + Vector( 0, 0, 10 ), GetAbsOrigin() + Vector( 0, 0, -999999.9f ), MASK_SOLID, this, COLLISION_GROUP_NONE, &tr );
+		if ( molotov_direct_impact_damage.GetFloat() > 0.0f && hitTrace.m_pEnt && hitTrace.m_pEnt->IsPlayer() )
+		{
+			CTraceFilterSkipTwoEntities filter( this, hitTrace.m_pEnt, COLLISION_GROUP_NONE );
+			UTIL_TraceLine( GetAbsOrigin() + Vector( 0, 0, 10 ), GetAbsOrigin() + Vector( 0, 0, -999999.9f ), MASK_SOLID, &filter, &tr );
+		}
+		else
+			UTIL_TraceLine( GetAbsOrigin() + Vector( 0, 0, 10 ), GetAbsOrigin() + Vector( 0, 0, -999999.9f ), MASK_SOLID, this, COLLISION_GROUP_NONE, &tr );
 
 		if ( tr.surface.flags & SURF_SKY )
 		{
@@ -276,6 +309,9 @@ void CMolotovProjectile::Detonate( void )
 	}
 	
 	CInferno *inferno = (CInferno *)CBaseEntity::Create( "inferno", burnPos, QAngle( 0, 0, 0 ), GetThrower() );
+	if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() )
+		inferno->ChangeTeam( GetTeamNumber() ); // Retain the launch faction for persistent fire damage.
+	inferno->SetMolotovSource( true );
 	Vector vBurnDir = m_vInitialVelocity;
 	vBurnDir.NormalizeInPlace();
 	vBurnDir *= GetAbsVelocity().Length();

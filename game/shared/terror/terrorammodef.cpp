@@ -15,26 +15,26 @@
 #include "tier0/memdbgon.h"
 
 //--------------------------------------------------------------------------------------------------------
-ConVar ammo_pistol_max( "ammo_pistol_max", "-2", FCVAR_REPLICATED );
-ConVar ammo_assaultrifle_max( "ammo_assaultrifle_max", "360", FCVAR_REPLICATED );
-ConVar ammo_huntingrifle_max( "ammo_huntingrifle_max", "150", FCVAR_REPLICATED );
-ConVar ammo_sniperrifle_max( "ammo_sniperrifle_max", "180", FCVAR_REPLICATED );
-ConVar ammo_minigun_max( "ammo_minigun_max", "800", FCVAR_REPLICATED );
-ConVar ammo_smg_max( "ammo_smg_max", "650", FCVAR_REPLICATED );
+ConVar ammo_pistol_max( "ammo_pistol_max", "-2", FCVAR_REPLICATED | FCVAR_RELEASE );
+ConVar ammo_assaultrifle_max( "ammo_assaultrifle_max", "360", FCVAR_REPLICATED | FCVAR_RELEASE );
+ConVar ammo_huntingrifle_max( "ammo_huntingrifle_max", "150", FCVAR_REPLICATED | FCVAR_RELEASE );
+ConVar ammo_sniperrifle_max( "ammo_sniperrifle_max", "180", FCVAR_REPLICATED | FCVAR_RELEASE );
+ConVar ammo_minigun_max( "ammo_minigun_max", "800", FCVAR_REPLICATED | FCVAR_RELEASE );
+ConVar ammo_smg_max( "ammo_smg_max", "650", FCVAR_REPLICATED | FCVAR_RELEASE );
 // L4D2 retail 2020-09-24: pump/chrome reserve ammo.
-ConVar ammo_shotgun_max( "ammo_shotgun_max", "72", FCVAR_REPLICATED );
-ConVar ammo_autoshotgun_max( "ammo_autoshotgun_max", "90", FCVAR_REPLICATED );
-ConVar ammo_pipebomb_max( "ammo_pipebomb_max", "1", FCVAR_REPLICATED );
-ConVar ammo_molotov_max( "ammo_molotov_max", "1", FCVAR_REPLICATED );
-ConVar ammo_vomitjar_max( "ammo_vomitjar_max", "1", FCVAR_REPLICATED );
-ConVar ammo_painpills_max( "ammo_painpills_max", "1", FCVAR_REPLICATED );
-ConVar ammo_firstaid_max( "ammo_firstaid_max", "-1", FCVAR_REPLICATED );
-ConVar ammo_turret_max( "ammo_turret_max", "300", FCVAR_REPLICATED );
-ConVar ammo_grenadelauncher_max( "ammo_grenadelauncher_max", "30", FCVAR_REPLICATED );
-ConVar ammo_ammo_pack_max( "ammo_ammo_pack_max", "1", FCVAR_REPLICATED );
-ConVar ammo_adrenaline_max( "ammo_adrenaline_max", "1", FCVAR_REPLICATED );
-ConVar ammo_chainsaw_max( "ammo_chainsaw_max", "20", FCVAR_REPLICATED );
-ConVar ammo_m60_max( "ammo_m60_max", "0", FCVAR_REPLICATED );
+ConVar ammo_shotgun_max( "ammo_shotgun_max", "72", FCVAR_REPLICATED | FCVAR_RELEASE );
+ConVar ammo_autoshotgun_max( "ammo_autoshotgun_max", "90", FCVAR_REPLICATED | FCVAR_RELEASE );
+ConVar ammo_pipebomb_max( "ammo_pipebomb_max", "1", FCVAR_REPLICATED | FCVAR_RELEASE );
+ConVar ammo_molotov_max( "ammo_molotov_max", "1", FCVAR_REPLICATED | FCVAR_RELEASE );
+ConVar ammo_vomitjar_max( "ammo_vomitjar_max", "1", FCVAR_REPLICATED | FCVAR_RELEASE );
+ConVar ammo_painpills_max( "ammo_painpills_max", "1", FCVAR_REPLICATED | FCVAR_RELEASE );
+ConVar ammo_firstaid_max( "ammo_firstaid_max", "-1", FCVAR_REPLICATED | FCVAR_RELEASE );
+ConVar ammo_turret_max( "ammo_turret_max", "300", FCVAR_REPLICATED | FCVAR_RELEASE );
+ConVar ammo_grenadelauncher_max( "ammo_grenadelauncher_max", "30", FCVAR_REPLICATED | FCVAR_RELEASE );
+ConVar ammo_ammo_pack_max( "ammo_ammo_pack_max", "1", FCVAR_REPLICATED | FCVAR_RELEASE );
+ConVar ammo_adrenaline_max( "ammo_adrenaline_max", "1", FCVAR_REPLICATED | FCVAR_RELEASE );
+ConVar ammo_chainsaw_max( "ammo_chainsaw_max", "20", FCVAR_REPLICATED | FCVAR_RELEASE );
+ConVar ammo_m60_max( "ammo_m60_max", "0", FCVAR_REPLICATED | FCVAR_RELEASE );
 
 //--------------------------------------------------------------------------------------------------------
 static CAmmoDef ammoDef;

@@ -6,6 +6,13 @@
 
 #include "cbase.h"
 #include "base_playeranimstate.h"
+#ifdef TERROR
+#ifdef CLIENT_DLL
+#include "terror/c_FuncVehicle.h"
+#else
+#include "terror/FuncVehicle.h"
+#endif
+#endif
 #include "tier0/vprof.h"
 #include "animation.h"
 #include "studio.h"
@@ -1282,6 +1289,18 @@ const QAngle& CBasePlayerAnimState::GetRenderAngles()
 
 void CBasePlayerAnimState::GetOuterAbsVelocity( Vector& vel ) const
 {
+#ifdef TERROR
+	if ( GetOuter()->GetMoveType() == MOVETYPE_NONE )
+	{
+#ifdef CLIENT_DLL
+		C_FuncVehicle *vehicle = dynamic_cast<C_FuncVehicle *>( GetOuter()->GetMoveParent() );
+#else
+		CFuncVehicle *vehicle = dynamic_cast<CFuncVehicle *>( GetOuter()->GetMoveParent() );
+#endif
+		if ( CBasePlayer *player = dynamic_cast<CBasePlayer *>( GetOuter() ) ) 
+			if ( vehicle && vehicle->IsDriver( player ) ) { vel.Init(); return; }
+	}
+#endif
 #if defined( CLIENT_DLL )
 	GetOuter()->EstimateAbsVelocity( vel );
 #else

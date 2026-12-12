@@ -83,6 +83,7 @@ protected:
 
 	bool m_bOnlyActiveUser;
 	bool m_bExpandUp;
+	bool m_bExpandUpConfigured;
 	bool m_bUsingWideAtOpen;
 	bool m_bStandalonePositioning;
 	bool m_bDirectCommandTarget;

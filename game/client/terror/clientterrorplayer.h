@@ -97,6 +97,13 @@ public:
 	virtual void FireEvent( const Vector& origin, const QAngle& angles, int event, const char *options );
 	virtual bool CreateMove( float flInputSampleTime, CUserCmd *pCmd );
 	virtual int DrawModel( int flags, const RenderableInstance_t &instance );
+	virtual bool SetupBones( matrix3x4_t *pBoneToWorldOut, int nMaxBones, int boneMask, float currentTime );
+	bool UsesAnimatedFirstPersonActionView();
+	bool ShouldDrawFirstPersonBody();
+	virtual IClientModelRenderable *GetClientModelRenderable();
+	void UpdateSurvivorFallPose();
+	float GetSurvivorFallRecoveryBlend() const;
+	void BlendSurvivorFallPose( CStudioHdr *hdr, int boneMask );
 	virtual bool OnInternalDrawModel( ClientModelRenderInfo_t *pInfo );
 	virtual void BuildTransformations( CStudioHdr *pStudioHdr, Vector *pos, Quaternion q[], const matrix3x4_t &cameraTransform, int boneMask, CBoneBitList &boneComputed );
 	virtual void OnNewParticleEffect( const char *pszParticleName, CNewParticleEffect *pNewParticleEffect );
@@ -249,7 +256,7 @@ public:
 		const Vector origin,
 		const QAngle &angles,
 		CSWeaponID weaponID,
-		int additionalSeed );
+		int additionalSeed, const class CTerrorWeaponInfo *scriptInfo = NULL );
 	virtual void KickBack(
 		float up_base,
 		float lateral_base,
@@ -337,7 +344,7 @@ public:
 	bool IsGettingUp( void ) const;
 	bool HasSurvivorFallBody() const { return m_hSurvivorFallBody.Get() != NULL; }
 	bool ShouldDrawSurvivorFallBody() const;
-	bool GetSurvivorFallCamera( Vector &origin, QAngle &angles ) const;
+	bool GetSurvivorFallCamera( Vector &origin, QAngle &angles, bool firstPerson ) const;
 	KnockdownReasonType GetKnockdownReason( void ) const
 	{
 		return m_knockdownReason;
@@ -610,6 +617,14 @@ public:
 
 	CNetworkVar( EHANDLE, m_hBuildableButtonUseEnt );
 	EHANDLE m_hSurvivorFallBody;
+	CUtlVector< matrix3x4_t > m_SurvivorFallPose;
+	Vector m_vecSurvivorFallPoseOrigin;
+	float m_flSurvivorFallPoseTime;
+	float m_flSurvivorFallRecoveryStart;
+	int m_iSurvivorFallPoseModel;
+	bool m_bHadSurvivorFallPose;
+	bool m_bFirstPersonBodyDraw;
+	bool m_bFirstPersonActionBodyDraw;
 
 	int		m_prevNetGestureActivity[GESTURE_SLOT_COUNT];
 	int		m_prevNetGestureSequence[GESTURE_SLOT_COUNT]; // Hayasaka890
@@ -655,10 +670,9 @@ public:
 
 	float GetIdealViewDistance( void ) const;
 
-	virtual bool IsInThirdPersonView( void ) const
-	{
-		return m_currentViewDistance != 0.0f || GetViewEntity() != NULL;
-	}
+	virtual bool IsInThirdPersonView( void ) const;
+	bool IsInForcedShoulderView( void ) const;
+	bool IsUsingCinematicCamera() const;
 
 	int GetYardLineNumber( vgui::Panel *pPanel );
 	int GetYardLineAlpha( vgui::Panel *pPanel );
@@ -1011,6 +1025,7 @@ private:
 	CNetworkVector( m_hangStandPos );						// where we'll be if we get pulled up from the ledge
 	CNetworkVector( m_hangNormal );							// surface normal that we're hanging against
 
+	float m_flShoulderClearance;
 	float m_currentViewDistance;							// 3rd-person-like distance from normal eyepos when hanging from a ledge etc
 	float m_observerViewOffset;
 	EHANDLE m_observerViewOffsetPlayer;

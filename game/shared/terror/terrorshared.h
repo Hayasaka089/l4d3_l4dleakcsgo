@@ -8,9 +8,13 @@
 #include "cs_shareddefs.h"
 #include "cs_weapon_parse.h"
 
+class Vector;
+
 #define TEAM_SURVIVOR	2
 #define TEAM_ZOMBIE		3
 #define TEAM_L4D1_SURVIVOR		4
+#define TEAM_SURVIVOR1 TEAM_SURVIVOR
+#define TEAM_SURVIVOR2 5
 
 #define CONTENTS_SURVIVOR	CONTENTS_TEAM1
 #define CONTENTS_ZOMBIE		CONTENTS_TEAM2
@@ -46,11 +50,15 @@ enum DifficultyType
 	DIFFICULTY_NORMAL,
 	DIFFICULTY_HARD,
 	DIFFICULTY_IMPOSSIBLE,
+	DIFFICULTY_APOCALYPSE,
 	DIFFICULTY_MAX
 };
 
 
+// Stock AI tables continue to use the Expert baseline on Apocalypse.
 DifficultyType GetDifficulty( void );
+DifficultyType GetSelectedDifficulty( void );
+inline bool IsApocalypseDifficulty() { return GetSelectedDifficulty() == DIFFICULTY_APOCALYPSE; }
 const char *GetDifficultyString( DifficultyType difficulty );
 const char *GetDifficultyDisplayString( DifficultyType difficulty );
 
@@ -164,6 +172,7 @@ enum ZombieClassType
 	ZOMBIE_CHARGER,	// HEY!!! Add your new special infected ABOVE the charger, or you'll be left out of some iterative operations!
 	ZOMBIE_WITCH,			
 	ZOMBIE_TANK,
+	ZOMBIE_SIWI, // Generic registered SIWI player class; NOT a retail special table index.
 	
 	NUM_ZOMBIE_CLASSES
 };
@@ -186,6 +195,7 @@ extern const char *UncommonGenderToString( const gender_t &gender );
 #define MAX_RIOT_CONTROL_ITEMS			1
 
 extern bool IsASurvivorTeam( int iTeam );
+extern bool AreOpposingSurvivorTeams( int firstTeam, int secondTeam );
 
 //--------------------------------------------------------------------------------------------------------
 
@@ -733,5 +743,40 @@ struct SEndGameVoteStats
 	int m_votesNo[2];
 	int m_voteFinished[2];
 };
+
+// Static map-authored terrain profiles. These overlay surfaceproperties and
+// must never mutate shared surfacedata_t entries.
+enum DynamicSurfaceType_t
+{
+	DYNAMIC_SURFACE_NORMAL = 0,
+	DYNAMIC_SURFACE_SNOW,
+	DYNAMIC_SURFACE_SAND,
+	DYNAMIC_SURFACE_MUD,
+	DYNAMIC_SURFACE_GRAVEL
+};
+
+struct DynamicSurfaceSample_t
+{
+	DynamicSurfaceType_t m_nType;
+	const char *m_pszSurfaceName;
+	float m_flSurfaceDepth;       // Source units (inches)
+	float m_flSurfaceWetness;     // 0..1, static profile value for now
+	float m_flSurfaceCompaction;  // 0..1, dynamic trail state will extend this later
+	float m_flFrictionScale;
+	float m_flSpeedScale;
+	float m_flJumpScale;
+	float m_flRecoveryTime;
+	float m_flFootstepVolumeScale;
+	int m_nSoundSurfaceProps;     // -1 keeps the base surface's footstep sounds
+};
+
+// Loads scripts/dynamic_surfaces/default.txt and the current map's optional
+// scripts/dynamic_surfaces/<map>.txt on both client and server. Movement
+// values assume identical packaged files; config CRC negotiation is not added yet.
+void DynamicSurface_InitMapConfig();
+
+// Pure lookup: surfaceProps plus contact position resolve to the same profile
+// on client/server. Returns false when no profile or zone applies.
+bool DynamicSurface_GetSample( int surfaceProps, const Vector &position, DynamicSurfaceSample_t &sample );
 
 #endif // TERRORSHARED_H

@@ -427,6 +427,7 @@ void CMatchExtTerror::Initialize()
 	// Parse built-in missions
 	//
 #ifndef _DEMO
+	ParseMissionFromFile( "missions/campaign20.txt", true);
 	ParseMissionFromFile( "missions/campaign1.txt", true );
 	ParseMissionFromFile( "missions/campaign2.txt", true );
 	ParseMissionFromFile( "missions/campaign3.txt", true );
@@ -478,6 +479,10 @@ void CMatchExtTerror::Initialize()
 
 	// Make game mode copies
 	MakeGameModeCopy( "coop", "realism" );
+	// SvS has independent game rules, but every campaign chapter is available
+	// for testing. Explicit SvS chapter lists remain supported for custom maps.
+	if ( m_pKeyValues->FindKey( "GameModes/survivorsvssurvivors" ) )
+		MakeGameModeCopy( "coop", "survivorsvssurvivors" );
 	for ( KeyValues *pMode = m_pKeyValues->FindKey( "GameModes" )->GetFirstTrueSubKey(); pMode; pMode = pMode->GetNextTrueSubKey() )
 	{
 		// If the game mode has a different base, then we need to make a copy
@@ -489,7 +494,7 @@ void CMatchExtTerror::Initialize()
 		}
 
 		// Create "teamversus", "teamscavenge", "team..." game modes for all 8-player modes
-		if ( pMode->GetInt( "maxplayers" ) > 4 && !StringHasPrefix( szMode, "team" ) )
+		if ( pMode->GetInt( "maxplayers" ) > 4 && !StringHasPrefix( szMode, "team" ) && Q_stricmp( szMode, "survivorsvssurvivors" ) )
 		{
 			CFmtStr sTeamModeName( "team%s", szMode );
 			MakeGameModeCopy( szMode, sTeamModeName );

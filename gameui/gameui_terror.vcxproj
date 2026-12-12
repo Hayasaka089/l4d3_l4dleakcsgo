@@ -535,6 +535,8 @@ exit 1
     <ClInclude Include="l4d360ui\vachievements.h" />
     <ClInclude Include="l4d360ui\vaddonassociation.h" />
     <ClInclude Include="l4d360ui\vaddons.h" />
+    <ClInclude Include="l4d360ui\vdemos.h" />
+    <ClInclude Include="l4d360ui\vgreenflustories.h" />
     <ClInclude Include="l4d360ui\vattractscreen.h" />
     <ClInclude Include="l4d360ui\vaudio.h" />
     <ClInclude Include="l4d360ui\vaudiovideo.h" />
@@ -635,6 +637,8 @@ exit 1
     <ClCompile Include="l4d360ui\uiavatarimage.cpp" />
     <ClCompile Include="l4d360ui\vaddonassociation.cpp" />
     <ClCompile Include="l4d360ui\vaddons.cpp" />
+    <ClCompile Include="l4d360ui\vdemos.cpp" />
+    <ClCompile Include="l4d360ui\vgreenflustories.cpp" />
     <ClCompile Include="l4d360ui\vcloud.cpp" />
     <ClCompile Include="l4d360ui\vcustomcampaigns.cpp" />
     <ClCompile Include="l4d360ui\vdownloadcampaign.cpp" />

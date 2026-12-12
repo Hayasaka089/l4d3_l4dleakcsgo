@@ -85,6 +85,15 @@
 			"menuhint"			"#L4D360UI_MainMenu_CoOp_Tip"
 		}
 		
+		"mode" [$WIN32]
+		{
+			"id" "BtnSurvivorsVsSurvivors"
+			"name" "#L4D360UI_ModeCaps_SURVIVORSVSSURVIVORS"
+			"image" "vgui/menu_mode_versus"
+			"command" "FlmSurvivorsVsSurvivorsFlyout"
+			"menutitle" "#L4D360UI_MainMenu_SurvivorsVsSurvivors"
+			"menuhint" "#L4D360UI_MainMenu_SurvivorsVsSurvivors_Tip"
+		}
 		"mode" [!$X360GUEST]
 		{
 			"id"				"BtnPlayChallenge"
@@ -121,6 +130,8 @@
 			"menuhintdisabled"	"#L4D360UI_MainMenu_DemoVersion"	[$DEMO]
 			"enabled"			"0"									[$DEMO]
 		}
+
+
 
 		"mode" [!$X360GUEST]
 		{
@@ -462,6 +473,18 @@
 		"zpos"					"3"
 		"InitialFocus"			"BtnQuickMatch"
 		"ResourceFile"			"resource/UI/L4D360UI/VersusFlyout.res"
+	}
+
+	"FlmSurvivorsVsSurvivorsFlyout"
+	{
+		"ControlName" "FlyoutMenu"
+		"fieldName" "FlmSurvivorsVsSurvivorsFlyout"
+		"visible" "0"
+		"wide" "0"
+		"tall" "0"
+		"zpos" "3"
+		"InitialFocus" "BtnQuickMatch"
+		"ResourceFile" "resource/UI/L4D360UI/SurvivorsVsSurvivorsFlyout.res"
 	}
 
 	"FlmRealismVersusFlyout"

@@ -25,6 +25,7 @@ GenericConfirmation::Data_t::Data_t() :
 	pMessageTextW( NULL ),
 	bOkButtonEnabled( false ),
 	pfnOkCallback( NULL ),
+	pOkButtonText( NULL ),
 	bCancelButtonEnabled( false ),
 	pfnCancelCallback( NULL ),
 	bCheckBoxEnabled( false ),
@@ -323,6 +324,7 @@ void GenericConfirmation::LoadLayout()
 		pCancelButton = dynamic_cast< vgui::Button* >( FindChildByName( "BtnCancel" ) );
 		if ( pOkButton )
 		{
+			pOkButton->SetText( m_data.pOkButtonText ? m_data.pOkButtonText : "#L4D360UI_Ok" );
 			pOkButton->GetSize( buttonWide, buttonTall );
 		}
 		else if ( pCancelButton )

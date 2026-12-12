@@ -62,6 +62,7 @@ public:
 
 	static CLightEnvironmentDynamic *FindForMap( string_t name );
 	void ApplyPreset( string_t angles, string_t light, const char *bakedLight = NULL, CBaseEntity *activator = NULL );
+	bool SetLight( const char *value );
 	bool SetBakedLight( const char *value, CBaseEntity *activator = NULL );
 	void ResetBakedLight( CBaseEntity *activator = NULL );
 	void ResetPreset( bool useBakedSun = false, CBaseEntity *activator = NULL );

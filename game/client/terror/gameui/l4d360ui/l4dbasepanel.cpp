@@ -1462,8 +1462,8 @@ void CL4DBasePanel::OnLevelLoadingStarted( char const *levelName, bool bShowProg
 
 void CL4DBasePanel::OnEngineLevelLoadingSession( KeyValues *pEvent )
 {
-	// We must keep the default loading poster because it will be replaced by
-	// the real campaign loading poster shortly
+	// Keep the campaign poster visible while the engine hands off to the
+	// background loading window; the real map load will refresh it later.
 	float flProgress = 0.0f;
 	if ( LoadingProgress *pLoadingProgress = static_cast<LoadingProgress*>( GetWindow( WT_LOADINGPROGRESS ) ) )
 	{
@@ -1476,6 +1476,24 @@ void CL4DBasePanel::OnEngineLevelLoadingSession( KeyValues *pEvent )
 	// Pop up a fake bkgnd poster
 	if ( LoadingProgress *pLoadingProgress = static_cast<LoadingProgress*>( OpenWindow( WT_LOADINGPROGRESSBKGND, NULL ) ) )
 	{
+		// The engine-session handoff happens before OnLevelLoadingStarted. Rebuild
+		// the campaign poster from the joined lobby settings instead of falling
+		// back to LoadingPosterDefault while the remote listen server is connecting.
+		if ( IMatchSession *pSession = g_pMatchFramework->GetMatchSession() )
+		{
+			if ( KeyValues *pSettings = pSession->GetSessionSettings() )
+			{
+				KeyValues *pMissionInfo = NULL;
+				KeyValues *pChapterInfo = g_pIMatchExtL4D->GetMapInfo( pSettings, &pMissionInfo );
+				if ( pMissionInfo && pChapterInfo )
+				{
+					const char *pPlayerNames[NUM_LOADING_CHARACTERS] = { NULL, NULL, NULL, NULL };
+					pLoadingProgress->SetPosterData( pMissionInfo, pChapterInfo, pPlayerNames, 0xFF,
+						pSettings->GetString( "Game/mode", "coop" ) );
+				}
+			}
+		}
+
 		pLoadingProgress->SetLoadingType( LoadingProgress::LT_POSTER );
 		pLoadingProgress->SetProgress( flProgress );
 	}

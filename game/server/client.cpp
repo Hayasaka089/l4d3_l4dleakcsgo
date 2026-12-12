@@ -862,9 +862,15 @@ CON_COMMAND_F( explodevector, "Kills a player applying an explosive force. Usage
 // TERROR: buddha is a ConVar, and lives in player.cpp.  This enables easy reverting, etc.
 
 #define TALK_INTERVAL 0.66 // min time between say commands from a client
+
+#if defined( TERROR )
+#define CHAT_COMMAND_FLAGS FCVAR_GAMEDLL_FOR_REMOTE_CLIENTS
+#else
+#define CHAT_COMMAND_FLAGS 0
+#endif
 //------------------------------------------------------------------------------
 //------------------------------------------------------------------------------
-CON_COMMAND( say, "Display player message" )
+CON_COMMAND_F( say, "Display player message", CHAT_COMMAND_FLAGS )
 {
 	CBasePlayer *pPlayer = ToBasePlayer( UTIL_GetCommandClient() ); 
 	if ( pPlayer )
@@ -884,7 +890,7 @@ CON_COMMAND( say, "Display player message" )
 
 //------------------------------------------------------------------------------
 //------------------------------------------------------------------------------
-CON_COMMAND( say_team, "Display player message to team" )
+CON_COMMAND_F( say_team, "Display player message to team", CHAT_COMMAND_FLAGS )
 {
 	CBasePlayer *pPlayer = ToBasePlayer( UTIL_GetCommandClient() ); 
 	if (pPlayer)

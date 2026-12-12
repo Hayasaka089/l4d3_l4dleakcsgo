@@ -81,7 +81,7 @@ ConVar ZombieGunRange( "z_gun_range", "75", FCVAR_CHEAT | FCVAR_REPLICATED );
 ConVar ZombieGunDamage( "z_gun_damage", "10", FCVAR_CHEAT | FCVAR_REPLICATED );	
 ConVar ZombieGunStunDuration( "z_gun_stun_duration", "1.25", FCVAR_CHEAT | FCVAR_REPLICATED );	
 ConVar ZombieGunSurvivorFriendPush("z_gun_survivor_friend_push", "1", FCVAR_CHEAT | FCVAR_REPLICATED, "Allow survivors to push survivors with a right click." );
-ConVar SurvivorUpgradeReloadDuration( "survivor_upgrade_reload_duration", "0.5", FCVAR_REPLICATED, "Upgraded survivors reload in this fraction of the base time.", true, 0.1f, true, 1.0f );
+ConVar SurvivorUpgradeReloadDuration( "survivor_upgrade_reload_duration", "0.5", FCVAR_REPLICATED | FCVAR_RELEASE, "Upgraded survivors reload in this fraction of the base time.", true, 0.1f, true, 1.0f );
 ConVar ZombieKnockOffDeath( "z_zombie_knockoff_death", "0", FCVAR_CHEAT | FCVAR_REPLICATED, "Knocking off a pouncing zombie instantly kills them." );
 #ifdef GAME_DLL
 ConVar survivor_allow_stomp( "survivor_allow_stomp", "0", FCVAR_REPLICATED | FCVAR_RELEASE, "Enable contextual stomps on common infected." );
@@ -514,7 +514,9 @@ bool CTerrorWeapon::CanDeployFor( CTerrorPlayer *player )
 		return false;
 	}
 
-	if ( player->GetMoveType() == MOVETYPE_LADDER )
+	extern ConVar survivor_can_use_weapons_in_ladder;
+	if ( player->GetMoveType() == MOVETYPE_LADDER &&
+		( !player->IsOnASurvivorTeam() || !survivor_can_use_weapons_in_ladder.GetBool() ) )
 	{
 		return false;
 	}
@@ -1032,10 +1034,193 @@ void CTerrorWeapon::CheckQueuedReload( void )
 }
 
 //--------------------------------------------------------------------------------------------------------
+// Native profiles reuse the activity mappings in the retail weapons; identity remains SIWI.
+struct SIWIActivityPair { Activity from, to; };
+template <size_t N>
+static Activity SIWI_MapActivity( const SIWIActivityPair (&table)[N], Activity from, Activity fallback )
+{
+    for ( size_t i = 0; i < N; ++i )
+        if ( table[i].from == from ) return table[i].to;
+    return fallback;
+}
+static const SIWIActivityPair s_siwi_baserifle_vm[] = {
+    { ACT_VM_PRIMARYATTACK, ACT_VM_PRIMARYATTACK_LAYER },
+};
+static const SIWIActivityPair s_siwi_painpills_vm[] = {
+    { ACT_VM_IDLE, ACT_VM_IDLE_PAINPILLS },
+    { ACT_VM_DEPLOY, ACT_VM_DEPLOY_PAINPILLS },
+    { ACT_VM_DEPLOY_PAINPILLS, ACT_VM_DEPLOY_PAINPILLS_LAYER },
+    { ACT_VM_MELEE, ACT_VM_MELEE_PAINPILLS },
+    { ACT_VM_MELEE_PAINPILLS, ACT_VM_MELEE_PAINPILLS_LAYER },
+    { ACT_VM_PRIMARYATTACK, ACT_VM_USE_PAINPILLS },
+    { ACT_VM_USE_PAINPILLS, ACT_VM_USE_PAINPILLS_LAYER },
+    { ACT_VM_HELPINGHAND_EXTEND, ACT_VM_HELPINGHAND_EXTEND_PAINPILLS },
+    { ACT_VM_HELPINGHAND_EXTEND_PAINPILLS, ACT_VM_HELPINGHAND_EXTEND_PAINPILLS_LAYER },
+    { ACT_VM_HELPINGHAND_LOOP, ACT_VM_HELPINGHAND_LOOP_PAINPILLS },
+    { ACT_VM_HELPINGHAND_LOOP_PAINPILLS, ACT_VM_HELPINGHAND_LOOP_PAINPILLS_LAYER },
+    { ACT_VM_HELPINGHAND_RETRACT, ACT_VM_HELPINGHAND_RETRACT_PAINPILLS },
+    { ACT_VM_HELPINGHAND_RETRACT_PAINPILLS, ACT_VM_HELPINGHAND_RETRACT_PAINPILLS_LAYER },
+    { ACT_VM_ITEMPICKUP_EXTEND, ACT_VM_ITEMPICKUP_EXTEND_PAINPILLS },
+    { ACT_VM_ITEMPICKUP_EXTEND_PAINPILLS, ACT_VM_ITEMPICKUP_EXTEND_PAINPILLS_LAYER },
+    { ACT_VM_ITEMPICKUP_LOOP, ACT_VM_ITEMPICKUP_LOOP_PAINPILLS },
+    { ACT_VM_ITEMPICKUP_LOOP_PAINPILLS, ACT_VM_ITEMPICKUP_LOOP_PAINPILLS_LAYER },
+    { ACT_VM_ITEMPICKUP_RETRACT, ACT_VM_ITEMPICKUP_RETRACT_PAINPILLS },
+    { ACT_VM_ITEMPICKUP_RETRACT_PAINPILLS, ACT_VM_ITEMPICKUP_RETRACT_PAINPILLS_LAYER },
+};
+static const SIWIActivityPair s_siwi_pipebomb_vm[] = {
+    { ACT_VM_IDLE, ACT_VM_IDLE_PIPEBOMB },
+    { ACT_VM_DEPLOY, ACT_VM_DEPLOY_PIPEBOMB },
+    { ACT_VM_DEPLOY_PIPEBOMB, ACT_VM_DEPLOY_PIPEBOMB_LAYER },
+    { ACT_VM_PULLPIN, ACT_VM_PULLPIN_PIPEBOMB },
+    { ACT_VM_PULLPIN_PIPEBOMB, ACT_VM_PULLPIN_PIPEBOMB_LAYER },
+    { ACT_VM_THROW, ACT_VM_THROW_PIPEBOMB },
+    { ACT_VM_THROW_PIPEBOMB, ACT_VM_THROW_PIPEBOMB_LAYER },
+    { ACT_VM_MELEE, ACT_VM_MELEE_PIPEBOMB },
+    { ACT_VM_MELEE_PIPEBOMB, ACT_VM_MELEE_PIPEBOMB_LAYER },
+    { ACT_VM_HELPINGHAND_EXTEND, ACT_VM_HELPINGHAND_EXTEND_PIPEBOMB },
+    { ACT_VM_HELPINGHAND_EXTEND_PIPEBOMB, ACT_VM_HELPINGHAND_EXTEND_PIPEBOMB_LAYER },
+    { ACT_VM_HELPINGHAND_LOOP, ACT_VM_HELPINGHAND_LOOP_PIPEBOMB },
+    { ACT_VM_HELPINGHAND_LOOP_PIPEBOMB, ACT_VM_HELPINGHAND_LOOP_PIPEBOMB_LAYER },
+    { ACT_VM_HELPINGHAND_RETRACT, ACT_VM_HELPINGHAND_RETRACT_PIPEBOMB },
+    { ACT_VM_HELPINGHAND_RETRACT_PIPEBOMB, ACT_VM_HELPINGHAND_RETRACT_PIPEBOMB_LAYER },
+    { ACT_VM_ITEMPICKUP_EXTEND, ACT_VM_ITEMPICKUP_EXTEND_PIPEBOMB },
+    { ACT_VM_ITEMPICKUP_EXTEND_PIPEBOMB, ACT_VM_ITEMPICKUP_EXTEND_PIPEBOMB_LAYER },
+    { ACT_VM_ITEMPICKUP_LOOP, ACT_VM_ITEMPICKUP_LOOP_PIPEBOMB },
+    { ACT_VM_ITEMPICKUP_LOOP_PIPEBOMB, ACT_VM_ITEMPICKUP_LOOP_PIPEBOMB_LAYER },
+    { ACT_VM_ITEMPICKUP_RETRACT, ACT_VM_ITEMPICKUP_RETRACT_PIPEBOMB },
+    { ACT_VM_ITEMPICKUP_RETRACT_PIPEBOMB, ACT_VM_ITEMPICKUP_RETRACT_PIPEBOMB_LAYER },
+};
+static const SIWIActivityPair s_siwi_molotov_vm[] = {
+    { ACT_VM_IDLE, ACT_VM_IDLE_MOLOTOV },
+    { ACT_VM_DEPLOY, ACT_VM_DEPLOY_MOLOTOV },
+    { ACT_VM_DEPLOY_MOLOTOV, ACT_VM_DEPLOY_MOLOTOV_LAYER },
+    { ACT_VM_PULLPIN, ACT_VM_PULLPIN_MOLOTOV },
+    { ACT_VM_PULLPIN_MOLOTOV, ACT_VM_PULLPIN_MOLOTOV_LAYER },
+    { ACT_VM_THROW, ACT_VM_THROW_MOLOTOV },
+    { ACT_VM_THROW_MOLOTOV, ACT_VM_THROW_MOLOTOV_LAYER },
+    { ACT_VM_MELEE, ACT_VM_MELEE_MOLOTOV },
+    { ACT_VM_MELEE_MOLOTOV, ACT_VM_MELEE_MOLOTOV_LAYER },
+    { ACT_VM_HELPINGHAND_EXTEND, ACT_VM_HELPINGHAND_EXTEND_MOLOTOV },
+    { ACT_VM_HELPINGHAND_EXTEND_MOLOTOV, ACT_VM_HELPINGHAND_EXTEND_MOLOTOV_LAYER },
+    { ACT_VM_HELPINGHAND_LOOP, ACT_VM_HELPINGHAND_LOOP_MOLOTOV },
+    { ACT_VM_HELPINGHAND_LOOP_MOLOTOV, ACT_VM_HELPINGHAND_LOOP_MOLOTOV_LAYER },
+    { ACT_VM_HELPINGHAND_RETRACT, ACT_VM_HELPINGHAND_RETRACT_MOLOTOV },
+    { ACT_VM_HELPINGHAND_RETRACT_MOLOTOV, ACT_VM_HELPINGHAND_RETRACT_MOLOTOV_LAYER },
+    { ACT_VM_ITEMPICKUP_EXTEND, ACT_VM_ITEMPICKUP_EXTEND_MOLOTOV },
+    { ACT_VM_ITEMPICKUP_EXTEND_MOLOTOV, ACT_VM_ITEMPICKUP_EXTEND_MOLOTOV_LAYER },
+    { ACT_VM_ITEMPICKUP_LOOP, ACT_VM_ITEMPICKUP_LOOP_MOLOTOV },
+    { ACT_VM_ITEMPICKUP_LOOP_MOLOTOV, ACT_VM_ITEMPICKUP_LOOP_MOLOTOV_LAYER },
+    { ACT_VM_ITEMPICKUP_RETRACT, ACT_VM_ITEMPICKUP_RETRACT_MOLOTOV },
+    { ACT_VM_ITEMPICKUP_RETRACT_MOLOTOV, ACT_VM_ITEMPICKUP_RETRACT_MOLOTOV_LAYER },
+};
+static const SIWIActivityPair s_siwi_baserifle_main[] = {
+    { ACT_IDLE, ACT_IDLE_RIFLE },
+    { ACT_CROUCHIDLE, ACT_CROUCHIDLE_RIFLE },
+    { ACT_RUN_CROUCH, ACT_RUN_CROUCH_RIFLE },
+    { ACT_WALK, ACT_WALK_RIFLE },
+    { ACT_RUN, ACT_RUN_RIFLE },
+    { ACT_IDLE_INJURED, ACT_IDLE_INJURED_RIFLE },
+    { ACT_WALK_INJURED, ACT_WALK_INJURED_RIFLE },
+    { ACT_RUN_INJURED, ACT_RUN_INJURED_RIFLE },
+    { ACT_IDLE_CALM, ACT_IDLE_CALM_RIFLE },
+    { ACT_WALK_CALM, ACT_WALK_CALM_RIFLE },
+    { ACT_RUN_CALM, ACT_RUN_CALM_RIFLE },
+    { ACT_JUMP, ACT_JUMP_RIFLE },
+};
+static const SIWIActivityPair s_siwi_painpills_main[] = {
+    { ACT_IDLE, ACT_IDLE_GREN },
+    { ACT_CROUCHIDLE, ACT_CROUCHIDLE_GREN },
+    { ACT_RUN_CROUCH, ACT_RUN_CROUCH_GREN },
+    { ACT_WALK, ACT_WALK_GREN },
+    { ACT_RUN, ACT_RUN_GREN },
+    { ACT_IDLE_INJURED, ACT_IDLE_INJURED_GREN },
+    { ACT_WALK_INJURED, ACT_WALK_INJURED_GREN },
+    { ACT_RUN_INJURED, ACT_RUN_INJURED_GREN },
+    { ACT_IDLE_CALM, ACT_IDLE_GREN },
+    { ACT_WALK_CALM, ACT_WALK_GREN },
+    { ACT_RUN_CALM, ACT_RUN_GREN },
+    { ACT_JUMP, ACT_JUMP_ITEM },
+};
+
+const SIWIInfo_t *CTerrorWeapon::GetSIWIAnimationInfo() const
+{
+    if ( !GetSIWIScriptName() ||
+         !GetWpnData().bParsedScript )
+        return NULL;
+    return &GetTerrorWeaponData().m_SIWI;
+}
+
+const char *CTerrorWeapon::GetSIWIAnimationProfile() const
+{
+    const SIWIInfo_t *info = GetSIWIAnimationInfo();
+    if ( !info ) return "";
+    if ( info->animationProfile[0] ) return info->animationProfile;
+    switch ( GetWeaponType() )
+    {
+    case WEAPONTYPE_HEALING: return "painpills";
+    case WEAPONTYPE_GRENADE: return "pipebomb";
+    case WEAPONTYPE_CLAW: return "generic";
+    default: return "rifle";
+    }
+}
+
+Activity CTerrorWeapon::ResolveSIWIAnimation( const char *group, const char *key, Activity fallback ) const
+{
+    const SIWIInfo_t *info = GetSIWIAnimationInfo();
+    return info ? (Activity)info->ResolveAnimation( group, key, fallback ) : fallback;
+}
+
 Activity CTerrorWeapon::WeaponTranslateMainActivity( Activity actDesired )
 {
-	return ActivityOverride( actDesired, NULL );
+    Activity result = ActivityOverride( actDesired, NULL );
+    const SIWIInfo_t *info = GetSIWIAnimationInfo();
+    if ( !info ) return result;
+    const char *profile = GetSIWIAnimationProfile();
+    if ( !Q_stricmp( profile, "rifle" ) )
+        result = SIWI_MapActivity( s_siwi_baserifle_main, actDesired, result );
+    else if ( !Q_stricmp( profile, "painpills" ) )
+        result = SIWI_MapActivity( s_siwi_painpills_main, actDesired, result );
+    return (Activity)info->TranslateAnimation( "Player", actDesired, result );
 }
+
+Activity CTerrorWeapon::GetWeaponFireActivity( PlayerAnimEvent_t event, Activity mainActivity )
+{
+    Activity result = BaseClass::GetWeaponFireActivity( event, mainActivity );
+    if ( !GetSIWIAnimationInfo() ) return result;
+    switch ( event )
+    {
+    case PLAYERANIMEVENT_MELEE_SWEEP:
+    case PLAYERANIMEVENT_MELEE_SHOVE:
+    case PLAYERANIMEVENT_MELEE_STRAIGHT:
+    case PLAYERANIMEVENT_MELEE_STOMP:
+        return ResolveSIWIAnimation( "Gesture", mainActivity == ACT_IDLE ? "ShoveIdle" : "ShoveMoving", result );
+    default:
+        break;
+    }
+    const char *profile = GetSIWIAnimationProfile();
+    if ( GetWeaponType() == WEAPONTYPE_CLAW )
+        result = ACT_TERROR_ATTACK;
+    else if ( !Q_stricmp( profile, "painpills" ) )
+        result = ACT_TERROR_USE_PILLS;
+    else if ( !Q_stricmp( profile, "pipebomb" ) || !Q_stricmp( profile, "molotov" ) )
+        result = ACT_INVALID;
+    result = ResolveSIWIAnimation( "Gesture", "Fire", result );
+    return ResolveSIWIAnimation( "Gesture", mainActivity == ACT_IDLE ? "FireIdle" : "FireMoving", result );
+}
+
+Activity CTerrorWeapon::GetWeaponReloadActivity( PlayerAnimEvent_t event, Activity mainActivity )
+{
+    Activity result = BaseClass::GetWeaponReloadActivity( event, mainActivity );
+    if ( GetSIWIAnimationInfo() && !Q_stricmp( GetSIWIAnimationProfile(), "rifle" ) )
+        result = ACT_RELOAD_M4;
+    return ResolveSIWIAnimation( "Gesture", "Reload", result );
+}
+
+Activity CTerrorWeapon::GetWeaponDeployActivity( PlayerAnimEvent_t event, Activity mainActivity )
+{
+    return ResolveSIWIAnimation( "Gesture", "Deploy", BaseClass::GetWeaponDeployActivity( event, mainActivity ) );
+}
+
 
 //-----------------------------------------------------------------------------
 Activity CTerrorWeapon::CalcViewmodelLayerActivity( Activity vmActivity ) const
@@ -1120,6 +1305,27 @@ Activity CTerrorWeapon::CalcViewmodelLayerActivity( Activity vmActivity ) const
 //--------------------------------------------------------------------------------------------------------
 Activity CTerrorWeapon::TranslateViewmodelActivity( Activity vmActivity ) const
 {
+    if ( const SIWIInfo_t *info = GetSIWIAnimationInfo() )
+    {
+        const int custom = info->TranslateAnimation( "Viewmodel", vmActivity, ACT_INVALID );
+        if ( custom != ACT_INVALID )
+            return (Activity)custom;
+
+        const char *profile = GetSIWIAnimationProfile();
+        Activity mapped = ACT_INVALID;
+        if ( !Q_stricmp( profile, "rifle" ) )
+            mapped = SIWI_MapActivity( s_siwi_baserifle_vm, vmActivity, ACT_INVALID );
+        else if ( !Q_stricmp( profile, "painpills" ) )
+            mapped = SIWI_MapActivity( s_siwi_painpills_vm, vmActivity, ACT_INVALID );
+        else if ( !Q_stricmp( profile, "pipebomb" ) )
+            mapped = SIWI_MapActivity( s_siwi_pipebomb_vm, vmActivity, ACT_INVALID );
+        else if ( !Q_stricmp( profile, "molotov" ) )
+            mapped = SIWI_MapActivity( s_siwi_molotov_vm, vmActivity, ACT_INVALID );
+        else if ( !Q_stricmp( profile, "generic" ) )
+            return vmActivity;
+        if ( mapped != ACT_INVALID )
+            return mapped;
+    }
 	switch ( vmActivity )
 	{
 	case ACT_VM_CANCEL:
@@ -2232,6 +2438,16 @@ bool CTerrorWeapon::ShouldDrawPickup( void )
 //--------------------------------------------------------------------------------------------------------
 const char *CTerrorWeapon::GetViewModel( int viewmodelindex /* = 0  */ ) const
 {
+#ifdef CLIENT_DLL
+	// The server already precached the actual SIWI script's model and sends its index.
+	// A client without that script must not replace it with the native family's model.
+	if ( GetSIWIScriptName() && m_iViewModelIndex > 0 )
+	{
+		const model_t *model = modelinfo->GetModel( m_iViewModelIndex );
+		if ( model )
+			return modelinfo->GetModelName( model );
+	}
+#endif
 	CTerrorPlayer *player = GetPlayerOwner();
 
 	if ( player && player->IsOnASurvivorTeam() )
@@ -2523,6 +2739,7 @@ CTerrorWeaponInfo::CTerrorWeaponInfo()
 	m_horizontalPunch = 0.5f;
 	m_horizontalPunchDirChance = 10.0f;
 	m_iRecoilSeed = 0;
+	m_iMagazineCount = -1;
 	for ( int mode = 0; mode < 2; ++mode )
 	{
 		m_fRecoilAngle[mode] = 0.0f;
@@ -2624,12 +2841,15 @@ CTerrorWeaponInfo::~CTerrorWeaponInfo()
 void CTerrorWeaponInfo::Parse( KeyValues *pKeyValuesData, const char *szWeaponName )
 {
 	BaseClass::Parse( pKeyValuesData, szWeaponName );
+	m_SIWI.Parse( pKeyValuesData->FindKey( "SIWI" ) );
+	m_SIWI.fullAuto = pKeyValuesData->GetBool( "FullAuto", true );
 
 	m_verticalPunch				= pKeyValuesData->GetFloat( "VerticalPunch", m_verticalPunch );
 	m_horizontalPunch			= pKeyValuesData->GetFloat( "HorizontalPunch", m_horizontalPunch );
 	m_horizontalPunchDirChance	= pKeyValuesData->GetFloat( "HorizontalPunchDirChance", m_horizontalPunchDirChance );
 
 	// Historical CS:GO recoil script keys; legacy L4D2 weapons retain their authored kick.
+	m_iMagazineCount = clamp( pKeyValuesData->GetInt( "MagazineCount", -1 ), -1, 30 );
 	m_iRecoilSeed = pKeyValuesData->GetInt( "RecoilSeed", 0 );
 	if ( !m_iRecoilSeed )
 		m_iRecoilSeed = CRC32_ProcessSingleBuffer( szWeaponName, Q_strlen( szWeaponName ) ) & 0xFFFF;
@@ -2680,7 +2900,7 @@ void CTerrorWeaponInfo::Parse( KeyValues *pKeyValuesData, const char *szWeaponNa
 	Q_strncpy( m_dualViewModel, pKeyValuesData->GetString( "viewmodel_dual" ), sizeof( m_dualViewModel ) );
 	V_strncpy( m_dualPlayerModel, pKeyValuesData->GetString( "playermodel_dual" ), sizeof( m_dualPlayerModel ) );
 	V_strncpy( m_addonAttachmentName, pKeyValuesData->GetString( "AddonAttachment" ), sizeof( m_addonAttachmentName ) );
-	V_strncpy( m_worldModel, pKeyValuesData->GetString( "worldmodel" ), sizeof( m_addonAttachmentName ) );
+	V_strncpy( m_worldModel, pKeyValuesData->GetString( "worldmodel" ), sizeof( m_worldModel ) );
 
 	RemoveViewmodels();
 

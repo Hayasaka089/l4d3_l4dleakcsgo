@@ -29,6 +29,8 @@
 #include "vachievements.h"
 #include "vaddonassociation.h"
 #include "vaddons.h"
+#include "vdemos.h"
+#include "vgreenflustories.h"
 #include "vattractscreen.h"
 #include "vaudio.h"
 #include "vaudiovideo.h"
@@ -68,6 +70,8 @@
 #include "vscriptedmodes.h"
 #include "vleaderboard.h"
 #include "gameconsole.h"
+#include "vgui/iinput.h"
+#include "vgui/ipanel.h"
 #include "vgui/isystem.h"
 #include "vgui/isurface.h"
 #include "vgui/ilocalize.h"
@@ -81,6 +85,7 @@
 #endif
 #include "tier0/icommandline.h"
 #include "fmtstr.h"
+#include "vstdlib/ikeyvaluessystem.h"
 #include "smartptr.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -159,7 +164,7 @@ CL4DBasePanel::CL4DBasePanel(): BaseClass(0, "CL4DBasePanel"),
 		}
 
 		// Left 4 Dead 2 PreOrder DLC AppId Ownership = BAT
-		if ( steamapicontext->SteamApps()->BIsSubscribedApp( 565 ) )
+		if ( steamapicontext->SteamApps() && steamapicontext->SteamApps()->BIsSubscribedApp( 565 ) )
 		{
 			iDLCmask |= ( 1 << L4D2_DLC_NUMBER_BAT );
 		}
@@ -168,6 +173,13 @@ CL4DBasePanel::CL4DBasePanel(): BaseClass(0, "CL4DBasePanel"),
 	}
 
 #endif
+
+	if ( IsPC() )
+	{
+		// On PC no console storage attachment occurs before resources load.
+		KeyValuesSystem()->SetKeyValuesExpressionSymbol( "X360SPLITSCREEN", false );
+		UpdateDlcExpressionSymbols();
+	}
 
 	MakePopup( false );
 
@@ -453,6 +465,22 @@ CL4DFrame* CL4DBasePanel::OpenWindow(const WINDOW_TYPE & wt, CL4DFrame * caller,
 
 		case WT_MAINMENU:
 			m_Frames[wt] = new MainMenu(this, "MainMenu");
+			break;
+
+		case WT_ADVANCEDMULTIPLAYER:
+			m_Frames[wt] = new AdvancedMultiplayer( this, "AdvanceMultiplayer" );
+			break;
+
+		case WT_DEMOS:
+			m_Frames[wt] = new Demos( this, "Demos" );
+			break;
+
+		case WT_GREENFLUSTORIES:
+            m_Frames[wt] = new GreenFluStoriesDialog( this, "GreenFluStories" );
+            break;
+
+        case WT_VISUALFILTERS:
+			m_Frames[wt] = new VisualFilters( this, "VisualFilters" );
 			break;
 
 		case WT_MULTIPLAYER:
@@ -1074,6 +1102,16 @@ void CL4DBasePanel::OnGameUIHidden()
 // 	}
 
 	SetVisible(false);
+
+	const VPANEL capture = vgui::input()->GetMouseCapture();
+	if ( capture && ( capture == GetVPanel() || vgui::ipanel()->HasParent( capture, GetVPanel() ) ) )
+		vgui::input()->SetMouseCapture( 0 );
+
+	const VPANEL modal = vgui::input()->GetAppModalSurface();
+	if ( modal && ( modal == GetVPanel() || vgui::ipanel()->HasParent( modal, GetVPanel() ) ) )
+		vgui::input()->ReleaseAppModalSurface();
+
+	vgui::surface()->CalculateMouseVisible();
 	
 	// Notify the options dialog that game UI is closing
 	if ( m_hOptionsDialog.Get() )
@@ -1539,6 +1577,14 @@ void CL4DBasePanel::OnLevelLoadingFinished( KeyValues *kvEvent )
 
 	m_LevelLoading = false;
 
+	if ( !bError && engine->IsInGame() && !GameUI().IsInBackgroundLevel() )
+	{
+		CloseAllWindows( CLOSE_POLICY_EVEN_MSGS );
+		GameUI().AllowEngineHideGameUI();
+		GameUI().HideGameUI();
+		return;
+	}
+
 	CL4DFrame *pFrame = CL4DBasePanel::GetSingleton().GetWindow( WT_GENERICCONFIRMATION );
 	if ( !pFrame )
 	{
@@ -1596,10 +1642,10 @@ void CMatchSessionCreationAsyncOperation::Abort()
 {
 	m_eState = AOS_ABORTING;
 	
-	Assert( g_pMatchFramework->GetMatchSession() );
+	// Steam may still be joining, before a local IMatchSession exists.
 	g_pMatchFramework->CloseSession();
 
-	CL4DBasePanel::GetSingleton().CloseAllWindows();
+	CL4DBasePanel::GetSingleton().CloseAllWindows( CL4DBasePanel::CLOSE_POLICY_EVEN_MSGS );
 	CL4DBasePanel::GetSingleton().OpenFrontScreen();
 }
 
@@ -1632,7 +1678,9 @@ void CL4DBasePanel::OnEvent( KeyValues *pEvent )
 				wtGameLobby = WT_GAMESETTINGS;
 			}
 
-			// We have created a session
+			// The wait screen is a message-priority window and survives the default policy.
+			if ( CL4DFrame *pWaitScreen = GetWindow( WT_GENERICWAITSCREEN ) )
+				pWaitScreen->Close();
 			CloseAllWindows();
 
 			// Special case when we are creating a public session after empty search
@@ -1739,8 +1787,8 @@ void CL4DBasePanel::OnEvent( KeyValues *pEvent )
 
 			int eDefaultFlags = CLOSE_POLICY_EVEN_MSGS | CLOSE_POLICY_KEEP_BKGND;
 			WaitText_t arrWaits[] = {
-				{ "creating",	"#Matchmaking_creating",	eDefaultFlags },
-				{ "joining",	"#Matchmaking_joining",		eDefaultFlags },
+				{ "creating",	"#L4D360UI_WaitScreen_CreatingLobby",	IsPC() ? -1 : eDefaultFlags },
+				{ "joining",	"#L4D360UI_WaitScreen_JoiningParty",	IsPC() ? -1 : eDefaultFlags },
 				{ "searching",	"#Matchmaking_searching",	eDefaultFlags },
 			};
 

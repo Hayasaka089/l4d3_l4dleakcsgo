@@ -274,7 +274,7 @@
 		"visible"				"0"			[$X360SPLITSCREEN]
 		"enabled"				"1"
 		"navUp"					"DrpDifficulty"
-		"navDown"				"BtnStartGame"
+		"navDown"				"BtnAdvancedSettings"
 		
 		//button and label
 		"BtnDropButton"
@@ -327,7 +327,7 @@
 		"fieldName"				"IconForwardArrow"
 		"xpos"					"c-265"		[$WIN32]
 		"xpos"					"c-275"		[$X360]	
-		"ypos"					"195"		[$WIN32]	
+		"ypos"					"215"		[$WIN32]	
 		"ypos"					"215"		[$X360]		
 		"wide"					"15"		[$WIN32]	       
 		"wide"					"20"		[$X360]	    
@@ -342,7 +342,7 @@
 		"scaleImage"			"1"
 		"?condition?survival"
 		{
-			"ypos"				"175"		[$WIN32]
+			"ypos"				"195"		[$WIN32]
 			"ypos"				"190"		[$X360]
 		}
 	}
@@ -351,7 +351,7 @@
 		"ControlName"			"L4D360HybridButton"
 		"fieldName"				"BtnStartGame"
 		"xpos"					"c-250"		
-		"ypos"					"195"		[$WIN32]	
+		"ypos"					"215"		[$WIN32]	
 		"ypos"					"215"		[$X360]
 		"zpos"					"0"
 		"wide"					"220"
@@ -363,7 +363,7 @@
 		"enabled"				"1"
 		"tabPosition"			"1"
 		"wrap"					"1"
-		"navUp"					"DrpCharacter"
+		"navUp"					"BtnAdvancedSettings"
 		"navDown"				"DrpMission"	[$X360]
 		"navDown"				"BtnCancel"		[$WIN32]
 		"labelText"				"#L4D360UI_StartGame"
@@ -377,7 +377,7 @@
 		OpenTextInsetX			"2"
 		"?condition?survival"
 		{
-			"ypos"				"175"		[$WIN32]
+			"ypos"				"195"		[$WIN32]
 			"ypos"				"190"		[$X360]
 		}
 	}
@@ -387,7 +387,7 @@
 		"ControlName"			"ImagePanel"
 		"fieldName"				"IconBackArrow"
 		"xpos"					"c-265"		
-		"ypos"					"215"
+		"ypos"					"235"
 		"wide"					"15"
 		"tall"					"15"
 		"scaleImage"			"1"
@@ -399,7 +399,7 @@
 		"scaleImage"			"1"
 		"?condition?survival"
 		{
-			"ypos"				"195"
+			"ypos"				"215"
 		}
 	}
 	"BtnCancel"	[$WIN32]
@@ -407,7 +407,7 @@
 		"ControlName"			"L4D360HybridButton"
 		"fieldName"				"BtnCancel"
 		"xpos"					"c-250"		
-		"ypos"					"215"		
+		"ypos"					"235"		
 		"zpos"					"0"
 		"wide"					"220"
 		"tall"					"15"
@@ -429,7 +429,7 @@
 		OpenTextInsetX			"2"
 		"?condition?survival"
 		{
-			"ypos"				"195"
+			"ypos"				"215"
 		}
 	}
 
@@ -438,15 +438,17 @@
 		"ControlName" "L4D360HybridButton"
 		"fieldName" "BtnAdvancedSettings"
 		"xpos" "c-250"
-		"ypos" "238"
-		"wide" "220"
+		"ypos" "195"
+		"wide" "290"
 		"tall" "15"
 		"labelText" "#L4D360UI_LobbyAdvanced_Title"
-		"style" "MainMenuSmallButton"
+		"style" "DefaultButton"
 		"command" "AdvancedSettings"
-		"navUp" "BtnCancel"
-		"navDown" "DrpMission"
+		"navUp" "DrpCharacter"
+		"navDown" "BtnStartGame"
 		"visible" "1"
 		"enabled" "1"
+	    
+        "?condition?survival" { "ypos" "175" }
 	}
 }

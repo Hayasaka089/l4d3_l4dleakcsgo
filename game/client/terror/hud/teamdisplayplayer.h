@@ -184,7 +184,7 @@ extern CUtlVector<TeamDisplayPlayer *> g_TeamDisplayPlayerPanels;
 //--------------------------------------------------------------------------------------------------------
 inline bool TeamDisplayPlayer::IsValid( void ) const
 {
-	return ( m_playerIndex > 0 && ( m_team == TEAM_SURVIVOR || m_team == TEAM_ZOMBIE ) );
+	return ( m_playerIndex > 0 && ( m_team == TEAM_SURVIVOR || m_team == TEAM_SURVIVOR2 || m_team == TEAM_ZOMBIE ) );
 }
 
 

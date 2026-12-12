@@ -97,7 +97,7 @@ void CTerrorClientScoreBoardDialog::Reset( void )
 	vgui::Panel *pInfectedBG = FindChildByName( "InfectedBackground" );
 	if ( pInfectedBG )
 	{
-		pInfectedBG->SetVisible( CTerrorGameRules::HasPlayerControlledZombies() );
+		pInfectedBG->SetVisible( CTerrorGameRules::HasPlayerControlledZombies() || CTerrorGameRules::IsSurvivorsVsSurvivorsMode() );
 	}
 }
 
@@ -638,7 +638,7 @@ void CTerrorClientScoreBoardDialog::UpdateInfectedList( void )
 	m_zombies.RemoveAll();
 
 	// NOTE: Robin is to blame when this crashes! Find him and burn him! (Update: Brian has no faith)
-	if ( !CTerrorGameRules::HasPlayerControlledZombies() )
+	if ( !CTerrorGameRules::HasPlayerControlledZombies() && !CTerrorGameRules::IsSurvivorsVsSurvivorsMode() )
 	{
 		for ( int i=0; i<MAX_ZOMBIE_PLAYERS; ++i )
 		{
@@ -652,6 +652,7 @@ void CTerrorClientScoreBoardDialog::UpdateInfectedList( void )
 		return;
 
 	C_TerrorPlayer *localPlayer = C_TerrorPlayer::GetLocalTerrorPlayer( m_iSplitScreenInputPlayer );
+	const bool bSvS = CTerrorGameRules::IsSurvivorsVsSurvivorsMode();
 	bool showFullInfo = !localPlayer || localPlayer->GetTeamNumber() != TEAM_SURVIVOR;
 
 	for ( int playerIndex = 1; playerIndex <= gpGlobals->maxClients; ++playerIndex )
@@ -659,7 +660,7 @@ void CTerrorClientScoreBoardDialog::UpdateInfectedList( void )
 		if ( !g_PR->IsConnected( playerIndex ) )
 			continue;
 
-		if ( g_PR->GetTeam( playerIndex ) != TEAM_ZOMBIE )
+		if ( g_PR->GetTeam( playerIndex ) != ( bSvS ? TEAM_SURVIVOR2 : TEAM_ZOMBIE ) )
 			continue;
 
 		if ( g_PR->IsFakePlayer( playerIndex ) )
@@ -678,6 +679,10 @@ void CTerrorClientScoreBoardDialog::UpdateInfectedList( void )
 			if ( !g_PR->IsAlive( playerIndex ) )
 			{
 				pKeyValues->SetString( "status", "#L4D_Scoreboard_Dead" );
+			}
+			else if ( bSvS )
+			{
+				pKeyValues->SetString( "status", "" );
 			}
 			else if ( playerResource->IsGhost( playerIndex ) )
 			{
@@ -796,7 +801,7 @@ void CTerrorClientScoreBoardDialog::UpdateMaps( void )
 	}
 	else
 	{
-		pszDifficulty = GetDifficultyDisplayString( GetDifficulty() );
+		pszDifficulty = GetDifficultyDisplayString( GetSelectedDifficulty() );
 	}
 
 	wchar_t wzMissionBuf[64];
@@ -1224,6 +1229,9 @@ bool CTerrorClientScoreBoardDialog::CanKickPlayer( int iSelectedPlayer, int iLoc
 
 	switch ( iLocalPlayerTeam )
 	{
+	case TEAM_SURVIVOR2:
+		bCanKickVote = ( iSelectedPlayerTeam == TEAM_SURVIVOR2 );
+		break;
 	case TEAM_ZOMBIE:
 		bCanKickVote = ( iSelectedPlayerTeam == TEAM_ZOMBIE );
 		break;

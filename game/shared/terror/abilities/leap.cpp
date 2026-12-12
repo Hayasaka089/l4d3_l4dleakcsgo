@@ -53,7 +53,7 @@ ConVar ZombieLeapInterval( "z_leap_interval", "0.5", FCVAR_CHEAT | FCVAR_REPLICA
 ConVar ZombieLeapIntervalPostRide( "z_leap_interval_post_ride", "6.0", FCVAR_CHEAT | FCVAR_REPLICATED );
 ConVar ZombieLeapIntervalPostIncap( "z_leap_interval_post_incap", "30.0", FCVAR_CHEAT | FCVAR_REPLICATED );
 ConVar ZombieLeapPower( "z_leap_power", "400", FCVAR_CHEAT | FCVAR_REPLICATED );
-ConVar ZombieLeapCooldown( "z_leap_cooldown", "0.0", FCVAR_REPLICATED, "Cooldown after leap where zombies can't attack" );
+ConVar ZombieLeapCooldown( "z_leap_cooldown", "0.0", FCVAR_REPLICATED | FCVAR_RELEASE, "Cooldown after leap where zombies can't attack" );
 ConVar ZombieLeapMaxDistance( "z_leap_max_distance", "200.0", FCVAR_CHEAT | FCVAR_REPLICATED );
 #ifdef GAME_DLL
 ConVar ZombieLeapAttachDistance( "z_leap_attach_distance", "60.0", FCVAR_CHEAT );

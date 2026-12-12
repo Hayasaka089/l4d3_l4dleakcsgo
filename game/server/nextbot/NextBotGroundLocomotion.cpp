@@ -468,7 +468,7 @@ public:
 			CBaseEntity *entity = EntityFromEntityHandle( pServerEntity );
 
 			// don't collide with ourself
-			if ( entity && m_me->IsSelf( entity ) )
+			if ( entity && entity == m_me->GetEntity() )
 				return false;
 
 			return true;

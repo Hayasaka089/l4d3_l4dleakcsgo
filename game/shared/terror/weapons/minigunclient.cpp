@@ -45,7 +45,7 @@ extern ConVar MinigunSpread;
 #define TRACER_INTERVAL		0.11f
 #define RICOCHET_INTERVAL	0.5f
 
-ConVar MinigunParticles( "z_minigun_particles", "1", FCVAR_NONE, "1=attachment, 2=control points (like smoker_tongue drip)" );
+ConVar MinigunParticles( "z_minigun_particles", "1", FCVAR_RELEASE, "1=attachment, 2=control points (like smoker_tongue drip)" );
 
 extern void CreateRicochet( const trace_t &trace, const Vector &vecDir, int damageType, int material );
 

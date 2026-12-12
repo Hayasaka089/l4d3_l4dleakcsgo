@@ -75,17 +75,24 @@ ConVar ViewOffsetDown( "view_offset_down", "16", FCVAR_REPLICATED | FCVAR_CHEAT 
 ConVar ViewOffsetForward( "view_offset_forward", "8", FCVAR_REPLICATED | FCVAR_CHEAT );
 ConVar ViewOffsetUp( "view_offset_up", "-16", FCVAR_REPLICATED | FCVAR_CHEAT );
 ConVar ViewOffset( "view_offset", "0", FCVAR_REPLICATED );
+ConVar survivor_can_use_weapons_in_ladder( "survivor_can_use_weapons_in_ladder", "0", FCVAR_REPLICATED | FCVAR_NOTIFY | FCVAR_RELEASE, "Allow survivors to use weapons while climbing ladders." );
+static ConVar survivor_use_head_height( "survivor_use_head_height", "1", FCVAR_REPLICATED | FCVAR_RELEASE, "Use the survivor model reference skeleton for normal eye height." );
+extern ConVar survivor_crawl_back_speed;
+extern ConVar survivor_crawl_side_speed;
+#ifdef CLIENT_DLL
+ConVar cl_firstperson_actions( "cl_firstperson_actions", "0", FCVAR_ARCHIVE | FCVAR_USERINFO | FCVAR_RELEASE, "Keep gameplay action cameras in first person.", true, 0, true, 1 );
+#endif
 
 // TLS 2020-09-24: server-authoritative values, existing retail names.
-ConVar TeammateInFocusEnabled( "survivor_teammatefocus_enabled", "0", FCVAR_REPLICATED, "Enable or disable focusing on teammates via the use key" );
-ConVar TeammateInFocusSpeed( "survivor_teammatefocus_speed", "10.0", FCVAR_REPLICATED, "Scalar speed for locking on a teammate in focus", true, 0.0f, true, 30.0f );
+ConVar TeammateInFocusEnabled( "survivor_teammatefocus_enabled", "0", FCVAR_REPLICATED | FCVAR_RELEASE, "Enable or disable focusing on teammates via the use key" );
+ConVar TeammateInFocusSpeed( "survivor_teammatefocus_speed", "10.0", FCVAR_REPLICATED | FCVAR_RELEASE, "Scalar speed for locking on a teammate in focus", true, 0.0f, true, 30.0f );
 ConVar TeammateInFocusStickyness( "survivor_teammatefocus_stickyness", IsX360() ? "1" : "5", FCVAR_REPLICATED, "Amount the look controller must move before unlocking a teammate in focus" );
 
 extern ConVar SurvivorIncapacitatedEyeHeight;
 extern ConVar SurvivorHangingEyeHeight;
 extern ConVar SurvivorHangingFromTongueEyeHeight;
 extern ConVar SurvivorPounceVictimEyeHeight;
-ConVar SurvivorReviveContinuousFire( "survivor_revive_continuous_fire", "1", FCVAR_REPLICATED, "Players need to hold +attack to revive" );
+ConVar SurvivorReviveContinuousFire( "survivor_revive_continuous_fire", "1", FCVAR_REPLICATED | FCVAR_RELEASE, "Players need to hold +attack to revive" );
 ConVar SurvivorDragType( "survivor_drag_type", "2", FCVAR_CHEAT | FCVAR_REPLICATED | FCVAR_RELEASE, "0: no dragging, 1: short tug, 2: continuous drag", true, 0.0f, true, 2.0f );
 ConVar z_smoker_has_poisonsmoke( "z_smoker_has_poisonsmoke", "0", FCVAR_REPLICATED | FCVAR_RELEASE | FCVAR_NOTIFY, "Enable legacy smoke cough fatigue." );
 ConVar ZombieCoughDuration( "z_cough_duration", "5", FCVAR_REPLICATED | FCVAR_RELEASE, "Duration of toxic smoke fatigue.", true, 0.0f, true, 30.0f );
@@ -95,12 +102,12 @@ ConVar survivor_allow_dragincap( "survivor_allow_dragincap", "0", FCVAR_REPLICAT
 ConVar SurvivorReviveAfterDrag( "survivor_revive_after_drag", "0", FCVAR_REPLICATED | FCVAR_RELEASE, "Standing still after dragging someone will start reviving him" );
 ConVar SurvivorDragContinuousFire( "survivor_drag_continuous_fire", "1", FCVAR_REPLICATED | FCVAR_RELEASE, "Survivors need to hold +attack2 to drag incapacitated survivors" );
 
-ConVar SurvivorAllowCrawling( "survivor_allow_crawling", "0", FCVAR_REPLICATED );
+ConVar SurvivorAllowCrawling( "survivor_allow_crawling", "0", FCVAR_REPLICATED | FCVAR_RELEASE, "Allow grounded incapacitated survivors to crawl forward." );
 
-ConVar ZombieScrimmageCreepDelay( "z_scrimmage_creep_delay", "30", FCVAR_REPLICATED );
-ConVar ZombieScrimmageCreepRate( "z_scrimmage_creep_rate", "50", FCVAR_REPLICATED );
+ConVar ZombieScrimmageCreepDelay( "z_scrimmage_creep_delay", "30", FCVAR_REPLICATED | FCVAR_RELEASE );
+ConVar ZombieScrimmageCreepRate( "z_scrimmage_creep_rate", "50", FCVAR_REPLICATED | FCVAR_RELEASE );
 
-ConVar z_splatterdistance("z_splatterdistance", "100", FCVAR_REPLICATED );
+ConVar z_splatterdistance("z_splatterdistance", "100", FCVAR_REPLICATED | FCVAR_RELEASE );
 
 ConVar SurvivorItDuration( "survivor_it_duration", "20", FCVAR_CHEAT | FCVAR_REPLICATED );
 
@@ -114,11 +121,11 @@ ConVar ZombieNoiseLevelFadeRate("z_noise_level_fade_rate", "40", FCVAR_CHEAT | F
 ConVar ZombieNoiseLevelMax("z_noise_level_max", "135", FCVAR_CHEAT | FCVAR_REPLICATED, "The highest the noise level can go." );
 
 #ifdef CLIENT_DLL
-ConVar ZombieMaxPlayerZombies( "z_max_player_zombies", "4", FCVAR_REPLICATED, "Max number of humans that can be controlling zombies at one time.", true, 0, true, MAX_INFECTED );
+ConVar ZombieMaxPlayerZombies( "z_max_player_zombies", "4", FCVAR_REPLICATED | FCVAR_RELEASE, "Max number of humans that can be controlling zombies at one time.", true, 0, true, MAX_INFECTED );
 ConVar ZombieViewDistance( "z_view_distance", "0", FCVAR_CHEAT, "Default camera distance when in-eye (non-zero is pulled back like staggering, hanging, etc)" );
 #else
 extern void MaxPlayerZombieCallback( IConVar *var, const char *pOldValue, float flOldValue );
-ConVar ZombieMaxPlayerZombies( "z_max_player_zombies", "4", FCVAR_REPLICATED, "Max number of humans that can be controlling zombies at one time.", true, 0, true, MAX_INFECTED, MaxPlayerZombieCallback );
+ConVar ZombieMaxPlayerZombies( "z_max_player_zombies", "4", FCVAR_REPLICATED | FCVAR_RELEASE, "Max number of humans that can be controlling zombies at one time.", true, 0, true, MAX_INFECTED, MaxPlayerZombieCallback );
 extern ConVar DirectorNoSpecials;
 #endif
 
@@ -161,7 +168,7 @@ extern ConVar TongueVictimMaxSpeed;
 ConVar StillVelLimit( "still_vel_limit", "5", FCVAR_REPLICATED, "if player velocity is lower than this, he is 'still'" );
 ConVar StillViewAccelLimit( "still_view_accel_limit", "1500", FCVAR_REPLICATED, "if player's view is accelerating less than this, his view is 'still'" );
 
-ConVar ZombieGhostAheadFlow( "z_ghost_ahead_flow", "500", FCVAR_REPLICATED, "Ghosts must be this far ahead of the survivors to materialize" );
+ConVar ZombieGhostAheadFlow( "z_ghost_ahead_flow", "500", FCVAR_REPLICATED | FCVAR_RELEASE, "Ghosts must be this far ahead of the survivors to materialize" );
 
 #ifdef CLIENT_DLL
 ConVar player_max_separation_force ( "cl_player_max_separation_force", "500", FCVAR_DEVELOPMENTONLY );
@@ -180,6 +187,8 @@ ConVar sv_infinite_primary_ammo( "sv_infinite_primary_ammo", "0", FCVAR_CHEAT | 
 //--------------------------------------------------------------------------------------------------------
 bool CTerrorPlayer::CanAttack( void ) const
 {
+	if ( IsOnASurvivorTeam() && GetMoveType() == MOVETYPE_LADDER && !survivor_can_use_weapons_in_ladder.GetBool() )
+		return false;
 	if ( HasSurvivorFallBody() )
 		return false;
 	// restrict survivors after Spawn for ZombieRoundStartAttackPrevention seconds
@@ -579,6 +588,7 @@ bool CTerrorPlayer::ShouldCollide( int collisionGroup, int contentsMask ) const
 		{
 		case TEAM_SURVIVOR:
 		case TEAM_L4D1_SURVIVOR:
+		case TEAM_SURVIVOR2:
 			if ( !( contentsMask & CONTENTS_ZOMBIE ) )
 				return false;
 
@@ -1045,6 +1055,9 @@ float CTerrorPlayer::GetRunTopSpeed( void ) const
 	{
 		switch( GetClass() )
 		{
+		case ZOMBIE_SIWI:
+			speed = GetCustomAbility() ? GetCustomAbility()->GetSpeedOverride() : ZombieSpeed.GetFloat();
+			break;
 		case ZOMBIE_TANK:
 			if ( GetCustomAbility() && GetCustomAbility()->GetSpeedOverride() >= 0.0f )
 			{
@@ -1157,6 +1170,8 @@ float CTerrorPlayer::GetWalkTopSpeed( void ) const
 	{
 		switch ( GetClass() )
 		{
+		case ZOMBIE_SIWI:
+			return GetCustomAbility() ? GetCustomAbility()->GetSpeedOverride() * 0.5f : ZombieWalkSpeed.GetFloat();
 		case ZOMBIE_TANK:
 			if ( GetCustomAbility() && GetCustomAbility()->GetSpeedOverride() >= 0.0f )
 			{
@@ -1205,14 +1220,18 @@ float CTerrorPlayer::GetCrawlTopSpeed( void ) const
 //--------------------------------------------------------------------------------------------------------
 bool CTerrorPlayer::CanCrawl( void ) const
 {
-	return !HasSurvivorFallBody() && SurvivorAllowCrawling.GetBool(); 
+	return IsOnASurvivorTeam() && IsAlive() && IsIncapacitatedOnGround() && !IsBeingRevived() &&
+		!IsDominatedBySpecialInfected() && !IsHangingFromLedge() && !HasSurvivorFallBody() &&
+		SurvivorAllowCrawling.GetBool();
 }
 
 
 //--------------------------------------------------------------------------------------------------------
 bool CTerrorPlayer::IsCrawling( void ) const
 {
-	return (IsIncapacitatedOnGround() && (m_nButtons & IN_FORWARD) && CanCrawl()); 
+	return CanCrawl() && ( ( m_nButtons & IN_FORWARD ) ||
+		( survivor_crawl_back_speed.GetFloat() > 0.0f && ( m_nButtons & IN_BACK ) ) ||
+		( survivor_crawl_side_speed.GetFloat() > 0.0f && ( m_nButtons & ( IN_MOVELEFT | IN_MOVERIGHT ) ) ) );
 }
 
 
@@ -1745,10 +1764,18 @@ float CTerrorPlayer::GetIdealViewDistance( void ) const
 	else if ( IsPerformingActionOnSomeoneElse() )
 	{
 		idealOffset = GetCurrentUseAction() != USE_ACTION_TIMED_BUTTON ? -128.0f : -86.0f;
+#ifdef CLIENT_DLL
+		if ( cl_firstperson_actions.GetBool() && IsOnASurvivorTeam() && m_TimeForceExternalView <= gpGlobals->curtime )
+			idealOffset = 0.0f;
+#endif
 	}
 	else if ( IsPerformingActionOnSelf() || IsRevivingSomeone() )
 	{
 		idealOffset = -64.0f;
+#ifdef CLIENT_DLL
+		if ( cl_firstperson_actions.GetBool() && IsOnASurvivorTeam() && m_TimeForceExternalView <= gpGlobals->curtime )
+			idealOffset = 0.0f;
+#endif
 	}
 	else if ( IsA( ZOMBIE_SMOKER ) )
 	{
@@ -1903,6 +1930,49 @@ Vector CalcLeanViewOffset( const Vector &origin, const QAngle &angles, float zOf
 
 
 //--------------------------------------------------------------------------------------------------------
+static float TerrorSurvivorModelEyeScale( CTerrorPlayer *player )
+{
+	if ( !survivor_use_head_height.GetBool() || !player || !player->IsOnASurvivorTeam() || VEC_VIEW.z <= 0.0f )
+		return 1.0f;
+	CStudioHdr *hdr = player->GetModelPtr();
+	if ( !hdr )
+		return 1.0f;
+	float height = 0.0f;
+	const int eyes = player->LookupAttachment( "eyes" ) - 1;
+	if ( eyes >= 0 && eyes < hdr->GetNumAttachments() )
+	{
+		const int bone = hdr->GetAttachmentBone( eyes );
+		if ( bone >= 0 && bone < hdr->numbones() )
+		{
+			Vector local, origin;
+			MatrixGetColumn( hdr->pAttachment( eyes ).local, 3, local );
+			VectorITransform( local, hdr->pBone( bone )->poseToBone, origin );
+			height = origin.z;
+		}
+	}
+	if ( !IsFinite( height ) || height <= 0.0f )
+	{
+		int head = player->LookupBone( "ValveBiped.Bip01_Head1" );
+		if ( head < 0 ) head = player->LookupBone( "bip_head" );
+		if ( head < 0 && player->GetHitboxSet() >= 0 && player->GetHitboxSet() < hdr->numhitboxsets() )
+		{
+			const mstudiohitboxset_t *set = hdr->pHitboxSet( player->GetHitboxSet() );
+			for ( int i = 0; set && i < set->numhitboxes; ++i )
+				if ( set->pHitbox( i )->group == HITGROUP_HEAD ) { head = set->pHitbox( i )->bone; break; }
+		}
+		if ( head >= 0 && head < hdr->numbones() )
+		{
+			Vector origin;
+			VectorITransform( vec3_origin, hdr->pBone( head )->poseToBone, origin );
+			height = origin.z;
+		}
+	}
+	if ( !IsFinite( height ) || height <= 0.0f )
+		height = hdr->eyeposition().z;
+	height *= player->GetModelScale();
+	return IsFinite( height ) && height > 0.0f ? clamp( height / VEC_VIEW.z, 0.5f, 1.5f ) : 1.0f;
+}
+
 const Vector& GetPlayerViewOffset( CTerrorPlayer *player, bool ducked )
 {
 	// Preserve x & y
@@ -1926,7 +1996,7 @@ const Vector& GetPlayerViewOffset( CTerrorPlayer *player, bool ducked )
 	if ( ducked && !player->IsIncapacitated() )
 	{
 		crouchedView = player->GetViewOffset();
-		crouchedView.z = VEC_DUCK_VIEW.z;
+		crouchedView.z = VEC_DUCK_VIEW.z * TerrorSurvivorModelEyeScale( player );
 		return crouchedView;
 	}
 
@@ -1938,11 +2008,11 @@ const Vector& GetPlayerViewOffset( CTerrorPlayer *player, bool ducked )
 		float duckEyeheight = VEC_DUCK_VIEW.z;
 
 		float targetPercent = player->GetProgressBarPercent();
-		standingView.z = duckEyeheight * targetPercent + incapEyeheight * (1-targetPercent);
+		standingView.z = ( duckEyeheight * targetPercent + incapEyeheight * (1-targetPercent) ) * TerrorSurvivorModelEyeScale( player );
 		return standingView;
 	}
 
-	standingView.z = VEC_VIEW.z;
+	standingView.z = VEC_VIEW.z * TerrorSurvivorModelEyeScale( player );
 	return standingView;
 }
 
@@ -2016,11 +2086,11 @@ Vector CTerrorPlayer::UpdateViewOffset( const Vector &playerOrigin, const QAngle
 		{
 			if ( ( GetFlags() & FL_DUCKING ) == 0 && !IsDucked() )
 			{
-				viewOffset.z = VEC_VIEW.z;
+				viewOffset.z = GetPlayerViewOffset( this, false ).z;
 			}
 			else if ( IsDucked() )
 			{
-				viewOffset.z = VEC_DUCK_VIEW.z;
+				viewOffset.z = GetPlayerViewOffset( this, true ).z;
 			}
 		}
 	}
@@ -2044,6 +2114,20 @@ Vector CTerrorPlayer::UpdateViewOffset( const Vector &playerOrigin, const QAngle
 		}
 	}
 
+	// Avoid moving the regular camera/firing origin through a ceiling with taller custom models.
+	if ( IsOnASurvivorTeam() && survivor_use_head_height.GetBool() && !IsHangingFromLedge() &&
+		!IsDominatedBySpecialInfected() && !IsIncapacitated() && !IsEFlagSet( EFL_NOCLIP_ACTIVE ) )
+	{
+		const float nominal = IsDucked() ? VEC_DUCK_VIEW.z : VEC_VIEW.z;
+		if ( viewOffset.z > nominal )
+		{
+			trace_t trace;
+			CTraceFilterSimple filter( this, COLLISION_GROUP_NONE );
+			UTIL_TraceHull( playerOrigin + Vector( 0, 0, nominal ), playerOrigin + Vector( 0, 0, viewOffset.z ),
+				Vector( -4, -4, -4 ), Vector( 4, 4, 4 ), MASK_SOLID_BRUSHONLY, &filter, &trace );
+			viewOffset.z = trace.startsolid || trace.allsolid ? nominal : trace.endpos.z - playerOrigin.z;
+		}
+	}
 	viewOffset = CalcLeanViewOffset( playerOrigin, eyeAngles, viewOffset.z, IsPounceVictim() );
 	return viewOffset;
 }

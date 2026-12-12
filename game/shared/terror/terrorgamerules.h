@@ -53,6 +53,13 @@ public:
 	static bool IsVersusMode();
 	static bool IsSurvivalMode();
 	static bool IsScavengeMode();
+	static bool IsSurvivorsVsSurvivorsMode();
+	int GetSvSLives( int team ) const;
+	int GetSvSWinner() const { return m_iSvSWinner; }
+#ifdef GAME_DLL
+	void SetSvSLives( int team, int lives );
+	void SetSvSWinner( int team ) { m_iSvSWinner = team; }
+#endif
 	static bool IsSoloMode();
 
 	static bool HasPlayerControlledZombies();
@@ -63,7 +70,7 @@ public:
 	static bool IsGenericCooperativeMode();
 	static bool HasConfigurableDifficultySetting();
 
-	bool IsInIntro();
+	bool IsInIntro() const;
 	void SetInIntro( bool bInIntro );
 
 	static KeyValues * GetMissionInfo();
@@ -499,6 +506,9 @@ private:
 	CNetworkVar( bool, m_bIsVersusVoteRestarting );
 
 	CNetworkVar( bool, m_bChallengeModeActive );
+	CNetworkVar( int, m_iSvSLivesRed );
+	CNetworkVar( int, m_iSvSLivesBlue );
+	CNetworkVar( int, m_iSvSWinner );
 
 	CNetworkVar( unsigned int, m_iSacrificeEscapees );
 

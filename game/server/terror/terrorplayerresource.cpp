@@ -85,7 +85,7 @@ void CTerrorPlayerResource::UpdatePlayerData( void )
 				// Mission stats are only current up to the most recent checkpoint. Add checkpoint stats for up-to-the-minute numbers
 				m_iScore.Set( i, player->GetMissionSurvivorDamage() /*+ player->GetCheckpointSurvivorDamage()*/ );
 			}
-			else if ( player->GetTeamNumber() == TEAM_SURVIVOR )
+			else if ( player->GetTeamNumber() == TEAM_SURVIVOR || player->GetTeamNumber() == TEAM_SURVIVOR2 )
 			{
 				m_iScore.Set( i, player->GetScore() );
 			}
