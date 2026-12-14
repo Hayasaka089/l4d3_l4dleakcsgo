@@ -38,6 +38,9 @@
 #endif
 
 #include "tier2/tier2.h"
+#if defined( TERROR ) && defined( ENGINE_DLL ) && !defined( DEDICATED ) && defined( _WIN32 ) && !defined( _X360 )
+#include "../engine/cl_steamauth.h"
+#endif
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include <tier0/memdbgon.h>
@@ -731,6 +734,125 @@ bool FileSystem_IsHldsUpdateToolDedicatedServer()
 	extern void FileSystem_UpdateAddonSearchPaths( IFileSystem *pFileSystem );
 #endif
 
+#if defined( TERROR ) && defined( _WIN32 ) && !defined( _X360 )
+// Steam's app 550 may be installed in any library, independently of this executable.
+static bool TerrorValidL4D2Root( const char *root )
+{
+	if ( !root || !*root || !V_IsAbsolutePath( root ) )
+		return false;
+	char vpk[MAX_PATH];
+	if ( V_snprintf( vpk, sizeof(vpk), "%s/left4dead2/pak01_dir.vpk", root ) >= sizeof(vpk)-1 )
+		return false;
+	DWORD attr = GetFileAttributesA( vpk );
+	return attr != INVALID_FILE_ATTRIBUTES && !(attr & FILE_ATTRIBUTE_DIRECTORY);
+}
+
+static bool TerrorFindL4D2InLibrary( const char *library, char *root, int rootSize )
+{
+	if ( !library || !V_IsAbsolutePath( library ) )
+		return false;
+	char manifest[MAX_PATH];
+	if ( V_snprintf( manifest, sizeof(manifest), "%s/steamapps/appmanifest_550.acf", library ) >= sizeof(manifest)-1 )
+		return false;
+	char installDir[MAX_PATH] = "Left 4 Dead 2";
+	KeyValues *app = ReadKeyValuesFile( manifest );
+	if ( app )
+	{
+		const char *name = app->GetString( "installdir", "Left 4 Dead 2" );
+		if ( *name && !strpbrk( name, "\\/:" ) && Q_strcmp( name, "." ) && Q_strcmp( name, ".." ) )
+			Q_strncpy( installDir, name, sizeof(installDir) );
+		app->deleteThis();
+	}
+	if ( V_snprintf( root, rootSize, "%s/steamapps/common/%s", library, installDir ) >= rootSize-1 )
+		return false;
+	return TerrorValidL4D2Root( root );
+}
+
+static bool TerrorFindL4D2InSteam( const char *steam, char *root, int rootSize )
+{
+	if ( TerrorFindL4D2InLibrary( steam, root, rootSize ) )
+		return true;
+	char filename[MAX_PATH];
+	if ( V_snprintf( filename, sizeof(filename), "%s/steamapps/libraryfolders.vdf", steam ) >= sizeof(filename)-1 )
+		return false;
+	KeyValues *libraries = ReadKeyValuesFile( filename );
+	if ( !libraries )
+		return false;
+	bool found = false;
+	for ( KeyValues *entry = libraries->GetFirstSubKey(); entry && !found; entry = entry->GetNextKey() )
+	{
+		const char *path = entry->GetString( "path", "" );
+		if ( !*path )
+			path = entry->GetString(); // legacy Steam libraryfolders format
+		if ( !V_IsAbsolutePath( path ) )
+			continue;
+		char library[MAX_PATH];
+		int i = 0;
+		for ( ; *path && i < sizeof(library)-1; ++path )
+		{
+			library[i++] = *path;
+			if ( *path == '\\' && path[1] == '\\' ) ++path;
+		}
+		library[i] = 0;
+		if ( !*path ) found = TerrorFindL4D2InLibrary( library, root, rootSize );
+	}
+	libraries->deleteThis();
+	return found;
+}
+
+static bool TerrorFindL4D2Root( char *root, int rootSize )
+{
+	const char *overridePath = CommandLine()->ParmValue( "-l4d2path", "" );
+	char steam[MAX_PATH];
+	if ( !*overridePath )
+	{
+		DWORD len = GetEnvironmentVariableA( "TERROR_L4D2_ROOT", steam, sizeof(steam) );
+		if ( len > 0 && len < sizeof(steam) ) overridePath = steam;
+	}
+	if ( *overridePath )
+	{
+		if ( !TerrorValidL4D2Root( overridePath ) ) return false;
+		Q_strncpy( root, overridePath, rootSize );
+		return true;
+	}
+#if defined( ENGINE_DLL ) && !defined( DEDICATED )
+	// Prefer Steam's own library resolution when its API is initialized.
+	ISteamApps *apps = Steam3Client().SteamApps();
+	if ( apps && apps->GetAppInstallDir( 550, root, rootSize ) && TerrorValidL4D2Root( root ) )
+		return true;
+#endif
+	const HKEY keys[] = { HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, HKEY_LOCAL_MACHINE };
+	const REGSAM views[] = { 0, KEY_WOW64_32KEY, KEY_WOW64_64KEY };
+	for ( int i = 0; i < ARRAYSIZE(keys); ++i )
+	{
+		HKEY key;
+		if ( RegOpenKeyExA( keys[i], "Software\\Valve\\Steam", 0, KEY_READ | views[i], &key ) != ERROR_SUCCESS ) continue;
+		DWORD bytes = sizeof(steam), type = 0;
+		LONG result = RegQueryValueExA( key, i == 0 ? "SteamPath" : "InstallPath", NULL, &type, (BYTE *)steam, &bytes );
+		RegCloseKey( key );
+		steam[sizeof(steam)-1] = 0;
+		if ( result == ERROR_SUCCESS && type == REG_SZ && TerrorFindL4D2InSteam( steam, root, rootSize ) ) return true;
+	}
+	return false;
+}
+
+// Accept both the portable token and old distributed absolute gameinfo paths.
+static const char *TerrorL4D2MountSuffix( const char *location, char *normalized, int size )
+{
+	Q_strncpy( normalized, location, size );
+	V_FixSlashes( normalized, '/' );
+	const char *token = "|appid_550|";
+	if ( !Q_strnicmp( normalized, token, Q_strlen(token) ) )
+	{
+		const char *suffix = normalized + Q_strlen(token);
+		while ( *suffix == '/' ) ++suffix;
+		return suffix;
+	}
+	const char *legacy = Q_stristr( normalized, "/steamapps/common/Left 4 Dead 2/" );
+	return legacy ? legacy + Q_strlen("/steamapps/common/Left 4 Dead 2/") : NULL;
+}
+#endif
+
 FSReturnCode_t FileSystem_LoadSearchPaths( CFSSearchPathsInit &initInfo )
 {
 	if ( !initInfo.m_pFileSystem || !initInfo.m_pDirectoryName )
@@ -753,11 +875,41 @@ FSReturnCode_t FileSystem_LoadSearchPaths( CFSSearchPathsInit &initInfo )
 
 	bool bLowViolence = IsLowViolenceBuild();
 	bool bFirstGamePath = true;
+#if defined( TERROR ) && defined( _WIN32 ) && !defined( _X360 )
+	char l4d2Root[MAX_PATH] = "";
+	bool triedL4D2 = false;
+#endif
 	
 	for ( KeyValues *pCur=pSearchPaths->GetFirstValue(); pCur; pCur=pCur->GetNextValue() )
 	{
 		const char *pPathID = pCur->GetName();
 		const char *pLocation = pCur->GetString();
+
+#if defined( TERROR ) && defined( _WIN32 ) && !defined( _X360 )
+		char normalized[MAX_PATH];
+		const char *suffix = TerrorL4D2MountSuffix( pLocation, normalized, sizeof(normalized) );
+		if ( suffix )
+		{
+			if ( !triedL4D2 )
+			{
+				triedL4D2 = true;
+				if ( !TerrorFindL4D2Root( l4d2Root, sizeof(l4d2Root) ) )
+				{
+					// Preserve a valid manually configured legacy installation if Steam is unavailable.
+					int len = suffix - normalized;
+					Q_strncpy( l4d2Root, normalized, len );
+					if ( !TerrorValidL4D2Root( l4d2Root ) )
+					{
+						pMainFile->deleteThis();
+						return SetupFileSystemError( false, FS_INVALID_PARAMETERS, "Left 4 Dead 2 content not found. Install Steam app 550 or specify -l4d2path <installation directory>." );
+					}
+				}
+				Msg( "L4D2 content root: %s\n", l4d2Root );
+			}
+			FileSystem_AddLoadedSearchPath( initInfo, pPathID, &bFirstGamePath, l4d2Root, suffix, bLowViolence );
+			continue;
+		}
+#endif
 		
 		if ( Q_stristr( pLocation, GAMEINFOPATH_TOKEN ) == pLocation )
 		{

@@ -133,5 +133,9 @@ private:
 // Renders the procedural cloud layer for the currently active world view.
 // Called from the shared per-view world-render path after the view is pushed.
 void RenderProceduralSkyForCurrentView( const Vector *pWorldOrigin = NULL );
+class CViewSetup;
+class CViewRender;
+void PrepareProceduralCloudDepth( CViewRender &renderer, const CViewSetup &view );
+void RenderProceduralCloudsForScene( const CViewSetup &view );
 
 #endif // C_ENV_PROCEDURAL_SKY_H

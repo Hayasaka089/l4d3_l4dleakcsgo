@@ -29,15 +29,15 @@ public:
 	// These structs contain ONLY the opaque surfaces of a brush model.
 	struct brushrendersurface_t
 	{
-		short	surfaceIndex;
-		short	planeIndex;
+		int	surfaceIndex;
+		int	planeIndex;
 	};
 
 	// a batch is a list of surfaces with the same material - they can be drawn with one call to the materialsystem
 	struct brushrenderbatch_t
 	{
-		short	firstSurface;
-		short	surfaceCount;
+		int	firstSurface;
+		int	surfaceCount;
 		IMaterial *pMaterial;
 		int		sortID;
 		int		indexCount;
@@ -46,8 +46,8 @@ public:
 	// a mesh is a list of batches with the same vertex format.
 	struct brushrendermesh_t
 	{
-		short		firstBatch;
-		short		batchCount;
+		int		firstBatch;
+		int		batchCount;
 	};
 
 	// This is the top-level struct containing all data necessary to render an opaque brush model in optimal order
@@ -71,20 +71,20 @@ public:
 		brushrendermesh_t		*pMeshes;			
 		brushrenderbatch_t		*pBatches;
 		brushrendersurface_t	*pSurfaces;
-		short planeCount;
-		short meshCount;
-		short batchCount;
-		short surfaceCount;
-		short totalIndexCount;
-		short totalVertexCount;
+		int planeCount;
+		int meshCount;
+		int batchCount;
+		int surfaceCount;
+		int totalIndexCount;
+		int totalVertexCount;
 	};
 
 	// Surfaces are stored in a list like this temporarily for sorting purposes only.  The compact structs do not store these.
 	struct surfacelist_t
 	{
 		SurfaceHandle_t surfID;
-		short	surfaceIndex;
-		short	planeIndex;
+		int	surfaceIndex;
+		int	planeIndex;
 	};
 
 	// Builds a transrender_t, then executes it's drawing commands
@@ -104,9 +104,9 @@ private:
 		const BrushArrayInstanceData_t *m_pInstanceData;
 		IMaterial *m_pMaterial;
 		brushrender_t *m_pBrushRender;
-		uint16 m_nBatchIndex : 15;
+		int m_nBatchIndex;
 		uint16 m_nHasPaintedSurfaces : 1;
-		int16 m_nLightmapPage : 15;
+		int m_nLightmapPage;
 		uint16 m_nIsAlphaTested : 1;
 	};
 
@@ -116,8 +116,8 @@ private:
 	// a batch is a list of surfaces with the same material - they can be drawn with one call to the materialsystem
 	struct transbatch_t
 	{
-		short	firstSurface;
-		short	surfaceCount;
+		int	firstSurface;
+		int	surfaceCount;
 		IMaterial *pMaterial;
 		int		sortID;
 		int		indexCount;
@@ -126,18 +126,18 @@ private:
 	// This is a list of surfaces that have decals.
 	struct transdecal_t
 	{
-		short firstSurface;
-		short surfaceCount;
+		int firstSurface;
+		int surfaceCount;
 	};
 
 	// A node is the list of batches that can be drawn without sorting errors.  When no decals are present, surfaces
 	// from the next node may be appended to this one to improve performance without causing sorting errors.
 	struct transnode_t
 	{
-		short			firstBatch;
-		short			batchCount;
-		short			firstDecalSurface;
-		short			decalSurfaceCount;
+		int			firstBatch;
+		int			batchCount;
+		int			firstDecalSurface;
+		int			decalSurfaceCount;
 	};
 
 	// This is the top-level struct containing all data necessary to render a translucent brush model in optimal order.
@@ -145,16 +145,16 @@ private:
 	// the view usually changes.
 	struct transrender_t
 	{
-		transnode_t		nodes[MAX_TRANS_NODES];
-		SurfaceHandle_t	surfaces[MAX_TRANS_SURFACES];
-		SurfaceHandle_t	decalSurfaces[MAX_TRANS_DECALS];
-		transbatch_t	batches[MAX_TRANS_BATCHES];
+		CUtlVectorFixedGrowable< transnode_t, 32 > nodes;
+		CUtlVectorFixedGrowable< SurfaceHandle_t, 32 > surfaces;
+		CUtlVectorFixedGrowable< SurfaceHandle_t, 32 > decalSurfaces;
+		CUtlVectorFixedGrowable< transbatch_t, 32 > batches;
 		transbatch_t	*pLastBatch;	// These are used to append surfaces to existing batches across nodes.
 		transnode_t		*pLastNode;		// This improves performance.
-		short			nodeCount;
-		short			batchCount;
-		short			surfaceCount;
-		short			decalSurfaceCount;
+		int			nodeCount;
+		int			batchCount;
+		int			surfaceCount;
+		int			decalSurfaceCount;
 	};
 
 	struct BrushInstanceGroup_t
@@ -162,9 +162,9 @@ private:
 		BrushBatchRenderData_t *m_pRenderData;
 		IMaterial *m_pActualMaterial;
 		IMaterial *m_pMaterial;
-		uint16 m_nCount : 15;
+		int m_nCount;
 		uint16 m_nHasPaintedSurfaces : 1;
-		uint16 m_nIndexCount;
+		int m_nIndexCount;
 	};
 
 private:

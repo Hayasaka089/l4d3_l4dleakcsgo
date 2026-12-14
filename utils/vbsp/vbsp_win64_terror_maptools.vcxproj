@@ -1,0 +1,455 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003" DefaultTargets="Build" ToolsVersion="4.0">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectName>Vbsp</ProjectName>
+    <ProjectGuid>{FFE1395C-22E9-1266-A20F-1495CDA68742}</ProjectGuid>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <CharacterSet>MultiByte</CharacterSet>
+    <TargetName>vbsp</TargetName>
+    <PlatformToolset>v143</PlatformToolset>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <CharacterSet>MultiByte</CharacterSet>
+    <TargetName>vbsp</TargetName>
+    <PlatformToolset>v143</PlatformToolset>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="ExtensionSettings" />
+  <ImportGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <PropertyGroup Label="UserMacros" />
+  <PropertyGroup>
+    <OutDir Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">$(TerrorSourceRoot)artifacts\parish\tools\profile$(TerrorWorldCoordBits)\$(Configuration)\</OutDir>
+    <IntDir Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">$(TerrorSourceRoot)artifacts\parish\obj\profile$(TerrorWorldCoordBits)\$(Configuration)\$(MSBuildProjectName)\</IntDir>
+    <ExecutablePath Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">$(ExecutablePath);$(Path)</ExecutablePath>
+    <PreBuildEventUseInBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">false</PreBuildEventUseInBuild>
+    <PreLinkEventUseInBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">false</PreLinkEventUseInBuild>
+    <LinkIncremental Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</LinkIncremental>
+    <GenerateManifest Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</GenerateManifest>
+    <PostBuildEventUseInBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">false</PostBuildEventUseInBuild>
+    <OutDir Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(TerrorSourceRoot)artifacts\parish\tools\profile$(TerrorWorldCoordBits)\$(Configuration)\</OutDir>
+    <IntDir Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(TerrorSourceRoot)artifacts\parish\obj\profile$(TerrorWorldCoordBits)\$(Configuration)\$(MSBuildProjectName)\</IntDir>
+    <ExecutablePath Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(ExecutablePath);$(Path)</ExecutablePath>
+    <PreBuildEventUseInBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">false</PreBuildEventUseInBuild>
+    <PreLinkEventUseInBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">false</PreLinkEventUseInBuild>
+    <LinkIncremental Condition="'$(Configuration)|$(Platform)'=='Release|x64'">false</LinkIncremental>
+    <GenerateManifest Condition="'$(Configuration)|$(Platform)'=='Release|x64'">true</GenerateManifest>
+    <PostBuildEventUseInBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">false</PostBuildEventUseInBuild>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <PreBuildEvent>
+      <Command>if EXIST ..\..\..\game\bin\$(TargetFileName) for /f "delims=" %%A in ('attrib "..\..\..\game\bin\$(TargetFileName)"') do set valveTmpIsReadOnly="%%A"
+
+set valveTmpIsReadOnlyLetter=%valveTmpIsReadOnly:~6,1%
+
+if "%valveTmpIsReadOnlyLetter%"=="R" del /q "$(TargetDir)"$(TargetFileName)
+
+</Command>
+    </PreBuildEvent>
+    <ClCompile>
+      <Optimization>Disabled</Optimization>
+      <AdditionalIncludeDirectories>..\..\common;..\..\public;..\..\public\tier0;..\..\public\tier1;..\common;..\vmpi</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>VPC;CSTRIKE_REL_BUILD=1;RAD_TELEMETRY_DISABLED;_HAS_ITERATOR_DEBUGGING=0;WIN32;_WIN32;_DEBUG;DEBUG;_WINDOWS;_CRT_SECURE_NO_DEPRECATE;_CRT_NONSTDC_NO_DEPRECATE;_ALLOW_RUNTIME_LIBRARY_MISMATCH;_ALLOW_ITERATOR_DEBUG_LEVEL_MISMATCH;_ALLOW_MSC_VER_MISMATCH;%(PreprocessorDefinitions);PLATFORM_64BITS;WIN64;_WIN64;COMPILER_MSVC64;PLATFORM_64BITS;WIN64;_WIN64;COMPILER_MSVC64;COMPILER_MSVC;MEMOVERRIDE_MODULE=vbsp;_DLL_EXT=.dll;MACRO_MATHLIB;PROTECTED_THINGS_DISABLE;_DLL_EXT=.dll;_DLL_PREFIX=;_EXTERNAL_DLL_EXT=.dll;PROJECTDIR=C:\Users\jeffe\Downloads\l4d3-csgo\l4d3-csgobranch\utils\vbsp;VPCGAME=terror;VPCGAMECAPS=TERROR</PreprocessorDefinitions>
+      <StringPooling>true</StringPooling>
+      <MinimalRebuild>false</MinimalRebuild>
+      <ExceptionHandling>false</ExceptionHandling>
+      <BasicRuntimeChecks>Default</BasicRuntimeChecks>
+      <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
+      <BufferSecurityCheck>false</BufferSecurityCheck>
+      <FloatingPointModel>Fast</FloatingPointModel>
+      <TreatWChar_tAsBuiltInType>true</TreatWChar_tAsBuiltInType>
+      <ForceConformanceInForLoopScope>true</ForceConformanceInForLoopScope>
+      <RuntimeTypeInfo>true</RuntimeTypeInfo>
+      <OpenMPSupport>false</OpenMPSupport>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ExpandAttributedSource>false</ExpandAttributedSource>
+      <AssemblerOutput>NoListing</AssemblerOutput>
+      <AssemblerListingLocation>$(IntDir)/</AssemblerListingLocation>
+      <ObjectFileName>$(IntDir)/</ObjectFileName>
+      <ProgramDataBaseFileName>$(IntDir)/</ProgramDataBaseFileName>
+      <BrowseInformation>false</BrowseInformation>
+      <WarningLevel>Level4</WarningLevel>
+      <TreatWarningAsError>false</TreatWarningAsError>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <CompileAs>CompileAsCpp</CompileAs>
+      <DisableSpecificWarnings>;4061;4062;4091;4097;4100;4121;4127;4191;4201;4239;4242;4244;4250;4254;4255;4263;4264;4265;4266;4296;4302;4311;4316;4324;4350;4351;4355;4365;4371;4388;4435;4464;4471;4481;4505;4511;4512;4514;4530;4544;4547;4548;4571;4574;4577;4587;4611;4619;4623;4625;4626;4628;4640;4647;4668;4702;4710;4711;4738;4748;4774;4777;4786;4820;4826;4868;4883;4917;4928;4946;4986;4987;4996</DisableSpecificWarnings>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <BrowseInformationFile>$(IntDir)/</BrowseInformationFile>
+      <ErrorReporting>Prompt</ErrorReporting>
+      <BuildStlModules>false</BuildStlModules>
+    </ClCompile>
+    <ResourceCompile>
+      <PreprocessorDefinitions>;_DEBUG;_CRT_SECURE_NO_DEPRECATE;_CRT_NONSTDC_NO_DEPRECATE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <Culture>1033</Culture>
+    </ResourceCompile>
+    <PreLinkEvent />
+    <Link>
+      <AdditionalOptions> /ignore:4221</AdditionalOptions>
+      <AdditionalDependencies>;shell32.lib;user32.lib;advapi32.lib;gdi32.lib;comdlg32.lib;ole32.lib;ws2_32.lib;odbc32.lib;odbccp32.lib;winmm.lib</AdditionalDependencies>
+      <ShowProgress>NotSet</ShowProgress>
+      <OutputFile>$(OutDir)$(TargetName)$(TargetExt)</OutputFile>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+      <IgnoreSpecificDefaultLibraries>libc;libcd;libcmt</IgnoreSpecificDefaultLibraries>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <ProgramDatabaseFile>$(IntDir)/$(TargetName).pdb</ProgramDatabaseFile>
+      <SubSystem>Console</SubSystem>
+      <BaseAddress> </BaseAddress>
+      <TargetMachine>MachineX64</TargetMachine>
+      <LinkErrorReporting>PromptImmediately</LinkErrorReporting>
+      <ImageHasSafeExceptionHandlers>false</ImageHasSafeExceptionHandlers>
+    </Link>
+    <Manifest>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+      <AdditionalManifestFiles>..\..\public\windows_default.manifest</AdditionalManifestFiles>
+    </Manifest>
+    <Xdcmake>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+    </Xdcmake>
+    <Bscmake>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+      <OutputFile>$(OutDir)/vbsp.bsc</OutputFile>
+    </Bscmake>
+    <PostBuildEvent>
+      <Message>Publishing to ..\..\..\game\bin</Message>
+      <Command>call ..\..\vpc_scripts\valve_p4_edit.cmd ..\..\..\game\bin\$(TargetFileName) ..\..
+
+copy "$(TargetDir)"$(TargetFileName) ..\..\..\game\bin\$(TargetFileName)
+
+if ERRORLEVEL 1 goto BuildEventFailed
+
+if exist "$(TargetDir)"$(TargetName).map copy "$(TargetDir)"$(TargetName).map ..\..\..\game\bin\$(TargetName).map
+
+call ..\..\vpc_scripts\valve_p4_edit.cmd ..\..\..\game\bin\$(TargetName).pdb ..\..
+
+copy "$(TargetDir)"$(TargetName).pdb ..\..\..\game\bin\$(TargetName).pdb
+
+if ERRORLEVEL 1 goto BuildEventFailed
+
+goto BuildEventOK
+
+:BuildEventFailed
+
+echo *** ERROR! PostBuildStep FAILED for $(ProjectName)! EXE or DLL is probably running. ***
+
+del /q "$(TargetDir)"$(TargetFileName)
+
+exit 1
+
+:BuildEventOK
+
+</Command>
+    </PostBuildEvent>
+    <CustomBuildStep />
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <PreBuildEvent>
+      <Command>if EXIST ..\..\..\game\bin\$(TargetFileName) for /f "delims=" %%A in ('attrib "..\..\..\game\bin\$(TargetFileName)"') do set valveTmpIsReadOnly="%%A"
+
+set valveTmpIsReadOnlyLetter=%valveTmpIsReadOnly:~6,1%
+
+if "%valveTmpIsReadOnlyLetter%"=="R" del /q "$(TargetDir)"$(TargetFileName)
+
+</Command>
+    </PreBuildEvent>
+    <ClCompile>
+      <AdditionalOptions> /d2Zi+</AdditionalOptions>
+      <Optimization>MaxSpeed</Optimization>
+      <InlineFunctionExpansion>AnySuitable</InlineFunctionExpansion>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <FavorSizeOrSpeed>Speed</FavorSizeOrSpeed>
+      <AdditionalIncludeDirectories>..\..\common;..\..\public;..\..\public\tier0;..\..\public\tier1;..\common;..\vmpi</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>VPC;CSTRIKE_REL_BUILD=1;RAD_TELEMETRY_DISABLED;WIN32;_WIN32;NDEBUG;_WINDOWS;_CRT_SECURE_NO_DEPRECATE;_CRT_NONSTDC_NO_DEPRECATE;_ALLOW_RUNTIME_LIBRARY_MISMATCH;_ALLOW_ITERATOR_DEBUG_LEVEL_MISMATCH;_ALLOW_MSC_VER_MISMATCH;%(PreprocessorDefinitions);PLATFORM_64BITS;WIN64;_WIN64;COMPILER_MSVC64;PLATFORM_64BITS;WIN64;_WIN64;COMPILER_MSVC64;COMPILER_MSVC;MEMOVERRIDE_MODULE=vbsp;_DLL_EXT=.dll;MACRO_MATHLIB;PROTECTED_THINGS_DISABLE;_DLL_EXT=.dll;_DLL_PREFIX=;_EXTERNAL_DLL_EXT=.dll;PROJECTDIR=C:\Users\jeffe\Downloads\l4d3-csgo\l4d3-csgobranch\utils\vbsp;VPCGAME=terror;VPCGAMECAPS=TERROR</PreprocessorDefinitions>
+      <StringPooling>true</StringPooling>
+      <ExceptionHandling>false</ExceptionHandling>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <BufferSecurityCheck>false</BufferSecurityCheck>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <FloatingPointModel>Fast</FloatingPointModel>
+      <TreatWChar_tAsBuiltInType>true</TreatWChar_tAsBuiltInType>
+      <ForceConformanceInForLoopScope>true</ForceConformanceInForLoopScope>
+      <RuntimeTypeInfo>true</RuntimeTypeInfo>
+      <OpenMPSupport>false</OpenMPSupport>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ExpandAttributedSource>false</ExpandAttributedSource>
+      <AssemblerOutput>NoListing</AssemblerOutput>
+      <AssemblerListingLocation>$(IntDir)/</AssemblerListingLocation>
+      <ObjectFileName>$(IntDir)/</ObjectFileName>
+      <ProgramDataBaseFileName>$(IntDir)/</ProgramDataBaseFileName>
+      <BrowseInformation>false</BrowseInformation>
+      <WarningLevel>Level4</WarningLevel>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <CompileAs>CompileAsCpp</CompileAs>
+      <DisableSpecificWarnings>;4061;4062;4091;4097;4100;4121;4127;4191;4201;4239;4242;4244;4250;4254;4255;4263;4264;4265;4266;4296;4302;4311;4316;4324;4350;4351;4355;4365;4371;4388;4435;4464;4471;4481;4505;4511;4512;4514;4530;4544;4547;4548;4571;4574;4577;4587;4611;4619;4623;4625;4626;4628;4640;4647;4668;4702;4710;4711;4738;4748;4774;4777;4786;4820;4826;4868;4883;4917;4928;4946;4986;4987;4996</DisableSpecificWarnings>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <BrowseInformationFile>$(IntDir)/</BrowseInformationFile>
+      <ErrorReporting>Prompt</ErrorReporting>
+      <BuildStlModules>false</BuildStlModules>
+    </ClCompile>
+    <ResourceCompile>
+      <PreprocessorDefinitions>;NDEBUG;_CRT_SECURE_NO_DEPRECATE;_CRT_NONSTDC_NO_DEPRECATE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <Culture>1033</Culture>
+    </ResourceCompile>
+    <PreLinkEvent />
+    <Link>
+      <AdditionalOptions> /ignore:4221</AdditionalOptions>
+      <AdditionalDependencies>;shell32.lib;user32.lib;advapi32.lib;gdi32.lib;comdlg32.lib;ole32.lib;ws2_32.lib;odbc32.lib;odbccp32.lib;winmm.lib</AdditionalDependencies>
+      <ShowProgress>NotSet</ShowProgress>
+      <OutputFile>$(OutDir)$(TargetName)$(TargetExt)</OutputFile>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+      <IgnoreSpecificDefaultLibraries>libc;libcd;libcmtd</IgnoreSpecificDefaultLibraries>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <ProgramDatabaseFile>$(IntDir)/$(TargetName).pdb</ProgramDatabaseFile>
+      <SubSystem>Console</SubSystem>
+      <OptimizeReferences>true</OptimizeReferences>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <BaseAddress> </BaseAddress>
+      <TargetMachine>MachineX64</TargetMachine>
+      <LinkErrorReporting>PromptImmediately</LinkErrorReporting>
+      <ImageHasSafeExceptionHandlers>false</ImageHasSafeExceptionHandlers>
+    </Link>
+    <Manifest>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+      <AdditionalManifestFiles>..\..\public\windows_default.manifest</AdditionalManifestFiles>
+    </Manifest>
+    <Xdcmake>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+    </Xdcmake>
+    <Bscmake>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+      <OutputFile>$(OutDir)/vbsp.bsc</OutputFile>
+    </Bscmake>
+    <PostBuildEvent>
+      <Message>Publishing to ..\..\..\game\bin</Message>
+      <Command>call ..\..\vpc_scripts\valve_p4_edit.cmd ..\..\..\game\bin\$(TargetFileName) ..\..
+
+copy "$(TargetDir)"$(TargetFileName) ..\..\..\game\bin\$(TargetFileName)
+
+if ERRORLEVEL 1 goto BuildEventFailed
+
+if exist "$(TargetDir)"$(TargetName).map copy "$(TargetDir)"$(TargetName).map ..\..\..\game\bin\$(TargetName).map
+
+call ..\..\vpc_scripts\valve_p4_edit.cmd ..\..\..\game\bin\$(TargetName).pdb ..\..
+
+copy "$(TargetDir)"$(TargetName).pdb ..\..\..\game\bin\$(TargetName).pdb
+
+if ERRORLEVEL 1 goto BuildEventFailed
+
+goto BuildEventOK
+
+:BuildEventFailed
+
+echo *** ERROR! PostBuildStep FAILED for $(ProjectName)! EXE or DLL is probably running. ***
+
+del /q "$(TargetDir)"$(TargetFileName)
+
+exit 1
+
+:BuildEventOK
+
+</Command>
+    </PostBuildEvent>
+    <CustomBuildStep />
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <Library Include="$(TerrorSourceRoot)runtime\lib\x64\$(Configuration)\bitmap.lib" />
+    <Library Include="$(TerrorSourceRoot)artifacts\parish\tools\profile$(TerrorWorldCoordBits)\$(Configuration)\fgdlib.lib" />
+    <Library Include="$(TerrorSourceRoot)runtime\lib\x64\$(Configuration)\interfaces.lib" />
+    <Library Include="$(TerrorSourceRoot)artifacts\parish\tools\profile$(TerrorWorldCoordBits)\$(Configuration)\libmad.lib" />
+    <Library Include="$(TerrorSourceRoot)artifacts\parish\tools\profile$(TerrorWorldCoordBits)\$(Configuration)\lzma.lib" />
+    <Library Include="$(TerrorSourceRoot)runtime\lib\x64\$(Configuration)\mathlib.lib" />
+    <Library Include="$(TerrorSourceRoot)runtime\lib\x64\$(Configuration)\tier0.lib" />
+    <Library Include="$(TerrorSourceRoot)runtime\lib\x64\$(Configuration)\tier1.lib" />
+    <Library Include="$(TerrorSourceRoot)runtime\lib\x64\$(Configuration)\tier2.lib" />
+    <Library Include="$(TerrorSourceRoot)runtime\lib\x64\$(Configuration)\vstdlib.lib" />
+    <Library Include="$(TerrorSourceRoot)runtime\lib\x64\$(Configuration)\vtf.lib" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="boundbox.h" />
+    <ClInclude Include="csg.h" />
+    <ClInclude Include="detail.h" />
+    <ClInclude Include="..\..\public\disp_powerinfo.h" />
+    <ClInclude Include="disp_vbsp.h" />
+    <ClInclude Include="..\..\public\disp_vertindex.h" />
+    <ClInclude Include="faces.h" />
+    <ClInclude Include="manifest.h" />
+    <ClInclude Include="map.h" />
+    <ClInclude Include="materialpatch.h" />
+    <ClInclude Include="materialsub.h" />
+    <ClInclude Include="..\common\scratchpad_helpers.h" />
+    <ClInclude Include="vbsp.h" />
+    <ClInclude Include="worldvertextransitionfixup.h" />
+    <ClInclude Include="writebsp.h" />
+    <ClInclude Include="..\common\bsplib.h" />
+    <ClInclude Include="..\..\public\builddisp.h" />
+    <ClInclude Include="..\..\public\chunkfile.h" />
+    <ClInclude Include="..\common\cmdlib.h" />
+    <ClInclude Include="disp_ivp.h" />
+    <ClInclude Include="..\..\public\filesystem.h" />
+    <ClInclude Include="..\..\public\filesystem_helpers.h" />
+    <ClInclude Include="..\common\filesystem_tools.h" />
+    <ClInclude Include="..\..\public\gamebspfile.h" />
+    <ClInclude Include="..\common\instancing_helper.h" />
+    <ClInclude Include="..\..\public\tier1\interface.h" />
+    <ClInclude Include="ivp.h" />
+    <ClInclude Include="..\common\map_shared.h" />
+    <ClInclude Include="..\common\pacifier.h" />
+    <ClInclude Include="..\common\polylib.h" />
+    <ClInclude Include="..\..\public\tier2\tokenreader.h" />
+    <ClInclude Include="..\common\utilmatlib.h" />
+    <ClInclude Include="..\vmpi\vmpi.h" />
+    <ClInclude Include="..\..\public\arraystack.h" />
+    <ClInclude Include="..\..\public\tier0\basetypes.h" />
+    <ClInclude Include="..\..\public\bspfile.h" />
+    <ClInclude Include="..\..\public\bspflags.h" />
+    <ClInclude Include="..\..\public\bsptreedata.h" />
+    <ClInclude Include="..\..\public\mathlib\bumpvects.h" />
+    <ClInclude Include="..\..\public\tier1\byteswap.h" />
+    <ClInclude Include="..\..\public\cmodel.h" />
+    <ClInclude Include="..\..\public\collisionutils.h" />
+    <ClInclude Include="..\..\public\tier0\dbg.h" />
+    <ClInclude Include="..\..\public\disp_common.h" />
+    <ClInclude Include="..\..\public\iscratchpad3d.h" />
+    <ClInclude Include="..\..\common\lzma\lzma.h" />
+    <ClInclude Include="..\..\public\mathlib\mathlib.h" />
+    <ClInclude Include="..\common\mstristrip.h" />
+    <ClInclude Include="..\..\public\nmatrix.h" />
+    <ClInclude Include="..\..\public\ntree.h" />
+    <ClInclude Include="..\..\public\nvector.h" />
+    <ClInclude Include="..\..\public\phyfile.h" />
+    <ClInclude Include="..\common\physdll.h" />
+    <ClInclude Include="..\common\qfiles.h" />
+    <ClInclude Include="..\..\public\scratchpad3d.h" />
+    <ClInclude Include="..\common\scriplib.h" />
+    <ClInclude Include="..\..\public\studio.h" />
+    <ClInclude Include="..\common\threads.h" />
+    <ClInclude Include="..\..\public\tier1\utlbuffer.h" />
+    <ClInclude Include="..\..\public\tier1\utllinkedlist.h" />
+    <ClInclude Include="..\..\public\tier1\utlmemory.h" />
+    <ClInclude Include="..\..\public\tier1\utlrbtree.h" />
+    <ClInclude Include="..\..\public\tier1\utlsymbol.h" />
+    <ClInclude Include="..\..\public\tier1\utlvector.h" />
+    <ClInclude Include="..\..\public\vcollide.h" />
+    <ClInclude Include="..\..\public\mathlib\vector.h" />
+    <ClInclude Include="..\..\public\mathlib\vector2d.h" />
+    <ClInclude Include="..\..\public\mathlib\vector4d.h" />
+    <ClInclude Include="..\..\public\mathlib\vmatrix.h" />
+    <ClInclude Include="..\..\public\vphysics_interface.h" />
+    <ClInclude Include="..\..\public\mathlib\vplane.h" />
+    <ClInclude Include="..\..\public\wadtypes.h" />
+    <ClInclude Include="..\..\public\worldsize.h" />
+    <ClInclude Include="..\common\tools_minidump.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="boundbox.cpp" />
+    <ClCompile Include="brushbsp.cpp" />
+    <ClCompile Include="..\..\public\collisionutils.cpp" />
+    <ClCompile Include="csg.cpp" />
+    <ClCompile Include="cubemap.cpp" />
+    <ClCompile Include="detail.cpp" />
+    <ClCompile Include="detailobjects.cpp" />
+    <ClCompile Include="..\..\public\disp_common.cpp" />
+    <ClCompile Include="disp_ivp.cpp" />
+    <ClCompile Include="..\..\public\disp_powerinfo.cpp" />
+    <ClCompile Include="disp_vbsp.cpp" />
+    <ClCompile Include="faces.cpp" />
+    <ClCompile Include="glfile.cpp" />
+    <ClCompile Include="ivp.cpp" />
+    <ClCompile Include="leakfile.cpp" />
+    <ClCompile Include="..\..\public\loadcmdline.cpp" />
+    <ClCompile Include="..\..\public\lumpfiles.cpp" />
+    <ClCompile Include="manifest.cpp" />
+    <ClCompile Include="map.cpp" />
+    <ClCompile Include="materialpatch.cpp" />
+    <ClCompile Include="materialsub.cpp" />
+    <ClCompile Include="..\..\public\tier0\memoverride.cpp">
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">NotUsing</PrecompiledHeader>
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="..\common\mstristrip.cpp" />
+    <ClCompile Include="nodraw.cpp" />
+    <ClCompile Include="normals.cpp" />
+    <ClCompile Include="overlay.cpp" />
+    <ClCompile Include="..\common\physdll.cpp" />
+    <ClCompile Include="portals.cpp" />
+    <ClCompile Include="prtfile.cpp" />
+    <ClCompile Include="..\..\public\scratchpad3d.cpp" />
+    <ClCompile Include="..\common\scratchpad_helpers.cpp" />
+    <ClCompile Include="staticprop.cpp" />
+    <ClCompile Include="textures.cpp" />
+    <ClCompile Include="tree.cpp" />
+    <ClCompile Include="..\common\utilmatlib.cpp" />
+    <ClCompile Include="vbsp.cpp" />
+    <ClCompile Include="worldvertextransitionfixup.cpp" />
+    <ClCompile Include="writebsp.cpp" />
+    <ClCompile Include="..\..\public\zip_utils.cpp" />
+    <ClCompile Include="..\common\bsplib.cpp" />
+    <ClCompile Include="..\..\public\builddisp.cpp" />
+    <ClCompile Include="..\..\public\chunkfile.cpp" />
+    <ClCompile Include="..\common\cmdlib.cpp" />
+    <ClCompile Include="..\..\public\filesystem_helpers.cpp" />
+    <ClCompile Include="..\..\public\filesystem_init.cpp" />
+    <ClCompile Include="..\common\filesystem_tools.cpp" />
+    <ClCompile Include="..\common\map_shared.cpp" />
+    <ClCompile Include="..\common\pacifier.cpp" />
+    <ClCompile Include="..\common\polylib.cpp" />
+    <ClCompile Include="..\common\scriplib.cpp" />
+    <ClCompile Include="..\common\threads.cpp" />
+    <ClCompile Include="..\common\tools_minidump.cpp" />
+    <ClCompile Include="..\..\common\vmfentitysupport.cpp" />
+    <ClCompile Include="..\..\common\vmfmeshdatasupport.cpp" />
+  </ItemGroup>
+  <ItemGroup />
+  <ItemGroup />
+  <ItemGroup>
+    <None Include="notes.txt" />
+    <None Include="..\..\vpc_scripts\loadaddress.vpc" />
+    <None Include="_vpc_\manifest_vbsp\win64\manifest.txt" />
+    <None Include="..\..\vpc_scripts\platform_dirs.vpc" />
+    <None Include="..\..\vpc_scripts\source_base.vpc" />
+    <None Include="..\..\vpc_scripts\source_exe_con_win32_base.vpc" />
+    <None Include="..\..\vpc_scripts\source_exe_win_win32_base.vpc" />
+    <None Include="..\..\vpc_scripts\source_exe_win_win32_debug.vpc" />
+    <None Include="..\..\vpc_scripts\source_exe_win_win32_release.vpc" />
+    <None Include="..\..\vpc_scripts\source_lowest_base.vpc" />
+    <None Include="..\..\vpc_scripts\source_win32_base.vpc" />
+    <None Include="vbsp.vpc" />
+    <None Include="..\..\vpc_scripts\version.vpc" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\fgdlib\fgdlib_win64_terror_maptools.vcxproj">
+      <Project>{A92003B5-7134-6532-AF22-1EBA3924F308}</Project>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
+    <ProjectReference Include="..\libmad\libmad_win64_terror_maptools.vcxproj">
+      <Project>{E04BE928-46EB-AE9D-D444-CA91B07D6110}</Project>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
+    <ProjectReference Include="..\lzma\lzma_win64_terror_maptools.vcxproj">
+      <Project>{A60DC9B9-A891-591C-C5C8-A32178AADC41}</Project>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <ImportGroup Label="ExtensionTargets" />
+</Project>

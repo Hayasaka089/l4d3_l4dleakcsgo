@@ -68,7 +68,11 @@ public:
 struct PVSInfo_t
 {
 	// headnode for the entity's bounding box
-	short		m_nHeadNode;			
+#ifdef TERROR
+	int		m_nHeadNode; // BSP node index may exceed signed 16-bit range
+#else
+	short		m_nHeadNode;
+#endif
 
 	// number of clusters or -1 if too many
 	short		m_nClusterCount;		

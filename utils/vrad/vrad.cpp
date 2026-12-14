@@ -157,7 +157,7 @@ int		nodeparents[MAX_MAP_NODES];
 void MakeParents (int nodenum, int parent)
 {
 	int		i, j;
-	dnode_t	*node;
+	bspnode_t	*node;
 
 	nodeparents[nodenum] = parent;
 	node = &dnodes[nodenum];
@@ -2393,7 +2393,12 @@ void VRAD_ComputeOtherLighting()
 	ComputePerLeafAmbientLighting();
 
 	// bake the static props high quality vertex lighting into the bsp
+#ifdef TERROR
+	// Explicit static-prop lighting must not silently disappear in a fast bake.
+	if ( g_bStaticPropLighting )
+#else
 	if ( !do_fast && g_bStaticPropLighting )
+#endif
 	{
 		StaticPropMgr()->ComputeLighting( THREADINDEX_MAIN );
 	}
@@ -3071,6 +3076,9 @@ int RunVRAD( int argc, char **argv )
 	Msg("Valve Software - vrad.exe SSE (" __DATE__ ")\n" );
 #else
 	Msg("Valve Software - vrad.exe (" __DATE__ ")\n" );
+#endif
+#ifdef TERROR
+	Msg( "TERROR map tool: coordbits=%d bspmax=%d\n", TERROR_WORLD_COORD_BITS, BSPVERSION );
 #endif
 
 	Msg("\n      Valve Radiosity Simulator     \n");

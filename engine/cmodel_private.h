@@ -92,13 +92,13 @@ struct COcclusionInfo
 	COcclusionInfo()
 	{
 		V_memset( m_nBrushesChecked, 0, sizeof( m_nBrushesChecked ) );
-		m_nBrushesChecked[ 0 ]/*[ 0 ] = m_nBrushesChecked[ 0 ][ 1 ] */= 0xFFFF; // the only associative line that can conceivably contain 0 is the line 0; set it to invalid value, effectively making it empty
+		m_nBrushesChecked[ 0 ]/*[ 0 ] = m_nBrushesChecked[ 0 ][ 1 ] */= bspbrushindex_t(-1); // the only associative line that can conceivably contain 0 is the line 0; set it to invalid value, effectively making it empty
 	}
 
-	bool PrepareCheckBrush( uint16 nBrush )
+	bool PrepareCheckBrush( bspbrushindex_t nBrush )
 	{
 		const uint nMask = ARRAYSIZE( m_nBrushesChecked ) - 1;
-		uint16 * pLine = &m_nBrushesChecked[ nBrush & nMask ];
+		bspbrushindex_t * pLine = &m_nBrushesChecked[ nBrush & nMask ];
 		if ( pLine[ 0 ] == nBrush /*|| pLine[ 1 ] == nBrush*/ )
 		{
 			s_nAssocArrayHits++;
@@ -125,7 +125,7 @@ struct COcclusionInfo
 	FORCEINLINE fltx4 GetEndZ0()const { return SplatZSIMD( m_StartEndZnZ ); }
 	FORCEINLINE fltx4 GetEndZ1()const { return SplatWSIMD( m_StartEndZnZ ); }
 
-	uint16 m_nBrushesChecked[ 64 ]/*[ 2 ]*/; // associative array of brushes that have already been checked
+	bspbrushindex_t m_nBrushesChecked[ 64 ]/*[ 2 ]*/; // associative array of brushes that have already been checked
 	VectorAligned m_traceMins;
 	VectorAligned m_traceMaxs;
 	VectorAligned m_delta;
@@ -209,10 +209,20 @@ struct cleaf_t
 	short			cluster;
 	short			area : 9;
 	short			flags : 7;
+#ifdef TERROR
+	unsigned int	firstleafbrush;
+	unsigned int	numleafbrushes;
+#else
 	unsigned short	firstleafbrush;
 	unsigned short	numleafbrushes;
+#endif
+	#ifdef TERROR
+	unsigned int	dispListStart;
+	unsigned int	dispCount;
+#else
 	unsigned short	dispListStart;
 	unsigned short	dispCount;
+#endif
 };
 
 struct carea_t
@@ -396,7 +406,7 @@ public:
 	CRangeValidatedArray<cleaf_t>		map_leafs;
 	int									emptyleaf, solidleaf;
 	int									numleafbrushes;
-	CRangeValidatedArray<unsigned short> map_leafbrushes;
+	CRangeValidatedArray<bspbrushindex_t> map_leafbrushes;
 	int									numcmodels;
 	CRangeValidatedArray<cmodel_t>		map_cmodels;
 	int									numbrushes;
@@ -579,7 +589,7 @@ public:
 
 public:
 
-	CUtlVectorFixedGrowable<unsigned short, TLD_DEF_BRUSH_MAX>	m_brushList;
+	CUtlVectorFixedGrowable<bspbrushindex_t, TLD_DEF_BRUSH_MAX>	m_brushList;
 	CUtlVectorFixedGrowable<unsigned short, TLD_DEF_DISP_MAX>	m_dispList;
 	CUtlVectorFixedGrowable<collideable_handleentity_t, TLD_DEF_ENTITY_MAX>	m_entityList;
 	CUtlVectorFixedGrowable<collideable_handleentity_t, TLD_DEF_ENTITY_MAX>	m_staticPropList;

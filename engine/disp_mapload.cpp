@@ -393,8 +393,9 @@ void DispInfo_LinkToParentFaces( model_t *pWorld, const ddispinfo_t *pMapDisps, 
 		CDispInfo *pDisp = GetModelDisp( pWorld, iDisp );
 
 		// Set its parent.
-		SurfaceHandle_t surfID = SurfaceHandleFromIndex( pMapDisp->m_iMapFace );
-		Assert( pMapDisp->m_iMapFace < pWorld->brush.pShared->numsurfaces );
+		if ( pMapDisp->ParentFace() >= pWorld->brush.pShared->numsurfaces )
+			Error( "DispInfo_LinkToParentFaces: displacement %d has invalid parent %u", iDisp, (unsigned)pMapDisp->ParentFace() );
+		SurfaceHandle_t surfID = SurfaceHandleFromIndex( pMapDisp->ParentFace() );
 		Assert( MSurf_Flags( surfID ) & SURFDRAW_HAS_DISP );
 		surfID->pDispInfo = pDisp;
 		pDisp->SetParent( surfID );
@@ -570,7 +571,10 @@ bool DispInfo_LoadDisplacements( model_t *pWorld, bool bRestoring )
 
 	const MaterialSystem_SortInfo_t *pSortInfos = materialSortInfoArray;
 
-	int nDisplacements = CMapLoadHelper::LumpSize( LUMP_DISPINFO ) / sizeof( ddispinfo_t );	
+	const int dispBytes = CMapLoadHelper::LumpSize( LUMP_DISPINFO );
+	if ( dispBytes < 0 || dispBytes % sizeof(ddispinfo_t) || dispBytes / sizeof(ddispinfo_t) > MAX_MAP_DISPINFO )
+		Error( "DispInfo: invalid displacement table size" );
+	const int nDisplacements = dispBytes / sizeof(ddispinfo_t);
 	int nSamplePositionBytes = CMapLoadHelper::LumpSize( LUMP_DISP_LIGHTMAP_SAMPLE_POSITIONS );
 
 	// Setup the world's list of displacements.
@@ -618,7 +622,7 @@ bool DispInfo_LoadDisplacements( model_t *pWorld, bool bRestoring )
 #if 0 //#ifndef _GAMECONSOLE		// With large MAX_MAP_DISPINFO we always want to use heap to avoid a stack overflow on PC as well.
 	ddispinfo_t tempDisps[MAX_MAP_DISPINFO];
 #else
-	CUtlMemory< ddispinfo_t > m_DispInfoBuf( 0, MAX_MAP_DISPINFO );
+	CUtlMemory< ddispinfo_t > m_DispInfoBuf( 0, nDisplacements );
 	ddispinfo_t *tempDisps = m_DispInfoBuf.Base();
 #endif
 	ErrorIfNot( 
@@ -626,7 +630,18 @@ bool DispInfo_LoadDisplacements( model_t *pWorld, bool bRestoring )
 		("DispInfo_LoadDisplacements: nDisplacements (%d) > MAX_MAP_DISPINFO (%d)", nDisplacements, MAX_MAP_DISPINFO)
 		);
 	CMapLoadHelper lhDispInfo( LUMP_DISPINFO );
-	lhDispInfo.LoadLumpData( 0, nDisplacements * sizeof( ddispinfo_t ), tempDisps );
+	if ( nDisplacements )
+		lhDispInfo.LoadLumpData( 0, nDisplacements * sizeof( ddispinfo_t ), tempDisps );
+#ifdef TERROR
+	if ( lhDispInfo.LumpVersion() != 0 && lhDispInfo.LumpVersion() != LUMP_DISPINFO_FACE32_VERSION )
+		Error( "DispInfo: unsupported displacement format" );
+	for ( int d = 0; d < nDisplacements; ++d )
+	{
+		tempDisps[d].DecodeParentFace( lhDispInfo.LumpVersion() );
+		if ( tempDisps[d].power < MIN_MAP_DISP_POWER || tempDisps[d].power > MAX_MAP_DISP_POWER )
+			Error( "DispInfo: invalid displacement power at %d", d );
+	}
+#endif
 
 	// Now hook up the displacements to their parents.
 	DispInfo_LinkToParentFaces( pWorld, tempDisps, nDisplacements );
@@ -666,8 +681,8 @@ bool DispInfo_LoadDisplacements( model_t *pWorld, bool bRestoring )
 	CDispMultiBlend *tempMultiBlend = m_DispMultiBlendBuf.Base();
 #endif
 
-	int iCurVert = 0;
-	int iCurTri = 0;
+
+
 	int iCurMultiBlend = 0;
 
 	// Core displacement list.
@@ -693,21 +708,27 @@ bool DispInfo_LoadDisplacements( model_t *pWorld, bool bRestoring )
 		// Load the vertices from the file.
 		int nVerts = NUM_DISP_POWER_VERTS( pMapDisp->power );
 		ErrorIfNot( nVerts <= MAX_DISPVERTS, ( "DispInfo_LoadDisplacements: invalid vertex count (%d)", nVerts ) );
-		lhDispVerts.LoadLumpData( iCurVert * sizeof(CDispVert), nVerts*sizeof(CDispVert), tempVerts );
+		if ( pMapDisp->m_iDispVertStart < 0 || pMapDisp->m_iDispVertStart > lhDispVerts.LumpSize() / (int)sizeof(CDispVert) - nVerts )
+			Error( "DispInfo: invalid vertex range at %d", iDisp );
+		lhDispVerts.LoadLumpData( pMapDisp->m_iDispVertStart * sizeof(CDispVert), nVerts*sizeof(CDispVert), tempVerts );
 
 		if ( ( pMapDisp->minTess & DISP_INFO_FLAG_HAS_MULTIBLEND ) != 0 )
 		{
+			if ( iCurMultiBlend > lhDispMultiBLend.LumpSize() / (int)sizeof(CDispMultiBlend) - nVerts )
+				Error( "DispInfo: invalid multiblend range at %d", iDisp );
 			lhDispMultiBLend.LoadLumpData( iCurMultiBlend * sizeof( CDispMultiBlend ), nVerts * sizeof( CDispMultiBlend ), tempMultiBlend );
 			iCurMultiBlend += nVerts;
 		}
 
-		iCurVert += nVerts;
+
 
 		// Load the triangle indices from the file.
 		int nTris = NUM_DISP_POWER_TRIS( pMapDisp->power );
 		ErrorIfNot( nTris <= MAX_DISPTRIS, ( "DispInfo_LoadDisplacements: invalid tri count (%d)", nTris ) );
-		lhDispTris.LoadLumpData( iCurTri * sizeof(CDispTri), nTris*sizeof(CDispTri), tempTris );
-		iCurTri += nTris;
+		if ( pMapDisp->m_iDispTriStart < 0 || pMapDisp->m_iDispTriStart > lhDispTris.LumpSize() / (int)sizeof(CDispTri) - nTris )
+			Error( "DispInfo: invalid triangle range at %d", iDisp );
+		lhDispTris.LoadLumpData( pMapDisp->m_iDispTriStart * sizeof(CDispTri), nTris*sizeof(CDispTri), tempTris );
+
 
 		// Now create the CoreDispInfo and the base CDispInfo.
 		if ( !DispInfo_CreateFromMapDisp( pWorld, iDisp, pMapDisp, aCoreDisps[iDisp], tempVerts, tempTris, tempMultiBlend, pSortInfos, bRestoring ) )

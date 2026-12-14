@@ -56,9 +56,11 @@ public:
 	static bool IsSurvivorsVsSurvivorsMode();
 	int GetSvSLives( int team ) const;
 	int GetSvSWinner() const { return m_iSvSWinner; }
+	float GetSvSRoundEndTime() const { return m_flSvSRoundEndTime; }
 #ifdef GAME_DLL
 	void SetSvSLives( int team, int lives );
 	void SetSvSWinner( int team ) { m_iSvSWinner = team; }
+	void SetSvSRoundEndTime( float time ) { m_flSvSRoundEndTime = time; }
 #endif
 	static bool IsSoloMode();
 
@@ -509,6 +511,7 @@ private:
 	CNetworkVar( int, m_iSvSLivesRed );
 	CNetworkVar( int, m_iSvSLivesBlue );
 	CNetworkVar( int, m_iSvSWinner );
+	CNetworkVar( float, m_flSvSRoundEndTime );
 
 	CNetworkVar( unsigned int, m_iSacrificeEscapees );
 

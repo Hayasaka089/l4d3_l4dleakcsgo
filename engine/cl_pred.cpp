@@ -26,6 +26,9 @@
 //-----------------------------------------------------------------------------
 void CL_Predict( int world_start_state, bool validframe, int start_command, int stop_command )
 {
+	if ( !g_pClientSidePrediction )
+		return;
+
 	// Allow client .dll to do prediction.
 	g_pClientSidePrediction->Update( 
 		world_start_state, 
@@ -41,9 +44,12 @@ void CL_Predict( int world_start_state, bool validframe, int start_command, int 
 void CL_RunPrediction( PREDICTION_REASON reason )
 {
 
-	CClientState &cl = GetBaseLocalClient();
+	CClientState *pClient = TryGetBaseLocalClient();
+	if ( !pClient || !g_pClientSidePrediction || !demoplayer )
+		return;
+	CClientState &cl = *pClient;
 
-	if ( !cl.IsActive() )
+	if ( !cl.IsActive() || !cl.m_NetChannel )
 		return;
 
 	if ( cl.m_nDeltaTick < 0 ) 

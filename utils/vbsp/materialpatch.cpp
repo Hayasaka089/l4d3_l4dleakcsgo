@@ -324,6 +324,39 @@ static void InsertKeyValues( KeyValues &dst, KeyValues& src, bool bCheckForExist
 	}
 }
 
+#ifdef TERROR
+static bool ExpandTerrorPatchFile( KeyValues &keyValues, int depth )
+{
+	if ( Q_stricmp( keyValues.GetName(), "patch" ) )
+		return true;
+	if ( depth >= 10 )
+	{
+		Warning( "Material patch include depth exceeded.\n" );
+		return false;
+	}
+	const char *file = keyValues.GetString( "include", "" );
+	if ( !*file )
+		return false;
+	KeyValues *base = new KeyValues( "vmt" );
+	KeyValues::AutoDelete releaseBase( base );
+	if ( !LoadKeyValuesFromPackOrFile( file, base ) || !ExpandTerrorPatchFile( *base, depth + 1 ) )
+		return false;
+	KeyValues *insert = keyValues.FindKey( "insert" );
+	KeyValues *replace = keyValues.FindKey( "replace" );
+	if ( insert )
+		InsertKeyValues( *base, *insert, false );
+	if ( replace )
+		InsertKeyValues( *base, *replace, true );
+	// Assign once after processing BOTH sections. Assigning early invalidated
+	// section pointers and failed to resolve include-only or nested patches.
+	keyValues = *base;
+	return true;
+}
+static void ExpandPatchFile( KeyValues &keyValues )
+{
+	ExpandTerrorPatchFile( keyValues, 0 );
+}
+#else
 static void ExpandPatchFile( KeyValues &keyValues )
 {
 	int nCount = 0;
@@ -370,6 +403,7 @@ static void ExpandPatchFile( KeyValues &keyValues )
 		Warning( "Infinite recursion in patch file?\n" );
 	}
 }
+#endif
 
 KeyValues *LoadMaterialKeyValues( const char *pMaterialName, unsigned int nFlags )
 {

@@ -332,6 +332,7 @@ void CTerrorPlayer::UpdatePendingDeafenEffects( void )
 // I guess?
 void CTerrorPlayer::Vocalize( const char *soundName, float vocalizeDuration, float scarySoundDuration )
 {
+	if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() && IsOnASurvivorTeam() ) return;
 	if ( vocalizeDuration < 0.0f )
 	{
 		EmitSound( soundName );
@@ -822,18 +823,22 @@ void CTerrorPlayer::UpdatePounce( void )
 		return;
 	}
 
-	m_pounceDamageTimer.Start( ZombiePounceDamageInterval.GetFloat() );
+	m_pounceDamageTimer.Start( MAX( 0.05f, ZombiePounceDamageInterval.GetFloat() ) );
 
 	bool victimWasIncap = victim->IsIncapacitated();
 
 	float damage = ZombiePounceDamage.GetFloat();
-	switch ( GetDifficulty() )
+	switch ( GetSelectedDifficulty() )
 	{
 	case DIFFICULTY_HARD:
 		damage *= 2.0f;
 		break;
 
 	case DIFFICULTY_IMPOSSIBLE:
+		damage *= 3.0f;
+		break;
+
+	case DIFFICULTY_APOCALYPSE:
 		damage *= 3.0f;
 		break;
 
@@ -971,10 +976,11 @@ void CTerrorPlayer::UpdateLeap( void )
 			bool bVictimWasIncap = pVictim->IsIncapacitated();
 
 			float damage = ZombieJockeyRideDamage.GetFloat();
-			switch ( GetDifficulty() )
+			switch ( GetSelectedDifficulty() )
 			{
 				case DIFFICULTY_HARD:			damage *= 2.0f;	 break;
 				case DIFFICULTY_IMPOSSIBLE:		damage *= 3.0f;	 break;
+				case DIFFICULTY_APOCALYPSE:		damage *= 3.0f;	 break;
 				default: break;
 			}
 
@@ -995,7 +1001,7 @@ void CTerrorPlayer::UpdateLeap( void )
 			}
 
 			// Restart the timer for the next damage tick
-			m_rideDamageTimer.Start( ZombieJockeyRideDamageInterval.GetFloat() );
+			m_rideDamageTimer.Start( MAX( 0.05f, ZombieJockeyRideDamageInterval.GetFloat() ) );
 		}
 	}
 	else if ( IsAlive() && IsA( ZOMBIE_JOCKEY ) && !IsGhost() )
@@ -1613,6 +1619,10 @@ float CTerrorPlayer::sm_fNextRemarkPollTime;
 SurvivorCharacterType CTerrorPlayer::sm_nNextRemarkPollCharacter;
 void CTerrorPlayer::UpdateSpeechIdle( void ) RESTRICT // idle speech if appropriate
 {
+	// Ambient remarks/idle lines must not compete with scripted intro speech.
+	if ( TheDirector->IsPlayingIntro() || TheDirector->GetSessionManager()->IsTeamFrozen() )
+		return;
+
 	// should we remark?
 	if ( gpGlobals->curtime > sm_fNextRemarkPollTime && 
 		 ( GetCharacter() == sm_nNextRemarkPollCharacter ||
@@ -1657,8 +1667,8 @@ ConVar rr_remarkable_maxdist( "rr_remarkable_maxdist", "1500", FCVAR_CHEAT, "inf
 bool CTerrorPlayer::UpdateSpeechRemarkUponWorld( void ) RESTRICT
 {
 	VPROF("CTerrorPlayer::UpdateSpeechRemark");
-	// don't remark if the team is frozen (if we're spawning into the safe room)
-	if ( TheDirector->GetSessionManager()->IsTeamFrozen() )
+	// Do not interrupt scripted introductions or frozen saferoom spawning.
+	if ( TheDirector->IsPlayingIntro() || TheDirector->GetSessionManager()->IsTeamFrozen() )
 		return false;
 
 	// this is somewhat hokey 12am logic -- we're going to iterate over all 
@@ -1760,6 +1770,10 @@ void CTerrorPlayer::UpdateNoiseLevel( void )
 //--------------------------------------------------------------------------------------------------------
 void CTerrorPlayer::UpdateHangingFromTongue( void )
 {
+	CTerrorPlayer *owner = GetTongueOwner();
+	if ( !owner || !IsTongueVictim() || owner->GetTongueVictim() != this )
+		return;
+
 	if ( IsHangingFromTongue() )	// hanging from a ledge, or at the smoker
 	{
 		if ( m_painSurpressionTimer.IsElapsed() && GetTongueOwner() )
@@ -1770,11 +1784,15 @@ void CTerrorPlayer::UpdateHangingFromTongue( void )
 
 		if ( m_chokeTimer.IsElapsed() && GetTongueOwner() )
 		{
-			m_chokeTimer.Start( TongueChokeDamageInterval.GetFloat() );
+			m_chokeTimer.Start( MAX( 0.05f, TongueChokeDamageInterval.GetFloat() ) );
 
 			float damage = TongueChokeDamageAmount.GetFloat();
-			switch ( GetDifficulty() )
+			switch ( GetSelectedDifficulty() )
 			{
+			case DIFFICULTY_APOCALYPSE:
+				// Faster ticks are already configured by the difficulty profile.
+				damage *= 3.0f;
+				break;
 			case DIFFICULTY_HARD:
 				damage *= 2.0f;
 				break;
@@ -1793,7 +1811,7 @@ void CTerrorPlayer::UpdateHangingFromTongue( void )
 	{
 		if ( m_tongueDragDamageTimer.IsElapsed() && GetTongueOwner() )
 		{
-			m_tongueDragDamageTimer.Start( TongueChokeDamageInterval.GetFloat() );
+			m_tongueDragDamageTimer.Start( MAX( 0.05f, TongueChokeDamageInterval.GetFloat() ) );
 
 			float damage = TongueDragDamageAmount.GetFloat();
 

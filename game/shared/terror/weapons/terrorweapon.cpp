@@ -536,7 +536,7 @@ bool CTerrorWeapon::CanDeployFor( CTerrorPlayer *player )
 		return false;
 	}
 
-	if ( player->IsPounceVictim() )
+	if ( player->IsSIWICaptured() || player->IsSIWICapturing() || player->IsPounceVictim() )
 	{
 		return false;
 	}
@@ -653,7 +653,7 @@ bool CTerrorWeapon::CanFidget( void )
 		return false;
 	}
 
-	if ( player->IsPounceVictim() )
+	if ( player->IsSIWICaptured() || player->IsSIWICapturing() || player->IsPounceVictim() )
 	{
 		return false;
 	}
@@ -728,7 +728,7 @@ void CTerrorWeapon::TrySwing( float attackInterval, float swingDuration, float r
 	if ( player->IsStunned() )
 		return;
 
-	if ( player->IsPounceVictim() )
+	if ( player->IsSIWICaptured() || player->IsSIWICapturing() || player->IsPounceVictim() )
 		return;
 
 	if ( player->IsPummelVictim() )
@@ -902,7 +902,7 @@ void CTerrorWeapon::SecondaryAttack( void )
 			else
 			{
 				// This code is probably never called, since fov wouldn't mismatch except for a CanZoom weapon
-				player->SetFOV( player, player->GetDefaultFOV() );
+				player->SetFOV( player, 0 ); // Release the override; use the client FOV preference.
 			}
 		}
 #endif
@@ -935,7 +935,7 @@ void CTerrorWeapon::ItemBusyFrame( void )
 		m_isHoldingAltFireButton = false;
 	}
 
-	if ( player->IsStunned() || player->IsPounceVictim() ||	player->IsPummelVictim() )
+	if ( player->IsStunned() || player->IsSIWICaptured() || player->IsSIWICapturing() || player->IsPounceVictim() ||	player->IsPummelVictim() )
 	{
 		if ( m_inSwing )
 		{
@@ -1594,7 +1594,7 @@ void CTerrorWeapon::ItemPostFrame( void )
 
 	UpdateHelpingHand();
 
-	if ( player && ( player->IsStunned() || player->IsPounceVictim() || player->IsPummelVictim() ) )
+	if ( player && ( player->IsStunned() || player->IsSIWICaptured() || player->IsSIWICapturing() || player->IsPounceVictim() || player->IsPummelVictim() ) )
 	{
 		if ( m_inSwing )
 		{
@@ -1773,7 +1773,18 @@ bool CTerrorWeapon::OnHit( trace_t &trace, const Vector &swingVector, bool first
 				struckPlayer->GetTongueOwner()->ReleaseTongueVictim();
 			}
 		}
-		else if ( struckPlayer->IsPounceVictim() )
+			else if ( struckPlayer->IsSIWICaptured() )
+			{
+				CTerrorPlayer *captor = struckPlayer->GetSIWICaptureAttacker();
+				if ( captor && captor->CanBeShoved( attacker ) )
+				{
+					MarkAsHit( captor );
+					trace.m_pEnt = captor;
+					OnHit( trace, swingVector, true );
+					trace.m_pEnt = struck;
+				}
+			}
+			else if ( struckPlayer->IsPounceVictim() )
 		{
 			CTerrorPlayer *hunter = struckPlayer->GetPounceAttacker();
 
@@ -2025,7 +2036,7 @@ bool CTerrorWeapon::OnHit( trace_t &trace, const Vector &swingVector, bool first
 			}
 			else // hit survivor
 			{
-				if ( struckPlayer->IsPounceVictim() || struckPlayer->IsPummelVictim() || struckPlayer->IsInvulnerable() || struckPlayer->IsIncapacitatedRevivable() || struckPlayer->IsGettingUp() )
+				if ( struckPlayer->IsSIWICaptured() || struckPlayer->IsPounceVictim() || struckPlayer->IsPummelVictim() || struckPlayer->IsInvulnerable() || struckPlayer->IsIncapacitatedRevivable() || struckPlayer->IsGettingUp() )
 				{
 					// don't shove teammates who are pounced etc
 				}

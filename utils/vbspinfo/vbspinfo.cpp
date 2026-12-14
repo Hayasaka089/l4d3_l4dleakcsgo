@@ -33,7 +33,7 @@ double g_xSpacing = 1.0;
 
 void CalculateTreeInfo_R( int iNode, int depth )
 {
-	dnode_t *pNode = &dnodes[iNode];
+	bspnode_t *pNode = &dnodes[iNode];
 	if ( iNode < 0 ) // (is this a leaf)
 	{
 		g_nMinTreeDepth = MIN( g_nMinTreeDepth, depth );
@@ -71,7 +71,7 @@ void DrawTreeToScratchPad_R(
 		pPad->DrawLine( CSPVert( *pParentPos, Vector(1,1,1) ), CSPVert( vMyPos, Vector(1,0,0) ) );
 	}
 
-	dnode_t *pNode = &dnodes[iNode];
+	bspnode_t *pNode = &dnodes[iNode];
 	if ( iNode < 0 )
 	{
 		// This is a leaf.
@@ -192,7 +192,7 @@ void PrintModelStats( FILE *fp )
 	GameLumpHandle_t handle = g_GameLumps.GetGameLumpHandle( GAMELUMP_STATIC_PROPS );
 	int nLumpVersion = g_GameLumps.GetGameLumpVersion( handle );
 
-	if ( nLumpVersion == GAMELUMP_STATIC_PROPS_VERSION )
+	if ( nLumpVersion == GAMELUMP_STATIC_PROPS_VERSION || nLumpVersion == GAMELUMP_STATIC_PROPS_REFS32_VERSION )
 	{
 	//	int nLumpSize = g_GameLumps.GameLumpSize( handle );
 		void *pStaticPropLump = g_GameLumps.GetGameLump( handle );
@@ -214,13 +214,12 @@ void PrintModelStats( FILE *fp )
 		// read objects
 		int nObjCount = ( ( int * )pScan )[0];
 		pScan += sizeof( int );
-		StaticPropLump_t *pStaticPropLumpData = ( StaticPropLump_t * )pScan;
-		pScan += nObjCount * sizeof( StaticPropLump_t );
+		const int recordSize = sizeof(StaticPropLump_t) + (g_GameLumps.GetGameLumpVersion( handle ) == GAMELUMP_STATIC_PROPS_REFS32_VERSION ? sizeof(StaticPropLeafRange32_t) : 0);
 
 		int i;
 		for( i = 0; i < nObjCount; i++ )
 		{
-			StaticPropLump_t &pData = pStaticPropLumpData[i];
+			const StaticPropLump_t &pData = *(const StaticPropLump_t *)(pScan + i * recordSize);
 			const char *pName = pDictLump[pData.m_PropType].m_Name;
 			if( modelMap.Defined( pName ) )
 			{
@@ -383,13 +382,12 @@ void PrintListStaticProps( FILE *fp )
 	// read objects
 	int nObjCount = ( ( int * )pScan )[0];
 	pScan += sizeof( int );
-	StaticPropLump_t *pStaticPropLumpData = ( StaticPropLump_t * )pScan;
-	pScan += nObjCount * sizeof( StaticPropLump_t );
+	const int recordSize = sizeof(StaticPropLump_t) + (g_GameLumps.GetGameLumpVersion( handle ) == GAMELUMP_STATIC_PROPS_REFS32_VERSION ? sizeof(StaticPropLeafRange32_t) : 0);
 
 	int i;
 	for( i = 0; i < nObjCount; i++ )
 	{
-		StaticPropLump_t &pData = pStaticPropLumpData[i];
+		const StaticPropLump_t &pData = *(const StaticPropLump_t *)(pScan + i * recordSize);
 		const char *pName = pDictLump[pData.m_PropType].m_Name;
 
 		printf( "%03d  %s\n", i, pName );

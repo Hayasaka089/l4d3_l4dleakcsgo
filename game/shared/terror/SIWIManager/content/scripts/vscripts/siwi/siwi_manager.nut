@@ -109,7 +109,7 @@ function __SIWI_Dispatch(classname, eventName, weapon, owner, subject, position)
     local callbacks = SIWI.Definitions[classname];
     local handler = eventName;
     local abilityId = null;
-    if (eventName.find("OnAbility") == 0)
+    if (eventName.find("OnAbility") == 0 || eventName.find("OnCapture") == 0)
     {
         local separator = eventName.find("_");
         if (separator != null)

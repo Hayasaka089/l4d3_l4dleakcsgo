@@ -19,6 +19,7 @@
 #include "collisionutils.h"
 #ifdef TERROR
 #include "terror/terrorshared.h"
+#include "terrorgamerules.h"
 #endif
 
 #if defined( CLIENT_DLL )
@@ -50,6 +51,8 @@
 #include "director.h"
 #include "terrorplayer.h"
 #include "pointscriptusetarget.h"
+#include "itempents.h"
+#include "recipientfilter.h"
 #endif
 
 #include "in_buttons.h"
@@ -545,10 +548,76 @@ surfacedata_t *CBasePlayer::GetLadderSurface( const Vector &origin )
 #endif
 }
 
+#ifdef TERROR
+// Shared physical ground-contact placement for locomotion and animated NPC feet.
+void DynamicSurface_EmitFootfall(CBaseEntity *actor,const Vector &origin,const Vector &velocity,bool rightFoot)
+{
+	if(!actor || !origin.IsValid() || !velocity.IsValid()) return;
+	Vector forward=velocity; forward.z=0;
+	const float speed=VectorNormalize(forward);
+	if(speed<8.0f) return;
+	const Vector right(forward.y,-forward.x,0);
+	const Vector foot=origin+right*(rightFoot?5.0f:-5.0f)+forward*3.0f;
+	trace_t trace;
+	UTIL_TraceLine(foot+Vector(0,0,10),foot-Vector(0,0,12),MASK_SOLID_BRUSHONLY,actor,COLLISION_GROUP_NONE,&trace);
+	DynamicSurfaceSample_t surface;
+	if(!trace.DidHitWorld() || trace.startsolid || trace.plane.normal.z<.7f ||
+	   !DynamicSurface_GetSample(trace.surface.surfaceProps,trace.endpos,surface) ||
+	   surface.m_nType<DYNAMIC_SURFACE_SNOW || surface.m_nType>DYNAMIC_SURFACE_GRAVEL || surface.m_flFootprintDepth<=0) return;
+	const int style=(surface.m_nType-DYNAMIC_SURFACE_SNOW)*2+(rightFoot?1:0);
+	const int recovery=clamp((int)(surface.m_flRecoveryTime>0?surface.m_flRecoveryTime:30),2,255);
+	forward*=1.0f+clamp(speed,0.0f,450.0f)/128.0f;
+#ifdef CLIENT_DLL
+	extern void AddDynamicTerrainFootprint(const Vector &,Vector,int,int);
+	AddDynamicTerrainFootprint(trace.endpos,forward,style,recovery);
+#else
+	CPVSFilter filter(trace.endpos);
+	filter.SetIgnorePredictionCull(true);
+	te->FootprintDecal(filter,0,&trace.endpos,&forward,0,recovery,DYNAMIC_SURFACE_FOOTPRINT_BASE+style);
+#endif
+}
+
+// Distance-based gait: independent of audibility, frame rate and sound timers.
+static void DynamicSurface_PlayerGait(CBasePlayer *actor,const Vector &origin,const Vector &velocity)
+{
+#ifdef CLIENT_DLL
+	if(!CBasePlayer::IsLocalPlayer(actor) || (prediction->InPrediction()&&!prediction->IsFirstTimePredicted())) return;
+#endif
+	struct GaitState { int handle; bool active,right; Vector last; float residual,time; };
+	static GaitState gait[MAX_PLAYERS+1];
+	const int index=actor->entindex();
+	if(index<=0 || index>MAX_PLAYERS) return;
+	GaitState &g=gait[index];
+	const float speed=velocity.Length2D(), now=gpGlobals->curtime;
+	const int handle=actor->GetRefEHandle().ToInt();
+	if(!actor->IsAlive() || !(actor->GetFlags()&FL_ONGROUND) || (actor->GetFlags()&(FL_FROZEN|FL_ATCONTROLS)) ||
+	   actor->GetMoveType()!=MOVETYPE_WALK || actor->GetWaterLevel()!=WL_NotInWater || speed<8.0f)
+	{ g.active=false; return; }
+	const float stride=18.0f+22.0f*clamp((speed-55.0f)/240.0f,0.0f,1.0f);
+	if(!g.active || g.handle!=handle || now<g.time || now-g.time>.5f)
+	{ g.active=true; g.handle=handle; g.last=origin; g.residual=stride*.55f; g.time=now; return; }
+	Vector delta=origin-g.last;
+	const float distance=delta.Length2D();
+	if(distance>64.0f || fabsf(delta.z)>24.0f) { g.last=origin; g.residual=0; g.time=now; return; }
+	if(distance>.01f)
+	{
+		float offset=MAX(0.0f,stride-g.residual);
+		for(int count=0; offset<=distance && count<2; ++count,offset+=stride)
+		{
+			DynamicSurface_EmitFootfall(actor,g.last+delta*clamp(offset/distance,0.0f,1.0f),velocity,g.right);
+			g.right=!g.right;
+		}
+		g.residual=fmodf(g.residual+distance,stride);
+	}
+	g.last=origin; g.time=now;
+}
+#endif
+
 void CBasePlayer::UpdateStepSound( surfacedata_t *psurface, const Vector &vecOrigin, const Vector &vecVelocity )
 {
 #ifdef TERROR
 	if ( IsBrushVehicleDriver( this ) ) return;
+	DynamicSurface_PlayerGait(this,vecOrigin,vecVelocity);
 #endif
 	bool bWalking;
 	float fvol;
@@ -727,6 +796,13 @@ void CBasePlayer::PlayStepSound( Vector &vecOrigin, surfacedata_t *psurface, flo
 {
 #ifdef TERROR
 	if ( IsBrushVehicleDriver( this ) ) return;
+	if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() && IsASurvivorTeam( GetTeamNumber() ) && !force &&
+		GetMoveType() == MOVETYPE_WALK && ( GetFlags() & FL_ONGROUND ) && GetWaterLevel() < WL_Feet )
+	{
+		static ConVarRef stealthSpeed( "svs_silent_walk_speed" );
+		if ( ( ( m_nButtons & IN_WALK ) || ( GetFlags() & FL_DUCKING ) ) && GetAbsVelocity().Length2D() <= stealthSpeed.GetFloat() + 5.0f )
+			return;
+	}
 #endif
 	if ( gpGlobals->maxClients > 1 && !sv_footsteps.GetFloat() )
 		return;

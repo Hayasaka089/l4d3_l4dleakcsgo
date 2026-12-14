@@ -5,6 +5,9 @@
 // $NoKeywords: $
 //=============================================================================//
 #include "cbase.h"
+#ifdef TERROR
+#include "terror/SIWIManager/siwi_manager.h"
+#endif
 #include <keyvalues.h>
 #include <tier0/mem.h>
 #include "filesystem.h"
@@ -285,9 +288,16 @@ bool ReadWeaponDataFromFileForSlot( IFileSystem* filesystem, const char *szWeapo
 	if ( pFileInfo->bParsedScript )
 		return true;
 
-	char sz[128];
+	char sz[MAX_PATH];
 	Q_snprintf( sz, sizeof( sz ), "scripts/%s", szWeaponName );
 	KeyValues *pKV = ReadEncryptedKVFile( filesystem, sz, pICEKey );
+#ifdef TERROR
+	if ( !pKV && SIWI_FindCustomWeaponScript( filesystem, szWeaponName, sz, sizeof( sz ) ) )
+	{
+		Q_StripExtension( sz, sz, sizeof( sz ) );
+		pKV = ReadEncryptedKVFile( filesystem, sz, NULL );
+	}
+#endif
 	if ( !pKV )
 		return false;
 

@@ -10,6 +10,23 @@
   <PreferredToolArchitecture Condition="'$(PreferredToolArchitecture)' == ''">x64</PreferredToolArchitecture>
   <WindowsTargetPlatformVersion>10.0.26100.0</WindowsTargetPlatformVersion>
  <TerrorGameRoot Condition="'$(TerrorGameRoot)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\game'))\</TerrorGameRoot></PropertyGroup>
+ <PropertyGroup Condition="$([System.String]::Copy('$(MSBuildProjectName)').EndsWith('_terror_maptools'))">
+  <TerrorMapTools>true</TerrorMapTools>
+  <TerrorNoDeploy>true</TerrorNoDeploy>
+  <TerrorWorldCoordBits Condition="'$(TerrorWorldCoordBits)' == ''">15</TerrorWorldCoordBits>
+ </PropertyGroup>
+ <!-- Keep the x64 game and its libraries aligned with the default map tools.
+      Use an explicit 14 for coordinated legacy builds. -->
+ <PropertyGroup Condition="'$(Platform)' == 'x64' And $([System.String]::Copy('$(MSBuildProjectName)').Contains('_terror')) And '$(TerrorWorldCoordBits)' == ''">
+  <TerrorWorldCoordBits>15</TerrorWorldCoordBits>
+ </PropertyGroup>
+ <!-- Pass /p:TerrorWorldCoordBits=15, 16 or 17 to a coordinated Rebuild.
+      The property deliberately applies to dependencies and native map tools too. -->
+ <ItemDefinitionGroup Condition="'$(TerrorWorldCoordBits)' != ''">
+  <ClCompile>
+   <PreprocessorDefinitions>TERROR_WORLD_COORD_BITS=$(TerrorWorldCoordBits);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+  </ClCompile>
+ </ItemDefinitionGroup>
  <ItemDefinitionGroup Condition="$([System.String]::Copy('$(MSBuildProjectName)').Contains('_terror'))">
   <ClCompile>
    <AdditionalIncludeDirectories>$(MSBuildThisFileDirectory)public/terror_compat;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>

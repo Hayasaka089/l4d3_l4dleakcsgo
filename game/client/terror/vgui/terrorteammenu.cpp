@@ -15,6 +15,7 @@
 #include "vgui_avatarimage.h"
 #include "survivorbot/survivorbotclient.h"
 #include "clientterrorplayerresource.h"
+#include "terrorgamerules.h"
 
 // NOTE: This has to be the last file included!
 #include "terror/TerrorControlResource.h"
@@ -94,6 +95,15 @@ CTerrorTeamMenu::~CTerrorTeamMenu()
 void CTerrorTeamMenu::OnCommand( const char *command )
 {
 	CEG_PROTECT_VIRTUAL( CTerrorTeamMenu_OnCommand );
+	if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() )
+	{
+		if ( FStrEq(command,"red") || FStrEq(command,"blue") || FStrEq(command,"spectate") )
+		{
+			engine->ClientCmd( FStrEq(command,"red") ? "jointeam Red\n" : FStrEq(command,"blue") ? "jointeam Blue\n" : "jointeam Spectator\n" );
+			Close();
+			return;
+		}
+	}
 
 	if ( Q_stricmp( command, "survivor" ) == 0 )
 	{
@@ -116,6 +126,22 @@ void CTerrorTeamMenu::OnCommand( const char *command )
 //--------------------------------------------------------------------------------------------------------
 void CTerrorTeamMenu::OnThink( void )
 {
+	if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() )
+	{
+		int red = 0, blue = 0;
+		if ( g_PR ) for ( int i = 1; i <= MAX_PLAYERS; ++i )
+		{
+			if ( !g_PR->IsConnected(i) ) continue;
+			if ( g_PR->GetTeam(i) == TEAM_SURVIVOR1 ) ++red;
+			if ( g_PR->GetTeam(i) == TEAM_SURVIVOR2 ) ++blue;
+		}
+		SetControlString( "RedCount", VarArgs("%d / 4",red) );
+		SetControlString( "BlueCount", VarArgs("%d / 4",blue) );
+		C_TerrorPlayer *p = C_TerrorPlayer::GetLocalTerrorPlayer();
+		SetControlEnabled( "RedButton", p && (red < 4 || p->GetTeamNumber() == TEAM_SURVIVOR1) );
+		SetControlEnabled( "BlueButton", p && (blue < 4 || p->GetTeamNumber() == TEAM_SURVIVOR2) );
+		return;
+	}
 	AvailableSurvivorCollector survivorTeam;
 	ForEachTransitioningPlayer( survivorTeam );
 
@@ -137,7 +163,7 @@ void CTerrorTeamMenu::OnThink( void )
 	}
 
 	bool bSwitchAllowed = true;
-	if ( TerrorPlayerResource() )
+	if ( TerrorPlayerResource() && localPlayer )
 	{
 		int rule = TerrorPlayerResource()->GetTeamSwitchRule( localPlayer->entindex() );
 		if ( rule == SWITCH_DENIED_EXCEEDS_LIMIT )
@@ -176,8 +202,8 @@ void CTerrorTeamMenu::OnThink( void )
 //--------------------------------------------------------------------------------------------------------
 void CTerrorTeamMenu::ApplySchemeSettings( vgui::IScheme *pScheme )
 {
-	if ( !LoadTerrorControlResource( this, "Resource/UI/TeamMenu.res" ) )
-		LoadControlSettings("Resource/UI/TeamMenu.res");
+	const char *res = CTerrorGameRules::IsSurvivorsVsSurvivorsMode() ? "Resource/UI/SvSTeamMenu.res" : "Resource/UI/TeamMenu.res";
+	if ( !LoadTerrorControlResource( this, res ) ) LoadControlSettings( res );
 	BaseClass::ApplySchemeSettings( pScheme );
 }
 

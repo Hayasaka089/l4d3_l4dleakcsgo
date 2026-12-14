@@ -158,8 +158,17 @@ void CBitWrite::WriteBytes( const void *pBuf, int nBytes )
 
 void CBitWrite::WriteBitCoord (const float f)
 {
+#if TERROR_WORLD_COORD_BITS > 14
+	// Refuse invalid coordinates instead of wrapping the integer payload.
+	// The range includes the fractional part above MAX_COORD_INTEGER.
+	if ( !(f > -(MAX_COORD_FLOAT + 1.0f) && f < MAX_COORD_FLOAT + 1.0f) )
+	{
+		SetOverflowFlag();
+		return;
+	}
+#endif
 	int		signbit = (f <= -COORD_RESOLUTION);
-#ifdef TERROR
+#if defined(TERROR) || TERROR_WORLD_COORD_BITS > 14
 	int		intval = (int)fabsf(f);
 #else
 	int		intval = (int)abs(f);
@@ -168,8 +177,8 @@ void CBitWrite::WriteBitCoord (const float f)
 
 
 	// Send the bit flags that indicate whether we have an integer part and/or a fraction part.
-	WriteOneBit( intval );
-	WriteOneBit( fractval );
+	WriteOneBit( intval != 0 );
+	WriteOneBit( fractval != 0 );
 
 	if ( intval || fractval )
 	{
@@ -194,11 +203,20 @@ void CBitWrite::WriteBitCoord (const float f)
 
 void CBitWrite::WriteBitCoordMP (const float f, EBitCoordType coordType )
 {
+#if TERROR_WORLD_COORD_BITS > 14
+	// Refuse invalid coordinates instead of wrapping the integer payload.
+	// The range includes the fractional part above MAX_COORD_INTEGER.
+	if ( !(f > -(MAX_COORD_FLOAT + 1.0f) && f < MAX_COORD_FLOAT + 1.0f) )
+	{
+		SetOverflowFlag();
+		return;
+	}
+#endif
 	bool bIntegral = ( coordType == kCW_Integral );
 	bool bLowPrecision = ( coordType == kCW_LowPrecision );  
 
 	int		signbit = (f <= -( bLowPrecision ? COORD_RESOLUTION_LOWPRECISION : COORD_RESOLUTION ));
-#ifdef TERROR
+#if defined(TERROR) || TERROR_WORLD_COORD_BITS > 14
 	int		intval = (int)fabsf(f);
 #else
 	int		intval = (int)abs(f);
@@ -214,7 +232,7 @@ void CBitWrite::WriteBitCoordMP (const float f, EBitCoordType coordType )
 	if ( bIntegral )
 	{
 		// Send the sign bit
-		WriteOneBit( intval );
+		WriteOneBit( intval != 0 );
 		if ( intval )
 		{
 			WriteOneBit( signbit );
@@ -234,7 +252,7 @@ void CBitWrite::WriteBitCoordMP (const float f, EBitCoordType coordType )
 	else
 	{
 		// Send the bit flags that indicate whether we have an integer part and/or a fraction part.
-		WriteOneBit( intval );
+		WriteOneBit( intval != 0 );
 		// Send the sign bit
 		WriteOneBit( signbit );
 
@@ -299,6 +317,16 @@ void CBitWrite::SeekToBit( int nBit )
 
 void CBitWrite::WriteBitVec3Coord( const Vector& fa )
 {
+#if TERROR_WORLD_COORD_BITS > 14
+	for ( int axis = 0; axis < 3; ++axis )
+	{
+		if ( !(fa[axis] > -(MAX_COORD_FLOAT + 1.0f) && fa[axis] < MAX_COORD_FLOAT + 1.0f) )
+		{
+			SetOverflowFlag();
+			return;
+		}
+	}
+#endif
 	int		xflag, yflag, zflag;
 
 	xflag = (fa[0] >= COORD_RESOLUTION) || (fa[0] <= -COORD_RESOLUTION);

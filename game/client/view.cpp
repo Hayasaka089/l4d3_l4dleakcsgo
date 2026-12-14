@@ -625,6 +625,22 @@ float CViewRender::GetZFar()
 	{
 		// Use the far Z from the map's parameters.
 		farZ = r_mapextents.GetFloat() * 1.73205080757f;
+#ifdef TERROR
+		// Preserve the legacy default for ordinary maps and explicit overrides.
+		// A wide world may span more than the old 16384-unit default extent.
+		if ( r_mapextents.GetFloat() == 16384.0f )
+		{
+			const model_t *pWorldModel = modelinfo->GetModel( 1 );
+			if ( pWorldModel )
+			{
+				Vector mins, maxs;
+				modelinfo->GetModelBounds( pWorldModel, mins, maxs );
+				const float diagonal = ( maxs - mins ).Length();
+				if ( IsFinite( diagonal ) && diagonal > farZ )
+					farZ = diagonal;
+			}
+		}
+#endif
 		
 		C_BasePlayer *pPlayer = C_BasePlayer::GetLocalPlayer();
 		if( pPlayer && pPlayer->GetFogParams() )

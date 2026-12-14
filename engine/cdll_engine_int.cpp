@@ -2133,6 +2133,13 @@ void CEngineClient::RecordDemoCustomData( pfnDemoCustomDataCallback pCallback, c
 
 void CEngineClient::SetTimescale( float flTimescale )
 {
+#ifdef TERROR
+	// On a listen server the client and server share this clock. The
+	// server DLL is authoritative; delayed client messages or a client
+	// level reset must not overwrite the running server's timescale.
+	if ( sv.IsActive() || sv.IsLoading() )
+		return;
+#endif
 	sv.SetTimescale( flTimescale );
 }
 

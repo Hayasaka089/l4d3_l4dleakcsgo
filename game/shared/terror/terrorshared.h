@@ -16,6 +16,12 @@ class Vector;
 #define TEAM_SURVIVOR1 TEAM_SURVIVOR
 #define TEAM_SURVIVOR2 5
 
+// Shared SvS death presentation timings (seconds, relative to death).
+static const float SVS_DEATH_FADE_START = 2.5f;
+static const float SVS_DEATH_HANDOFF_TIME = 4.5f;
+static const float SVS_DEATH_HUD_TIME = 6.0f;
+static const float SVS_RESPAWN_FADE_TIME = 1.6f;
+
 #define CONTENTS_SURVIVOR	CONTENTS_TEAM1
 #define CONTENTS_ZOMBIE		CONTENTS_TEAM2
 #define CONTENTS_GHOST		CONTENTS_CURRENT_UP	// This is a hack to signify a ghosted PZ for collision testing
@@ -195,6 +201,7 @@ extern const char *UncommonGenderToString( const gender_t &gender );
 #define MAX_RIOT_CONTROL_ITEMS			1
 
 extern bool IsASurvivorTeam( int iTeam );
+extern bool IsInfectedTargetTeam( int team );
 extern bool AreOpposingSurvivorTeams( int firstTeam, int secondTeam );
 
 //--------------------------------------------------------------------------------------------------------
@@ -755,13 +762,50 @@ enum DynamicSurfaceType_t
 	DYNAMIC_SURFACE_GRAVEL
 };
 
+// Reserved material-byte range in DT_TEFootprintDecal. The low bit selects
+// the left/right boot and the existing index byte carries recovery seconds.
+enum { DYNAMIC_SURFACE_FOOTPRINT_BASE = 240, DYNAMIC_SURFACE_FOOTPRINT_COUNT = 8 };
+
+class IPhysicsObject;
+class IPhysicsCollisionData;
+struct vcollisionevent_t;
+enum DynamicTerrainImpact_t
+{
+	DYNAMIC_TERRAIN_BULLET = 0,
+	DYNAMIC_TERRAIN_COLLISION,
+	DYNAMIC_TERRAIN_SCRAPE,
+	DYNAMIC_TERRAIN_PRESSURE,
+	DYNAMIC_TERRAIN_DAMAGE,
+	DYNAMIC_TERRAIN_LANDING,
+	DYNAMIC_TERRAIN_MOVEMENT,
+	DYNAMIC_TERRAIN_IMPACT_COUNT
+};
+
+// impulse is measured in existing Source physics units (mass * velocity).
+// contactRadius describes the approximate load-bearing area, not the crater.
+void DynamicSurface_QueueImpact( const Vector &pos, const Vector &direction, float impulse,
+	float contactRadius, DynamicTerrainImpact_t kind, float probe = 8.0f );
+void DynamicSurface_FlushImpacts();
+void DynamicSurface_PhysicsCollision( struct vcollisionevent_t *event );
+void DynamicSurface_PhysicsFriction( IPhysicsObject *object, float energy, int hitSurface, IPhysicsCollisionData *data );
+class IPhysicsEnvironment;
+void DynamicSurface_PhysicsPressure( IPhysicsObject *object );
+void DynamicSurface_SamplePressure( IPhysicsEnvironment *env );
+
 struct DynamicSurfaceSample_t
 {
 	DynamicSurfaceType_t m_nType;
 	const char *m_pszSurfaceName;
 	float m_flSurfaceDepth;       // Source units (inches)
 	float m_flSurfaceWetness;     // 0..1, static profile value for now
-	float m_flSurfaceCompaction;  // 0..1, dynamic trail state will extend this later
+	float m_flSurfaceCompaction;  // 0..1
+	float m_flFootprintDepth;     // depression in Source units
+	float m_flFootprintLength;    // full length
+	float m_flFootprintWidth;     // full width
+	float m_flFootprintRim;       // displaced material height relative to depression
+	float m_flFootprintCompaction; // 0..1
+	float m_flImpactResistance, m_flImpactMaxDepth, m_flImpactRecovery, m_flImpactParticles;
+	float m_flImpactScale[DYNAMIC_TERRAIN_IMPACT_COUNT];
 	float m_flFrictionScale;
 	float m_flSpeedScale;
 	float m_flJumpScale;

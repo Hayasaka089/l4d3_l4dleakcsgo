@@ -67,7 +67,7 @@ void SV_ClearWorld (void)
 	{
 		if ( host_state.worldmodel->mins[i] < MIN_COORD_INTEGER || host_state.worldmodel->maxs[i] > MAX_COORD_INTEGER )
 		{
-			Host_EndGame(true, "Map coordinate extents are too large!!\nCheck for errors!\n" );
+			Host_EndGame(true, "Map exceeds world limits on %c [%.1f, %.1f], supported [%d, %d]. Rebuild all modules with matching TerrorWorldCoordBits.\n", "XYZ"[i], host_state.worldmodel->mins[i], host_state.worldmodel->maxs[i], MIN_COORD_INTEGER, MAX_COORD_INTEGER );
 		}
 	}
 	SpatialPartition()->Init( host_state.worldmodel->mins, host_state.worldmodel->maxs );

@@ -681,7 +681,7 @@ static void VisitLeaves_r( CPlaneList &planes, int node )
 	}
 	else
 	{
-		dnode_t *pnode = dnodes + node;
+		bspnode_t *pnode = dnodes + node;
 
 		VisitLeaves_r( planes, pnode->children[0] );
 		VisitLeaves_r( planes, pnode->children[1] );
@@ -1183,7 +1183,7 @@ static void ConvertWaterModelToPhysCollide( CUtlVector<CPhysCollisionEntry *> &c
 		{
 			int leafIndex = g_WaterLeafList[firstLeaf + j];
 
-			dleaf_t *pLeaf = dleafs + leafIndex;
+			bspleaf_t *pLeaf = dleafs + leafIndex;
 			// fixup waterdata
 			pLeaf->leafWaterDataID = waterModel.fogVolumeIndex;
 			planes.ReferenceLeaf( leafIndex );

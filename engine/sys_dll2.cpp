@@ -27,6 +27,7 @@
 #error
 #endif
 #include "quakedef.h"
+#include "worldsize.h"
 #include "idedicatedexports.h"
 #include "engine_launcher_api.h"
 #include "ivideomode.h"
@@ -1388,7 +1389,7 @@ InitReturnVal_t CEngineAPI::HandleSetModeError()
 	// show an error, see if the user wants to restart
 	if ( CommandLine()->FindParm( "-safe" ) )
 	{
-		Sys_MessageBox( "Failed to set video mode.\n\nThis game has a minimum requirement of DirectX 7.0 compatible hardware.\n", "Video mode error", false );
+		Sys_MessageBox( "Failed to set video mode.\n\nThis build requires a compatible Direct3D 9 driver and supported shaders.\n", "Video mode error", false );
 		return INIT_FAILED;
 	}
 	
@@ -1870,7 +1871,13 @@ const char *GetHostProductString()
 
 int32 GetHostVersion()
 {
+#if defined( TERROR ) && TERROR_WORLD_COORD_BITS > 14
+	// BitCoord wire encoding differs between world profiles. Keep the existing
+	// challenge/serverinfo version check, but never advertise the legacy protocol.
+	return 1000000 + sHostVersion * 4 + ( TERROR_WORLD_COORD_BITS - 14 );
+#else
 	return sHostVersion;
+#endif
 }
 
 //-----------------------------------------------------------------------------

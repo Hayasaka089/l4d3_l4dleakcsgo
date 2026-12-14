@@ -135,6 +135,7 @@ $Project
 		$File	"$STDSHADERSDIR\volume_clouds.cpp"							[!$PS3]
 		$File	"$STDSHADERSDIR\volume_clouds_helper.cpp"					[!$PS3]
 			$File	"$STDSHADERSDIR\terror_procedural_sky.cpp"	[!$PS3]
+			$File	"$STDSHADERSDIR\dynamic_water_underwater.cpp"	[!$PS3]
 		$File	"$STDSHADERSDIR\vortwarp_dx9.cpp"							[!$ps3]
 		$File	"$STDSHADERSDIR\water.cpp"
 		$File	"$STDSHADERSDIR\weapondecal_dx9.cpp"

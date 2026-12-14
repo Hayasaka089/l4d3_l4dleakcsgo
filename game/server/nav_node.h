@@ -69,8 +69,10 @@ private:
 	CNavNode() {}													// constructor used only for hash lookup
 	friend class CNavMesh;
 
-	bool TestForCrouchArea( NavCornerType cornerNum, const Vector& mins, const Vector& maxs, float *groundHeightAboveNode );
+	bool TestForCrouchArea( NavCornerType cornerNum, const Vector& mins, const Vector& maxs, float *groundHeightAboveNode, float maxHeight );
 	void CheckCrouch( void );
+	bool m_generationGeometryChecked;
+	unsigned char m_crouchCellValidity; // 0 unknown, 1 valid, 2 blocked
 
 	Vector m_pos;													///< position of this node in the world
 	Vector m_normal;												///< surface normal at this location

@@ -1,0 +1,10 @@
+LightmappedGeneric
+{
+"$basetexture" "testingnew/snow_surface"
+"$color" "[1 1 1]"
+"$surfaceprop" "concrete"
+"$rainexposure" "0"
+"$puddleretention" "0"
+"$envmaproughness" ".65"
+"$dynamicterrain" "1"
+}

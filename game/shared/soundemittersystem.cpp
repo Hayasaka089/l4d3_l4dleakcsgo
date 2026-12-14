@@ -5,6 +5,9 @@
 //=============================================================================//
 
 #include "cbase.h"
+#ifdef TERROR
+#include "terror/SIWIManager/siwi_sounds.h"
+#endif
 #include <ctype.h>
 #include <keyvalues.h>
 #include "engine/ienginesound.h"
@@ -434,6 +437,10 @@ public:
 
 		Q_FixSlashes( mapname );
 		Q_strlower( mapname );
+
+#ifdef TERROR
+		SIWI_PrecacheSoundScripts();
+#endif
 
 		// Load in any map specific overrides
 		char scriptfile[ 512 ];

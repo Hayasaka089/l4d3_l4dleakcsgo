@@ -12,6 +12,8 @@
 #include "vgamelobbychat.h"
 #include "vgui/iinput.h"
 #include "vgui/ilocalize.h"
+#include "terror_advanced_options.h"
+#include "filesystem.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -372,6 +374,10 @@ CGameLobbyChatHistory::CGameLobbyChatHistory( vgui::Panel *pParent, const char *
 	SetMaximumCharCount( 127 * 100 );
 
 	memset( m_chLastAccessPrinted, 0, sizeof( m_chLastAccessPrinted ) );
+	m_pLastRuleSettings = NULL;
+	if ( IMatchSession *session = g_pMatchFramework->GetMatchSession() )
+		if ( KeyValues *settings = session->GetSessionSettings() )
+			m_pLastRuleSettings = settings->MakeCopy();
 
 	g_pMatchFramework->GetEventsSubscription()->Subscribe( this );
 
@@ -381,6 +387,8 @@ CGameLobbyChatHistory::CGameLobbyChatHistory( vgui::Panel *pParent, const char *
 CGameLobbyChatHistory::~CGameLobbyChatHistory()
 {
 	g_pMatchFramework->GetEventsSubscription()->Unsubscribe( this );
+	if ( m_pLastRuleSettings )
+		m_pLastRuleSettings->deleteThis();
 }
 
 //-----------------------------------------------------------------------------
@@ -453,6 +461,7 @@ void CGameLobbyChatHistory::OnEvent( KeyValues *pEvent )
 		char const *szState = pEvent->GetString( "state" );
 		if ( !Q_stricmp( szState, "updated" ) )
 		{
+			NotifyAdvancedChanges( pEvent->FindKey( "update" ) );
 			// Some properties of the session got updated
 			// We care only of the properties that got updated
 			if ( char const *szAccess = pEvent->GetString( "Update/System/access", NULL ) )
@@ -503,6 +512,49 @@ void CGameLobbyChatHistory::OnEvent( KeyValues *pEvent )
 		InsertColorChange( g_LeaderColor );
 		InsertString( "#L4D360UI_Lobby_Auto_Start_Cancel" );
 	}
+}
+
+void CGameLobbyChatHistory::NotifyAdvancedChanges( KeyValues *settings )
+{
+	if ( !settings || !settings->FindKey( "game" ) )
+		return;
+	// Terror broadcasts complete, authoritative settings snapshots.
+	const bool sameLobby = m_pLastRuleSettings &&
+		settings->GetUint64( "system/lobby" ) != 0 &&
+		settings->GetUint64( "system/lobby" ) == m_pLastRuleSettings->GetUint64( "system/lobby" ) &&
+		!Q_stricmp( settings->GetString( "game/state" ), "lobby" ) &&
+		!Q_stricmp( m_pLastRuleSettings->GetString( "game/state" ), "lobby" );
+	if ( sameLobby )
+	{
+		KeyValues::AutoDelete layout( new KeyValues( "AdvancedGameSettings" ) );
+		bool loaded = false;
+		for ( int i = 0; i < ARRAYSIZE( TerrorAdvanced::options ); ++i )
+		{
+			const TerrorAdvanced::AdvancedOption &option = TerrorAdvanced::options[i];
+			const CFmtStr key( "game/advanced/%s", option.key );
+			const int oldValue = m_pLastRuleSettings->GetInt( key, option.initial );
+			const int newValue = settings->GetInt( key, option.initial );
+			if ( oldValue == newValue || newValue < 0 || newValue > option.maximum )
+				continue;
+			if ( !loaded && g_pFullFileSystem )
+				loaded = layout->LoadFromFile( g_pFullFileSystem, "resource/UI/L4D360UI/advancedgamesettings.res", "GAME" );
+			const char *label = layout->GetString( CFmtStr( "Drp%s/BtnDropButton/labelText", option.name ), option.name );
+			const char *resource = layout->GetString( CFmtStr( "Flm%s/ResourceFile", option.name ), "" );
+			KeyValues::AutoDelete choices( new KeyValues( "choices" ) );
+			const CFmtStr number( "%d", newValue );
+			const char *value = option.maximum == 1 ? ( newValue ? "#L4D360UI_MP_On" : "#L4D360UI_MP_Off" ) : number.Get();
+			if ( *resource && g_pFullFileSystem && choices->LoadFromFile( g_pFullFileSystem, resource, "GAME" ) )
+				value = choices->GetString( CFmtStr( "Btn%d/labelText", newValue ), value );
+			InsertString( "\n" );
+			InsertColorChange( g_LeaderColor );
+			InsertString( label );
+			InsertString( ": " );
+			InsertString( value );
+		}
+	}
+	if ( m_pLastRuleSettings )
+		m_pLastRuleSettings->deleteThis();
+	m_pLastRuleSettings = settings->MakeCopy();
 }
 
 void CGameLobbyChatHistory::NotifyPlayerChange( KeyValues *pPlayer, char const *szFmtName )

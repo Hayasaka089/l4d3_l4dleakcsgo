@@ -253,7 +253,11 @@ void CursorSelect( InputContextHandle_t hContext, HCursor hCursor )
 
 	// [jason] When the console window is raised, keep the cursor active even if the mouse focus is not on the console window.
 	//	This makes it easier track where the cursor is on-screen when the user moves off of the console.
-	if ( cv_vguipanel_active.GetBool() == true && hCursor == dc_none )
+	if ( cv_vguipanel_active.GetBool() == true && hCursor == dc_none
+#ifdef TERROR
+		 && g_pInputStackSystem->IsTopmostEnabledContext( hContext )
+#endif
+		 )
 	{
 		hCursor = dc_arrow;
 	}

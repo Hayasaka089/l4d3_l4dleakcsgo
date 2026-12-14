@@ -4631,21 +4631,58 @@ static bool IsChildOfModalSubTree(VPANEL panel)
 	return true;
 }
 
+#ifdef TERROR
+// A popup can survive a lobby/loading transition with a hidden ancestor.
+// Such a panel must not retain capture or modal ownership of gameplay input.
+static bool IsTerrorInputPanelVisible( VPANEL panel )
+{
+	if ( !panel )
+		return false;
+	for ( VPanel *p = (VPanel *)panel; p; p = p->GetParent() )
+	{
+		if ( !p->IsVisible() )
+			return false;
+	}
+	return true;
+}
+#endif
+
 void CMatSystemSurface::CalculateMouseVisible()
 {
 	int i;
 	m_bNeedsMouse = false;
 	m_bNeedsKeyboard = false;
 
+#ifdef TERROR
+	const VPANEL modal = input()->GetAppModalSurface();
+	if ( modal && !IsTerrorInputPanelVisible( modal ) )
+	{
+		if ( m_pRestrictedPanel == modal )
+			RestrictPaintToSinglePanel( 0 );
+		input()->ReleaseAppModalSurface();
+	}
+	const VPANEL subtree = input()->GetModalSubTree();
+	if ( subtree && !IsTerrorInputPanelVisible( subtree ) )
+		input()->ReleaseModalSubTree();
+	const VPANEL capture = input()->GetMouseCapture();
+	if ( capture )
+	{
+		if ( !IsTerrorInputPanelVisible( capture ) || !((VPanel *)capture)->IsMouseInputEnabled() )
+			input()->SetMouseCapture( 0 );
+		else
+			m_bNeedsMouse = true;
+	}
+#else
 	if ( input()->GetMouseCapture() != 0 )
 		return;
+#endif
 
 	int c = surface()->GetPopupCount();
 
 	VPANEL modalSubTree = input()->GetModalSubTree();
 	if ( modalSubTree )
 	{
-		m_bNeedsMouse = input()->ShouldModalSubTreeShowMouse();
+		m_bNeedsMouse = m_bNeedsMouse || input()->ShouldModalSubTreeShowMouse();
 
 		for (i = 0 ; i < c ; i++ )
 		{
@@ -4711,7 +4748,7 @@ void CMatSystemSurface::CalculateMouseVisible()
 	
 	// [jason] If we don't handle windows input event messages, ensure that we UnlockCursor:
 	//	this is used so that in-game Scaleform can claim mouse focus on PC and have the mouse move around
-#if defined( CSTRIKE15 )
+#if defined( CSTRIKE15 ) && !defined( TERROR )
 	if ( IsPC() && !m_bNeedsMouse )
 	{
 		m_bNeedsMouse = !m_bEnableInput;
@@ -4735,7 +4772,18 @@ void CMatSystemSurface::CalculateMouseVisible()
 	{
 		g_pInputStackSystem->EnableInputContext( GetInputContext(), false );
 
+#ifdef TERROR
+		// A cached dc_none can disagree with the actual Windows cursor after
+		// a console or focus transition. Commit the hidden cursor before locking.
+		if ( !IsCursorLocked() || IsCursorVisible() )
+		{
+			UnlockCursor();
+			_currentCursor = dc_none;
+			CursorSelect( GetInputContext(), dc_none );
+		}
+#else
 		SetCursor(vgui::dc_none);
+#endif
 		LockCursor();
 	}
 }

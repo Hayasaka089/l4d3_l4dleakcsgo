@@ -78,7 +78,7 @@ ActionResult< Smoker > SmokerAttack::Update( Smoker *me, float interval )
 	// watch our victim
 	body->AimHeadTowards( m_victim, IBody::IMPORTANT, 1.0f );
 
-	bool isExposed = TheDirector->GetTacticalServices()->IsVisibleToTeam( me, TEAM_SURVIVOR );
+	bool isExposed = TheDirector->GetTacticalServices()->IsVisibleToInfectedTargets( me );
 
 	if ( !isExposed )
 	{
@@ -99,7 +99,7 @@ ActionResult< Smoker > SmokerAttack::Update( Smoker *me, float interval )
 	// tongue attack is not ready...
 
 	// if we're out of sight of the Survivors and our tongue is not ready, just wait here
-	if ( !TheDirector->GetTacticalServices()->IsVisibleToTeam( me, TEAM_SURVIVOR, VMT_DISREGARD_FOV ) )
+	if ( !TheDirector->GetTacticalServices()->IsVisibleToInfectedTargets( me, VMT_DISREGARD_FOV ) )
 	{
 		// just wait here
 		return Continue();
@@ -122,7 +122,7 @@ EventDesiredResult< Smoker > SmokerAttack::OnInjured( Smoker *me, const CTakeDam
 EventDesiredResult< Smoker > SmokerAttack::OnContact( Smoker *me, CBaseEntity *other, CGameTrace *result )
 {
 	CTerrorPlayer *player = ToTerrorPlayer( other );
-	if ( player && player->GetTeamNumber() == TEAM_SURVIVOR && !player->IsIncapacitated() )
+	if ( player && IsInfectedTargetTeam( player->GetTeamNumber() ) && !player->IsIncapacitated() )
 	{
 		// don't change targets if our victim is "IT"
 		if ( m_victim.Get() == NULL || !m_victim->IsPlayer() || !ToTerrorPlayer( m_victim )->IsIT() )

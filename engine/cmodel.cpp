@@ -186,7 +186,7 @@ int CM_BrushContents_r( CCollisionBSPData *pBSPData, int nodenum )
 
 			for ( int i = 0; i < leaf.numleafbrushes; i++ )
 			{
-				unsigned short brushIndex = pBSPData->map_leafbrushes[ leaf.firstleafbrush + i ];
+				bspbrushindex_t brushIndex = pBSPData->map_leafbrushes[ leaf.firstleafbrush + i ];
 				contents |= pBSPData->map_brushes[brushIndex].contents;
 			}
 
@@ -254,6 +254,8 @@ int	CM_LeafCluster( int leafnum )
 	Assert( leafnum >= 0 );
 	Assert( leafnum < pBSPData->numleafs );
 
+	if ( leafnum < 0 || leafnum >= pBSPData->numleafs )
+		return -1;
 	return pBSPData->map_leafs[leafnum].cluster;
 }
 
@@ -754,7 +756,7 @@ int CM_PointContents ( const Vector &p, int headnode, int contentsMask )
 		return leaf.contents;
 
 	int nContents = 0;
-	const unsigned short *pBrushList = &pBSPData->map_leafbrushes[leaf.firstleafbrush];
+	const bspbrushindex_t *pBrushList = &pBSPData->map_leafbrushes[leaf.firstleafbrush];
 
 	for ( int i = 0; i < leaf.numleafbrushes; i++ )
 	{
@@ -1928,7 +1930,7 @@ bool IsNoDrawBrush( CCollisionBSPData *pBSPData, const int relevantContents, con
 
 
 
-FORCEINLINE_TEMPLATE bool CM_BrushListOcclusionPass( COcclusionInfo &oi, const unsigned short *pBrushList, int brushListCount )
+FORCEINLINE_TEMPLATE bool CM_BrushListOcclusionPass( COcclusionInfo &oi, const bspbrushindex_t *pBrushList, int brushListCount )
 {
 	//
 	// trace ray/box sweep against all brushes in this leaf
@@ -1964,7 +1966,7 @@ FORCEINLINE_TEMPLATE bool CM_BrushListOcclusionPass( COcclusionInfo &oi, const u
 }
 
 template <bool IS_POINT, bool CHECK_COUNTERS>
-FORCEINLINE_TEMPLATE void CM_TraceToBrushList( TraceInfo_t * RESTRICT pTraceInfo, const unsigned short *pBrushList, int brushListCount )
+FORCEINLINE_TEMPLATE void CM_TraceToBrushList( TraceInfo_t * RESTRICT pTraceInfo, const bspbrushindex_t *pBrushList, int brushListCount )
 {
 	//
 	// trace ray/box sweep against all brushes in this leaf
@@ -2060,7 +2062,7 @@ bool FASTCALL CM_LeafOcclusionPass( COcclusionInfo &oi, int ndxLeaf, float start
 
 	if ( pLeaf->numleafbrushes )
 	{
-		const unsigned short *pBrushList = &oi.m_pBSPData->map_leafbrushes[pLeaf->firstleafbrush];
+		const bspbrushindex_t *pBrushList = &oi.m_pBSPData->map_leafbrushes[pLeaf->firstleafbrush];
 		return CM_BrushListOcclusionPass( oi, pBrushList, pLeaf->numleafbrushes );
 	}
 
@@ -2084,7 +2086,7 @@ void FASTCALL CM_TraceToLeaf( TraceInfo_t * RESTRICT pTraceInfo, int ndxLeaf, fl
 
 	if ( pLeaf->numleafbrushes )
 	{
-		const unsigned short *pBrushList = &pTraceInfo->m_pBSPData->map_leafbrushes[pLeaf->firstleafbrush];
+		const bspbrushindex_t *pBrushList = &pTraceInfo->m_pBSPData->map_leafbrushes[pLeaf->firstleafbrush];
 		CM_TraceToBrushList<IS_POINT, true>( pTraceInfo, pBrushList, pLeaf->numleafbrushes );
 		// TODO: this may be redundant
 		if( pTraceInfo->m_trace.startsolid )
@@ -2116,7 +2118,7 @@ void FASTCALL CM_GetTraceDataForLeaf( TraceInfo_t * RESTRICT pTraceInfo, int ndx
 	{
 		const int numleafbrushes = pLeaf->numleafbrushes;
 		const int lastleafbrush = pLeaf->firstleafbrush + numleafbrushes;
-		const CRangeValidatedArray<unsigned short> &map_leafbrushes = pTraceInfo->m_pBSPData->map_leafbrushes;
+		const CRangeValidatedArray<bspbrushindex_t> &map_leafbrushes = pTraceInfo->m_pBSPData->map_leafbrushes;
 		CRangeValidatedArray<cbrush_t> & 			map_brushes = pTraceInfo->m_pBSPData->map_brushes;
 		TraceCounter_t * RESTRICT pCounters = pTraceInfo->GetBrushCounters();
 		TraceCounter_t count = pTraceInfo->GetCount();
@@ -3357,61 +3359,75 @@ CM_DecompressVis
 */
 void CM_DecompressVis( CCollisionBSPData *pBSPData, int cluster, int visType, byte *out )
 {
-	int		c;
-	byte	*out_p;
-	int		numClusterBytes;
-
-	if ( !pBSPData )
+	if ( !pBSPData || !out )
 	{
-		Assert( false ); // Shouldn't ever happen.
-	}
-
-	if ( cluster > pBSPData->numclusters || cluster < 0 )
-	{
-		// This can happen if this is called while the level is loading. See Map_VisCurrentCluster.
-		CM_NullVis( pBSPData, out );
+		Assert( false );
 		return;
 	}
 
-	// no vis info, so make all visible
-	if ( !pBSPData->numvisibility || !pBSPData->map_vis )
-	{
-		CM_NullVis( pBSPData, out );
+	const int numClusterBytes = ( pBSPData->numclusters + 7 ) >> 3;
+	if ( numClusterBytes <= 0 )
 		return;
-	}
 
-	byte *in = ((byte *)pBSPData->map_vis) + pBSPData->map_vis->bitofs[cluster][visType];
-	numClusterBytes = (pBSPData->numclusters+7)>>3;
-	out_p = out;
-
-	// no vis info, so make all visible
-	if ( !in )
+	// Missing or malformed visibility must be conservative: do not hide geometry.
+	if ( cluster < 0 || cluster >= pBSPData->numclusters ||
+	     visType < DVIS_PVS || visType > DVIS_PAS ||
+	     !pBSPData->map_vis || pBSPData->numvisibility < static_cast<int>( sizeof(int) ) )
 	{
 		CM_NullVis( pBSPData, out );
 		return;
 	}
 
-	do
+	const byte *base = reinterpret_cast<const byte *>( pBSPData->map_vis );
+	const int fileClusters = pBSPData->map_vis->numclusters;
+	const int visBytes = pBSPData->numvisibility;
+	// The on-disk bitofs array has a variable number of rows.
+	if ( fileClusters <= cluster || fileClusters > ( visBytes - sizeof(int) ) / ( 2 * sizeof(int) ) )
 	{
-		if (*in)
+		CM_NullVis( pBSPData, out );
+		return;
+	}
+	const size_t tableBytes = sizeof(int) + static_cast<size_t>( fileClusters ) * 2 * sizeof(int);
+	int offset;
+	memcpy( &offset, base + sizeof(int) + ( static_cast<size_t>(cluster) * 2 + visType ) * sizeof(int), sizeof(offset) );
+	if ( offset < 0 || static_cast<size_t>(offset) < tableBytes || offset >= visBytes )
+	{
+		CM_NullVis( pBSPData, out );
+		return;
+	}
+
+	const byte *in = base + offset;
+	const byte *end = base + visBytes;
+	int remaining = numClusterBytes;
+	byte *dst = out;
+	while ( remaining )
+	{
+		if ( in == end )
+			break;
+		const byte value = *in++;
+		if ( value )
 		{
-			*out_p++ = *in++;
+			*dst++ = value;
+			--remaining;
 			continue;
 		}
+		if ( in == end )
+			break;
+		const int run = *in++;
+		if ( run == 0 || run > remaining )
+			break;
 
-		c = in[1];
-		in += 2;
-		if ((out_p - out) + c > numClusterBytes)
-		{
-			c = numClusterBytes - (out_p - out);
-			ConMsg( "warning: Vis decompression overrun\n" );
-		}
-		while (c)
-		{
-			*out_p++ = 0;
-			c--;
-		}
-	} while (out_p - out < numClusterBytes);
+		// RLE runs are common on large maps; use a bulk store instead of a byte loop.
+		memset( dst, 0, run );
+		dst += run;
+		remaining -= run;
+	}
+
+	if ( remaining )
+	{
+		CM_NullVis( pBSPData, out );
+		ExecuteNTimes( 5, ConMsg( "warning: Invalid BSP visibility row; using conservative visibility\n" ) );
+	}
 }
 
 //-----------------------------------------------------------------------------
@@ -3426,21 +3442,22 @@ const byte *CM_Vis( byte *dest, int destlen, int cluster, int visType )
 	// get the current collision bsp -- there is only one!
 	CCollisionBSPData *pBSPData = GetCollisionBSPData();
 
-	if ( !dest || visType > 2 || visType < 0 )
+	if ( !pBSPData || !dest || visType > DVIS_PAS || visType < DVIS_PVS )
 	{
 		Sys_Error( "CM_Vis: error");
 		return NULL;
 	}
 
+	const int len = ( pBSPData->numclusters + 7 ) >> 3;
+	if ( len > destlen )
+	{
+		Sys_Error( "CM_Vis: buffer not big enough (%i but need %i)\n", destlen, len );
+		return NULL;
+	}
+
 	if ( cluster == -1 )
 	{
-		int len = (pBSPData->numclusters+7)>>3;
-		if ( len > destlen )
-		{
-			Sys_Error( "CM_Vis:  buffer not big enough (%i but need %i)\n",
-				destlen, len );
-		}
-		memset( dest, 0, (pBSPData->numclusters+7)>>3 );
+		memset( dest, 0, len );
 	}
 	else
 	{

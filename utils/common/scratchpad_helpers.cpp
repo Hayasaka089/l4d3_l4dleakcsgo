@@ -80,7 +80,7 @@ void ScratchPad_DrawWorld( IScratchPad3D *pPad, bool bDrawFaceNumbers, const CSP
 
 	for ( int i=0; i < numleafs; i++ )
 	{
-		dleaf_t *l = &dleafs[i];
+		bspleaf_t *l = &dleafs[i];
 		if ( l->contents & CONTENTS_DETAIL )
 			continue;
 			

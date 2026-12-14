@@ -665,12 +665,54 @@ static bool TryZSpawnSIWI( const CCommand &args, const trace_t &tr )
 			}
 		}
 	}
-	CTerrorPlayer *bot = valid ? SIWI_SpawnInfectedBot( def->classname, pos, angles ) : NULL;
+	CTerrorPlayer *spawned = NULL;
+	if ( valid && !TheZombieManager->IsZombieSpawnPosValid() )
+	{
+		CTerrorPlayer *humanPZ = NULL;
+		if ( def->playable && CTerrorGameRules::HasPlayerControlledZombies() && !tank_raffle_debug.GetBool() )
+		{
+			SpawnablePZScan scan( SpawnablePZScan::SPAWN_HUMANS, ZOMBIE_SIWI );
+			CTerrorPlayer *issuer = ToTerrorPlayer( UTIL_GetCommandClient() );
+			// Prefer the player issuing the cheat, then use the normal native scan.
+			if ( !issuer || scan( issuer ) )
+				ForEachTerrorPlayer( scan );
+			humanPZ = scan.GetSpawnablePZ();
+		}
+
+		if ( humanPZ )
+		{
+			const ZombieClassType oldClass = g_ZombieClass;
+			const bool oldRush = g_IsZombieSpawnMobRush;
+			// The native special spawn path leaves ghost/observer state before Spawn.
+			humanPZ->State_Transition( STATE_ACTIVE );
+			humanPZ->SetAbsOrigin( pos );
+			humanPZ->SetAbsAngles( angles );
+			TheZombieManager->SetZombieSpawnPos( pos );
+			g_ZombieClass = ZOMBIE_SIWI;
+			g_IsZombieSpawnMobRush = false;
+			humanPZ->MarkForRelocation();
+			humanPZ->SetRelocationHealth( -1 );
+			humanPZ->SetRelocationAbilityTime( -1 );
+			humanPZ->SetSIWIInfectedForSpawn( def->classname );
+			humanPZ->Spawn();
+			humanPZ->Teleport( &pos, &angles, &vec3_origin );
+			TheZombieManager->ClearZombieSpawnPos();
+			g_ZombieClass = oldClass;
+			g_IsZombieSpawnMobRush = oldRush;
+			if ( humanPZ->IsAlive() && !humanPZ->IsGhost() && humanPZ->GetClass() == ZOMBIE_SIWI &&
+				 !Q_stricmp( humanPZ->GetSIWIInfectedName(), def->classname ) && humanPZ->GetCustomAbility() )
+				spawned = humanPZ;
+		}
+		else
+		{
+			spawned = SIWI_SpawnInfectedBot( def->classname, pos, angles );
+		}
+	}
 	s_ManualSpawn = oldManual;
-	if ( bot && z_spawn_health.GetInt() > 0 )
-		bot->SetHealth( z_spawn_health.GetInt() );
-	if ( !bot )
-		Warning( "SIWI: could not spawn '%s' (invalid position or no available bot slot).\n", def->classname );
+	if ( spawned && z_spawn_health.GetInt() > 0 )
+		spawned->SetHealth( z_spawn_health.GetInt() );
+	if ( !spawned )
+		Warning( "SIWI: could not spawn '%s' (invalid position or no available player).\n", def->classname );
 	return true;
 }
 

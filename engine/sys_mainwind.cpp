@@ -520,6 +520,22 @@ void CGame::DispatchAllStoredGameMessages()
 	{
 		DispatchInputEvent( pEvents[i] );
 	}
+#if defined( TERROR ) && defined( WIN32 ) && !defined( USE_SDL ) && !defined( DEDICATED )
+	// An activation message may be dropped while changing video modes or
+	// closing the startup console. Reconcile the cached state with the actual
+	// foreground HWND after dispatch, without stealing focus from other apps.
+	if ( m_hWindow && CanPostActivateEvents() && !g_bTextMode )
+	{
+		const HWND foreground = ::GetForegroundWindow();
+		const bool active = foreground && !::IsIconic( m_hWindow ) &&
+			( foreground == m_hWindow || ::IsChild( m_hWindow, foreground ) );
+		if ( active != m_bActiveApp )
+		{
+			AppActivate( active );
+			S_UpdateWindowFocus( active );
+		}
+	}
+#endif
 }
 
 void VCR_EnterPausedState()
@@ -685,7 +701,7 @@ int CGame::WindowProc( HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 		{
 			if ( CanPostActivateEvents() )
 			{
-				bool bActivated = ( wParam == 1 );
+				bool bActivated = ( wParam != 0 );
 				event.m_nType = IE_AppActivated;
 				event.m_nData = bActivated;
 				g_pInputSystem->PostUserEvent( event );
@@ -783,6 +799,16 @@ int CGame::WindowProc( HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 #endif
 
 	case WM_SETFOCUS:
+#if defined( TERROR ) && defined( WIN32 ) && !defined( USE_SDL ) && !defined( DEDICATED )
+		// Windowed activation can arrive as WM_SETFOCUS without a new
+		// WM_ACTIVATEAPP (same-process window, title bar, video mode change).
+		if ( CanPostActivateEvents() && hWnd == m_hWindow && ::GetForegroundWindow() == hWnd && !::IsIconic( hWnd ) )
+		{
+			event.m_nType = IE_AppActivated;
+			event.m_nData = 1;
+			g_pInputSystem->PostUserEvent( event );
+		}
+#endif
 		if ( g_pHammer )
 			g_pHammer->NoteEngineGotFocus();
 		break;

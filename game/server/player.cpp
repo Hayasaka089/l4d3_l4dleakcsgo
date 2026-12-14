@@ -8,6 +8,7 @@
 #ifdef TERROR
 #include "terror/FuncVehicle.h"
 #include "terror/Destructible.h"
+#include "dynamic_water.h"
 #include "vphysics/friction.h"
 #endif
 #include "const.h"
@@ -4114,8 +4115,16 @@ void CBasePlayer::PreThink(void)
 	// track where we are in the nav mesh
 	UpdateLastKnownArea();
 
-	// Update auto aim targets
+	// Update auto aim targets. On PC, allow the existing natural-target query for a
+	// controller profile even when mouse look remains enabled; never grant shot deflection here.
+#if defined( TERROR )
+	const char *pAutoAim = engine->GetClientConVarValue( entindex(), "cl_autoaim" );
+	const bool bAutoAimEnabled = !pAutoAim || !pAutoAim[0] || atoi( pAutoAim ) != 0;
+	const bool bCanQuery = ShouldAutoaim() || ( IsPC() && !IsBot() && GetTeamNumber() == TEAM_SURVIVOR );
+	if ( bAutoAimEnabled && bCanQuery && atof( engine->GetClientConVarValue( entindex(), "joy_autoaimdampen" ) ) > 0 )
+#else
 	if ( ShouldAutoaim() && atof( engine->GetClientConVarValue( entindex(), "joy_autoaimdampen" ) ) > 0 )
+#endif
 	{
 		CBaseCombatWeapon *pWeapon = dynamic_cast<CBaseCombatWeapon *>(GetActiveWeapon());
 		if ( !pWeapon )
@@ -4740,10 +4749,33 @@ extern CMoveData *g_pMoveData;
 // Behavior in that case is not as good currently when the parent is rideable
 bool CBasePlayer::IsRideablePhysics( IPhysicsObject *pPhysics )
 {
-	if ( pPhysics )
+	if ( pPhysics && VPhysicsGetObject() )
 	{
 		if ( pPhysics->GetMass() > (VPhysicsGetObject()->GetMass()*2) )
 			return true;
+#ifdef TERROR
+        // A buoyant raft may be lighter than the rider. Use the existing
+        // local-coordinate ground controller only for a solid, wide support
+        // that actually intersects the dynamic water and is under this player.
+        CBaseEntity *ground = GetGroundEntity();
+        if ( ground && ground->VPhysicsGetObject() == pPhysics &&
+            ground->GetMoveType() == MOVETYPE_VPHYSICS && ground->IsSolid() &&
+            ground->IsStandable() && pPhysics->IsMoveable() &&
+            DynamicWaterCount() > 0 )
+        {
+            Vector lo, hi;
+            ground->CollisionProp()->WorldSpaceAABB( &lo, &hi );
+            const Vector size = hi - lo;
+            if ( size.x >= 40.0f && size.y >= 40.0f )
+            {
+                const Vector feet = GetAbsOrigin();
+                const Vector sample( clamp( feet.x, lo.x, hi.x ),
+                    clamp( feet.y, lo.y, hi.y ), lo.z + MIN( 2.0f, size.z * 0.5f ) );
+                if ( DynamicWaterContents( sample, gpGlobals->curtime ) )
+                    return true;
+            }
+        }
+#endif
 	}
 
 	return false;
@@ -7390,7 +7422,7 @@ bool CBasePlayer::ShouldAutoaim( void )
 		return false;
 	}
 
-#if defined( LEFT4DEAD )
+#if defined( LEFT4DEAD ) || defined( TERROR )
 	if ( GetTeamNumber() != TEAM_SURVIVOR )
 		return false;
 
@@ -7401,9 +7433,16 @@ bool CBasePlayer::ShouldAutoaim( void )
 	}
 #endif
 
-	// autoaim if the client isn't using mouse.
+	// Autoaim if the client is using the legacy non-mouse look mode.
 	if ( atoi( engine->GetClientConVarValue( entindex(), "cl_mouselook" ) ) == 0 )
+	{
+#if defined( TERROR )
+		const char *autoaim = engine->GetClientConVarValue( entindex(), "cl_autoaim" );
+		if ( autoaim && autoaim[0] && atoi( autoaim ) == 0 )
+			return false;
+#endif
 		return true;
+	}
 
 	// cannot be in multiplayer
 	if ( gpGlobals->maxClients > 1 )
@@ -7476,7 +7515,16 @@ void CBasePlayer::GetAutoaimVector( autoaim_params_t &params )
 	params.m_hAutoAimEntity.Set( NULL );
 	params.m_vecAutoAimPoint = vec3_invalid;
 
-	if ( ( ShouldAutoaim() == false ) || ( params.m_fScale == AUTOAIM_SCALE_DIRECT_ONLY ) )
+	bool bAllowAutoaim = ShouldAutoaim();
+#if defined( TERROR )
+	// Query-only means the trace checks the target under the reticle without adjusting aim.
+	if ( !bAllowAutoaim && params.m_bOnTargetQueryOnly && IsPC() && !IsBot() && GetTeamNumber() == TEAM_SURVIVOR )
+	{
+		const char *pAutoAim = engine->GetClientConVarValue( entindex(), "cl_autoaim" );
+		bAllowAutoaim = ( !pAutoAim || !pAutoAim[0] || atoi( pAutoAim ) != 0 ) && atof( engine->GetClientConVarValue( entindex(), "joy_autoaimdampen" ) ) > 0;
+	}
+#endif
+	if ( !bAllowAutoaim || ( params.m_fScale == AUTOAIM_SCALE_DIRECT_ONLY ) )
 	{
 		Vector	forward;
 		AngleVectors( EyeAngles() + m_Local.m_vecPunchAngle, &forward );
@@ -8883,6 +8931,39 @@ void CBasePlayer::VPhysicsShadowUpdate( IPhysicsObject *pPhysics )
 	{
 		maxDistErrorSqr *= 0.25;
 		maxVelErrorSqr *= 0.25;
+#ifdef TERROR
+        // Accept the collision solver's small upward correction while riding
+        // a buoyant support, before it can rise completely into the hull.
+        if ( DynamicWaterCount() && newPosition.z > GetAbsOrigin().z &&
+            newPosition.DistToSqr( GetAbsOrigin() ) <= 32.0f * 32.0f )
+        {
+            trace_t contact;
+            UTIL_TraceEntity( this, GetAbsOrigin(), GetAbsOrigin(), PlayerSolidMask(),
+                this, COLLISION_GROUP_PLAYER_MOVEMENT, &contact );
+            if ( contact.startsolid && contact.m_pEnt == GetGroundEntity() )
+            {
+                trace_t clear;
+                UTIL_TraceEntity( this, newPosition, newPosition, PlayerSolidMask(),
+                    this, COLLISION_GROUP_PLAYER_MOVEMENT, &clear );
+                // Only resolve against the actual ground; never skip a wall
+                // or ceiling. Sweep against all other entities.
+                if ( !clear.startsolid && !clear.allsolid )
+                {
+                    CTraceFilterSkipTwoEntities filter( this, GetGroundEntity(), COLLISION_GROUP_PLAYER_MOVEMENT );
+                    trace_t sweep;
+                    UTIL_TraceHull( GetAbsOrigin(), newPosition, WorldAlignMins(), WorldAlignMaxs(),
+                        PlayerSolidMask(), &filter, &sweep );
+                    if ( !sweep.startsolid && sweep.fraction == 1.0f )
+                    {
+                        SetAbsOrigin( newPosition );
+                        m_oldOrigin = newPosition;
+                        m_bPhysicsWasFrozen = false;
+                        return;
+                    }
+                }
+            }
+        }
+#endif
 	}
 
 	// player's physics was frozen, try moving to the game's simulated position if possible

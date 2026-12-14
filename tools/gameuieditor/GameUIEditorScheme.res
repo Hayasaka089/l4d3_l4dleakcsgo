@@ -368,8 +368,8 @@ Scheme
 		{
 			"1"
 			{
-				"name"		"Courier New"
-				"tall"		"10"
+				"name"		"Consolas"
+				"tall"		"16"
 				"weight"	"500"
 				"antialias" "1"
 			}
@@ -379,8 +379,8 @@ Scheme
 		{
 			"1"
 			{
-				"name"		"Courier New"
-				"tall"		"7"
+				"name"		"Consolas"
+				"tall"		"16"
 				"weight"	"500"
 				"antialias" "1"
 			}
@@ -389,19 +389,20 @@ Scheme
 		{
 			"1"
 			{
-				"name"		"Lucida Console"
-				"tall"		"10"
+				"name"		"Consolas"
+				"tall"		"16"
 				"weight"	"0"
 				"outline"	"1"
+			"antialias" "1"
 			}
 		}
 		"Default"
 		{
 			"1"
 			{
-				"name"		"Tahoma"
-				"tall"		"12"
-				"weight"	"800"
+				"name"		"Segoe UI"
+				"tall"		"16"
+				"weight"	"600"
 				"antialias" "1"
 				// "dropshadow" "1"
 			}
@@ -410,9 +411,9 @@ Scheme
 		{
 			"1"
 			{
-				"name"		"Tahoma"
-				"tall"		"14"
-				"weight"	"1000"
+				"name"		"Segoe UI"
+				"tall"		"16"
+				"weight"	"600"
 				"antialias" "1"
 			}
 		}
@@ -420,38 +421,41 @@ Scheme
 		{
 			"1"
 			{
-				"name"		"Tahoma"
+				"name"		"Segoe UI"
 				"tall"		"16"
 				"weight"	"500"
 				"underline" "1"
+			"antialias" "1"
 			}
 		}
 		"DefaultSmall"
 		{
 			"1"
 			{
-				"name"		"Tahoma"
-				"tall"		"12"
+				"name"		"Segoe UI"
+				"tall"		"16"
 				"weight"	"0"
+			"antialias" "1"
 			}
 		}
 		"DefaultSmallDropShadow"
 		{
 			"1"
 			{
-				"name"		"Tahoma"
-				"tall"		"13"
+				"name"		"Segoe UI"
+				"tall"		"16"
 				"weight"	"0"
 				"dropshadow" "1"
+			"antialias" "1"
 			}
 		}
 		"DefaultVerySmall"
 		{
 			"1"
 			{
-				"name"		"Tahoma"
-				//"name"		"Verdana"
-				"tall"		"12"
+				"name"		"Segoe UI"
+				//"name"		"Segoe UI"
+				"tall"		"16"
 				"weight"	"0"
 				"antialias" "1"
 			}
@@ -461,18 +465,19 @@ Scheme
 		{
 			"1"
 			{
-				"name"		"Tahoma"
+				"name"		"Segoe UI"
 				"tall"		"18"
 				"weight"	"0"
+			"antialias" "1"
 			}
 		}
 		"DefaultLargeOutline"
 		{
 			"1"
 			{
-				"name"		"Tahoma"
+				"name"		"Segoe UI"
 				"tall"		"32"
-				"weight"	"1000"
+				"weight"	"600"
 				"outline"	"1"
 				"antialias" "1"
 			}
@@ -482,18 +487,19 @@ Scheme
 		{
 			"1"
 			{
-				"name"		"Tahoma"
-				"tall"		"12"
-				"weight"	"1000"
+				"name"		"Segoe UI"
+				"tall"		"16"
+				"weight"	"600"
+			"antialias" "1"
 			}
 		}
 		"UiBoldSmall"
 		{
 			"1"
 			{
-				"name"		"Tahoma"
-				"tall"		"12"
-				"weight"	"1000"
+				"name"		"Segoe UI"
+				"tall"		"16"
+				"weight"	"600"
 				"antialias" "1"
 			}
 		}
@@ -502,8 +508,8 @@ Scheme
 		{
 			"1"
 			{
-				"name"		"Verdana"
-				"tall"		"12"
+				"name"		"Segoe UI"
+				"tall"		"16"
 				"weight"	"0"
 				"antialias" "1"
 			}
@@ -513,8 +519,8 @@ Scheme
 		{
 			"1"
 			{
-				"name"		"Verdana"
-				"tall"		"13"
+				"name"		"Segoe UI"
+				"tall"		"16"
 				"weight"	"0"
 				"antialias" "1"
 			}
@@ -524,8 +530,8 @@ Scheme
 		{
 			"1"
 			{
-				"name"		"Verdana"
-				"tall"		"14"
+				"name"		"Segoe UI"
+				"tall"		"16"
 				"weight"	"0"
 				"antialias" "1"
 			}
@@ -535,7 +541,7 @@ Scheme
 		{
 			"1"
 			{
-				"name"		"Verdana"
+				"name"		"Segoe UI"
 				"tall"		"18"
 				"weight"	"0"
 				"antialias" "1"
@@ -546,7 +552,7 @@ Scheme
 		{
 			"1"
 			{
-				"name"		"Verdana"
+				"name"		"Segoe UI"
 				"tall"		"22"
 				"weight"	"0"
 				"antialias" "1"
@@ -557,7 +563,7 @@ Scheme
 		{
 			"1"
 			{
-				"name"		"Verdana"
+				"name"		"Segoe UI"
 				"tall"		"16"
 				"weight"	"600"
 				"antialias" "1"
@@ -568,9 +574,10 @@ Scheme
 		{
 			"1"
 			{
-				"name"		"Lucida Console"
-				"tall"		"10"
+				"name"		"Consolas"
+				"tall"		"16"
 				"weight"	"500"
+			"antialias" "1"
 			}
 		}
 
@@ -599,9 +606,10 @@ Scheme
 		{
 			"1"
 			{
-				"name"		"Trebuchet MS"
+				"name"		"Segoe UI"
 				"tall"		"24"
-				"weight"	"900"
+				"weight"	"600"
+			"antialias" "1"
 			}
 		}
 
@@ -610,9 +618,10 @@ Scheme
 		{
 			"1"
 			{
-				"name"		"Trebuchet MS"
+				"name"		"Segoe UI"
 				"tall"		"20"
-				"weight"	"900"
+				"weight"	"600"
+			"antialias" "1"
 			}
 		}
 
@@ -620,9 +629,10 @@ Scheme
 		{
 			"1"
 			{
-				"name"		"Trebuchet MS"
+				"name"		"Segoe UI"
 				"tall"		"18"
-				"weight"	"900"
+				"weight"	"600"
+			"antialias" "1"
 			}
 		}
 
@@ -632,63 +642,70 @@ Scheme
 		{
 			"1"
 			{
-				"name"		"Trebuchet MS"
+				"name"		"Segoe UI"
 				"tall"		"40"
-				"weight"	"900"
+				"weight"	"600"
+			"antialias" "1"
 			}
 		}
 		"HUDNumber1"
 		{
 			"1"
 			{
-				"name"		"Trebuchet MS"
+				"name"		"Segoe UI"
 				"tall"		"41"
-				"weight"	"900"
+				"weight"	"600"
+			"antialias" "1"
 			}
 		}
 		"HUDNumber2"
 		{
 			"1"
 			{
-				"name"		"Trebuchet MS"
+				"name"		"Segoe UI"
 				"tall"		"42"
-				"weight"	"900"
+				"weight"	"600"
+			"antialias" "1"
 			}
 		}
 		"HUDNumber3"
 		{
 			"1"
 			{
-				"name"		"Trebuchet MS"
+				"name"		"Segoe UI"
 				"tall"		"43"
-				"weight"	"900"
+				"weight"	"600"
+			"antialias" "1"
 			}
 		}
 		"HUDNumber4"
 		{
 			"1"
 			{
-				"name"		"Trebuchet MS"
+				"name"		"Segoe UI"
 				"tall"		"44"
-				"weight"	"900"
+				"weight"	"600"
+			"antialias" "1"
 			}
 		}
 		"HUDNumber5"
 		{
 			"1"
 			{
-				"name"		"Trebuchet MS"
+				"name"		"Segoe UI"
 				"tall"		"45"
-				"weight"	"900"
+				"weight"	"600"
+			"antialias" "1"
 			}
 		}
 		"DefaultFixed"
 		{
 			"1"
 			{
-				"name"		"Lucida Console"
-				"tall"		"10"
+				"name"		"Consolas"
+				"tall"		"16"
 				"weight"	"0"
+			"antialias" "1"
 			}
 //			"1"
 //			{
@@ -702,10 +719,11 @@ Scheme
 		{
 			"1"
 			{
-				"name"		"Lucida Console"
-				"tall"		"10"
+				"name"		"Consolas"
+				"tall"		"16"
 				"weight"	"0"
 				"dropshadow" "1"
+			"antialias" "1"
 			}
 //			"1"
 //			{
@@ -719,38 +737,42 @@ Scheme
 		{
 			"1"
 			{
-				"name"		"Tahoma"
+				"name"		"Segoe UI"
 				"tall"		"16"
 				"weight"	"500"
+			"antialias" "1"
 			}
 		}
 		"CloseCaption_Italic"
 		{
 			"1"
 			{
-				"name"		"Tahoma"
+				"name"		"Segoe UI"
 				"tall"		"16"
 				"weight"	"500"
 				"italic"	"1"
+			"antialias" "1"
 			}
 		}
 		"CloseCaption_Bold"
 		{
 			"1"
 			{
-				"name"		"Tahoma"
+				"name"		"Segoe UI"
 				"tall"		"16"
-				"weight"	"900"
+				"weight"	"600"
+			"antialias" "1"
 			}
 		}
 		"CloseCaption_BoldItalic"
 		{
 			"1"
 			{
-				"name"		"Tahoma"
+				"name"		"Segoe UI"
 				"tall"		"16"
-				"weight"	"900"
+				"weight"	"600"
 				"italic"	"1"
+			"antialias" "1"
 			}
 		}
 

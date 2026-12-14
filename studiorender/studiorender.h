@@ -127,11 +127,15 @@ struct DecalVertex_t
 {
 	mstudiomesh_t *GetMesh( studiohdr_t *pHdr ) const
 	{
-		if ((m_Body == 0xFFFF) || (m_Model == 0xFFFF) || (m_Mesh == 0xFFFF))
+		if ( !pHdr || m_Body >= pHdr->numbodyparts )
 			return NULL;
 
 		mstudiobodyparts_t * RESTRICT pBody = pHdr->pBodypart( m_Body );
+		if ( m_Model >= pBody->nummodels )
+			return NULL;
 		mstudiomodel_t * RESTRICT pModel = pBody->pModel( m_Model );
+		if ( m_Mesh >= pModel->nummeshes )
+			return NULL;
 		return pModel->pMesh( m_Mesh );
 	}
 
@@ -144,6 +148,8 @@ struct DecalVertex_t
 		mstudiomodel_t *pModel = pBody->pModel( m_Model );
 		mstudiomesh_t *pMesh = pModel->pMesh( m_Mesh );
 		studiomeshdata_t* pMeshData = &pStudioMeshes[pMesh->meshid];
+		if ( !pMeshData->m_pMeshGroup || m_Group >= pMeshData->m_NumGroup )
+			return NULL;
 		studiomeshgroup_t* pGroup = &pMeshData->m_pMeshGroup[m_Group];
 		return pGroup->m_pMorph;
 	}
@@ -640,7 +646,7 @@ private:
 	int CountDecalMeshesToDraw( int nCount, StudioArrayInstanceData_t *pInstanceData, int nInstanceStride );
 	static bool SortDecalsLessFunc( const DecalRenderData_t &left, const DecalRenderData_t &right );
 	int BuildSortedDecalRenderList( DecalRenderData_t *pDecalRenderData, int nCount, StudioArrayInstanceData_t *pInstanceData, int nInstanceStride );
-	void DrawInstancedMultiBoneDecals( CMeshBuilder& meshBuilder, const DecalMaterial_t& decalMaterial, studiohdr_t *pStudioHdr, matrix3x4_t *pPoseToWorld );
+	bool DrawInstancedMultiBoneDecals( CMeshBuilder& meshBuilder, const DecalMaterial_t& decalMaterial, studiohdr_t *pStudioHdr, matrix3x4_t *pPoseToWorld );
 	void DrawInstancedSingleBoneDecals( CMeshBuilder& meshBuilder, const DecalMaterial_t& decalMaterial, studiohdr_t *pStudioHdr, matrix3x4_t *pPoseToWorld );
 	void DrawModelArrayDecals( IMatRenderContext *pRenderContext, studiohdr_t *pStudioHdr, int nCount, DecalRenderData_t *pRenderData, int nFlashlightMask );
 	void DrawModelArrayFlashlightDecals( IMatRenderContext *pRenderContext, studiohdr_t *pStudioHdr, int nFlashlightCount, FlashlightInstance_t *pFlashlights, int nCount, DecalRenderData_t *pRenderData );

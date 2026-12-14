@@ -90,7 +90,7 @@ ActionResult< Charger > ChargerEvade::Update( Charger *me, float interval )
 		return Done( "Stuck!" );
 	}
 
-	if ( !TheDirector->GetTacticalServices()->IsVisibleToTeam( me, TEAM_SURVIVOR, VMT_DISREGARD_FOV ) )
+	if ( !TheDirector->GetTacticalServices()->IsVisibleToInfectedTargets( me, VMT_DISREGARD_FOV ) )
 	{
 		me->SetAbsVelocity( vec3_origin );
 		me->TryToAmbush( true );
@@ -116,7 +116,7 @@ EventDesiredResult< Charger > ChargerEvade::OnContact( Charger *me, CBaseEntity 
 	if ( other && other->IsPlayer() )
 	{
 		CTerrorPlayer *player = ToTerrorPlayer( other );
-		if ( player->GetTeamNumber() == TEAM_SURVIVOR )
+		if ( IsInfectedTargetTeam( player->GetTeamNumber() ) )
 		{
 			// We have bumped a survivor.
 			Msg(">>>>Evading Charger has bumped a survivor!\n");

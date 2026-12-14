@@ -1443,6 +1443,49 @@ void Mod_LoadLighting( bool bLoadHDR )
 
 void Mod_LoadFaceBrushes()
 {
+#ifdef TERROR
+	CMapLoadHelper listLump( LUMP_FACEBRUSHLIST );
+	worldbrushdata_t *pMap = listLump.GetMap();
+	pMap->m_pSurfaceBrushes = NULL;
+	pMap->m_pSurfaceBrushList = NULL;
+	if ( !listLump.LumpSize() )
+		return;
+	const bool wideList = listLump.LumpVersion() == LUMP_FACEBRUSHLIST_REFS32_VERSION;
+	const int listStride = wideList ? sizeof(dfacebrushlist_t) : sizeof(dfacebrushlist_legacy_t);
+	if ( listLump.LumpSize() % listStride || listLump.LumpSize() / listStride != pMap->numsurfaces )
+		Sys_Error( "Invalid face brush list size" );
+	CMapLoadHelper refsLump( LUMP_FACEBRUSHES );
+	const bool wideRefs = refsLump.LumpVersion() == LUMP_FACEBRUSHES_BRUSH32_VERSION;
+	const int refStride = wideRefs ? sizeof(bspbrushindex_t) : sizeof(unsigned short);
+	if ( refsLump.LumpSize() % refStride || refsLump.LumpSize() / refStride > MAX_MAP_LEAFBRUSHES )
+		Sys_Error( "Invalid face brush reference size" );
+	const int refs = refsLump.LumpSize() / refStride;
+	const int brushes = GetCollisionBSPData()->numbrushes;
+	if ( refs )
+		pMap->m_pSurfaceBrushes = (bspbrushindex_t *)Hunk_AllocName( refs * sizeof(bspbrushindex_t), "FaceBrushes", false );
+	for ( int i = 0; i < refs; ++i )
+	{
+		const bspbrushindex_t id = wideRefs ? ((const bspbrushindex_t *)refsLump.LumpBase())[i] : ((const unsigned short *)refsLump.LumpBase())[i];
+		if ( id >= (unsigned int)brushes && id != 65535u )
+			Sys_Error( "Invalid face brush ID" );
+		pMap->m_pSurfaceBrushes[i] = id;
+	}
+	pMap->m_pSurfaceBrushList = (dfacebrushlist_t *)Hunk_AllocName( pMap->numsurfaces * sizeof(dfacebrushlist_t), "FaceBrushLists", false );
+	for ( int i = 0; i < pMap->numsurfaces; ++i )
+	{
+		dfacebrushlist_t &out = pMap->m_pSurfaceBrushList[i];
+		if ( wideList )
+			out = ((const dfacebrushlist_t *)listLump.LumpBase())[i];
+		else
+		{
+			const dfacebrushlist_legacy_t &in = ((const dfacebrushlist_legacy_t *)listLump.LumpBase())[i];
+			out.m_nFaceBrushCount = in.m_nFaceBrushCount;
+			out.m_nFaceBrushStart = in.m_nFaceBrushStart;
+		}
+		if ( !BSPFaceBrushRangeValid( out, refs, brushes ) )
+			Sys_Error( "Invalid face brush reference range" );
+	}
+#else
 	{
 		CMapLoadHelper lh( LUMP_FACEBRUSHLIST );
 		if ( !lh.LumpSize() )
@@ -1459,6 +1502,7 @@ void Mod_LoadFaceBrushes()
 		lh.GetMap()->m_pSurfaceBrushes = (uint16 *)Hunk_AllocName( lh.LumpSize(), "FaceBrushes", false );
 		memcpy( lh.GetMap()->m_pSurfaceBrushes, lh.LumpBase(), lh.LumpSize() );
 	}
+#endif
 }
 
 //-----------------------------------------------------------------------------
@@ -1585,6 +1629,8 @@ void Mod_LoadVertices( void )
 		Host_Error( "Mod_LoadVertices: funny lump size in %s", lh.GetMapPathName() );
 	}
 	count = lh.LumpSize() / sizeof(*in);
+	if ( count < 1 || count > MAX_MAP_VERTS )
+		Host_Error( "Mod_LoadVertices: invalid vertex count %d in %s", count, lh.GetMapPathName() );
 	out = (mvertex_t *)Hunk_AllocName( count*sizeof(*out), va( "%s [%s]", lh.GetLoadName(), "vertexes" ) );
 
 	lh.GetMap()->vertexes = out;
@@ -1657,26 +1703,44 @@ void Mod_LoadSubmodels( CUtlVector<mmodel_t> &submodelList )
 // Purpose: 
 // Output : medge_t *Mod_LoadEdges
 //-----------------------------------------------------------------------------
-medge_t *Mod_LoadEdges ( void )
+medge_t *Mod_LoadEdges ( int &edgeCount )
 {
-	dedge_t *in;
-	medge_t *out;
-	int 	i, count;
-
 	CMapLoadHelper lh( LUMP_EDGES );
-
-	in = (dedge_t *)lh.LumpBase();
-	if (lh.LumpSize() % sizeof(*in))
+	int recordSize = sizeof(dedge_t);
+#ifdef TERROR
+	if ( lh.LumpVersion() == LUMP_EDGES_VERTEX32_VERSION )
+		recordSize = sizeof(dedge_vertex32_t);
+	else
+#endif
+	if ( lh.LumpVersion() != 0 )
+		Host_Error( "Mod_LoadEdges: unsupported version in %s", lh.GetMapPathName() );
+	if (lh.LumpSize() % recordSize)
 		Host_Error ("Mod_LoadEdges: funny lump size in %s", lh.GetMapPathName());
-	count = lh.LumpSize() / sizeof(*in);
+	int count = lh.LumpSize() / recordSize;
+	if ( count < 1 || count > MAX_MAP_EDGES )
+		Host_Error( "Mod_LoadEdges: invalid edge count %d in %s", count, lh.GetMapPathName() );
+	edgeCount = count;
 	medge_t *pedges = new medge_t[count];
 
-	out = pedges;
-
-	for ( i=0 ; i<count ; i++, in++, out++)
+	for ( int i = 0; i < count; ++i )
 	{
-		out->v[0] = in->v[0];
-		out->v[1] = in->v[1];
+#ifdef TERROR
+		if ( recordSize == sizeof(dedge_vertex32_t) )
+		{
+			const dedge_vertex32_t &in = ((const dedge_vertex32_t *)lh.LumpBase())[i];
+			pedges[i].v[0] = in.v[0];
+			pedges[i].v[1] = in.v[1];
+		}
+		else
+#endif
+		{
+			const dedge_t &in = ((const dedge_t *)lh.LumpBase())[i];
+			pedges[i].v[0] = in.v[0];
+			pedges[i].v[1] = in.v[1];
+		}
+		if ( pedges[i].v[0] >= (unsigned int)lh.GetMap()->numvertexes ||
+		     pedges[i].v[1] >= (unsigned int)lh.GetMap()->numvertexes )
+			Host_Error( "Mod_LoadEdges: invalid vertex reference in edge %d", i );
 	}
 
 	// delete this in the loader
@@ -2045,6 +2109,10 @@ void Mod_LoadVertNormals( void )
         Host_Error( "Mod_LoadVertNormals: funny lump size in %s!\n", lh.GetMapPathName() );
 
 	int count = lh.LumpSize() / sizeof(*pVertNormals);
+#ifdef TERROR
+	if ( count > MAX_MAP_VERTNORMALS )
+		Host_Error( "Mod_LoadVertNormals: too many vertex normals" );
+#endif
 	Vector *out = (Vector *)Hunk_AllocName( lh.LumpSize(), va( "%s [%s]", lh.GetLoadName(), "vertnormals" ) );
 	memcpy( out, pVertNormals, lh.LumpSize() );
 	
@@ -2061,11 +2129,26 @@ void Mod_LoadVertNormalIndices( void )
 	CMapLoadHelper lh( LUMP_VERTNORMALINDICES );
 
     // get a pointer to the vertex normal data.
+#ifdef TERROR
+	const bool wide = lh.LumpVersion() == LUMP_VERTNORMALINDICES_NORMAL32_VERSION;
+	const int stride = wide ? sizeof(bspnormalindex_t) : sizeof(unsigned short);
+	if ( lh.LumpSize() % stride || lh.LumpSize() / stride > MAX_MAP_VERTNORMALINDICES )
+		Host_Error( "Mod_LoadVertNormalIndices: invalid lump size" );
+	int count = lh.LumpSize() / stride;
+	bspnormalindex_t *out = (bspnormalindex_t *)Hunk_AllocName( count * sizeof(*out), va( "%s [%s]", lh.GetLoadName(), "vertnormalindices" ) );
+	for ( int i = 0; i < count; ++i )
+	{
+		out[i] = wide ? ((const bspnormalindex_t *)lh.LumpBase())[i] : ((const unsigned short *)lh.LumpBase())[i];
+		if ( out[i] >= (unsigned int)lh.GetMap()->numvertnormals )
+			Host_Error( "Mod_LoadVertNormalIndices: invalid normal ID" );
+	}
+#else
 	unsigned short *pIndices = ( unsigned short * )lh.LumpBase();
 
 	int count = lh.LumpSize() / sizeof(*pIndices);
 	unsigned short *out = (unsigned short *)Hunk_AllocName( lh.LumpSize(), va( "%s [%s]", lh.GetLoadName(), "vertnormalindices" ) );
 	memcpy( out, pIndices, lh.LumpSize() );
+#endif
 	
 	lh.GetMap()->vertnormalindices = out;
 	lh.GetMap()->numvertnormalindices = count;
@@ -2077,6 +2160,10 @@ void Mod_LoadVertNormalIndices( void )
 		SurfaceHandle_t surfID = SurfaceHandleFromIndex( i, lh.GetMap() );
 		MSurf_FirstVertNormal( surfID, lh.GetMap() ) = normalIndex;
 		normalIndex += MSurf_VertCount( surfID );
+#ifdef TERROR
+		if ( normalIndex > count )
+			Host_Error( "Mod_LoadVertNormalIndices: invalid surface normal range" );
+#endif
 	}
 }
 
@@ -2086,7 +2173,7 @@ void Mod_LoadVertNormalIndices( void )
 //			*l - 
 //			*loadname - 
 //-----------------------------------------------------------------------------
-void Mod_LoadPrimitives( void )
+bool Mod_LoadPrimitives( void )
 {
 	dprimitive_t	*in;
 	mprimitive_t	*out;
@@ -2094,10 +2181,30 @@ void Mod_LoadPrimitives( void )
 
 	CMapLoadHelper lh( LUMP_PRIMITIVES );
 
+#ifdef TERROR
+	CUtlVector<dprimitive_t> converted;
+	const bool local = lh.LumpVersion() == LUMP_PRIMITIVES_OFFSET32_VERSION;
+	const int stride = local ? sizeof(dprimitive_t) : sizeof(dprimitive_legacy_t);
+	if ( lh.LumpSize() % stride || lh.LumpSize() / stride > MAX_MAP_PRIMITIVES )
+		Host_Error( "Mod_LoadPrimitives: invalid primitive lump" );
+	count = lh.LumpSize() / stride;
+	if ( local )
+		in = (dprimitive_t *)lh.LumpBase();
+	else
+	{
+		const dprimitive_legacy_t *legacy = (const dprimitive_legacy_t *)lh.LumpBase();
+		converted.SetCount( count );
+		for ( int k = 0; k < count; ++k )
+			BSPConvertPrimitive( converted[k], legacy[k] );
+		in = converted.Base();
+	}
+#else
+	const bool local = false;
 	in = (dprimitive_t *)lh.LumpBase();
 	if (lh.LumpSize() % sizeof(*in))
 		Host_Error ("Mod_LoadPrimitives: funny lump size in %s", lh.GetMapPathName());
 	count = lh.LumpSize() / sizeof(*in);
+#endif
 	out = (mprimitive_t *)Hunk_AllocName( count*sizeof(*out), va( "%s [%s]", lh.GetLoadName(), "primitives" ) );
 	memset( out, 0, count * sizeof( mprimitive_t ) );
 
@@ -2111,6 +2218,7 @@ void Mod_LoadPrimitives( void )
 		out->type			= in->type;
 		out->vertCount		= in->vertCount;
 	}
+	return local;
 }
 
 //-----------------------------------------------------------------------------
@@ -2131,6 +2239,10 @@ void Mod_LoadPrimVerts( void )
 	if (lh.LumpSize() % sizeof(*in))
 		Host_Error ("Mod_LoadPrimVerts: funny lump size in %s", lh.GetMapPathName());
 	count = lh.LumpSize() / sizeof(*in);
+#ifdef TERROR
+	if ( count > MAX_MAP_PRIMVERTS )
+		Host_Error( "Mod_LoadPrimVerts: too many primitive vertices" );
+#endif
 	out = (mprimvert_t *)Hunk_AllocName( count*sizeof(*out), va( "%s [%s]", lh.GetLoadName(), "primverts" ) );
 	memset( out, 0, count * sizeof( mprimvert_t ) );
 
@@ -2148,7 +2260,7 @@ void Mod_LoadPrimVerts( void )
 //			*l - 
 //			*loadname - 
 //-----------------------------------------------------------------------------
-void Mod_LoadPrimIndices( void )
+void Mod_LoadPrimIndices( bool local )
 {
 	unsigned short	*in;
 	unsigned short	*out;
@@ -2160,6 +2272,10 @@ void Mod_LoadPrimIndices( void )
 	if (lh.LumpSize() % sizeof(*in))
 		Host_Error ("Mod_LoadPrimIndices: funny lump size in %s", lh.GetMapPathName());
 	count = lh.LumpSize() / sizeof(*in);
+#ifdef TERROR
+	if ( count > MAX_MAP_PRIMINDICES )
+		Host_Error( "Mod_LoadPrimIndices: too many primitive indices" );
+#endif
 	out = (unsigned short *)Hunk_AllocName( count*sizeof(*out), va("%s [%s]", lh.GetLoadName(), "primindices" ) );
 	memset( out, 0, count * sizeof( unsigned short ) );
 
@@ -2167,6 +2283,20 @@ void Mod_LoadPrimIndices( void )
 	lh.GetMap()->numprimindices = count;
 
 	memcpy( out, in, count * sizeof( unsigned short ) );
+#ifdef TERROR
+	worldbrushdata_t *pData = lh.GetMap();
+	unsigned int previousEnd = 0;
+	for ( int k = 0; k < pData->numprimitives; ++k )
+	{
+		const mprimitive_t &p = pData->primitives[k];
+		if ( !BSPPrimitiveRangeValid( p, count, pData->numprimverts ) || p.firstIndex < previousEnd )
+			Host_Error( "Mod_LoadPrimIndices: invalid primitive range" );
+		previousEnd = p.firstIndex + p.indexCount;
+		for ( unsigned int j = p.firstIndex; j < previousEnd; ++j )
+			if ( !BSPPrimitiveDecodeIndex( p, local, in[j], out[j] ) )
+				Host_Error( "Mod_LoadPrimIndices: invalid primitive vertex" );
+	}
+#endif
 }
 
 
@@ -2272,21 +2402,40 @@ void Mod_LoadFaces( void )
 	}
 	CMapLoadHelper lh( face_lump_to_load );
 	
+#ifdef TERROR
+	CUtlVector<dface_t> converted;
+	const bool wide = lh.LumpVersion() == LUMP_FACES_PLANE32_VERSION;
+	const int stride = wide ? sizeof(dface_t) : sizeof(dface_legacy_t);
+	if ( lh.LumpSize() % stride || lh.LumpSize() / stride > MAX_MAP_FACES )
+		Host_Error( "Mod_LoadFaces: invalid face lump size in %s", lh.GetMapPathName() );
+	count = lh.LumpSize() / stride;
+	if ( wide )
+		in = (dface_t *)lh.LumpBase();
+	else
+	{
+		dface_legacy_t *legacy = (dface_legacy_t *)lh.LumpBase();
+		converted.SetCount( count );
+		for ( int i = 0; i < count; ++i )
+			BSPConvertFace( converted[i], legacy[i] );
+		in = converted.Base();
+	}
+#else
 	in = (dface_t *)lh.LumpBase();
 	if (lh.LumpSize() % sizeof(*in))
 		Host_Error ("Mod_LoadFaces: funny lump size in %s", lh.GetMapPathName());
 	count = lh.LumpSize() / sizeof(*in);
+#endif
 
 	// align these allocations
 	// If you trip one of these, you need to rethink the alignment of the struct
 	Assert( sizeof(msurface1_t) == 16 );
 	#ifdef TERROR
-	Assert( sizeof(msurface2_t) == (sizeof(void *) == 8 ? 48 : 32) );
+	Assert( sizeof(msurface2_t) == (sizeof(void *) == 8 ? 48 : 36) );
 #else
 	Assert( sizeof(msurface2_t) == 32 );
 #endif
 	#ifdef TERROR
-	Assert( sizeof(msurfacelighting_t) == (sizeof(void *) == 8 ? 40 : 32) );
+	Assert( sizeof(msurfacelighting_t) == (sizeof(void *) == 8 ? 40 : 36) );
 #else
 	Assert( sizeof(msurfacelighting_t) == 32 );
 #endif
@@ -2315,6 +2464,10 @@ void Mod_LoadFaces( void )
 		MSurf_SetVertCount( surfID, vertCount );
 
 		planenum = in->planenum;
+#ifdef TERROR
+		if ( planenum < 0 || planenum >= lh.GetMap()->numplanes )
+			Host_Error( "Mod_LoadFaces: invalid plane reference" );
+#endif
 		
 		if ( in->onNode )
 		{
@@ -2348,6 +2501,28 @@ void Mod_LoadFaces( void )
 		}
 
 		// lighting info
+#ifdef TERROR
+		// Validate the on-disk dimensions and sample range before narrowing
+		// extents or creating a pointer. Old BSPs and expanded BSPs share this.
+		if ( in->lightofs != -1 && lh.GetMap()->lightdata )
+		{
+			const int maxDim = in->dispinfo == -1 ? MAX_BRUSH_LIGHTMAP_DIM_INCLUDING_BORDER : MAX_DISP_LIGHTMAP_DIM_INCLUDING_BORDER;
+			const int sx = in->m_LightmapTextureSizeInLuxels[0];
+			const int sy = in->m_LightmapTextureSizeInLuxels[1];
+			int styles = 0;
+			while ( styles < MAXLIGHTMAPS && in->styles[styles] != 255 )
+				++styles;
+			if ( sx < 0 || sy < 0 || sx >= maxDim || sy >= maxDim || styles == 0 )
+				Host_Error( "Mod_LoadFaces: invalid lightmap dimensions/styles on face %d", surfnum );
+			const int channels = ( pTex->flags & SURF_BUMPLIGHT ) ? NUM_BUMP_VECTS + 1 : 1;
+			const int64 bytes = ( int64(sx) + 1 ) * ( int64(sy) + 1 ) * ( channels + ( g_bLightstylesWithCSM ? 1 : 0 ) ) * styles * sizeof(ColorRGBExp32);
+			if ( in->lightofs < styles * int(sizeof(ColorRGBExp32)) ||
+				int64(in->lightofs) + bytes > lh.GetMap()->m_nLightingDataSize )
+			{
+				Host_Error( "Mod_LoadFaces: invalid lightmap range on face %d", surfnum );
+			}
+		}
+#endif
 		if ( Mod_LoadSurfaceLighting( pLighting, in, lh.GetMap()->lightdata ) )
 		{
 			MSurf_Flags( surfID ) |= SURFDRAW_HASLIGHTSYTLES;
@@ -2395,6 +2570,19 @@ void Mod_LoadFaces( void )
 			out1->prims.firstPrimID = in->firstPrimID;
 			if ( in->GetNumPrims() )
 			{
+#ifdef TERROR
+				if ( in->firstPrimID >= pBrushData->numprimitives ||
+					in->GetNumPrims() > pBrushData->numprimitives - in->firstPrimID )
+					Host_Error( "Mod_LoadFaces: invalid primitive range" );
+				for ( int k = 0; k < in->GetNumPrims(); ++k )
+				{
+					const mprimitive_t &p = pBrushData->primitives[in->firstPrimID + k];
+					if ( !p.vertCount )
+						for ( unsigned int j = p.firstIndex; j < p.firstIndex + p.indexCount; ++j )
+							if ( pBrushData->primindices[j] >= vertCount )
+								Host_Error( "Mod_LoadFaces: invalid face tessellation index" );
+				}
+#endif
 				MSurf_Flags( surfID ) |= SURFDRAW_HAS_PRIMS;
 				mprimitive_t *pPrim = &pBrushData->primitives[in->firstPrimID];
 				if ( pPrim->vertCount > 0 )
@@ -2469,19 +2657,20 @@ static void CheckSmallVolumeDifferences( mnode_t *pNode, const Vector &parentSiz
 //			*l - 
 //			*loadname - 
 //-----------------------------------------------------------------------------
-void Mod_LoadNodes( void )
+template <class DiskNode>
+static void Mod_LoadNodesTyped( CMapLoadHelper &lh )
 {
 	Vector mins( 0, 0, 0 ), maxs( 0, 0, 0 );
 	int			i, j, count, p;
-	dnode_t		*in;
+	DiskNode		*in;
 	mnode_t 	*out;
 
-	CMapLoadHelper lh( LUMP_NODES );
-
-	in = (dnode_t *)lh.LumpBase();
+	in = (DiskNode *)lh.LumpBase();
 	if (lh.LumpSize() % sizeof(*in))
 		Host_Error ("Mod_LoadNodes: funny lump size in %s", lh.GetMapPathName());
 	count = lh.LumpSize() / sizeof(*in);
+	if ( count < 1 || count > MAX_MAP_NODES )
+		Host_Error( "Mod_LoadNodes: invalid node count %d", count );
 	out = (mnode_t *)Hunk_AllocName( count*sizeof(*out), va( "%s [%s]", lh.GetLoadName(), "nodes" ) );
 
 	lh.GetMap()->nodes = out;
@@ -2500,8 +2689,17 @@ void Mod_LoadNodes( void )
 		VectorSubtract( maxs, out->m_vecCenter, out->m_vecHalfDiagonal );
 
 		p = in->planenum;
+#ifdef TERROR
+		if ( p < 0 || p >= lh.GetMap()->numplanes )
+			Host_Error( "Mod_LoadNodes: invalid plane reference" );
+#endif
 		out->plane = lh.GetMap()->planes + p;
 
+#ifdef TERROR
+		const unsigned int faceCount = lh.GetMap()->numsurfaces;
+		if ( in->firstface > faceCount || in->numfaces > faceCount - in->firstface )
+			Host_Error( "Mod_LoadNodes: invalid face range" );
+#endif
 		out->firstsurface = in->firstface;
 		out->numsurfaces = in->numfaces;
 		out->area = in->area;
@@ -2547,6 +2745,26 @@ void Mod_LoadNodes( void )
 //			*l - 
 //			*loadname - 
 //-----------------------------------------------------------------------------
+void Mod_LoadNodes( void )
+{
+	CMapLoadHelper lh( LUMP_NODES );
+#ifdef TERROR
+	if ( lh.LumpVersion() == LUMP_NODES_REFS32_VERSION )
+	{
+		Mod_LoadNodesTyped<dnode_refs32_t>( lh );
+		return;
+	}
+	if ( lh.LumpVersion() == LUMP_NODES_BOUNDS32_VERSION )
+	{
+		Mod_LoadNodesTyped<dnode_bounds32_t>( lh );
+		return;
+	}
+#endif
+	if ( lh.LumpVersion() != 0 )
+		Host_Error( "Unknown LUMP_NODES version %d", lh.LumpVersion() );
+	Mod_LoadNodesTyped<dnode_t>( lh );
+}
+
 void Mod_LoadLeafs_Version_0( CMapLoadHelper &lh )
 {
 	Vector mins( 0, 0, 0 ), maxs( 0, 0, 0 );
@@ -2558,6 +2776,10 @@ void Mod_LoadLeafs_Version_0( CMapLoadHelper &lh )
 	if (lh.LumpSize() % sizeof(*in))
 		Host_Error ("Mod_LoadLeafs: funny lump size in %s", lh.GetMapPathName());
 	count = lh.LumpSize() / sizeof(*in);
+#ifdef TERROR
+	if ( count < 1 || count > MAX_MAP_DISK_LEAFS )
+		Host_Error( "Mod_LoadLeafs: invalid legacy leaf count %d", count );
+#endif
 	out = (mleaf_t *)Hunk_AllocName( count*sizeof(*out), va( "%s [%s]", lh.GetLoadName(), "leafs" ) );
 
 	lh.GetMap()->leafs = out;
@@ -2613,17 +2835,20 @@ void Mod_LoadLeafs_Version_0( CMapLoadHelper &lh )
 //			*l - 
 //			*loadname - 
 //-----------------------------------------------------------------------------
-void Mod_LoadLeafs_Version_1( CMapLoadHelper &lh, CMapLoadHelper &ambientLightingLump, CMapLoadHelper &ambientLightingTable )
+template <class DiskLeaf>
+static void Mod_LoadLeafs_Version_1( CMapLoadHelper &lh, CMapLoadHelper &ambientLightingLump, CMapLoadHelper &ambientLightingTable )
 {
 	Vector mins( 0, 0, 0 ), maxs( 0, 0, 0 );
-	dleaf_t 	*in;
+	DiskLeaf 	*in;
 	mleaf_t 	*out;
 	int			i, j, count, p;
 
-	in = (dleaf_t *)lh.LumpBase();
+	in = (DiskLeaf *)lh.LumpBase();
 	if (lh.LumpSize() % sizeof(*in))
 		Host_Error ("Mod_LoadLeafs: funny lump size in %s", lh.GetMapPathName());
 	count = lh.LumpSize() / sizeof(*in);
+	if ( count < 1 || count > MAX_MAP_DISK_LEAFS )
+		Host_Error( "Mod_LoadLeafs: invalid leaf count %d", count );
 	out = (mleaf_t *)Hunk_AllocName( count*sizeof(*out), va( "%s [%s]", lh.GetLoadName(), "leafs" ) );
 
 	lh.GetMap()->leafs = out;
@@ -2633,11 +2858,16 @@ void Mod_LoadLeafs_Version_1( CMapLoadHelper &lh, CMapLoadHelper &ambientLightin
 	{
 		// convert from previous version
 		CompressedLightCube *inLightCubes = NULL;
-		if ( ambientLightingLump.LumpSize() )
+		if ( ambientLightingLump.LumpSize()
+#ifdef TERROR
+			&& ambientLightingLump.LumpVersion() != LUMP_LEAF_AMBIENT_LIGHTING_VERSION
+			&& ambientLightingLump.LumpSize() == count * sizeof(CompressedLightCube)
+#endif
+			)
 		{
 			inLightCubes = ( CompressedLightCube * )ambientLightingLump.LumpBase();
 			Assert( ambientLightingLump.LumpSize() % sizeof( CompressedLightCube ) == 0 );
-			Assert( ambientLightingLump.LumpSize() / sizeof( CompressedLightCube ) == lh.LumpSize() / sizeof( dleaf_t ) );
+			Assert( ambientLightingLump.LumpSize() / sizeof( CompressedLightCube ) == count );
 		}
 		lh.GetMap()->m_pLeafAmbient = (mleafambientindex_t *)Hunk_AllocName( count * sizeof(*lh.GetMap()->m_pLeafAmbient), "LeafAmbient" );
 		lh.GetMap()->m_pAmbientSamples = (mleafambientlighting_t *)Hunk_AllocName( count * sizeof(*lh.GetMap()->m_pAmbientSamples), "LeafAmbientSamples" );
@@ -2667,6 +2897,37 @@ void Mod_LoadLeafs_Version_1( CMapLoadHelper &lh, CMapLoadHelper &ambientLightin
 	}
 	else
 	{
+#ifdef TERROR
+		const bool wide = ambientLightingTable.LumpVersion() == LUMP_LEAF_AMBIENT_INDEX_REFS32_VERSION;
+		if ( ambientLightingTable.LumpVersion() != 0 && !wide )
+			Host_Error( "Invalid ambient index version" );
+		const int stride = wide ? sizeof(dleafambientindex_t) : sizeof(dleafambientindex_legacy_t);
+		if ( ambientLightingTable.LumpSize() != count * stride ||
+			ambientLightingLump.LumpSize() % sizeof(dleafambientlighting_t) )
+			Host_Error( "Invalid leaf ambient lump size" );
+		const int samples = ambientLightingLump.LumpSize() / sizeof(dleafambientlighting_t);
+		if ( samples > MAX_MAP_LEAF_AMBIENT_SAMPLES )
+			Host_Error( "Too many leaf ambient samples" );
+		worldbrushdata_t *pMap = lh.GetMap();
+		pMap->m_pLeafAmbient = (mleafambientindex_t *)Hunk_AllocName( count * sizeof(mleafambientindex_t), "LeafAmbient" );
+		pMap->m_pAmbientSamples = samples ? (mleafambientlighting_t *)Hunk_AllocName( samples * sizeof(mleafambientlighting_t), "LeafAmbientSamples" ) : NULL;
+		if ( samples )
+			Q_memcpy( pMap->m_pAmbientSamples, ambientLightingLump.LumpBase(), ambientLightingLump.LumpSize() );
+		for ( int leaf = 0; leaf < count; ++leaf )
+		{
+			mleafambientindex_t &out = pMap->m_pLeafAmbient[leaf];
+			if ( wide )
+				out = ((const dleafambientindex_t *)ambientLightingTable.LumpBase())[leaf];
+			else
+			{
+				const dleafambientindex_legacy_t &in = ((const dleafambientindex_legacy_t *)ambientLightingTable.LumpBase())[leaf];
+				out.ambientSampleCount = in.ambientSampleCount;
+				out.firstAmbientSample = in.firstAmbientSample;
+			}
+			if ( !BSPAmbientRangeValid( out, count, samples ) )
+				Host_Error( "Invalid leaf ambient sample range in leaf %d", leaf );
+		}
+#else
 		Assert( ambientLightingLump.LumpSize() % sizeof( dleafambientlighting_t ) == 0 );
 		Assert( ambientLightingTable.LumpSize() % sizeof( dleafambientindex_t ) == 0 );
 		Assert((ambientLightingTable.LumpSize() / sizeof(dleafambientindex_t)) == (unsigned)count);	// should have one of these per leaf
@@ -2674,6 +2935,7 @@ void Mod_LoadLeafs_Version_1( CMapLoadHelper &lh, CMapLoadHelper &ambientLightin
 		lh.GetMap()->m_pAmbientSamples = (mleafambientlighting_t *)Hunk_AllocName( ambientLightingLump.LumpSize(), "LeafAmbientSamples" );
 		Q_memcpy( lh.GetMap()->m_pLeafAmbient, ambientLightingTable.LumpBase(), ambientLightingTable.LumpSize() );
 		Q_memcpy( lh.GetMap()->m_pAmbientSamples, ambientLightingLump.LumpBase(), ambientLightingLump.LumpSize() );
+#endif
 	}
 
 
@@ -2718,18 +2980,36 @@ void Mod_LoadLeafs( void )
 		Mod_LoadLeafs_Version_0( lh );
 		break;
 	case 1:
+#ifdef TERROR
+	case LUMP_LEAFS_BOUNDS32_VERSION:
+	case LUMP_LEAFS_REFS32_VERSION:
+#endif
 		if( g_pMaterialSystemHardwareConfig->GetHDRType() != HDR_TYPE_NONE &&
 	  		  CMapLoadHelper::LumpSize( LUMP_LEAF_AMBIENT_LIGHTING_HDR ) > 0 )
 		{
 			CMapLoadHelper mlh( LUMP_LEAF_AMBIENT_LIGHTING_HDR );
 			CMapLoadHelper mlhTable( LUMP_LEAF_AMBIENT_INDEX_HDR );
-			Mod_LoadLeafs_Version_1( lh, mlh, mlhTable );
+#ifdef TERROR
+			if ( lh.LumpVersion() == LUMP_LEAFS_REFS32_VERSION )
+				Mod_LoadLeafs_Version_1<dleaf_refs32_t>( lh, mlh, mlhTable );
+			else if ( lh.LumpVersion() == LUMP_LEAFS_BOUNDS32_VERSION )
+				Mod_LoadLeafs_Version_1<dleaf_bounds32_t>( lh, mlh, mlhTable );
+			else
+#endif
+				Mod_LoadLeafs_Version_1<dleaf_t>( lh, mlh, mlhTable );
 		}
 		else
 		{
 			CMapLoadHelper mlh( LUMP_LEAF_AMBIENT_LIGHTING );
 			CMapLoadHelper mlhTable( LUMP_LEAF_AMBIENT_INDEX );
-			Mod_LoadLeafs_Version_1( lh, mlh, mlhTable ); 
+#ifdef TERROR
+			if ( lh.LumpVersion() == LUMP_LEAFS_REFS32_VERSION )
+				Mod_LoadLeafs_Version_1<dleaf_refs32_t>( lh, mlh, mlhTable );
+			else if ( lh.LumpVersion() == LUMP_LEAFS_BOUNDS32_VERSION )
+				Mod_LoadLeafs_Version_1<dleaf_bounds32_t>( lh, mlh, mlhTable );
+			else
+#endif
+				Mod_LoadLeafs_Version_1<dleaf_t>( lh, mlh, mlhTable );
 		}
 		break;
 	default:
@@ -2977,9 +3257,21 @@ void Mod_LoadMarksurfaces( void )
 	CMapLoadHelper lh( LUMP_LEAFFACES );
 	
 	in = (unsigned short *)lh.LumpBase();
-	if (lh.LumpSize() % sizeof(*in))
-		Host_Error ("Mod_LoadMarksurfaces: funny lump size in %s", lh.GetMapPathName());
-	count = lh.LumpSize() / sizeof(*in);
+	const unsigned int *wide = NULL;
+#ifdef TERROR
+	if ( lh.LumpVersion() == LUMP_LEAFFACES_FACE32_VERSION )
+		wide = (const unsigned int *)lh.LumpBase();
+	else if ( lh.LumpVersion() != 0 )
+		Host_Error( "Mod_LoadMarksurfaces: unknown leaf face format" );
+#endif
+	const int stride = wide ? sizeof(*wide) : sizeof(*in);
+	if ( lh.LumpSize() < 0 || lh.LumpSize() % stride || (lh.LumpSize() && !in) )
+		Host_Error( "Mod_LoadMarksurfaces: invalid leaf face size" );
+	count = lh.LumpSize() / stride;
+#ifdef TERROR
+	if ( count > MAX_MAP_LEAFFACES )
+		Host_Error( "Mod_LoadMarksurfaces: invalid leaf face count" );
+#endif
 	SurfaceHandle_t	*tempDiskData = new SurfaceHandle_t[count];
 
 	worldbrushdata_t *pBrushData = lh.GetMap();
@@ -2990,9 +3282,10 @@ void Mod_LoadMarksurfaces( void )
 	int realCount = 0;
 	for ( i=0 ; i<count ; i++)
 	{
-		j = in[i];
-		if (j >= lh.GetMap()->numsurfaces)
+		const unsigned int face = wide ? wide[i] : in[i];
+		if ( face >= (unsigned int)lh.GetMap()->numsurfaces )
 			Host_Error ("Mod_LoadMarksurfaces: bad surface number");
+		j = (int)face;
 		SurfaceHandle_t surfID = SurfaceHandleFromIndex( j, pBrushData );
 		tempDiskData[i] = surfID;
 		if ( !SurfaceHasDispInfo( surfID ) && !(MSurf_Flags(surfID) & SURFDRAW_NODRAW) )
@@ -3008,6 +3301,11 @@ void Mod_LoadMarksurfaces( void )
 	mleaf_t *pLeaf = pBrushData->leafs;
 	for ( i = 0; i < pBrushData->numleafs; i++ )
 	{
+#ifdef TERROR
+		if ( pLeaf[i].firstmarksurface > (unsigned int)count ||
+			pLeaf[i].nummarksurfaces > (unsigned int)count - pLeaf[i].firstmarksurface )
+			Host_Error( "Mod_LoadMarksurfaces: invalid leaf face range" );
+#endif
 		int firstMark = outCount;
 		int numMark = 0;
 		bool foundDetail = false;
@@ -3018,6 +3316,10 @@ void Mod_LoadMarksurfaces( void )
 			SurfaceHandle_t surfID = tempDiskData[pLeaf[i].firstmarksurface+j];
 			if ( !SurfaceHasDispInfo( surfID ) && !(MSurf_Flags(surfID) & SURFDRAW_NODRAW) )
 			{
+#ifdef TERROR
+				if ( outCount >= realCount )
+					Host_Error( "Mod_LoadMarksurfaces: overlapping leaf face ranges" );
+#endif
 				surfList[outCount++] = surfID;
 				numMark++;
 				Assert(outCount<=realCount);
@@ -3041,7 +3343,7 @@ void Mod_LoadMarksurfaces( void )
 
 	// write out the compacted array
 	pBrushData->marksurfaces = surfList;
-	pBrushData->nummarksurfaces = realCount;
+	pBrushData->nummarksurfaces = outCount;
 	
 	// remove the temp copy of the disk data
 	delete[] tempDiskData;
@@ -3056,11 +3358,11 @@ void Mod_LoadMarksurfaces( void )
 //			*l - 
 //			*loadname - 
 //-----------------------------------------------------------------------------
-void Mod_LoadSurfedges( medge_t *pedges )
+void Mod_LoadSurfedges( medge_t *pedges, int edgeCount )
 {	
 	int		i, count;
 	int		*in;
-	unsigned short *out;
+	BSPVertexIndex_t *out;
 	
 	CMapLoadHelper lh( LUMP_SURFEDGES );
 
@@ -3068,10 +3370,10 @@ void Mod_LoadSurfedges( medge_t *pedges )
 	if (lh.LumpSize() % sizeof(*in))
 		Host_Error ("Mod_LoadSurfedges: funny lump size in %s", lh.GetMapPathName());
 	count = lh.LumpSize() / sizeof(*in);
-	if (count < 1 || count >= MAX_MAP_SURFEDGES)
+	if (count < 1 || count > MAX_MAP_SURFEDGES)
 		Host_Error ("Mod_LoadSurfedges: bad surfedges count in %s: %i",
 		lh.GetMapPathName(), count);
-	out = (unsigned short *)Hunk_AllocName( count*sizeof(*out), va( "%s [%s]", lh.GetLoadName(), "surfedges" ) );
+	out = (BSPVertexIndex_t *)Hunk_AllocName( count*sizeof(*out), va( "%s [%s]", lh.GetLoadName(), "surfedges" ) );
 
 	lh.GetMap()->vertindices = out;
 	lh.GetMap()->numvertindices = count;
@@ -3079,6 +3381,8 @@ void Mod_LoadSurfedges( medge_t *pedges )
 	for ( i=0 ; i<count ; i++)
 	{
 		int edge = in[i];
+		if ( edge <= -edgeCount || edge >= edgeCount )
+			Host_Error( "Mod_LoadSurfedges: invalid edge index %d in %s", edge, lh.GetMapPathName() );
 		int index = 0;
 		if ( edge < 0 )
 		{
@@ -5217,10 +5521,11 @@ void CModelLoader::Map_LoadModelGuts( model_t *mod )
 	{
 		MEM_ALLOC_CREDIT_("Mod_LoadEdges");
 		COM_TimestampedLog( "  Mod_LoadEdges" );
-		medge_t *pedges = Mod_LoadEdges();
+		int edgeCount = 0;
+		medge_t *pedges = Mod_LoadEdges( edgeCount );
 	
 		COM_TimestampedLog( "  Mod_LoadSurfedges" );
-		Mod_LoadSurfedges( pedges );
+		Mod_LoadSurfedges( pedges, edgeCount );
 	}
 
 	{
@@ -5261,10 +5566,11 @@ void CModelLoader::Map_LoadModelGuts( model_t *mod )
 		Mod_LoadLighting( bLoadHDR );
 	}
 
+	bool localPrimIndices;
 	{
 		MEM_ALLOC_CREDIT_("Mod_LoadPrimitives");
 		COM_TimestampedLog( "  Mod_LoadPrimitives" );
-		Mod_LoadPrimitives();
+		localPrimIndices = Mod_LoadPrimitives();
 	}
 
 	{
@@ -5276,7 +5582,7 @@ void CModelLoader::Map_LoadModelGuts( model_t *mod )
 	{
 		MEM_ALLOC_CREDIT_("Mod_LoadPrimIndices");
 		COM_TimestampedLog( "  Mod_LoadPrimIndices" );
-		Mod_LoadPrimIndices();
+		Mod_LoadPrimIndices( localPrimIndices );
 	}
 
 #ifndef DEDICATED
@@ -5337,7 +5643,12 @@ void CModelLoader::Map_LoadModelGuts( model_t *mod )
 		// UNDONE: Does the cmodel need worldlights?
 		MEM_ALLOC_CREDIT_("OverlayMgr()->LoadOverlays");
 		COM_TimestampedLog( "  OverlayMgr()->LoadOverlays" );
-		OverlayMgr()->LoadOverlays();	
+#ifdef TERROR
+		if ( !OverlayMgr()->LoadOverlays() )
+			Host_Error( "Invalid overlay data in BSP" );
+#else
+		OverlayMgr()->LoadOverlays();
+#endif
 	}
 #endif
 
@@ -7386,6 +7697,11 @@ void Mod_LeafAmbientColorAtPos( Vector *pOut, const Vector &pos, int leafIndex )
 	{
 		pOut[i].Init();
 	}
+#ifdef TERROR
+	if ( !host_state.worldbrush || !host_state.worldbrush->m_pLeafAmbient ||
+		leafIndex < 0 || leafIndex >= host_state.worldbrush->numleafs )
+		return;
+#endif
 	mleafambientindex_t *pAmbient = &host_state.worldbrush->m_pLeafAmbient[leafIndex];
 	if ( !pAmbient->ambientSampleCount && pAmbient->firstAmbientSample )
 	{

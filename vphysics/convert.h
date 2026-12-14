@@ -14,6 +14,7 @@
 #include "ivp_physics.hxx"
 struct cplane_t;
 #include "vphysics_interface.h"
+#include "worldsize.h"
 
 // UNDONE: Remove all conversion/scaling
 // Convert our units (inches) to IVP units (meters)
@@ -29,8 +30,15 @@ struct vphysics_units_t
 extern vphysics_units_t g_PhysicsUnits;
 
 #define HL2IVP_FACTOR	g_PhysicsUnits.unitScaleMeters
+#if TERROR_WORLD_COORD_BITS > 14
+// Avoid rounding a world-space position to float meters before it reaches
+// IVP's double-precision point representation. Keep the existing unit scale.
+#define IVP2HL(x)		(float)(double(x) / double(HL2IVP_FACTOR))
+#define HL2IVP(x)		(double(x) * double(HL2IVP_FACTOR))
+#else
 #define IVP2HL(x)		(float)(x * (g_PhysicsUnits.unitScaleMetersInv))
 #define HL2IVP(x)		(double)(x * HL2IVP_FACTOR)
+#endif
 
 // Convert HL engine units to IVP units
 inline void ConvertPositionToIVP( const Vector &in, IVP_U_Float_Point &out )

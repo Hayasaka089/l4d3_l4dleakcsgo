@@ -627,6 +627,15 @@ void bf_write::WriteBitAngle( float fAngle, int numbits )
 
 void bf_write::WriteBitCoordMP( const float f, EBitCoordType coordType )
 {
+#if TERROR_WORLD_COORD_BITS > 14
+	// Refuse invalid coordinates instead of wrapping the integer payload.
+	// The range includes the fractional part above MAX_COORD_INTEGER.
+	if ( !(f > -(MAX_COORD_FLOAT + 1.0f) && f < MAX_COORD_FLOAT + 1.0f) )
+	{
+		SetOverflowFlag();
+		return;
+	}
+#endif
 #if defined( BB_PROFILING )
 	VPROF( "bf_write::WriteBitCoordMP" );
 #endif
@@ -634,7 +643,7 @@ void bf_write::WriteBitCoordMP( const float f, EBitCoordType coordType )
 	bool bLowPrecision = ( coordType == kCW_LowPrecision );  
 
 	int		signbit = (f <= -( bLowPrecision ? COORD_RESOLUTION_LOWPRECISION : COORD_RESOLUTION ));
-#ifdef TERROR
+#if defined(TERROR) || TERROR_WORLD_COORD_BITS > 14
 	int		intval = (int)fabsf(f);
 #else
 	int		intval = (int)abs(f);
@@ -727,11 +736,20 @@ void bf_write::WriteBitCellCoord( const float f, int bits, EBitCoordType coordTy
 
 void bf_write::WriteBitCoord(const float f)
 {
+#if TERROR_WORLD_COORD_BITS > 14
+	// Refuse invalid coordinates instead of wrapping the integer payload.
+	// The range includes the fractional part above MAX_COORD_INTEGER.
+	if ( !(f > -(MAX_COORD_FLOAT + 1.0f) && f < MAX_COORD_FLOAT + 1.0f) )
+	{
+		SetOverflowFlag();
+		return;
+	}
+#endif
 #if defined( BB_PROFILING )
 	VPROF( "bf_write::WriteBitCoord" );
 #endif
 	int		signbit = (f <= -COORD_RESOLUTION);
-#ifdef TERROR
+#if defined(TERROR) || TERROR_WORLD_COORD_BITS > 14
 	int		intval = (int)fabsf(f);
 #else
 	int		intval = (int)abs(f);
@@ -777,6 +795,16 @@ void bf_write::WriteBitFloat(float val)
 
 void bf_write::WriteBitVec3Coord( const Vector& fa )
 {
+#if TERROR_WORLD_COORD_BITS > 14
+	for ( int axis = 0; axis < 3; ++axis )
+	{
+		if ( !(fa[axis] > -(MAX_COORD_FLOAT + 1.0f) && fa[axis] < MAX_COORD_FLOAT + 1.0f) )
+		{
+			SetOverflowFlag();
+			return;
+		}
+	}
+#endif
 	int		xflag, yflag, zflag;
 
 	xflag = (fa[0] >= COORD_RESOLUTION) || (fa[0] <= -COORD_RESOLUTION);

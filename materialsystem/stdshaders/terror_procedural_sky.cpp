@@ -61,6 +61,12 @@ BEGIN_VS_SHADER( TerrorProceduralClouds_dx9, "Procedural volumetric cloud raymar
         SHADER_PARAM( VIEWRIGHT, SHADER_PARAM_TYPE_VEC3, "[0 -1 0]", "Current view right vector" )
         SHADER_PARAM( VIEWUP, SHADER_PARAM_TYPE_VEC3, "[0 0 1]", "Current view up vector" )
         SHADER_PARAM( TANHALFFOV, SHADER_PARAM_TYPE_VEC3, "[1 1 0]", "Horizontal and vertical tangent half-FOV" )
+        SHADER_PARAM( SCENECLOUDMODE, SHADER_PARAM_TYPE_INTEGER, "0", "0 sky, 1 scene raymarch, 2 scene composite" )
+        SHADER_PARAM( SCENEDEPTH, SHADER_PARAM_TYPE_TEXTURE, "_rt_TerrorProceduralCloudDepth", "Resolved hardware depth" )
+        SHADER_PARAM( CLOUDBUFFER, SHADER_PARAM_TYPE_TEXTURE, "_rt_TerrorProceduralSkyClouds", "Premultiplied cloud buffer" )
+        SHADER_PARAM( DEPTHRANGE, SHADER_PARAM_TYPE_VEC3, "[1 20000 0]", "Scene near and far planes" )
+        SHADER_PARAM( DEPTHUV, SHADER_PARAM_TYPE_VEC4, "[1 1 0 0]", "Scene depth viewport scale and offset" )
+        SHADER_PARAM( CLOUDBUFFERUV, SHADER_PARAM_TYPE_VEC4, "[1 1 0 0]", "Cloud buffer scale and half texel" )
         SHADER_PARAM( PIXSHADER, SHADER_PARAM_TYPE_STRING, "terror_procedural_clouds_ps20", "Dynamic DX9 pixel shader profile" )
     END_SHADER_PARAMS
 
@@ -75,6 +81,10 @@ BEGIN_VS_SHADER( TerrorProceduralClouds_dx9, "Procedural volumetric cloud raymar
     {
         if ( params[BASETEXTURE]->IsDefined() ) LoadTexture( BASETEXTURE, 0 );
         if ( params[TEXTURE1]->IsDefined() ) LoadTexture( TEXTURE1, 0 );
+        if ( params[SCENECLOUDMODE]->GetIntValue() != 0 )
+            LoadTexture( SCENEDEPTH, 0 );
+        if ( params[SCENECLOUDMODE]->GetIntValue() == 2 )
+            LoadTexture( CLOUDBUFFER, 0 );
     }
 
     SHADER_DRAW
@@ -83,13 +93,26 @@ BEGIN_VS_SHADER( TerrorProceduralClouds_dx9, "Procedural volumetric cloud raymar
         {
             pShaderShadow->EnableDepthTest( false );
             pShaderShadow->EnableDepthWrites( false );
-            pShaderShadow->EnableAlphaWrites( true );
-            pShaderShadow->EnableBlending( false );
+            const int mode = params[SCENECLOUDMODE]->GetIntValue();
+            pShaderShadow->EnableAlphaWrites( mode != 2 );
+            pShaderShadow->EnableBlending( mode == 2 );
+            if ( mode == 2 )
+                pShaderShadow->BlendFunc( SHADER_BLEND_ONE, SHADER_BLEND_ONE_MINUS_SRC_ALPHA );
             pShaderShadow->EnableTexture( SHADER_SAMPLER0, true );
             pShaderShadow->EnableTexture( SHADER_SAMPLER1, true );
             pShaderShadow->EnableSRGBRead( SHADER_SAMPLER0, false );
             pShaderShadow->EnableSRGBRead( SHADER_SAMPLER1, false );
-            pShaderShadow->EnableSRGBWrite( false );
+            if ( mode != 0 )
+            {
+                pShaderShadow->EnableTexture( SHADER_SAMPLER2, true );
+                pShaderShadow->EnableSRGBRead( SHADER_SAMPLER2, false );
+            }
+            if ( mode == 2 )
+            {
+                pShaderShadow->EnableTexture( SHADER_SAMPLER3, true );
+                pShaderShadow->EnableSRGBRead( SHADER_SAMPLER3, false );
+            }
+            pShaderShadow->EnableSRGBWrite( mode == 2 && g_pHardwareConfig->GetHDRType() == HDR_TYPE_NONE );
             pShaderShadow->VertexShaderVertexFormat( VERTEX_POSITION, 1, NULL, 0 );
             pShaderShadow->SetVertexShader( "screenspaceeffect_vs20", 0 );
             char szPixelShader[128];
@@ -100,7 +123,12 @@ BEGIN_VS_SHADER( TerrorProceduralClouds_dx9, "Procedural volumetric cloud raymar
         {
             BindTexture( SHADER_SAMPLER0, TEXTURE_BINDFLAGS_NONE, BASETEXTURE, -1 );
             BindTexture( SHADER_SAMPLER1, TEXTURE_BINDFLAGS_NONE, TEXTURE1, -1 );
-            float c[14][4] = {};
+            const int mode = params[SCENECLOUDMODE]->GetIntValue();
+            if ( mode != 0 )
+                BindTexture( SHADER_SAMPLER2, TEXTURE_BINDFLAGS_NONE, SCENEDEPTH, -1 );
+            if ( mode == 2 )
+                BindTexture( SHADER_SAMPLER3, TEXTURE_BINDFLAGS_NONE, CLOUDBUFFER, -1 );
+            float c[16][4] = {};
             ReadProceduralVec3( params, CLOUDCOVERAGE, c[0] );
             c[0][3] = params[CLOUDDENSITY]->GetFloatValue();
             c[1][0] = params[CLOUDSIZE]->GetFloatValue();
@@ -125,7 +153,78 @@ BEGIN_VS_SHADER( TerrorProceduralClouds_dx9, "Procedural volumetric cloud raymar
             ReadProceduralVec3( params, VIEWRIGHT, c[10] );
             ReadProceduralVec3( params, VIEWUP, c[11] );
             ReadProceduralVec3( params, TANHALFFOV, c[12] );
-            c[13][0] = 32.0f;
+            c[13][0] = (float)mode;
+            c[13][1] = params[DEPTHRANGE]->GetVecValue()[0];
+            c[13][2] = params[DEPTHRANGE]->GetVecValue()[1];
+            ReadProceduralVec4( params, DEPTHUV, c[14] );
+            ReadProceduralVec4( params, CLOUDBUFFERUV, c[15] );
+            pShaderAPI->SetVertexShaderIndex( 0 );
+            pShaderAPI->SetPixelShaderIndex( 0 );
+            pShaderAPI->SetPixelShaderConstant( 0, &c[0][0], ARRAYSIZE( c ) );
+        }
+        Draw();
+    }
+END_SHADER
+
+DEFINE_FALLBACK_SHADER( TerrorProceduralCloudTemporal, TerrorProceduralCloudTemporal_dx9 )
+BEGIN_VS_SHADER( TerrorProceduralCloudTemporal_dx9, "Quarter resolution cloud history resolve" )
+    BEGIN_SHADER_PARAMS
+        SHADER_PARAM( BASETEXTURE, SHADER_PARAM_TYPE_TEXTURE, "_rt_TerrorProceduralSkyClouds", "Current cloud buffer" )
+        SHADER_PARAM( HISTORYTEXTURE, SHADER_PARAM_TYPE_TEXTURE, "_rt_TerrorCloudHistory0", "Previous cloud buffer" )
+        SHADER_PARAM( CURRENTUV, SHADER_PARAM_TYPE_VEC4, "[1 1 0 0]", "Current scale and half texel" )
+        SHADER_PARAM( HISTORYUV, SHADER_PARAM_TYPE_VEC4, "[1 1 0 0]", "Previous scale and half texel" )
+        SHADER_PARAM( CURRENTFORWARD, SHADER_PARAM_TYPE_VEC4, "[1 0 0 1]", "Current direction and horizontal FOV tangent" )
+        SHADER_PARAM( CURRENTRIGHT, SHADER_PARAM_TYPE_VEC4, "[0 -1 0 1]", "Current right and vertical FOV tangent" )
+        SHADER_PARAM( CURRENTUP, SHADER_PARAM_TYPE_VEC4, "[0 0 1 0]", "Current up" )
+        SHADER_PARAM( PREVFORWARD, SHADER_PARAM_TYPE_VEC4, "[1 0 0 1]", "Previous direction and horizontal FOV tangent" )
+        SHADER_PARAM( PREVRIGHT, SHADER_PARAM_TYPE_VEC4, "[0 -1 0 1]", "Previous right and vertical FOV tangent" )
+        SHADER_PARAM( PREVUP, SHADER_PARAM_TYPE_VEC4, "[0 0 1 0]", "Previous up" )
+        SHADER_PARAM( HISTORYWEIGHT, SHADER_PARAM_TYPE_FLOAT, "0", "History confidence" )
+    END_SHADER_PARAMS
+    SHADER_INIT_PARAMS()
+    {
+        SET_FLAGS( MATERIAL_VAR_NOFOG );
+    }
+    SHADER_FALLBACK
+    {
+        return g_pHardwareConfig->SupportsPixelShaders_3_0() ? 0 : "Wireframe";
+    }
+    SHADER_INIT
+    {
+        LoadTexture( BASETEXTURE, 0 );
+        LoadTexture( HISTORYTEXTURE, 0 );
+    }
+    SHADER_DRAW
+    {
+        SHADOW_STATE
+        {
+            pShaderShadow->EnableDepthTest( false );
+            pShaderShadow->EnableDepthWrites( false );
+            pShaderShadow->EnableAlphaWrites( true );
+            pShaderShadow->EnableBlending( false );
+            pShaderShadow->EnableTexture( SHADER_SAMPLER0, true );
+            pShaderShadow->EnableTexture( SHADER_SAMPLER1, true );
+            pShaderShadow->EnableSRGBRead( SHADER_SAMPLER0, false );
+            pShaderShadow->EnableSRGBRead( SHADER_SAMPLER1, false );
+            pShaderShadow->EnableSRGBWrite( false );
+            pShaderShadow->VertexShaderVertexFormat( VERTEX_POSITION, 1, NULL, 0 );
+            pShaderShadow->SetVertexShader( "screenspaceeffect_vs20", 0 );
+            pShaderShadow->SetPixelShader( "terror_procedural_cloud_temporal_ps30", 0 );
+        }
+        DYNAMIC_STATE
+        {
+            BindTexture( SHADER_SAMPLER0, TEXTURE_BINDFLAGS_NONE, BASETEXTURE, -1 );
+            BindTexture( SHADER_SAMPLER1, TEXTURE_BINDFLAGS_NONE, HISTORYTEXTURE, -1 );
+            float c[9][4] = {};
+            ReadProceduralVec4( params, CURRENTUV, c[0] );
+            ReadProceduralVec4( params, HISTORYUV, c[1] );
+            ReadProceduralVec4( params, CURRENTFORWARD, c[2] );
+            ReadProceduralVec4( params, CURRENTRIGHT, c[3] );
+            ReadProceduralVec4( params, CURRENTUP, c[4] );
+            ReadProceduralVec4( params, PREVFORWARD, c[5] );
+            ReadProceduralVec4( params, PREVRIGHT, c[6] );
+            ReadProceduralVec4( params, PREVUP, c[7] );
+            c[8][0] = params[HISTORYWEIGHT]->GetFloatValue();
             pShaderAPI->SetVertexShaderIndex( 0 );
             pShaderAPI->SetPixelShaderIndex( 0 );
             pShaderAPI->SetPixelShaderConstant( 0, &c[0][0], ARRAYSIZE( c ) );

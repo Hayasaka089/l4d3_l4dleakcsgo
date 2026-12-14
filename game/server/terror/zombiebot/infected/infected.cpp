@@ -913,7 +913,7 @@ void Infected::Update( void )
 					TerrorNavArea *area = ( TerrorNavArea * )GetLastKnownArea();
 					if ( !area || !area->IsPotentiallyVisibleToSurvivorTeam() )
 					{
-						if ( !TheDirector->GetTacticalServices()->IsVisibleToTeam( this, TEAM_SURVIVOR ) )
+						if ( !TheDirector->GetTacticalServices()->IsVisibleToInfectedTargets( this ) )
 						{
 							// I am not visible to the Survivors
 							if ( area )
@@ -1611,6 +1611,7 @@ ConVar ZombieNonHeadDamageFactorEasy( "z_non_head_damage_factor_easy", "2", FCVA
 ConVar ZombieNonHeadDamageFactorNormal( "z_non_head_damage_factor_normal", "1.0", FCVAR_CHEAT, "Damage to zombie from non-headshots is multiplied by this factor" );
 ConVar ZombieNonHeadDamageFactorHard( "z_non_head_damage_factor_hard", "0.75", FCVAR_CHEAT, "Damage to zombie from non-headshots is multiplied by this factor" );
 ConVar ZombieNonHeadDamageFactorExpert( "z_non_head_damage_factor_expert", "0.5", FCVAR_CHEAT, "Damage to zombie from non-headshots is multiplied by this factor" );
+ConVar ZombieNonHeadDamageFactorApocalypse( "z_non_head_damage_factor_apocalypse", "0.35", FCVAR_CHEAT, "Non-headshot damage multiplier against common infected in Apocalypse", true, 0.0f, false, 0.0f );
 ConVar z_experimental_blast_damage_probability( "z_experimental_blast_damage_probability", "100", FCVAR_CHEAT, "Damage to zombie from explosion will use new cutouts - probability, %" );
 ConVar z_fatal_blast_incineration_probability( "z_fatal_blast_incineration_probability", IsX360() ? "75" : "0" );
 ConVar z_fatal_blast_min_ragdolls("z_fatal_blast_min_ragdolls", "2", FCVAR_RELEASE );
@@ -1831,8 +1832,8 @@ void Infected::TraceAttack( const CTakeDamageInfo &info, const Vector &vecDir, t
 	else if ( !( adjustedInfo.GetDamageType() & DMG_MELEE ) )
 	{
 		// Non-headshot damage is halved on harder difficulty levels (except for the hunting rifle)
-		int iDifficulty = GetDifficulty();
-		if ( ZombieUseNextDifficultyDamageFactor.GetBool() )
+		int iDifficulty = GetSelectedDifficulty();
+		if ( ZombieUseNextDifficultyDamageFactor.GetBool() && iDifficulty != DIFFICULTY_APOCALYPSE )
 		{
 			iDifficulty = clamp( iDifficulty+1, DIFFICULTY_EASY, DIFFICULTY_IMPOSSIBLE );
 		}
@@ -1850,6 +1851,9 @@ void Infected::TraceAttack( const CTakeDamageInfo &info, const Vector &vecDir, t
 			break;
 		case DIFFICULTY_IMPOSSIBLE:
 			adjustedInfo.ScaleDamage( ZombieNonHeadDamageFactorExpert.GetFloat() );
+			break;
+		case DIFFICULTY_APOCALYPSE:
+			adjustedInfo.ScaleDamage( ZombieNonHeadDamageFactorApocalypse.GetFloat() );
 			break;
 		}
 
@@ -2761,7 +2765,7 @@ bool Infected::TryToCull( void )
 			return false;
 		}
 
-		if ( !TheDirector->AreWanderersAllowed() && !TheDirector->GetTacticalServices()->IsVisibleToTeam( this, TEAM_SURVIVOR ) )
+		if ( !TheDirector->AreWanderersAllowed() && !TheDirector->GetTacticalServices()->IsVisibleToInfectedTargets( this ) )
 		{
 			// wanderers are not currently allowed - remove me
 			UTIL_Remove( this );
@@ -2783,8 +2787,8 @@ bool Infected::TryToCull( void )
 	}
 
 	// find the survivor closest to this infected
-	ClosestPlayerScan closestSurvivor( GetAbsOrigin(), TEAM_SURVIVOR );
-	ForEachPlayer( closestSurvivor );
+	ClosestSurvivorScan closestSurvivor( GetAbsOrigin(), NULL, true );
+	ForEachInfectedTarget( closestSurvivor );
 
 	if ( closestSurvivor.m_close == NULL )
 	{
@@ -2813,7 +2817,7 @@ bool Infected::TryToCull( void )
 
 	// we are beyond the discard range, or have not been seen and are out of the active set
 	// do a final real visibility check before we cull
-	if ( !TheDirector->GetTacticalServices()->IsVisibleToTeam( this, TEAM_SURVIVOR, 0, 0.0f, GetLastKnownArea() ) )
+	if ( !TheDirector->GetTacticalServices()->IsVisibleToInfectedTargets( this, 0, 0.0f, GetLastKnownArea() ) )
 	{
 		// melt back into the nav area for future respawning
 		area->AddSpawnCount( 1 );
@@ -2882,7 +2886,7 @@ void Infected::DrawInfectedDebug()
 
 	if ( body->IsArousal( IBody::NEUTRAL ) )
 	{
-		if ( !TheDirector->GetTacticalServices()->IsVisibleToTeam( this, TEAM_SURVIVOR ) )
+		if ( !TheDirector->GetTacticalServices()->IsVisibleToInfectedTargets( this ) )
 		{
 			r = 0;
 			g = 150;

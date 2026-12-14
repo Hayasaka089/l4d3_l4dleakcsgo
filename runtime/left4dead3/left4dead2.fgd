@@ -1578,3 +1578,117 @@
 	"An item with basic physics that detects player touch."
 [
 ]
+
+@SolidClass base(Targetname) = func_water_dynamic : "Use the original tools/toolstrigger material on all faces. The horizontal top defines mean water level and its Face Edit Sheet UV mapping controls the retail water material. Use one UV projection per entity. Leave headroom for waves above mean water level."
+[
+ WaterController(target_destination) : "Water Controller"
+ StartDisabled(boolean) : "Start Disabled" : 0
+ input Enable(void) : "Enable water"
+ input Disable(void) : "Disable water"
+]
+@PointClass base(Targetname) size(-8 -8 -8,8 8 8) color(35 155 210) = env_water_controller : "Shared deterministic water. Lengths in Hammer units. Angles in degrees."
+[
+ StartDisabled(boolean) : "Start Disabled" : 0
+ WaveAmplitude(float) : "Wave Amplitude" : "18"
+ WaveLength(float) : "Wave Length" : "540"
+ WaveSteepness(float) : "Wave Steepness" : "0.45"
+ WaveSpeedScale(float) : "Wave Speed Scale" : "1"
+ WaveDirection(float) : "Wave Direction" : "30"
+ DirectionalSpread(float) : "Directional Spread" : "55"
+ SimulationSeed(float) : "Simulation Seed" : "7"
+ StormIntensity(float) : "Storm Intensity" : "0"
+ WaterLevelOffset(float) : "Water Level Offset" : "0"
+ TideAmplitude(float) : "Tide Amplitude" : "0"
+ TidePeriod(float) : "Tide Period" : "90"
+ CurrentSpeed(float) : "Current Speed" : "0"
+ CurrentDirection(float) : "Current Direction" : "0"
+ CurrentScale(float) : "Current Scale" : "1"
+ Density(float) : "Density" : "1000"
+ Viscosity(float) : "Viscosity" : "1"
+ WaterDrag(float) : "Water Drag" : "1"
+ AngularDrag(float) : "Angular Drag" : "1"
+ BuoyancyScale(float) : "Buoyancy Scale" : "1"
+ PerturbationStrength(float) : "Perturbation Strength" : "1"
+ PerturbationRadius(float) : "Perturbation Radius" : "140"
+ PerturbationLifetime(float) : "Perturbation Lifetime" : "3"
+ EnvironmentInteraction(boolean) : "Environmental interaction (impacts and explosions)" : 0
+ PlayerSinkSpeed(float) : "Passive player sinking speed (units/sec)" : "60"
+ TransitionTime(float) : "Transition Time" : "4"
+ WaveScale(float) : "Wave Scale" : "1"
+ WindInfluence(float) : "Wind Influence" : "0"
+ input Enable(void) : "Enable"
+ input Disable(void) : "Disable"
+ input SetPreset(integer) : "0 calm, 1 moderate, 2 storm, 3 extreme"
+ input SetCurrent(vector) : "Horizontal velocity in units per second"
+ input SetWindDirection(float) : "Wave heading in degrees"
+ input SetWaterLevel(float) : "Vertical offset from brush top"
+ input AddImpulse(vector) : "World X Y Z, radial pulse of 18 units times PerturbationStrength"
+ input Disturb(vector) : "World X Y Z, same as AddImpulse"
+ input Reset(void) : "Reset to engine defaults"
+ input SetWaveAmplitude(float) : "Set WaveAmplitude"
+ input SetWaveLength(float) : "Set WaveLength"
+ input SetWaveSteepness(float) : "Set WaveSteepness"
+ input SetWaveSpeedScale(float) : "Set WaveSpeedScale"
+ input SetWaveDirection(float) : "Set WaveDirection"
+ input SetDirectionalSpread(float) : "Set DirectionalSpread"
+ input SetSimulationSeed(float) : "Set SimulationSeed"
+ input SetStormIntensity(float) : "Set StormIntensity"
+ input SetWaterLevelOffset(float) : "Set WaterLevelOffset"
+ input SetTideAmplitude(float) : "Set TideAmplitude"
+ input SetTidePeriod(float) : "Set TidePeriod"
+ input SetCurrentSpeed(float) : "Set CurrentSpeed"
+ input SetCurrentDirection(float) : "Set CurrentDirection"
+ input SetCurrentScale(float) : "Set CurrentScale"
+ input SetDensity(float) : "Set Density"
+ input SetViscosity(float) : "Set Viscosity"
+ input SetWaterDrag(float) : "Set WaterDrag"
+ input SetAngularDrag(float) : "Set AngularDrag"
+ input SetBuoyancyScale(float) : "Set BuoyancyScale"
+ input SetPerturbationStrength(float) : "Set PerturbationStrength"
+ input SetEnvironmentInteraction(boolean) : "Enable environmental disturbance"
+ input SetPlayerSinkSpeed(float) : "Set passive sink speed"
+ input SetPerturbationRadius(float) : "Set PerturbationRadius"
+ input SetPerturbationLifetime(float) : "Set PerturbationLifetime"
+ input SetTransitionTime(float) : "Set TransitionTime"
+ input SetWaveScale(float) : "Set WaveScale"
+ input SetWindInfluence(float) : "Set WindInfluence"
+ output OnWaterLevelChanged(void) : "OnWaterLevelChanged"
+ output OnWaterLevelReached(void) : "OnWaterLevelReached"
+ output OnStormStarted(void) : "OnStormStarted"
+ output OnStormEnded(void) : "OnStormEnded"
+ output OnPlayerEnterWater(void) : "OnPlayerEnterWater"
+ output OnPlayerExitWater(void) : "OnPlayerExitWater"
+ output OnPlayerSubmerged(void) : "OnPlayerSubmerged"
+ output OnPlayerResurface(void) : "OnPlayerResurface"
+ output OnPhysicsObjectEnterWater(void) : "OnPhysicsObjectEnterWater"
+]
+
+// Copyright (c) 2026 Hayasaka890, All rights reserved.
+@PointClass base(Targetname) studioprop("models/props/cs_militia/footlocker01_open.mdl") = prop_supplybox : "SvS supply box. Hold +use to purchase a random item with personal points."
+[
+	model(studio) : "Model" : "models/props/cs_militia/footlocker01_open.mdl"
+	 visibleteam(choices) : "Visible and usable by" : 0 =
+ [
+  0 : "Both factions"
+  1 : "Red faction only"
+  2 : "Blue faction only"
+ ]
+ minprice(integer) : "Minimum price (0 = mode default)" : 0
+	maxprice(integer) : "Maximum price (0 = mode default)" : 0
+	opentime(string) : "Opening seconds (0 = mode default)" : "0"
+	cooldown(string) : "Cooldown seconds (0 = mode default)" : "0"
+	output OnOpened(void) : "Fired after successful purchase."
+	output OnCancelled(void) : "Fired when an active purchase is interrupted."
+]
+
+// Copyright (c) 2026 Hayasaka890, All rights reserved.
+@PointClass base(Targetname, Angles) studioprop("models/props/cs_militia/footlocker01_open.mdl") = info_supplybox_spawn : "Candidate supply box position. A random weighted subset is selected each SvS round."
+[
+ visibleteam(choices) : "Visible and usable by" : 0 =
+ [
+  0 : "Both factions"
+  1 : "Red faction only"
+  2 : "Blue faction only"
+ ]
+ weight(integer) : "Random selection weight (0 disables)" : 1
+]

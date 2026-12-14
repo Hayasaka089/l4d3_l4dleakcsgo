@@ -1,0 +1,39 @@
+"InfectedData"
+{
+    "Name" "Snatcher"
+    "Model" "models/infected/smoker.mdl"
+    "Health" "220"
+    "Speed" "225"
+    "Playable" "1"
+    "BotBehavior" "infected_siwi_snatcher"
+    "Animations"
+    {
+        "Idle" "ACT_IDLE"
+        "Walk" "ACT_WALK"
+        "Run" "ACT_RUN"
+        "Capture" "ACT_MELEE_ATTACK1"
+    }
+    "Role" "assassin"
+    "Shoveable" "1"
+    "Abilities"
+    {
+        "reel"
+        {
+            "Name" "Reel In"
+            "Range" "340"
+            "Cooldown" "16"
+            "Windup" "0.65"
+            "Duration" "5"
+            "Capture" "pull"
+            "CaptureCamera" "1"
+            "CaptureSpeed" "160"
+            "CaptureDamage" "3"
+            "CaptureInterval" "0.85"
+            "CaptureBreakDamage" "55"
+            "WindupActivity" "ACT_TERROR_SMOKER_SENDING_OUT_TONGUE"
+            "ActiveActivity" "ACT_TERROR_SMOKER_REELING_IN_TONGUE_IDLE"
+            "VictimActivity" "ACT_TERROR_DRAGGING_FROM_TONGUE"
+            "AutoUse" "1"
+        }
+    }
+}

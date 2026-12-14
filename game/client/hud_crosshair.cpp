@@ -13,6 +13,10 @@
 #include "vgui_controls/controls.h"
 #include "vgui/isurface.h"
 #include "ivrenderview.h"
+#ifdef TERROR
+#include "terror/clientterrorplayer.h"
+#include "terrorgamerules.h"
+#endif
 
 #ifdef PORTAL2
 #include "c_basehlplayer.h"
@@ -74,6 +78,11 @@ bool CHudCrosshair::ShouldDraw( void )
 		return false;
 
 	C_BaseCombatWeapon *pWeapon = pPlayer->GetActiveWeapon();
+#ifdef TERROR
+	C_TerrorPlayer *pTerror = C_TerrorPlayer::GetLocalTerrorPlayer();
+	if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() && pTerror && pTerror->IsInForcedShoulderView() && pWeapon )
+		return pPlayer->IsAlive() && m_pCrosshair && crosshair.GetBool() && !engine->IsDrawingLoadingImage() && !engine->IsPaused() && !(pPlayer->GetFlags() & FL_FROZEN) && !pPlayer->IsInVGuiInputMode() && CHudElement::ShouldDraw();
+#endif
 	if ( pWeapon && !pWeapon->ShouldDrawCrosshair() )
 		return false;
 
@@ -136,6 +145,14 @@ void CHudCrosshair::Paint( void )
 	Vector screen;
 	screen.Init();
 
+	// Keep SvS crosshairs fixed at the viewport center.
+#ifdef TERROR
+	if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() )
+	{
+		screen.Init();
+	}
+	else
+#endif
 	// TrackIR
 	if ( IsHeadTrackingEnabled() )
 	{

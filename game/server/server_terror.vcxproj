@@ -986,6 +986,7 @@ exit 1
     <ClInclude Include="terror\director_scriptedevents.h" />
     <ClInclude Include="terror\director_session.h" />
     <ClInclude Include="terror\director_survival.h" />
+    <ClInclude Include="terror\supplybox.h" />
     <ClInclude Include="terror\director_survivorvssurvivor.h" />
     <ClInclude Include="terror\director_tactical.h" />
     <ClInclude Include="terror\director_versus.h" />
@@ -1117,6 +1118,8 @@ exit 1
     <ClInclude Include="terror\awardtemplates\witchslayerawardtemplate.h" />
     <ClInclude Include="terror\effects\explosion.h" />
     <ClInclude Include="terror\effects\inferno.h" />
+    <ClInclude Include="terror\effects\chicken.h" />
+    <ClInclude Include="terror\effects\chicken_behavior.h" />
     <ClInclude Include="terror\navui\fogtool.h" />
     <ClInclude Include="terror\navui\terrorselectiontool.h" />
     <ClInclude Include="navui\attributetool.h" />
@@ -1206,6 +1209,7 @@ exit 1
     <ClInclude Include="..\..\game\shared\terror\weapons\meleeweaponinfo.h" />
     <ClInclude Include="..\..\game\shared\terror\SIWIManager\siwi_info.h" />
     <ClInclude Include="..\..\game\shared\terror\SIWIManager\siwi_manager.h" />
+    <ClInclude Include="..\..\game\shared\terror\SIWIManager\siwi_sounds.h" />
     <ClInclude Include="..\..\game\shared\terror\SIWIManager\siwi_weapons.h" />
     <ClInclude Include="..\..\game\shared\terror\SIWIManager\siwi_items.h" />
     <ClInclude Include="..\..\game\shared\terror\SIWIManager\siwi_throwables.h" />
@@ -1459,6 +1463,7 @@ exit 1
     <ClCompile Include="basemultiplayerplayer.cpp" />
     <ClCompile Include="..\..\game\shared\baseparticleentity.cpp" />
     <ClCompile Include="..\..\game\shared\baseplayer_shared.cpp" />
+    <ClCompile Include="..\..\game\shared\dynamic_water.cpp" />
     <ClCompile Include="baseviewmodel.cpp" />
     <ClCompile Include="..\..\game\shared\baseviewmodel_shared.cpp" />
     <ClCompile Include="..\..\game\shared\beam_shared.cpp" />
@@ -1946,6 +1951,7 @@ exit 1
     <ClCompile Include="terror\director_scriptedevents.cpp" />
     <ClCompile Include="terror\director_session.cpp" />
     <ClCompile Include="terror\director_survival.cpp" />
+    <ClCompile Include="terror\supplybox.cpp" />
     <ClCompile Include="terror\director_survivorvssurvivor.cpp" />
     <ClCompile Include="terror\director_tactical.cpp" />
     <ClCompile Include="terror\director_versus.cpp" />
@@ -2101,6 +2107,13 @@ exit 1
     <ClCompile Include="..\..\game\server\terror\commentary\commentaryzombiespawner.cpp" />
     <ClCompile Include="terror\effects\explosion.cpp" />
     <ClCompile Include="terror\effects\inferno.cpp" />
+    <ClCompile Include="terror\effects\chicken.cpp" />
+    <ClCompile Include="terror\effects\chicken_behavior.cpp" />
+    <ClCompile Include="terror\effects\chicken_follow.cpp" />
+    <ClCompile Include="terror\effects\chicken_idle.cpp" />
+    <ClCompile Include="terror\effects\chicken_recover.cpp" />
+    <ClCompile Include="terror\effects\chicken_roam.cpp" />
+    <ClCompile Include="terror\effects\chicken_flee.cpp" />
     <ClCompile Include="terror\navui\fogtool.cpp" />
     <ClCompile Include="terror\navui\terrornavui.cpp" />
     <ClCompile Include="terror\navui\terrorselectiontool.cpp" />
@@ -2194,6 +2207,7 @@ exit 1
     <ClCompile Include="..\..\game\shared\terror\weapons\meleeweaponinfo.cpp" />
     <ClCompile Include="..\..\game\shared\terror\SIWIManager\siwi_info.cpp" />
     <ClCompile Include="..\..\game\shared\terror\SIWIManager\siwi_manager.cpp" />
+    <ClCompile Include="..\..\game\shared\terror\SIWIManager\siwi_sounds.cpp" />
     <ClCompile Include="..\..\game\shared\terror\SIWIManager\siwi_infected.cpp" />
     <ClCompile Include="..\..\game\shared\terror\SIWIManager\siwi_claw.cpp" />
     <ClCompile Include="..\..\game\shared\terror\SIWIManager\siwi_npc.cpp" />

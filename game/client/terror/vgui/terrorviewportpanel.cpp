@@ -33,9 +33,12 @@ CTerrorViewportPanel::CTerrorViewportPanel( IViewPort *pViewPort, const char *pa
 	m_pViewPort = pViewPort;
 	m_isChatWindowOpen = false;
 
-	SetMouseInputEnabled( HasInputElements() );
-
 	MakePopup();
+	// MakePopup enables mouse and keyboard by default. A constructor also
+	// cannot dispatch HasInputElements() to a derived passive HUD panel.
+	SetMouseInputEnabled( false );
+	SetKeyBoardInputEnabled( false );
+	SetVisible( false );
 }
 
 
@@ -48,7 +51,7 @@ CTerrorViewportPanel::~CTerrorViewportPanel()
 //--------------------------------------------------------------------------------------------------------
 void CTerrorViewportPanel::ShowPanel(bool bShow)
 {
-	if ( BaseClass::IsVisible() == bShow )
+	if ( BaseClass::IsVisible() == bShow && bShow )
 		return;
 
 	if ( bShow )
@@ -62,11 +65,13 @@ void CTerrorViewportPanel::ShowPanel(bool bShow)
 		{
 			Activate();
 			SetMouseInputEnabled( true );
+			SetKeyBoardInputEnabled( !IsInputMouseOnly() );
 		}
 		else
 		{
 			SetVisible( false );
 			SetMouseInputEnabled( false );
+			SetKeyBoardInputEnabled( false );
 		}
 	}
 	else
@@ -81,6 +86,14 @@ void CTerrorViewportPanel::ShowPanel(bool bShow)
 //--------------------------------------------------------------------------------------------------------
 void CTerrorViewportPanel::OnThink( void )
 {
+	// Resource reloads and derived ShowPanel overrides may re-enable input
+	// on a non-interactive viewport panel. It must never own the cursor.
+	if ( !HasInputElements() )
+	{
+		SetMouseInputEnabled( false );
+		SetKeyBoardInputEnabled( false );
+		return;
+	}
 	CBaseHudChat *pChatElement = CBaseHudChat::GetHudChat();
 
 	if ( !pChatElement || !IsVisible() || !HasInputElements() )

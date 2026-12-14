@@ -402,6 +402,18 @@ void CBaseViewport::ShowPanel( const char *pName, bool state )
 
 	if ( Q_strcmp( pName, PANEL_ALL ) == 0 )
 	{
+#ifdef TERROR
+		if ( !state )
+		{
+			// A map/reconnect reset must not reopen a queued input panel.
+			m_pActivePanel = NULL;
+			m_pLastActivePanel = NULL;
+			for ( int i = 0; i < m_UnorderedPanels.Count(); ++i )
+				m_UnorderedPanels[i]->ShowPanel( false );
+			UpdateAllPanels();
+			return;
+		}
+#endif
 		for ( int i = 0; i < m_UnorderedPanels.Count(); ++i )
 		{
 			IViewPortPanel *p = m_UnorderedPanels[i];
@@ -467,6 +479,22 @@ void CBaseViewport::ShowPanel( IViewPortPanel* pPanel, bool state )
 	}
 	else
 	{
+#ifdef TERROR
+		// Late hide messages must not resurrect unrelated lobby panels.
+		if ( m_pLastActivePanel == pPanel )
+			m_pLastActivePanel = NULL;
+		if ( m_pActivePanel == pPanel )
+		{
+			m_pActivePanel = NULL;
+			IViewPortPanel *previous = m_pLastActivePanel;
+			m_pLastActivePanel = NULL;
+			if ( previous && previous->CanBeReopened() )
+			{
+				m_pActivePanel = previous;
+				previous->ShowPanel( true );
+			}
+		}
+#else
 		// if this is our current active panel
 		// update m_pActivePanel pointer
 		if ( m_pActivePanel == pPanel )
@@ -482,6 +510,7 @@ void CBaseViewport::ShowPanel( IViewPortPanel* pPanel, bool state )
 
 			m_pActivePanel->ShowPanel( true );
 		}
+#endif
 	}
 
 	// just show/hide panel

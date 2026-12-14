@@ -12,6 +12,9 @@
 //=============================================================================//
 #include "cbase.h"
 #include "basetempentity.h"
+#ifdef TERROR
+#include "terror/terrorshared.h"
+#endif
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -84,7 +87,10 @@ void TE_FootprintDecal( IRecipientFilter& filter, float delay,
 	g_TEFootprintDecal.m_nIndex			= index;
 	g_TEFootprintDecal.m_chMaterialType	= materialType;
 
-	VectorNormalize(g_TEFootprintDecal.m_vecDirection.GetForModify());
+	#ifdef TERROR
+	if ( materialType < DYNAMIC_SURFACE_FOOTPRINT_BASE || materialType >= DYNAMIC_SURFACE_FOOTPRINT_BASE + DYNAMIC_SURFACE_FOOTPRINT_COUNT )
+#endif
+		VectorNormalize(g_TEFootprintDecal.m_vecDirection.GetForModify());
 
 	// Send it over the wire
 	g_TEFootprintDecal.Create( filter, delay );

@@ -93,12 +93,15 @@ ConVar sv_voice_dead_echo_gain( "sv_voice_dead_echo_gain", "0.3", FCVAR_REPLICAT
 // L4D3 optional survivor rules. Defaults retain native L4D2 behavior.
 ConVar sv_thirdpersonshoulder( "sv_thirdpersonshoulder", "0", FCVAR_REPLICATED | FCVAR_NOTIFY | FCVAR_RELEASE,
     "Use the survivor shoulder camera.", true, 0.0f, true, 1.0f );
+ConVar sv_thirdpersontacticalmode( "sv_thirdpersontacticalmode", "0", FCVAR_REPLICATED | FCVAR_RELEASE, "SvS shoulder camera inertia (presentation only).", true, 0, true, 1 );
+ConVar svs_tactical_camera_response( "svs_tactical_camera_response", "12", FCVAR_REPLICATED | FCVAR_RELEASE, "Camera angular response in SvS.", true, 5, true, 30 );
+ConVar svs_silent_walk_speed( "svs_silent_walk_speed", "115", FCVAR_REPLICATED | FCVAR_RELEASE, "Maximum stealth walk speed in SvS.", true, 85, true, 140 );
 ConVar sv_thirdpersonshoulder_distance( "sv_thirdpersonshoulder_distance", "85", FCVAR_REPLICATED | FCVAR_RELEASE,
     "Survivor shoulder camera distance.", true, 24.0f, true, 120.0f );
 ConVar sv_thirdpersonshoulder_offset( "sv_thirdpersonshoulder_offset", "24", FCVAR_REPLICATED | FCVAR_RELEASE,
     "Survivor shoulder camera lateral offset.", true, -32.0f, true, 32.0f );
 ConVar sv_thirdpersonshoulder_height( "sv_thirdpersonshoulder_height", "8", FCVAR_REPLICATED | FCVAR_RELEASE,
-    "Survivor shoulder camera vertical offset.", true, 0.0f, true, 24.0f );
+    "Survivor shoulder camera vertical offset.", true, -32.0f, true, 32.0f );
 ConVar survivor_hitgroup_damage( "survivor_hitgroup_damage", "0", FCVAR_REPLICATED | FCVAR_RELEASE,
     "Scale survivor bullet damage by hitgroup: head 4, stomach 1.25, legs 0.75, other 1.", true, 0.0f, true, 1.0f );
 ConVar survivor_permanent_death( "survivor_permanent_death", "0", FCVAR_REPLICATED | FCVAR_RELEASE,
@@ -257,6 +260,7 @@ BEGIN_NETWORK_TABLE_NOBASE( CTerrorGameRules, DT_TerrorGameRules )
 		RecvPropInt( RECVINFO( m_iSvSLivesRed ) ),
 		RecvPropInt( RECVINFO( m_iSvSLivesBlue ) ),
 		RecvPropInt( RECVINFO( m_iSvSWinner ) ),
+		RecvPropTime( RECVINFO( m_flSvSRoundEndTime ) ),
 		RecvPropInt( RECVINFO( m_iSacrificeEscapees ) ),
 		RecvPropFloat( RECVINFO( m_flHoldoutCooldownEndTime ) ),
 		RecvPropArray3( RECVINFO_ARRAY( m_iScriptedHUDInts ), RecvPropInt( RECVINFO( m_iScriptedHUDInts[0] ) ) ),
@@ -309,6 +313,7 @@ BEGIN_NETWORK_TABLE_NOBASE( CTerrorGameRules, DT_TerrorGameRules )
 		SendPropInt( SENDINFO( m_iSvSLivesRed ), 8, SPROP_UNSIGNED ),
 		SendPropInt( SENDINFO( m_iSvSLivesBlue ), 8, SPROP_UNSIGNED ),
 		SendPropInt( SENDINFO( m_iSvSWinner ), 3, SPROP_UNSIGNED ),
+		SendPropTime( SENDINFO( m_flSvSRoundEndTime ) ),
 		SendPropInt( SENDINFO( m_iSacrificeEscapees ), -1, SPROP_UNSIGNED ),
 		SendPropFloat( SENDINFO( m_flHoldoutCooldownEndTime ) ),
 		SendPropArray3( SENDINFO_ARRAY3( m_iScriptedHUDInts ), SendPropInt( SENDINFO_ARRAY( m_iScriptedHUDInts ), 16 ) ),
@@ -706,6 +711,7 @@ CTerrorGameRules::CTerrorGameRules()
 	m_iSvSLivesRed = 0;
 	m_iSvSLivesBlue = 0;
 	m_iSvSWinner = 0;
+	m_flSvSRoundEndTime = 0.0f;
 	m_flCinematicStart = m_flCinematicEnd = 0.0f;
 	m_nCinematicShot = CINEMATIC_SHOT_HEADSHOT;
 	m_nCinematicAngle = 0;
@@ -1729,12 +1735,12 @@ ConVar fall_speed_safe( "fall_speed_safe", "560", FCVAR_NONE, "", false, 0, fals
 
 	int CTerrorGameRules::GetMaxHumanPlayers() const
 	{
-	if ( IsSurvivorsVsSurvivorsMode() || HasPlayerControlledZombies() )
-		{
+		if ( IsSurvivorsVsSurvivorsMode() )
 			return 8;
-		}
-		
-		return 4;
+		const int survivors = clamp( ConVarRef( "survivor_limit" ).GetInt(), 1, HasPlayerControlledZombies() ? 4 : 8 );
+		if ( HasPlayerControlledZombies() )
+			return survivors + clamp( ConVarRef( "z_max_player_zombies" ).GetInt(), 0, 4 );
+		return survivors;
 	}
 
 	//--------------------------------------------------------------------------------------------------------
@@ -1780,19 +1786,19 @@ ConVar fall_speed_safe( "fall_speed_safe", "560", FCVAR_NONE, "", false, 0, fals
 		// CS Gamerules handles name changes and hint settings
 		BaseClass::ClientSettingsChanged( player );
 
-		if ( player->IsBot() )
+		// Match the client preference for zoom interpolation/network calculations,
+		// without replacing an active sniper or scripted camera FOV owner.
+		int defaultFOV = 90;
+		if ( IsPC() && !player->IsBot() && !player->IsSplitScreenPlayer() )
 		{
-			player->SetDefaultFOV( 90 );
+			bool bHasSplitScreenGuest = false;
+			for ( int slot = 1; slot < MAX_SPLITSCREEN_PLAYERS; ++slot )
+				bHasSplitScreenGuest |= engine->GetSplitScreenPlayerForEdict( player->entindex(), slot ) != NULL;
+			const char *desired = engine->GetClientConVarValue( player->entindex(), "fov_desired" );
+			if ( !bHasSplitScreenGuest && desired && desired[0] )
+				defaultFOV = clamp( atoi( desired ), 75, 120 );
 		}
-		else
-		{
-			// Don't do any of this since FOV is handled client-side for L4D, except for sniper zooming and outro cameras.
-//			const char *pszFov = engine->GetClientConVarValue( player->entindex(), "fov_desired" );
-//			int iFov = atoi(pszFov);
-//			iFov = clamp( iFov, 75, 110 );
-//			player->SetDefaultFOV( iFov );
-//			player->SetFOV( player, iFov );
-		}
+		player->SetDefaultFOV( defaultFOV );
 
 		CTerrorPlayer *terrorPlayer = ToTerrorPlayer( player );
 		if ( terrorPlayer )
@@ -2511,6 +2517,9 @@ void CTerrorGameRules::EndCinematicCamera()
 	for ( int i = 0; i < CINEMATIC_PRIORITY_COUNT; ++i )
 		m_cinematicCandidates[i].tick = -1;
 	const float expectedTimescale = m_bCinematicReleasing ? 1.0f : m_flCinematicAppliedTimescale;
+	// Always send the authoritative final value to every client when
+	// ending a cinematic we still own, even if our release blend reached 1.
+	// Do not overwrite a func_timescale which has taken over in the meantime.
 	if ( m_flCinematicEnd > 0.0f && GameTimescale()->GetDesiredTimescale() == expectedTimescale )
 		GameTimescale()->SetCurrentTimescale( 1.0f );
 	m_flCinematicEnd = 0.0f;

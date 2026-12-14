@@ -23,7 +23,7 @@
         "enabled" "0"
         "paintbackground" "1"
         "paintborder" "1"
-        "bgcolor_override" "18 18 17 235"
+        "bgcolor_override" "0 0 0 165"
         "border" "ButtonBorder"
     }
 
@@ -52,7 +52,7 @@
         "tall" "16"
         "visible" "0"
         "enabled" "1"
-        "style" "DefaultButton"
+        "style" "MediumButton"
         "labelText" ""
         "command" "SelectFilter0"
         "navUp" "BtnDone"
@@ -74,7 +74,7 @@
         "enabled" "0"
         "paintbackground" "1"
         "paintborder" "1"
-        "bgcolor_override" "18 18 17 235"
+        "bgcolor_override" "0 0 0 165"
         "border" "ButtonBorder"
     }
 
@@ -103,7 +103,7 @@
         "tall" "16"
         "visible" "0"
         "enabled" "1"
-        "style" "DefaultButton"
+        "style" "MediumButton"
         "labelText" ""
         "command" "SelectFilter1"
         "navUp" "BtnDone"
@@ -125,7 +125,7 @@
         "enabled" "0"
         "paintbackground" "1"
         "paintborder" "1"
-        "bgcolor_override" "18 18 17 235"
+        "bgcolor_override" "0 0 0 165"
         "border" "ButtonBorder"
     }
 
@@ -154,7 +154,7 @@
         "tall" "16"
         "visible" "0"
         "enabled" "1"
-        "style" "DefaultButton"
+        "style" "MediumButton"
         "labelText" ""
         "command" "SelectFilter2"
         "navUp" "BtnDone"
@@ -176,7 +176,7 @@
         "enabled" "0"
         "paintbackground" "1"
         "paintborder" "1"
-        "bgcolor_override" "18 18 17 235"
+        "bgcolor_override" "0 0 0 165"
         "border" "ButtonBorder"
     }
 
@@ -205,7 +205,7 @@
         "tall" "16"
         "visible" "0"
         "enabled" "1"
-        "style" "DefaultButton"
+        "style" "MediumButton"
         "labelText" ""
         "command" "SelectFilter3"
         "navUp" "FilterCard0"
@@ -227,7 +227,7 @@
         "enabled" "0"
         "paintbackground" "1"
         "paintborder" "1"
-        "bgcolor_override" "18 18 17 235"
+        "bgcolor_override" "0 0 0 165"
         "border" "ButtonBorder"
     }
 
@@ -256,7 +256,7 @@
         "tall" "16"
         "visible" "0"
         "enabled" "1"
-        "style" "DefaultButton"
+        "style" "MediumButton"
         "labelText" ""
         "command" "SelectFilter4"
         "navUp" "FilterCard1"
@@ -278,7 +278,7 @@
         "enabled" "0"
         "paintbackground" "1"
         "paintborder" "1"
-        "bgcolor_override" "18 18 17 235"
+        "bgcolor_override" "0 0 0 165"
         "border" "ButtonBorder"
     }
 
@@ -307,7 +307,7 @@
         "tall" "16"
         "visible" "0"
         "enabled" "1"
-        "style" "DefaultButton"
+        "style" "MediumButton"
         "labelText" ""
         "command" "SelectFilter5"
         "navUp" "FilterCard2"
@@ -329,7 +329,7 @@
         "enabled" "0"
         "paintbackground" "1"
         "paintborder" "1"
-        "bgcolor_override" "18 18 17 235"
+        "bgcolor_override" "0 0 0 165"
         "border" "ButtonBorder"
     }
 
@@ -358,7 +358,7 @@
         "tall" "16"
         "visible" "0"
         "enabled" "1"
-        "style" "DefaultButton"
+        "style" "MediumButton"
         "labelText" ""
         "command" "SelectFilter6"
         "navUp" "FilterCard3"
@@ -380,7 +380,7 @@
         "enabled" "0"
         "paintbackground" "1"
         "paintborder" "1"
-        "bgcolor_override" "18 18 17 235"
+        "bgcolor_override" "0 0 0 165"
         "border" "ButtonBorder"
     }
 
@@ -409,7 +409,7 @@
         "tall" "16"
         "visible" "0"
         "enabled" "1"
-        "style" "DefaultButton"
+        "style" "MediumButton"
         "labelText" ""
         "command" "SelectFilter7"
         "navUp" "FilterCard4"
@@ -431,7 +431,7 @@
         "enabled" "0"
         "paintbackground" "1"
         "paintborder" "1"
-        "bgcolor_override" "18 18 17 235"
+        "bgcolor_override" "0 0 0 165"
         "border" "ButtonBorder"
     }
 
@@ -460,7 +460,7 @@
         "tall" "16"
         "visible" "0"
         "enabled" "1"
-        "style" "DefaultButton"
+        "style" "MediumButton"
         "labelText" ""
         "command" "SelectFilter8"
         "navUp" "FilterCard5"

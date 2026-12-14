@@ -92,12 +92,12 @@ void CTransferMaker::Finish()
 }
 
 
-dleaf_t* PointInLeaf (int iNode, Vector const& point)
+bspleaf_t* PointInLeaf (int iNode, Vector const& point)
 {
 	if ( iNode < 0 )
 		return &dleafs[ (-1-iNode) ];
 
-	dnode_t *node = &dnodes[iNode];
+	bspnode_t *node = &dnodes[iNode];
 	dplane_t *plane = &dplanes[ node->planenum ];
 
 	float dist = DotProduct (point, plane->normal) - plane->dist;
@@ -111,7 +111,7 @@ dleaf_t* PointInLeaf (int iNode, Vector const& point)
 	}
 	else
 	{
-		dleaf_t *pTest = PointInLeaf( node->children[0], point );
+		bspleaf_t *pTest = PointInLeaf( node->children[0], point );
 		if ( pTest->cluster != -1 )
 			return pTest;
 
@@ -122,7 +122,7 @@ dleaf_t* PointInLeaf (int iNode, Vector const& point)
 
 int ClusterFromPoint( Vector const& point )
 {
-	dleaf_t *leaf = PointInLeaf( 0, point );
+	bspleaf_t *leaf = PointInLeaf( 0, point );
 	
 	return leaf->cluster;
 }
@@ -330,14 +330,16 @@ void BuildVisRow (int patchnum, byte *pvs, int head, transfer_t *transfers, CTra
 {
 	int		j, k, l, leafIndex;
 	CPatch	*patch;
-	dleaf_t	*leaf;
-	byte	face_tested[MAX_MAP_FACES];
-	byte	disp_tested[MAX_MAP_FACES];
+	bspleaf_t	*leaf;
+	// Per-patch, worker-local bitsets. Do not clear a byte per face per pass.
+	byte face_tested[(MAX_MAP_FACES + 7) / 8];
+	byte disp_tested[(MAX_MAP_FACES + 7) / 8];
+	const int testedBytes = (numfaces + 7) / 8;
 
 	patch = &g_Patches.Element( patchnum );
 
-	memset( face_tested, 0, numfaces ) ;
-	memset( disp_tested, 0, numfaces );
+	memset( face_tested, 0, testedBytes );
+	memset( disp_tested, 0, testedBytes );
 
 	for (j=0; j<dvis->numclusters; j++)
 	{
@@ -355,11 +357,12 @@ void BuildVisRow (int patchnum, byte *pvs, int head, transfer_t *transfers, CTra
 				l = dleaffaces[leaf->firstleafface + k];
 				// faces can be marksurfed by multiple leaves, but
 				// don't bother testing again
-				if (face_tested[l])
+				const unsigned int mask = 1u << (l & 7);
+				if ( face_tested[l >> 3] & mask )
 				{
 					continue;
 				}
-				face_tested[l] = 1;
+				face_tested[l >> 3] |= mask;
 
 				// don't check patches on the same face
 				if (patch->faceNumber == l)
@@ -372,10 +375,11 @@ void BuildVisRow (int patchnum, byte *pvs, int head, transfer_t *transfers, CTra
 		for( int ndxDisp = 0; ndxDisp < dispCount; ndxDisp++ )
 		{
 			int ndxFace = g_ClusterDispFaces[j].dispFaces[ndxDisp];
-			if( disp_tested[ndxFace] )
+			const unsigned int mask = 1u << (ndxFace & 7);
+			if ( disp_tested[ndxFace >> 3] & mask )
 				continue;
 
-			disp_tested[ndxFace] = 1;
+			disp_tested[ndxFace >> 3] |= mask;
 
 			// don't check patches on the same face
 			if( patch->faceNumber == ndxFace )

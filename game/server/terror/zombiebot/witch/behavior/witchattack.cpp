@@ -27,6 +27,7 @@
 
 extern ConVar ZombieWitchAttackRange;
 ConVar ZombieWitchAllowChangeVictim( "z_witch_allow_change_victim", "1", FCVAR_CHEAT );
+ConVar z_witch_kill_quota( "z_witch_kill_quota", "1", FCVAR_RELEASE, "Number of survivors a provoked Witch kills before retreating (Apocalypse defaults to 2)", true, 1.0f, true, 8.0f );
 
 
 //----------------------------------------------------------------------------------------------
@@ -35,6 +36,7 @@ ConVar ZombieWitchAllowChangeVictim( "z_witch_allow_change_victim", "1", FCVAR_C
  */
 WitchAttack::WitchAttack( CBaseEntity *victim )
 {
+	m_survivorKills = 0;
 	SetVictim( victim );
 }
 
@@ -108,6 +110,20 @@ ZombieActionResult WitchAttack::Update( Infected *me, float interval )
 
 	CBaseEntity *victim = GetVictim();
 	CTerrorPlayer *playerVictim = ToTerrorPlayer( victim );
+
+	// Count actual kills, not incapacitations or kills by other infected.
+	if ( z_witch_kill_quota.GetInt() > 1 )
+	{
+		if ( m_survivorKills >= z_witch_kill_quota.GetInt() )
+			return me->IsOnFire() ? Done( "Witch kill quota reached while burning" ) : ChangeTo( new WitchRetreat, "Witch kill quota reached" );
+
+		if ( !playerVictim || !playerVictim->IsAlive() )
+		{
+			// Preserve the original provoker (awards/voice); only change the pursuit target.
+			if ( SelectNextVictim( me ) )
+				return Continue();
+		}
+	}
 
 	// if we lose our victim, retreat
 	if ( victim == NULL || playerVictim == NULL )
@@ -295,6 +311,47 @@ ZombieEventDesiredResult WitchAttack::OnInjured( Infected *me, const CTakeDamage
 }
 
 //----------------------------------------------------------------------------------------------
+ZombieEventDesiredResult WitchAttack::OnOtherKilled( Infected *me, CBaseCombatCharacter *victim, const CTakeDamageInfo &info )
+{
+	if ( victim && IsASurvivorTeam( victim->GetTeamNumber() ) && info.GetAttacker() == me )
+	{
+		++m_survivorKills;
+		m_unreachableVictims.RemoveAll();
+	}
+	return TryContinue();
+}
+
+bool WitchAttack::SelectNextVictim( Infected *me )
+{
+	CTerrorPlayer *best = NULL;
+	float bestDistance = FLT_MAX;
+	for ( int i = 1; i <= gpGlobals->maxClients; ++i )
+	{
+		CTerrorPlayer *candidate = ToTerrorPlayer( UTIL_PlayerByIndex( i ) );
+		if ( !candidate || !candidate->IsAlive() || !candidate->IsOnASurvivorTeam() || candidate->IsObserver() ||
+			 m_unreachableVictims.Find( EHANDLE( candidate ) ) != -1 )
+			continue;
+
+		const float distance = ( candidate->GetAbsOrigin() - me->GetAbsOrigin() ).LengthSqr();
+		if ( distance < bestDistance )
+		{
+			bestDistance = distance;
+			best = candidate;
+		}
+	}
+
+	if ( !best )
+		return false;
+
+	SetVictim( best );
+	m_chasePath.Invalidate();
+	m_previousStaggers.RemoveAll();
+	m_changeVictimTimer.Start();
+	me->RemoveGesture( ACT_TERROR_ATTACK );
+	me->SetFlexWeight( "bite", 1.0f );
+	return true;
+}
+
 bool WitchAttack::IsValidEnemy( CBaseEntity *pEntity )
 {
 	if ( !pEntity )
@@ -306,7 +363,7 @@ bool WitchAttack::IsValidEnemy( CBaseEntity *pEntity )
 	if ( !pEntity->IsAlive() )
 		return false;
 
-	if ( pEntity->GetTeamNumber() != TEAM_SURVIVOR )
+	if ( !IsInfectedTargetTeam( pEntity->GetTeamNumber() ) )
 		return false;
 
 	return true;
@@ -412,6 +469,15 @@ ZombieEventDesiredResult WitchAttack::OnMoveToFailure( Infected *me, const Path 
 				return TryDone( RESULT_IMPORTANT, "Attack path failed while we're on fire" );
 			}
 			
+			// Try another reachable survivor before giving up when multiple kills are requested.
+			if ( z_witch_kill_quota.GetInt() > 1 && m_survivorKills < z_witch_kill_quota.GetInt() )
+			{
+				if ( CBaseEntity *victim = GetVictim() )
+					m_unreachableVictims.AddToTail( EHANDLE( victim ) );
+				if ( SelectNextVictim( me ) )
+					return TryContinue();
+			}
+
 			// can't reach our attacker - retreat
 			return TryChangeTo( new WitchRetreat, RESULT_CRITICAL, "Attacker out of reach" );
 		}

@@ -21,7 +21,11 @@
 //-----------------------------------------------------------------------------
 // Overlay fragments
 //-----------------------------------------------------------------------------
+#ifdef TERROR
+typedef int OverlayFragmentHandle_t;
+#else
 typedef unsigned short OverlayFragmentHandle_t;
+#endif
 
 enum
 {

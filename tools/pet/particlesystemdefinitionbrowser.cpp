@@ -21,6 +21,7 @@
 #include "matsys_controls/particlepicker.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
+#include "vgui_controls/Tooltip.h"
 #include <tier0/memdbgon.h>
 
 using namespace vgui;
@@ -79,6 +80,12 @@ CParticleSystemDefinitionBrowser::CParticleSystemDefinitionBrowser( CPetDoc *pDo
 		pBaseSizer->AddSizer( pButtonColSizer, SizerAddArgs_t() );
 	}
 
+	m_pCreateButton->SetText( "+ New effect" );
+		m_pCreateButton->SetDefaultColor( Color( 22, 26, 31, 255 ), Color( 255, 168, 67, 255 ) );
+		m_pCreateButton->SetArmedColor( Color( 22, 26, 31, 255 ), Color( 255, 192, 102, 255 ) );
+		m_pCreateButton->GetTooltip()->SetText( "Create an effect. Add an emitter, a lifetime initializer and a sprite renderer, then preview." );
+		m_pCopyButton->GetTooltip()->SetText( "Duplicate the selection to experiment without changing the original." );
+		m_pDeleteButton->GetTooltip()->SetText( "Remove the selected definitions from this particle file." );
 	SetSizer( pBaseSizer );
 
 	UpdateParticleSystemList();
@@ -204,6 +211,12 @@ void CParticleSystemDefinitionBrowser::SelectParticleSystem( CDmeParticleSystemD
 void CParticleSystemDefinitionBrowser::OnInputCompleted( KeyValues *pKeyValues )
 {
 	const char *pText = pKeyValues->GetString( "text", NULL );
+	if ( !pText || !pText[strspn( pText, " \t\r\n" )] )
+	{
+		vgui::MessageBox *box = new vgui::MessageBox( "Name required", "Enter an effect name, for example rain_splash.", g_pPetTool->GetRootPanel() );
+		box->DoModal();
+		return;
+	}
 	if ( m_pDoc->IsParticleSystemDefined( pText ) )
 	{
 		char pBuf[1024];
@@ -390,7 +403,7 @@ void CParticleSystemDefinitionBrowser::OnCommand( const char *pCommand )
 {
 	if ( !Q_stricmp( pCommand, "create" ) )
 	{
-		vgui::InputDialog *pInputDialog = new vgui::InputDialog( g_pPetTool->GetRootPanel(), "Enter Particle System Name", "Name:", "" );
+		vgui::InputDialog *pInputDialog = new vgui::InputDialog( g_pPetTool->GetRootPanel(), "New particle effect", "Effect name (e.g. rain_splash):", "" );
 		pInputDialog->SetSmallCaption( true );
 		pInputDialog->SetMultiline( false );
 		pInputDialog->AddActionSignalTarget( this );

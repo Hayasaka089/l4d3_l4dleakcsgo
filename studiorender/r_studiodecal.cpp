@@ -1610,8 +1610,9 @@ void CStudioRender::DrawSingleBoneFlexedDecals( IMatRenderContext *pRenderContex
 		DecalVertex_t& vertex = verts[i];
 
 		// Clipped verts shouldn't come through here, only static props should use clipped
-		m_VertexCache.SetBodyModelMesh( vertex.m_Body, vertex.m_Model, vertex.m_Mesh );
-		if (m_VertexCache.IsVertexFlexed( vertex.m_MeshVertexIndex ))
+		if ( m_VertexCache.SetBodyModelMesh( vertex.m_Body, vertex.m_Model, vertex.m_Mesh,
+				vertex.GetMesh( m_pStudioHdr ), vertex.m_MeshVertexIndex ) &&
+			 m_VertexCache.IsVertexFlexed( vertex.m_MeshVertexIndex ) )
 		{
 			CachedPosNormTan_t* pFlexedVertex = m_VertexCache.GetFlexVertex( vertex.m_MeshVertexIndex );
 			meshBuilder.Position3fv( pFlexedVertex->m_Position.Base() );
@@ -1672,9 +1673,11 @@ bool CStudioRender::DrawMultiBoneDecals( CMeshBuilder& meshBuilder, DecalMateria
 		Assert( n < MAXSTUDIOVERTS );
 
 		mstudiomesh_t *pMesh = vertex.GetMesh( pStudioHdr );
-		Assert( pMesh );
+		if ( !pMesh || n >= pMesh->numvertices || n >= MAXSTUDIOVERTS )
+			return false;
 
-		m_VertexCache.SetBodyModelMesh( vertex.m_Body, vertex.m_Model, vertex.m_Mesh );
+		if ( !m_VertexCache.SetBodyModelMesh( vertex.m_Body, vertex.m_Model, vertex.m_Mesh, pMesh, n ) )
+			return false;
 		if (m_VertexCache.IsVertexPositionCached( n ))
 		{
 			CachedPosNorm_t* pCachedVert = m_VertexCache.GetWorldVertex( n );
@@ -1684,7 +1687,8 @@ bool CStudioRender::DrawMultiBoneDecals( CMeshBuilder& meshBuilder, DecalMateria
 		else
 		{
 			// Prevent the computation of this again....
-			m_VertexCache.SetupComputation(pMesh);
+			if ( !m_VertexCache.SetupComputation( pMesh ) )
+				return false;
 			CachedPosNorm_t* pCachedVert = m_VertexCache.CreateWorldVertex( n );
 
 			if ( pLastMesh != pMesh )
@@ -1787,7 +1791,8 @@ bool CStudioRender::DrawMultiBoneFlexedDecals( IMatRenderContext *pRenderContext
 		int n = vertex.m_MeshVertexIndex;
 
 		mstudiomesh_t *pMesh = vertex.GetMesh( pStudioHdr );
-		Assert( pMesh );
+		if ( !pMesh || n >= pMesh->numvertices || n >= MAXSTUDIOVERTS )
+			return false;
 
 		if ( pLastMesh != pMesh )
 		{
@@ -1799,7 +1804,7 @@ bool CStudioRender::DrawMultiBoneFlexedDecals( IMatRenderContext *pRenderContext
 		if ( !vertData )
 			return false;
 
-		IMorph *pMorph = pBoneRemap ? vertex.GetMorph( m_pStudioHdr, m_pStudioMeshes ) : NULL;
+		IMorph *pMorph = ( pBoneRemap && m_pStudioMeshes ) ? vertex.GetMorph( pStudioHdr, m_pStudioMeshes ) : NULL;
 		Vector2D morphUV;
 		if ( pMorph )
 		{
@@ -1814,7 +1819,8 @@ bool CStudioRender::DrawMultiBoneFlexedDecals( IMatRenderContext *pRenderContext
 		if ( !pMorph )
 		{
 			mstudioboneweight_t* pBoneWeights = vertData->BoneWeights( n );
-			m_VertexCache.SetBodyModelMesh( vertex.m_Body, vertex.m_Model, vertex.m_Mesh );
+			if ( !m_VertexCache.SetBodyModelMesh( vertex.m_Body, vertex.m_Model, vertex.m_Mesh, pMesh, n ) )
+				return false;
 
 			if ( m_VertexCache.IsVertexPositionCached( n ) )
 			{
@@ -1825,7 +1831,8 @@ bool CStudioRender::DrawMultiBoneFlexedDecals( IMatRenderContext *pRenderContext
 			else
 			{
 				// Prevent the computation of this again....
-				m_VertexCache.SetupComputation(pMesh);
+				if ( !m_VertexCache.SetupComputation( pMesh ) )
+					return false;
 				CachedPosNorm_t* pCachedVert = m_VertexCache.CreateWorldVertex( n );
 
 				if (m_VertexCache.IsThinVertexFlexed( n ))
@@ -1959,7 +1966,7 @@ enum
 
 void ComputeSkinMatrixToMemorySSE( mstudioboneweight_t &boneweights, matrix3x4_t *pPoseToWorld, matrix3x4_t &result );
 
-void CStudioRender::DrawInstancedMultiBoneDecals( CMeshBuilder& meshBuilder, const DecalMaterial_t& decalMaterial, studiohdr_t *pStudioHdr, matrix3x4_t *pPoseToWorld )
+bool CStudioRender::DrawInstancedMultiBoneDecals( CMeshBuilder& meshBuilder, const DecalMaterial_t& decalMaterial, studiohdr_t *pStudioHdr, matrix3x4_t *pPoseToWorld )
 {
 	ALIGN16 matrix3x4_t skinMatrix[ DECAL_BATCH_SIZE ] ALIGN16_POST;
 	Vector4DAligned vecPosition[ DECAL_BATCH_SIZE ];
@@ -2005,7 +2012,8 @@ void CStudioRender::DrawInstancedMultiBoneDecals( CMeshBuilder& meshBuilder, con
 			Assert( n < MAXSTUDIOVERTS );
 
 			mstudiomesh_t * RESTRICT pMesh = vertex.GetMesh( pStudioHdr );
-			Assert( pMesh );
+			if ( !pMesh || n >= pMesh->numvertices || n >= MAXSTUDIOVERTS )
+				return false;
 
 			if ( pLastMesh != pMesh )
 			{
@@ -2033,6 +2041,8 @@ void CStudioRender::DrawInstancedMultiBoneDecals( CMeshBuilder& meshBuilder, con
 				thinVertData->GetMeshNormal( pMesh, n, &( vecNormal[nCount].AsVector3D() ) );
 				ComputeSkinMatrixToMemorySSE( boneWeights, pPoseToWorld, skinMatrix[nCount] );
 			}
+			else
+				return false;
 		}
 
 		if ( nCount == 0 )
@@ -2095,6 +2105,7 @@ void CStudioRender::DrawInstancedMultiBoneDecals( CMeshBuilder& meshBuilder, con
 		}
 
 	} while ( i != verts.InvalidIndex() );
+	return true;
 }
 
 
@@ -2192,7 +2203,11 @@ void CStudioRender::DrawModelArrayDecals( IMatRenderContext *pRenderContext,
 			CMeshBuilder meshBuilder;
 			IMesh* pMesh = pRenderContext->GetDynamicMesh();
 			meshBuilder.Begin( pMesh, MATERIAL_TRIANGLES, nVertexCount, nIndexCount );
-			DrawInstancedMultiBoneDecals( meshBuilder, decalMaterial, pStudioHdr, pCurrInstance->m_pPoseToWorld );
+			if ( !DrawInstancedMultiBoneDecals( meshBuilder, decalMaterial, pStudioHdr, pCurrInstance->m_pPoseToWorld ) )
+			{
+				meshBuilder.End();
+				continue;
+			}
 			BuildDecalIndices( meshBuilder, decalMaterial );
 			meshBuilder.End();
 			pMesh->Draw();
@@ -2279,7 +2294,8 @@ void CStudioRender::DrawDecalMaterial( IMatRenderContext *pRenderContext, DecalM
 	}
 
 	// Set the indices
-	BuildDecalIndices( meshBuilder, decalMaterial );
+	if ( bDraw )
+		BuildDecalIndices( meshBuilder, decalMaterial );
 	meshBuilder.End();
 	if ( bDraw )
 	{

@@ -50,7 +50,18 @@ CCachedRenderData::CCachedRenderData() : m_CurrentTag(0), m_pFirstFlexIndex(0),
 
 void CCachedRenderData::StartModel()
 {
-	++m_CurrentTag;
+	// Zero is the unused tag. Clear all three index tables on first use and
+	// before a 16-bit tag is reused, including entries from older models.
+	if ( m_CurrentTag == 0 || m_CurrentTag == 0xffff )
+	{
+		m_CacheDict.Purge();
+		memset( m_pFlexIndex, 0, sizeof( m_pFlexIndex ) );
+		memset( m_pThinFlexIndex, 0, sizeof( m_pThinFlexIndex ) );
+		memset( m_pWorldIndex, 0, sizeof( m_pWorldIndex ) );
+		m_CurrentTag = 1;
+	}
+	else
+		++m_CurrentTag;
 	m_IndexCount = 0;
 	m_FlexVertexCount = 0;
 	m_ThinFlexVertexCount = 0;
@@ -128,7 +139,7 @@ bool CCachedRenderData::IsFlexComputationDone( ) const
 // Used to set up a computation	(modifies vertex data)
 //-----------------------------------------------------------------------------
 
-void CCachedRenderData::SetupComputation( mstudiomesh_t *pMesh, bool flexComputation )
+bool CCachedRenderData::SetupComputation( mstudiomesh_t *pMesh, bool flexComputation )
 {
 	Assert((m_Model >= 0) && (m_Body >= 0) && (m_Mesh >= 0));
 //	Assert( !m_pFirstIndex );
@@ -136,13 +147,21 @@ void CCachedRenderData::SetupComputation( mstudiomesh_t *pMesh, bool flexComputa
 	// Lets create the dictionary entry
 	// If the tags match, that means we're doing the computation twice!!!
 	CacheDict_t& dict = m_CacheDict[m_Body][m_Model][m_Mesh];
-	if (dict.m_Tag != m_CurrentTag)
+	if ( !pMesh || pMesh->numvertices <= 0 || pMesh->numvertices > MAXSTUDIOVERTS )
+		return false;
+	if ( dict.m_Tag != m_CurrentTag )
 	{
+		if ( pMesh->numvertices > MAXSTUDIOVERTS - m_IndexCount )
+			return false;
 		dict.m_FirstIndex = m_IndexCount;
 		dict.m_IndexCount = pMesh->numvertices;
 		dict.m_Tag = m_CurrentTag;
 		m_IndexCount += dict.m_IndexCount;
 	}
+
+	if ( dict.m_IndexCount != pMesh->numvertices ||
+		 dict.m_FirstIndex > m_IndexCount - dict.m_IndexCount )
+		return false;
 
 	if (flexComputation)
 		dict.m_FlexTag = m_CurrentTag;
@@ -150,6 +169,7 @@ void CCachedRenderData::SetupComputation( mstudiomesh_t *pMesh, bool flexComputa
 	m_pFirstFlexIndex = &m_pFlexIndex[dict.m_FirstIndex];
 	m_pFirstThinFlexIndex = &m_pThinFlexIndex[dict.m_FirstIndex];
 	m_pFirstWorldIndex = &m_pWorldIndex[dict.m_FirstIndex];
+	return true;
 }
 
 //-----------------------------------------------------------------------------

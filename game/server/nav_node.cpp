@@ -13,7 +13,7 @@
 #include "nav_node.h"
 #include "nav_colors.h"
 #include "nav_mesh.h"
-#include "tier1/utlhash.h"
+#include "tier1/utlhashtable.h"
 #include "tier1/generichash.h"
 #include "terror/terrorshared.h"
 
@@ -33,23 +33,16 @@ extern Vector NavTraceMaxs;
 //--------------------------------------------------------------------------------------------------------------
 // Node hash
 
-class CNodeHashFuncs
+static uint64 NavNodeXYKey( const Vector &pos )
 {
-public:
-	CNodeHashFuncs( int ) {}
+	// Preserve exact float equality, including +0/-0, without aliasing.
+	uint32 x = 0, y = 0;
+	if ( pos.x != 0.0f ) memcpy( &x, &pos.x, sizeof(x) );
+	if ( pos.y != 0.0f ) memcpy( &y, &pos.y, sizeof(y) );
+	return ( static_cast<uint64>(x) << 32 ) | y;
+}
 
-	bool operator()( const CNavNode *pLhs, const CNavNode *pRhs ) const
-	{
-		return pRhs->GetPosition()->AsVector2D() == pLhs->GetPosition()->AsVector2D();
-	}
-
-	unsigned int operator()( const CNavNode *pItem ) const
-	{
-		return Hash8( &pItem->GetPosition()->AsVector2D() );	
-	}
-};
-
-CUtlHash<CNavNode *, CNodeHashFuncs, CNodeHashFuncs> *g_pNavNodeHash;
+static CUtlHashtable<uint64, CNavNode *> *g_pNavNodeHash;
 
 
 //--------------------------------------------------------------------------------------------------------------
@@ -76,6 +69,7 @@ CNavNode::CNavNode( const Vector &pos, const Vector &normal, CNavNode *parent, b
 	{
 		m_crouch[ i ] = false;
 		m_isBlocked[ i ] = false;
+		m_groundHeightAboveNode[ i ] = 0.0f;
 	}
 
 	m_visited = 0;
@@ -91,14 +85,16 @@ CNavNode::CNavNode( const Vector &pos, const Vector &normal, CNavNode *parent, b
 	m_attributeFlags = 0;
 
 	m_isOnDisplacement = isOnDisplacement;
+	m_generationGeometryChecked = false;
+	m_crouchCellValidity = 0;
 
 	if ( !g_pNavNodeHash )
 	{
-		g_pNavNodeHash = new CUtlHash<CNavNode *, CNodeHashFuncs, CNodeHashFuncs>( 16*1024 );
+		g_pNavNodeHash = new CUtlHashtable<uint64, CNavNode *>( 16*1024 );
 	}
 
 	bool bDidInsert;
-	UtlHashHandle_t hHash = g_pNavNodeHash->Insert( this, &bDidInsert );
+	UtlHashHandle_t hHash = g_pNavNodeHash->Insert( NavNodeXYKey( m_pos ), this, &bDidInsert );
 	if ( !bDidInsert )
 	{
 		CNavNode *pExistingNode = g_pNavNodeHash->Element( hHash );
@@ -276,17 +272,12 @@ float CNavNode::GetGroundHeightAboveNode( NavCornerType cornerType ) const
 /**
  * Look up to JumpCrouchHeight in the air to see if we can fit a whole HumanHeight box
  */
-bool CNavNode::TestForCrouchArea( NavCornerType cornerNum, const Vector& mins, const Vector& maxs, float *groundHeightAboveNode )
+bool CNavNode::TestForCrouchArea( NavCornerType cornerNum, const Vector& mins, const Vector& maxs, float *groundHeightAboveNode, float maxHeight )
 {
 	CTraceFilterWalkableEntities filter( NULL, COLLISION_GROUP_PLAYER_MOVEMENT, WALK_THRU_EVERYTHING );
 	trace_t tr;
 
 	Vector start( m_pos );
-	Vector end( start );
-	end.z += JumpCrouchHeight;
-	UTIL_TraceHull( start, end, NavTraceMins, NavTraceMaxs, MASK_ZOMBIESOLID_BRUSHONLY, &filter, &tr );
-
-	float maxHeight = tr.endpos.z - start.z;
 
 	Vector realMaxs( maxs );
 
@@ -335,6 +326,13 @@ bool CNavNode::TestForCrouchArea( NavCornerType cornerNum, const Vector& mins, c
 //--------------------------------------------------------------------------------------------------------------
 void CNavNode::CheckCrouch( void )
 {
+	// All four corner tests used the same upward sweep.
+	CTraceFilterWalkableEntities filter( NULL, COLLISION_GROUP_PLAYER_MOVEMENT, WALK_THRU_EVERYTHING );
+	trace_t tr;
+	Vector end( m_pos );
+	end.z += JumpCrouchHeight;
+	UTIL_TraceHull( m_pos, end, NavTraceMins, NavTraceMaxs, MASK_ZOMBIESOLID_BRUSHONLY, &filter, &tr );
+	const float maxHeight = tr.endpos.z - m_pos.z;
 	// For each direction, trace upwards from our best ground height to VEC_HULL_MAX.z to see if we have standing room.
 	for ( int i=0; i<NUM_CORNERS; ++i )
 	{
@@ -379,9 +377,9 @@ void CNavNode::CheckCrouch( void )
 			}
 		}
 
-		if ( !TestForCrouchArea( corner, mins, maxs, &m_groundHeightAboveNode[i] ) )
+		if ( !TestForCrouchArea( corner, mins, maxs, &m_groundHeightAboveNode[i], maxHeight ) )
 		{
-			SetAttributes( NAV_MESH_CROUCH );
+			SetAttributes( GetAttributes() | NAV_MESH_CROUCH );
 			m_crouch[corner] = true;
 		}
 	}
@@ -415,9 +413,7 @@ CNavNode *CNavNode::GetNode( const Vector &pos )
 	CNavNode *pNode = NULL;
 	if ( g_pNavNodeHash )
 	{
-		static CNavNode lookup;
-		lookup.m_pos = pos;
-		UtlHashHandle_t hNode = g_pNavNodeHash->Find( &lookup );
+		UtlHashHandle_t hNode = g_pNavNodeHash->Find( NavNodeXYKey( pos ) );
 
 		if ( hNode != g_pNavNodeHash->InvalidHandle() )
 		{

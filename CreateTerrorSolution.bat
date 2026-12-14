@@ -1,11 +1,5 @@
 @echo off
-setlocal
-pushd "%~dp0"
-
-if not exist porting\logs mkdir porting\logs
-"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "porting\tools\generate_terror_vpc.ps1"
-set "terrorResult=%errorlevel%"
-if exist porting\logs\generate_terror_vpc.log type porting\logs\generate_terror_vpc.log
-
-popd
-exit /b %terrorResult%
+rem The canonical projects already contain Terror's native build settings.
+rem Refresh them in place; do not overwrite them with stale single-architecture VPC outputs.
+call "%~dp0CreateEverythingTerror.bat" %*
+exit /b %errorlevel%

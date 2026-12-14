@@ -4,6 +4,7 @@
 
 #include "cbase.h"
 #include "usercmd.h"
+#include "dynamic_water.h"
 
 #ifdef CLIENT_DLL
 	#include "weapons/mountedgunclient.h"
@@ -24,6 +25,7 @@
 #include "terrorgamerules.h"
 #include "terrorgamemovement.h"
 #include "abilities/baseability.h"
+#include "SIWIManager/siwi_infected.h"
 #include "abilities/tongue.h"
 #include "in_buttons.h"
 #include "datacache/imdlcache.h"
@@ -320,6 +322,8 @@ void CTerrorPlayer::KickBack( float up_base, float lateral_base, float up_modifi
  */
 bool CTerrorPlayer::IsImmobilized( void ) const
 {
+	if ( IsSIWICaptured() || IsSIWICapturing() )
+		return true;
 	if ( IsIncapacitated() )
 	{
 		return true;
@@ -454,7 +458,7 @@ bool CTerrorPlayer::IsAbleToMove( void ) const
 		return true;
 	}
 
-	if ( IsPounceVictim() || IsPouncing() || IsPummelVictim() || IsPummeling() || IsJockeyAttacker() || IsCarryVictim() )
+	if ( IsSIWICaptured() || IsSIWICapturing() || IsPounceVictim() || IsPouncing() || IsPummelVictim() || IsPummeling() || IsJockeyAttacker() || IsCarryVictim() )
 	{
 		return false;
 	}
@@ -981,8 +985,14 @@ float CTerrorPlayer::GetRunTopSpeed( void ) const
 			return TongueVictimMaxSpeed.GetFloat();
 		}
 
+        const float supportWade = DynamicWaterSupportWadeFraction( GetGroundEntity(), GetAbsOrigin(), gpGlobals->curtime );
 		if ( IsJockeyVictim() )
 		{
+            if ( supportWade >= 0.f )
+            {
+                const float dry = SURVIVOR_RUN_SPEED * MAX( ZombieJockeyMinMountedSpeed.GetFloat(), (float)GetHealth() / (float)GetMaxHealth() );
+                return Lerp( supportWade, dry, (float)SURVIVOR_WADE_SPEED );
+            }
 			// If you're in the water, just use wade speed, which is already pretty slow
 			if ( GetWaterLevel() >= WL_Feet )
 			{
@@ -995,7 +1005,7 @@ float CTerrorPlayer::GetRunTopSpeed( void ) const
 			}
 		}
 
-		const bool isWading = GetWaterLevel() >= WL_Feet;
+		const bool isWading = supportWade < 0.f && GetWaterLevel() >= WL_Feet;
 		const bool isLimping = survivor_limp_enabled.GetBool() && ( GetHealth() + GetHealthBuffer() ) < SurvivorLimpHealth.GetFloat();
 		if ( IsAdrenalineActive() )
 		{
@@ -1035,6 +1045,13 @@ float CTerrorPlayer::GetRunTopSpeed( void ) const
 			speed = SURVIVOR_RUN_SPEED;
 		}
 
+        if ( supportWade > 0.f && !IsAdrenalineActive() &&
+             !( survivor_limp_enabled.GetBool() && IsOnFumes() ) )
+        {
+            const float wade = CTerrorGameRules::HasPlayerControlledZombies() ? SURVIVOR_WADE_SPEED_VS : SURVIVOR_WADE_SPEED;
+            speed = Lerp( supportWade, speed, MIN( speed, wade ) );
+        }
+
 		if ( !IsIncapacitated() && !IsHangingFromLedge() && !IsDominatedBySpecialInfected() && survivor_realistic_injuries.GetBool() )
 		{
 			const float baseRun = IsAdrenalineActive() ? arenaline_run_speed.GetFloat() : SURVIVOR_RUN_SPEED;
@@ -1056,7 +1073,7 @@ float CTerrorPlayer::GetRunTopSpeed( void ) const
 		switch( GetClass() )
 		{
 		case ZOMBIE_SIWI:
-			speed = GetCustomAbility() ? GetCustomAbility()->GetSpeedOverride() : ZombieSpeed.GetFloat();
+				speed = GetCustomAbility() ? GetCustomAbility()->GetMaxSpeedOverride() : ZombieSpeed.GetFloat();
 			break;
 		case ZOMBIE_TANK:
 			if ( GetCustomAbility() && GetCustomAbility()->GetSpeedOverride() >= 0.0f )
@@ -1136,6 +1153,11 @@ float CTerrorPlayer::GetRunTopSpeed( void ) const
 //--------------------------------------------------------------------------------------------------------
 float CTerrorPlayer::GetWalkTopSpeed( void ) const
 {
+	if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() && IsAlive() && IsOnASurvivorTeam() && !IsIncapacitated() && !IsTongueVictim() && !IsOnFumes() && !IsGoingToDie() )
+	{
+		static ConVarRef walk( "svs_silent_walk_speed" );
+		return walk.GetFloat() * ( 0.5f + 0.5f * GetInjurySpeedScale() );
+	}
 	if ( m_lifeState != LIFE_ALIVE )
 		return GetRunTopSpeed();
 
@@ -1171,7 +1193,10 @@ float CTerrorPlayer::GetWalkTopSpeed( void ) const
 		switch ( GetClass() )
 		{
 		case ZOMBIE_SIWI:
-			return GetCustomAbility() ? GetCustomAbility()->GetSpeedOverride() * 0.5f : ZombieWalkSpeed.GetFloat();
+			{
+				const CSIWIInfectedAbility *ability = dynamic_cast<const CSIWIInfectedAbility *>( GetCustomAbility() );
+				return ability ? ability->GetBaseSpeed() * 0.5f : ZombieWalkSpeed.GetFloat();
+			}
 		case ZOMBIE_TANK:
 			if ( GetCustomAbility() && GetCustomAbility()->GetSpeedOverride() >= 0.0f )
 			{
@@ -1406,6 +1431,8 @@ float CTerrorPlayer::GetProgressBarPercent( void ) const
 //--------------------------------------------------------------------------------------------------------
 bool CTerrorPlayer::CanPlayerJump( void ) const
 {
+	if ( IsSIWICaptured() || IsSIWICapturing() )
+		return false;
 	// Survivors get their jump turned off from getting punched.
 	if ( IsOnASurvivorTeam() && (m_jumpSupressedUntil > gpGlobals->curtime) )
 		return false;
@@ -1729,6 +1756,12 @@ float CTerrorPlayer::GetIdealViewDistance( void ) const
 	}
 	else if ( IsPounceVictim() || IsPummelVictim() )
 	{
+		idealOffset = -86.0f;
+	}
+	else if ( ( IsSIWICaptured() || IsSIWICapturing() ) && ShouldUseSIWICaptureCamera() )
+	{
+		// Give both sides of a SIWI grab the same readable external action view
+		// used by the stock pounce/ride captures. The profile can opt out.
 		idealOffset = -86.0f;
 	}
 	else if ( IsJockeyVictim() || IsJockeyAttacker() )
@@ -2593,6 +2626,8 @@ void CTerrorPlayer::MakeTracer( const Vector &vecTracerSrc, const trace_t &tr, i
 //--------------------------------------------------------------------------------------------------------
  bool CTerrorPlayer::IsDominatedBySpecialInfected( void ) const
 {
+	if ( IsSIWICaptured() )
+		return true;
 	if ( IsPummelVictim() )
 		return true;
 
@@ -2617,6 +2652,8 @@ void CTerrorPlayer::MakeTracer( const Vector &vecTracerSrc, const trace_t &tr, i
  CTerrorPlayer *CTerrorPlayer::GetSpecialInfectedDominatingMe( void )
  {
 	 Assert( IsOnASurvivorTeam() );
+	 if ( IsSIWICaptured() )
+		 return GetSIWICaptureAttacker();
 
 	 if ( IsPummelVictim() )
 		 return GetPummelAttacker();

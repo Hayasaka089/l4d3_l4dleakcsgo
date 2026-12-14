@@ -20,7 +20,11 @@ GoldSrc and Src each have a different implementation of this.
 
 
 //! Max number of receiving voice channels.
+#ifdef TERROR
+#define VOICE_NUM_CHANNELS			8
+#else
 #define VOICE_NUM_CHANNELS			5	
+#endif
 
 // ----------------------------------------------------------------------------- //
 // Functions for voice.cpp.

@@ -662,7 +662,9 @@ static void RegisterSessionAddon( IFileSystem *fs, const char *path )
                 valid = L4D2_ParseAddonInfo( info, path, text );
             }
         }
-        if ( !valid )
+        // A valid Workshop pack can omit its descriptive manifest. Its
+        // missions and modes still participate in session mount policy.
+        if ( file && !valid )
         {
             info->deleteThis();
             s_AddonEntries.Remove( addon );

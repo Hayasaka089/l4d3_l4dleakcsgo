@@ -2886,7 +2886,7 @@ void CStdMemAlloc::SetCRTAllocFailed( size_t nSize )
 #if defined( _PS3 ) && defined( _DEBUG )
 	DebuggerBreak();
 #endif // _PS3
-
+				
 	char buffer[256];
 #ifdef COMPILER_GCC
 	_snprintf( buffer, sizeof( buffer ), "***** OUT OF MEMORY! attempted allocation size: %zu ****\n", nSize );

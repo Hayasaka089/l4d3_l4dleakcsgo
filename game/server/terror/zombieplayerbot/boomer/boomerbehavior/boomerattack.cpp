@@ -101,7 +101,7 @@ ActionResult< Boomer > BoomerAttack::Update( Boomer *me, float interval )
 	}
 
 	// keep track of who can see me
-	bool isExposed = me->ShouldBackOff() || TheDirector->GetTacticalServices()->IsVisibleToTeam( me, TEAM_SURVIVOR, 0, 0.0f, me->GetLastKnownArea() );
+	bool isExposed = me->ShouldBackOff() || TheDirector->GetTacticalServices()->IsVisibleToInfectedTargets( me, 0, 0.0f, me->GetLastKnownArea() );
 
 	if ( isExposed )
 	{
@@ -257,7 +257,7 @@ EventDesiredResult< Boomer > BoomerAttack::OnInjured( Boomer *me, const CTakeDam
 EventDesiredResult< Boomer > BoomerAttack::OnContact( Boomer *me, CBaseEntity *other, CGameTrace *result )
 {
 	CTerrorPlayer *player = ToTerrorPlayer( other );
-	if ( player && player->GetTeamNumber() == TEAM_SURVIVOR && !player->IsIncapacitated() )
+	if ( player && IsInfectedTargetTeam( player->GetTeamNumber() ) && !player->IsIncapacitated() )
 	{
 		// don't change targets if our victim is "IT"
 		if ( m_victim.Get() == NULL || !m_victim->IsPlayer() || !ToTerrorPlayer( m_victim )->IsIT() )

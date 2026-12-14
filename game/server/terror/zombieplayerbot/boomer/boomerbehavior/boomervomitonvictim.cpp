@@ -47,12 +47,14 @@ ActionResult< Boomer > BoomerVomitOnVictim::OnStart( Boomer *me, Action< Boomer 
 
 	m_didVomit = false;
 
-	me->Vocalize( "BoomerZombie.Warn" );
+	if ( !IsApocalypseDifficulty() )
+		me->Vocalize( "BoomerZombie.Warn" );
 
 	// stop moving
 	me->GetLocomotionInterface()->Stop();
 
-	return Continue();
+	// Expert already has zero delay; evaluate the first shot in this same action update.
+	return IsApocalypseDifficulty() ? Update( me, 0.0f ) : Continue();
 }
 
 
@@ -81,7 +83,7 @@ ActionResult< Boomer > BoomerVomitOnVictim::Update( Boomer *me, float interval )
 	//		 refused to vomit. (Bugbait #45105, 43400)
 	//
 	//		 FIXME: This disparity between AimHeadTowards and Upkeep is in all nextbots and should be fixed. See IIntention::SelectTargetPoint
-	me->GetBodyInterface()->AimHeadTowards( m_victim, IBody::IMPORTANT, 1.0f, NULL, "Aiming vomit at victim" );
+	me->GetBodyInterface()->AimHeadTowards( m_victim, IsApocalypseDifficulty() ? IBody::CRITICAL : IBody::IMPORTANT, 1.0f, NULL, "Aiming vomit at victim" );
 
 	// launch our vomit and wait for it to complete
 	if ( m_delayTimer.IsElapsed() ) 
@@ -107,7 +109,7 @@ ActionResult< Boomer > BoomerVomitOnVictim::Update( Boomer *me, float interval )
 			}
 
 			// start vomiting
-			if ( ability->IsAbilityReadyToFire() && me->GetVisionInterface()->IsLookingAt( me->GetBodyInterface()->GetLookAtPos() ) )
+			if ( ability->IsAbilityReadyToFire() && me->GetVisionInterface()->IsLookingAt( IsApocalypseDifficulty() ? m_victim->WorldSpaceCenter() : me->GetBodyInterface()->GetLookAtPos(), IsApocalypseDifficulty() ? 0.85f : 0.95f ) )
 			{
 				me->PressFireButton();
 				m_didVomit = true;

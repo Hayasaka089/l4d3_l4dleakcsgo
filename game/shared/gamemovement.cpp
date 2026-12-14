@@ -3,6 +3,9 @@
 //=============================================================================
 #include "cbase.h"
 #ifdef TERROR
+#include "dynamic_water.h"
+#endif
+#ifdef TERROR
 #ifdef CLIENT_DLL
 #include "terror/c_FuncVehicle.h"
 #else
@@ -1620,6 +1623,40 @@ void CGameMovement::WaterMove( void )
 		wishvel[2] += mv->m_flUpMove + upwardMovememnt;
 	}
 
+	Vector waterBase = player->GetBaseVelocity();
+#ifdef TERROR
+    bool inDynamicWater = false;
+	// Apply transport exactly once per move, not once per CheckWater call.
+	// Remove the same velocity on each exit so the flow never accumulates.
+	Vector waist, flow;
+	GetWaterCheckPosition( WL_Waist, &waist );
+	if ( DynamicWaterContents( waist, gpGlobals->curtime, &flow ) )
+	{
+        inDynamicWater = true;
+		Vector normal;
+		float level;
+		if ( DynamicWaterSample( waist, gpGlobals->curtime, level, flow, normal ) )
+		{
+			const float fraction = clamp( ( level - mv->GetAbsOrigin().z ) /
+				MAX( 1.0f, player->GetViewOffset().z ), 0.0f, 1.0f );
+			// Vertical surface speed is not body velocity. Limit entrainment so
+			// large waves can overtake a swimmer and use normal drowning rules.
+			flow.z = clamp( flow.z * 0.15f, -24.0f, 24.0f );
+			waterBase += flow * fraction;
+			if ( CanPlayerSwim() && !( mv->m_nButtons & IN_JUMP ) )
+			{
+				if ( mv->m_nButtons & IN_DUCK )
+					wishvel.z = -mv->m_flClientMaxSpeed * 0.6f;
+				else if ( !mv->m_flUpMove && fabsf( mv->m_flForwardMove * forward.z ) < 10.0f )
+				{
+					// Do not hold idle survivors at the surface.
+					if ( !mv->m_flForwardMove && !mv->m_flSideMove )
+						wishvel.z = player->GetGroundEntity() ? 0.f : -DynamicWaterPlayerSinkSpeed( waist );
+				}
+			}
+		}
+	}
+#endif
 	// Copy it over and determine speed
 	VectorCopy (wishvel, wishdir);
 	wishspeed = VectorNormalize(wishdir);
@@ -1674,13 +1711,26 @@ void CGameMovement::WaterMove( void )
 		}
 	}
 
-	VectorAdd (mv->m_vecVelocity, player->GetBaseVelocity(), mv->m_vecVelocity);
+	VectorAdd (mv->m_vecVelocity, waterBase, mv->m_vecVelocity);
 
 	// Now move
 	// assume it is a stair or a slope, so press down from stepheight above
 	VectorMA (mv->GetAbsOrigin(), gpGlobals->frametime, mv->m_vecVelocity, dest);
 	
 	TracePlayerBBox( mv->GetAbsOrigin(), dest, PlayerSolidMask(), COLLISION_GROUP_PLAYER_MOVEMENT, pm );
+#ifdef TERROR
+    // In dynamic water the player is not walking up stairs unless grounded.
+    // Never accept an elevated destination without sweeping the vertical leg.
+    if ( inDynamicWater && !player->GetGroundEntity() )
+    {
+        if ( !pm.startsolid && !pm.allsolid && pm.fraction == 1.0f )
+            mv->SetAbsOrigin( pm.endpos );
+        else
+            TryPlayerMove();
+        VectorSubtract( mv->m_vecVelocity, waterBase, mv->m_vecVelocity );
+        return;
+    }
+#endif
 	if ( pm.fraction == 1.0f )
 	{
 		VectorCopy( dest, start );
@@ -1697,7 +1747,7 @@ void CGameMovement::WaterMove( void )
 			mv->m_outStepHeight += stepDist;
 			// walked up the step, so just keep result and exit
 			mv->SetAbsOrigin( pm.endpos );
-			VectorSubtract( mv->m_vecVelocity, player->GetBaseVelocity(), mv->m_vecVelocity );
+			VectorSubtract( mv->m_vecVelocity, waterBase, mv->m_vecVelocity );
 			return;
 		}
 
@@ -1709,14 +1759,14 @@ void CGameMovement::WaterMove( void )
 		if ( !player->GetGroundEntity() )
 		{
 			TryPlayerMove();
-			VectorSubtract( mv->m_vecVelocity, player->GetBaseVelocity(), mv->m_vecVelocity );
+			VectorSubtract( mv->m_vecVelocity, waterBase, mv->m_vecVelocity );
 			return;
 		}
 
 		StepMove( dest, pm );
 	}
 	
-	VectorSubtract( mv->m_vecVelocity, player->GetBaseVelocity(), mv->m_vecVelocity );
+	VectorSubtract( mv->m_vecVelocity, waterBase, mv->m_vecVelocity );
 }
 
 //-----------------------------------------------------------------------------
@@ -2369,6 +2419,15 @@ void CGameMovement::FullWalkMove( )
 		PlaySwimSound();
 #if !defined( CLIENT_DLL )
 		player->Splash();
+#ifdef TERROR
+		if ( m_nOldWaterLevel == WL_NotInWater )
+		{
+			Vector feet;
+			GetWaterCheckPosition( WL_Feet, &feet );
+			if ( DynamicWaterContents( feet, gpGlobals->curtime ) )
+				DynamicWaterImpulse( feet, clamp( mv->m_vecVelocity.Length() * 0.02f, 1.0f, 8.0f ) );
+		}
+#endif
 #endif
 	}
 }
@@ -2938,6 +2997,15 @@ int CGameMovement::TryPlayerMove( Vector *pFirstDest, trace_t *pFirstTrace )
 		// Save entity that blocked us (since fraction was < 1.0)
 		//  for contact
 		// Add it if it's not already in the list!!!
+#if defined(TERROR) && defined(GAME_DLL)
+		if ( pm.DidHitWorld() && !pm.startsolid && pm.plane.normal.z >= .7f &&
+		     mv->m_vecVelocity.Length2D() > 260.0f && mv->m_vecVelocity.z < -40.0f )
+		{
+			// Generic fast hull contact, before clipping velocity. Landing handles
+			// the vertical load; this represents tangential displacement.
+			DynamicSurface_QueueImpact( pm.endpos, mv->m_vecVelocity, 75.0f * mv->m_vecVelocity.Length2D() * .25f, 7.0f, DYNAMIC_TERRAIN_MOVEMENT );
+		}
+#endif
 		MoveHelper( )->AddToTouched( pm, mv->m_vecVelocity );
 
 		// If the plane we hit has a high z component in the normal, then
@@ -4099,6 +4167,11 @@ void CGameMovement::ResetGetWaterContensForPointCache()
 
 int CGameMovement::GetWaterContentsForPointCached( const Vector &point, int slot )
 {
+#ifdef TERROR
+	// The BSP cache is spatial. A passing crest can submerge a stationary player.
+	if ( DynamicWaterContents( point, gpGlobals->curtime ) )
+		return CONTENTS_WATER;
+#endif
 	if ( g_bMovementOptimizations ) 
 	{
 		Assert( player );
@@ -4563,6 +4636,22 @@ void CGameMovement::CheckFalling( void )
 	if ( player->GetGroundEntity() != NULL &&
 		 !IsDead() )
 	{
+#if defined(TERROR) && defined(GAME_DLL)
+		// Landings must not depend on the damage or screen-punch threshold.
+		// Read the pre-landing fall velocity once, before the base method clears it.
+		if ( player->GetGroundEntity()->IsWorld() && player->GetWaterLevel() == WL_NotInWater )
+		{
+			const float fall = player->m_Local.m_flFallVelocity;
+			if ( fall >= 100.0f )
+			{
+				Vector contactVelocity = mv->m_vecVelocity;
+				contactVelocity.z = -fall;
+				IPhysicsObject *body = player->VPhysicsGetObject();
+				const float mass = body ? clamp( body->GetMass(), 30.0f, 200.0f ) : 75.0f;
+				DynamicSurface_QueueImpact( mv->GetAbsOrigin(), contactVelocity, mass * fall, 9.0f, DYNAMIC_TERRAIN_LANDING );
+			}
+		}
+#endif
 		float fvol = 0.0;
 		if( player->m_Local.m_flFallVelocity >= PLAYER_FALL_PUNCH_THRESHOLD )
 		{

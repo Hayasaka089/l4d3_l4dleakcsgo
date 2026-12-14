@@ -24,12 +24,9 @@
 ConVar director_debug_scavenge_items( "director_debug_scavenge_items", "0", FCVAR_CHEAT );
 static ConVar svs_item_density_scale( "svs_item_density_scale", "1.0", FCVAR_RELEASE,
 	"Scales Director-placed dynamic item population in Survivors vs Survivors.", true, 0.0f, true, 2.0f );
-static ConVar director_apocalypse_kit_chance( "director_apocalypse_kit_chance", "0.25", FCVAR_RELEASE,
-	"Chance to retain a loose map-authored first aid kit in Apocalypse.", true, 0.0f, true, 1.0f );
-static ConVar director_apocalypse_pills_density( "director_apocalypse_pills_density", "0.45", FCVAR_RELEASE,
-	"Multiplier for pain pills and adrenaline placed by the Director in Apocalypse.", true, 0.0f, true, 1.0f );
-static ConVar director_apocalypse_ammo_density( "director_apocalypse_ammo_density", "0.5", FCVAR_RELEASE,
-	"Multiplier for ammo piles placed by the Director in Apocalypse.", true, 0.0f, true, 1.0f );
+static ConVar director_kit_spawn_chance( "director_kit_spawn_chance", "1", FCVAR_RELEASE, "Chance to retain an unnamed first aid kit spawn", true, 0.0f, true, 1.0f );
+static ConVar director_medicine_density_scale( "director_medicine_density_scale", "1", FCVAR_RELEASE, "Scale for pill and adrenaline population", true, 0.0f, true, 1.0f );
+static ConVar director_ammo_density_scale( "director_ammo_density_scale", "1", FCVAR_RELEASE, "Scale for ammo population", true, 0.0f, true, 1.0f );
 
 ConVar DirectorConvertPills( "director_convert_pills", "1", FCVAR_CHEAT );
 ConVar director_convert_pills_to_defib_health( "director_convert_pills_to_defib_health", "25", FCVAR_CHEAT );
@@ -2026,8 +2023,8 @@ void CDirectorItemManager::PopulateWorldWithItems( void )
 			iEquippableItemsSpawned += PopulateItems( &m_defibrillatorInfo.encounters, iDefibCount, POPULATION_METHOD_DISTRIBUTE );
 
 		const bool apocalypse = IsApocalypseDifficulty();
-		const float medicineDensity = apocalypse ? director_apocalypse_pills_density.GetFloat() : 1.0f;
-		const float ammoDensity = apocalypse ? director_apocalypse_ammo_density.GetFloat() : 1.0f;
+		const float medicineDensity = director_medicine_density_scale.GetFloat();
+		const float ammoDensity = director_ammo_density_scale.GetFloat();
 		iEquippableItemsSpawned += PopulateItems( &m_painPillInfo.encounters, ScaleSvSItemPopulation( mapInfo->GetPainPillDensity() * totalWalkableArea * medicineDensity ), POPULATION_METHOD_DISTRIBUTE );
 		iEquippableItemsSpawned += PopulateItems( &m_molotovInfo.encounters, ScaleSvSItemPopulation( mapInfo->GetMolotovDensity() * totalWalkableArea ), POPULATION_METHOD_DISTRIBUTE );
 		iEquippableItemsSpawned += PopulateItems( &m_pipeBombInfo.encounters, ScaleSvSItemPopulation( mapInfo->GetPipeBombDensity() * totalWalkableArea ), POPULATION_METHOD_DISTRIBUTE );
@@ -2139,7 +2136,7 @@ void CDirectorItemManager::PopulateWorldWithItems( void )
 			}
 		}
 
-		if ( apocalypse )
+		if ( apocalypse || director_kit_spawn_chance.GetFloat() < 1.0f )
 		{
 			// Leave named entities available for map I/O and keep one kit
 			// in each chapter's checkpoint when the map provides one.
@@ -2156,7 +2153,7 @@ void CDirectorItemManager::PopulateWorldWithItems( void )
 					checkpointKitKept = true;
 					continue;
 				}
-				if ( director_apocalypse_kit_chance.GetFloat() <= random->RandomFloat( 0.0f, 1.0f ) )
+				if ( director_kit_spawn_chance.GetFloat() < 1.0f && director_kit_spawn_chance.GetFloat() <= random->RandomFloat( 0.0f, 1.0f ) )
 					UTIL_Remove( kit );
 			}
 		}

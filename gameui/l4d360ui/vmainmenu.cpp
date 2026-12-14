@@ -1294,8 +1294,15 @@ void MainMenu::OnOpen()
 		static CGameUIConVarRef cl_cloud_settings( "cl_cloud_settings" );
 		if ( cl_cloud_settings.GetInt() == -1 )
 		{
+#ifdef TERROR
+			if ( engine && engine->GetAppID() == 480 )
+				cl_cloud_settings.SetValue( 0 );
+			else
+#endif
+			{
 			CL4DBasePanel::GetSingleton().OpenWindow( WT_STEAMCLOUDCONFIRM, this, false );
-			bSteamCloudVisible = true;
+				bSteamCloudVisible = true;
+			}
 		}
 	}
 

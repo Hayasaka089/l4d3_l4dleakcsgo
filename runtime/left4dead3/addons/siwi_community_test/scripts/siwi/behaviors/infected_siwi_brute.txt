@@ -1,0 +1,39 @@
+"BotBehavior"
+{
+    "Mode" "aggressive"
+    "ThinkInterval" "0.25"
+    "Targeting"
+    {
+        "TargetMode" "closest"
+        "AcquireRange" "5000"
+        "LoseRange" "7000"
+        "MemoryTime" "4"
+        "RetargetInterval" "0.5"
+        "SwitchThreshold" "0.15"
+        "AvoidCaptured" "1"
+        "PreferIT" "1"
+    }
+    "Combat"
+    {
+        "UseAbilities" "1"
+        "UseMelee" "1"
+        "MeleeRange" "80"
+        "AttackCooldown" "0.8"
+        "AttackIncapacitated" "1"
+        "KeepDistance" "0"
+    }
+    "Movement"
+    {
+        "RepathInterval" "0.35"
+        "IdleMode" "wander"
+        "WanderRadius" "600"
+        "WanderInterval" "3"
+        "GoalTolerance" "56"
+    }
+    "PowerPriority"
+    {
+        "0" "seize"
+        "1" "ground_slam"
+        "2" "charge"
+    }
+}

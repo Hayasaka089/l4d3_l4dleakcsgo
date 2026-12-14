@@ -19,6 +19,8 @@ ConVar ZombieDebugFallingDamage( "z_debug_falling_damage", "0", FCVAR_CHEAT );
 ConVar ZombieGrabLedgesSolo( "z_grab_ledges_solo", "0", FCVAR_CHEAT, "For testing - grab ledges even if you're the last survivor" );
 ConVar ZombieGrabForce( "z_grab_force", "0", FCVAR_CHEAT, "For testing - always grab ledges regardless of estimated falling damage" );
 extern ConVar SurvivorIncapacitatedMaxFallDamage;
+extern ConVar z_smoker_ledge_grab;
+extern ConVar z_jockey_ledge_grab;
 
 
 //--------------------------------------------------------------------------------------------------------
@@ -174,6 +176,14 @@ void CTerrorGameMovement::CheckForLedges( void )
 
 	// we're on the ground or we grabbed a ladder or we are hanging from a tongue, so give up on grabbing a ledge.
 	if ( player->GetGroundEntity() != NULL || player->GetMoveType() == MOVETYPE_LADDER )
+	{
+		m_terrorPlayer->ClearGrabTarget();
+		return;
+	}
+
+	// Respect the per-special ledge permissions during forced movement.
+	if ( ( ( m_terrorPlayer->IsTongueVictim() && !z_smoker_ledge_grab.GetBool() ) ||
+		( m_terrorPlayer->IsJockeyVictim() && !z_jockey_ledge_grab.GetBool() ) ) )
 	{
 		m_terrorPlayer->ClearGrabTarget();
 		return;

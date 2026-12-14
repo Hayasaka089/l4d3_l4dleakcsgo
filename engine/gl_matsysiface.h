@@ -135,7 +135,7 @@ public:
 		return m_sortGroupLists[nSortGroup];
 	}
 
-	inline const materiallist_t &GetSurfaceBlock(short index) const
+	inline const materiallist_t &GetSurfaceBlock(int index) const
 	{
 		return m_list[index];
 	}
@@ -229,7 +229,7 @@ private:
 
 #define MSL_FOREACH_SURFACE_IN_GROUP_BEGIN( _sortList, _group, _pSurface )	\
 	{																				\
-		for ( short _blockIndex = (_group).listHead; _blockIndex != -1; _blockIndex = (_sortList).GetSurfaceBlock(_blockIndex).nextBlock )	\
+		for ( int _blockIndex = (_group).listHead; _blockIndex != -1; _blockIndex = (_sortList).GetSurfaceBlock(_blockIndex).nextBlock )	\
 		{																			\
 			const materiallist_t *_pList = &(_sortList).GetSurfaceBlock(_blockIndex); \
 			for ( int _index = 0; _index < _pList->count; ++_index )				\

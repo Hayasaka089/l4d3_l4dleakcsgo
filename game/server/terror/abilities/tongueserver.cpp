@@ -1821,7 +1821,7 @@ void CTerrorPlayer::OnStartHangingFromTongue( int type )
 			GetActiveTerrorWeapon()->Holster( NULL );
 		}
 
-		m_chokeTimer.Start( TongueChokeDamageInterval.GetFloat() );
+		m_chokeTimer.Start( MAX( 0.05f, TongueChokeDamageInterval.GetFloat() ) );
 		m_chokeDurationTimer.Start();
 		m_tongueDragDamageTimer.Invalidate();
 
@@ -1954,7 +1954,7 @@ void CTerrorPlayer::OnGrabbedByTongue( CTerrorPlayer *grabber )
 	m_tongueOwner = grabber;
 	SetImpactEnergyScale( 0.0f );
 
-	m_tongueDragDamageTimer.Start( TongueChokeDamageInterval.GetFloat() );
+	m_tongueDragDamageTimer.Start( MAX( 0.05f, TongueChokeDamageInterval.GetFloat() ) );
 
 	EmitSound( "SmokerZombie.TongueHit" );
 	ResetMaxSpeed();

@@ -70,6 +70,7 @@ public:
 	void SetInfernoType( int type )	{ m_nInfernoType = type; }
 	void SetCustomDamageType( int iCustomDamageType ) { m_iCustomDamageType = iCustomDamageType; }
 	void SetMolotovSource( bool bMolotov ) { m_bMolotovSource = bMolotov; }
+	bool IsMolotovSource() const { return m_bMolotovSource; }
 
 private:
 	enum { MAX_INFERNO_FIRES = 64 };

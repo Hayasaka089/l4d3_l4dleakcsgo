@@ -372,7 +372,7 @@ public:
 	virtual void	ApplySchemeSettings(vgui::IScheme *pScheme);
 
 	vgui::Panel		*GetInputPanel( void );
-	virtual vgui::VPANEL GetCurrentKeyFocus() { return m_pInput->GetVPanel(); } 
+	virtual vgui::VPANEL GetCurrentKeyFocus() { return m_pInput ? m_pInput->GetVPanel() : 0; }
 
 	virtual void Paint()
 	{

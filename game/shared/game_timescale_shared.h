@@ -6,6 +6,7 @@
 #endif
 
 #include "igamesystem.h"
+class CBasePlayer;
 
 
 #define GAME_TIMESCALE_DEFAULT_ACCELERATION 0.05f
@@ -47,6 +48,9 @@ public:
 
 	// Set the timescale to an exact value without doing a ramp in/out blend
 	void SetCurrentTimescale( float flTimescale );
+#if defined( TERROR ) && !defined( CLIENT_DLL )
+	void SynchronizeClient( CBasePlayer *player );
+#endif
 
 	// Sets the desired timescale and will automatically ramp in/out (default values should serve most purposes) to it according to these knobs...
 	// flAcceleration: How quickly the change per second goes up to the max

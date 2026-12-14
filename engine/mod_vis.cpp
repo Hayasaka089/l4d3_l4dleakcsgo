@@ -61,6 +61,10 @@ typedef struct
 } VISINFO;
 
 static VISINFO vis;
+#ifdef TERROR
+static bool s_bLastMarkAll = false;
+static bool s_bVisModeValid = false;
+#endif
 
 // I think this is enough.  We should have enough here to cover what we might have in a frame, including:
 // 1) water reflection
@@ -263,11 +267,31 @@ void Map_VisMark( bool forcenovis, model_t *worldmodel )
 	}
 
 	// No changes
+#ifdef TERROR
+	bool anyValidCluster = false;
+	bool anyOutside = false;
+	for ( int j = 0; j < vis.nClusters; ++j )
+	{
+		const int cluster = vis.rgVisClusters[j].viewcluster;
+		const bool valid = cluster >= 0 && cluster < CM_NumClusters();
+		anyValidCluster |= valid;
+		anyOutside |= !valid;
+	}
+	const bool markAll = r_novis.GetBool() || forcenovis || !anyValidCluster ||
+		( anyOutside && ( !r_portal_use_pvs_optimization.GetBool() || g_bNoClipEnabled ) );
+	if ( i >= vis.nClusters && vis.nClusters == vis.oldnClusters &&
+		s_bVisModeValid && markAll == s_bLastMarkAll && !forcenovis )
+#else
 	if ( i >= vis.nClusters && !forcenovis && ( vis.nClusters == vis.oldnClusters ) )
+#endif
 	{
 		return;
 	}
 
+#ifdef TERROR
+	s_bLastMarkAll = markAll;
+	s_bVisModeValid = true;
+#endif
 	// Update vis frame marker
 	r_visframecount++;
 
@@ -287,13 +311,23 @@ void Map_VisMark( bool forcenovis, model_t *worldmodel )
 		if ( vis.rgVisClusters[ i ].viewcluster == -1 && ( !r_portal_use_pvs_optimization.GetBool() || g_bNoClipEnabled ) )
 		{
 			outsideWorld = true;
+#ifndef TERROR
 			break;
+#endif
 		}
 	}
 
 #ifdef USE_CONVARS
+#ifdef TERROR
+	if ( markAll )
+#else
 	if ( r_novis.GetInt() || forcenovis || outsideWorld )
+#endif
 	{
+#ifdef TERROR
+		// Keep consumers of Map_VisCurrent in sync with marked geometry.
+		memset( vis.rgCurrentVis, 0xff, sizeof( vis.rgCurrentVis ) );
+#endif
 		// mark everything
 		for (i=0 ; i<worldmodel->brush.pShared->numleafs ; i++)
 		{
@@ -310,6 +344,9 @@ void Map_VisMark( bool forcenovis, model_t *worldmodel )
 	// There should always be at least one origin and that's the default render origin in most cases
 	assert( vis.nClusters >= 1 );
 
+#ifdef TERROR
+	memset( vis.rgCurrentVis, 0, sizeof( vis.rgCurrentVis ) );
+#endif
 	CM_Vis( vis.rgCurrentVis, sizeof( vis.rgCurrentVis ), vis.rgVisClusters[ 0 ].viewcluster, DVIS_PVS );
 
 	// Get cluster count
@@ -319,6 +356,9 @@ void Map_VisMark( bool forcenovis, model_t *worldmodel )
 	for ( i = 1; i < vis.nClusters; i++ )
 	{
 		byte	mapVis[ MAX_MAP_CLUSTERS/8 ];
+#ifdef TERROR
+		memset( mapVis, 0, sizeof( mapVis ) );
+#endif
 		
 		CM_Vis( mapVis, sizeof( mapVis ), vis.rgVisClusters[ i ].viewcluster, DVIS_PVS );
 				
@@ -423,6 +463,11 @@ void Map_VisClear( void )
 		vis.rgVisClusters[ i ].viewcluster = -2;
 	}
 	viscache.RemoveAll();
+#ifdef TERROR
+	s_bVisModeValid = false;
+	s_bLastMarkAll = false;
+	memset( vis.rgCurrentVis, 0, sizeof( vis.rgCurrentVis ) );
+#endif
 }
 
 //-----------------------------------------------------------------------------

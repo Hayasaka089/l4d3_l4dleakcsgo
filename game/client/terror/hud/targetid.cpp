@@ -6,6 +6,7 @@
 #include "hud.h"
 #include "hudelement.h"
 #include "clientterrorplayer.h"
+#include "terrorgamerules.h"
 #include "c_playerresource.h"
 #include "vgui_entitypanel.h"
 #include "iclientmode.h"
@@ -602,6 +603,13 @@ void CPlayerLabel::DrawPlayerCaption( C_TerrorPlayer *pPlayer, int alpha, bool d
 		return;
 	}
 
+	if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() )
+	{
+		const int team = pLocalPlayer->GetTeamNumber();
+		if ( ( team == TEAM_SURVIVOR1 || team == TEAM_SURVIVOR2 ) && pPlayer->GetTeamNumber() != team )
+			return;
+	}
+
 	// fade player names when local player's vision is obscured by boomer vomit
 	if ( pLocalPlayer->IsIT() )
 	{
@@ -636,7 +644,7 @@ void CPlayerLabel::DrawPlayerCaption( C_TerrorPlayer *pPlayer, int alpha, bool d
 	g_pVGuiLocalize->ConvertANSIToUnicode( pPlayer->GetPlayerName(), wszPlayerName, sizeof(wszPlayerName) );
 
 	// Localize the bot names...
-	if ( pPlayer && pPlayer->IsBot() )
+	if ( pPlayer && pPlayer->IsBot() && !CTerrorGameRules::IsSurvivorsVsSurvivorsMode() )
 	{
 		C_SurvivorBot *pBot = dynamic_cast< C_SurvivorBot *>( pPlayer );
 

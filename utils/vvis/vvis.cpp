@@ -9,6 +9,7 @@
 
 #include <windows.h>
 #include "vis.h"
+#include "worldsize.h"
 #include "threads.h"
 #include "stdlib.h"
 #include "pacifier.h"
@@ -34,7 +35,19 @@ leaf_t		*leafs;
 
 int			c_portaltest, c_portalpass, c_portalcheck;
 
-byte		*uncompressedvis;
+// Store only the word-aligned span containing visible clusters.
+struct ClusterVisRow
+{
+	int first, bytes;
+	byte *bits;
+
+	void Expand( byte *out, int size ) const
+	{
+		memset( out, 0, size );
+		memcpy( out + first, bits, bytes );
+	}
+};
+static ClusterVisRow *s_visRows;
 
 byte		*vismap, *vismap_p, *vismap_end;	// past visfile
 int			originalvismapsize;
@@ -47,7 +60,7 @@ int			portalbytes, portallongs;
 bool		fastvis;
 bool		nosort;
 
-int			totalvis;
+int64 totalvis;
 
 portal_t	*sorted_portals[MAX_MAP_PORTALS*2];
 
@@ -233,7 +246,18 @@ void ClusterMerge (int clusternum)
 	numvis++;		// count the leaf itself
 
 	// save uncompressed for PHS calculation
-	memcpy (uncompressedvis + clusternum*leafbytes, uncompressed, leafbytes);
+	// The self bit guarantees a nonempty span.
+	ClusterVisRow &row = s_visRows[clusternum];
+	int first = 0, end = leafbytes;
+	while ( first < end && !uncompressed[first] ) ++first;
+	while ( end > first && !uncompressed[end-1] ) --end;
+	const int mask = sizeof(long) - 1;
+	row.first = first & ~mask;
+	row.bytes = ((end + mask) & ~mask) - row.first;
+	row.bits = (byte *)malloc( row.bytes );
+	if ( !row.bits )
+		Error( "ClusterMerge: cannot allocate cluster %d", clusternum );
+	memcpy( row.bits, uncompressed + row.first, row.bytes );
 
 	qprintf ("cluster %4i : %4i visible\n", clusternum, numvis);
 	totalvis += numvis;
@@ -242,33 +266,38 @@ void ClusterMerge (int clusternum)
 static int CompressAndCrosscheckClusterVis( int clusternum )
 {
 	int		optimized = 0;
-	byte	compressed[MAX_MAP_LEAFS/8];
+	byte compressed[2 * ((MAX_MAP_CLUSTERS + 7) / 8)];
 //
 // compress the bit string
 //
-	byte *uncompressed = uncompressedvis + clusternum*leafbytes;
-	for ( int i = 0; i < portalclusters; i++ )
+	ClusterVisRow &row = s_visRows[clusternum];
+	byte uncompressed[MAX_MAP_LEAFS/8];
+	row.Expand( uncompressed, leafbytes );
+	const int limit = (row.first + row.bytes) * 8;
+	for ( int i = row.first * 8; i < portalclusters && i < limit; i++ )
 	{
 		if ( i == clusternum )
 			continue;
 
 		if ( CheckBit( uncompressed, i ) )
 		{
-			byte *other = uncompressedvis + i*leafbytes;
-			if ( !CheckBit( other, clusternum ) )
+			const ClusterVisRow &other = s_visRows[i];
+			const int bit = clusternum - other.first * 8;
+			if ( bit < 0 || bit >= other.bytes * 8 || !CheckBit( other.bits, bit ) )
 			{
 				ClearBit( uncompressed, i );
 				optimized++;
 			}
 		}
 	}
+	if ( optimized )
+		memcpy( row.bits, uncompressed + row.first, row.bytes );
 	int numbytes = CompressVis( uncompressed, compressed );
 
 	byte *dest = vismap_p;
+	if ( numbytes > vismap_end - vismap_p )
+		Error( "Vismap expansion overflow" );
 	vismap_p += numbytes;
-	
-	if (vismap_p > vismap_end)
-		Error ("Vismap expansion overflow");
 
 	dvis->bitofs[clusternum][DVIS_PVS] = dest-vismap;
 
@@ -352,7 +381,7 @@ void CalcVis (void)
 		ClusterMerge( i );
 	}
 
-	int count = 0;
+	int64 count = 0;
 	// Now crosscheck each leaf's vis and compress
 	for ( i = 0; i < portalclusters; i++ )
 	{
@@ -360,9 +389,9 @@ void CalcVis (void)
 	}
 
 		
-	Msg ("Optimized: %d visible clusters (%.2f%%)\n", count, totalvis, count*100/totalvis);
-	Msg ("Total clusters visible: %i\n", totalvis);
-	Msg ("Average clusters visible: %i\n", totalvis / portalclusters);
+	Msg ("Optimized: %lld visible clusters (%.2f%%)\n", count, totalvis ? 100.0 * count / totalvis : 0.0);
+	Msg ("Total clusters visible: %lld\n", totalvis);
+	Msg ("Average clusters visible: %lld\n", totalvis / portalclusters);
 }
 
 
@@ -463,7 +492,10 @@ void LoadPortals (char *name)
 	Msg ("%4i portalclusters\n", portalclusters);
 	Msg ("%4i numportals\n", g_numportals);
 
-	if (g_numportals * 2 >= MAX_PORTALS)
+	if ( portalclusters <= 0 || portalclusters > MAX_MAP_CLUSTERS ||
+	     portalclusters > (MAX_MAP_VISIBILITY - (int)sizeof(int)) / (2 * (int)sizeof(int)) )
+		Error( "LoadPortals: invalid cluster count %d", portalclusters );
+	if (g_numportals < 0 || g_numportals >= MAX_PORTALS / 2)
 	{
 		Error("The map overflows the max portal count (%d of max %d)!\n", g_numportals, MAX_PORTALS / 2 );
 	}
@@ -483,8 +515,14 @@ void LoadPortals (char *name)
 	memset (leafs, 0, portalclusters*sizeof(leaf_t));
 
 	originalvismapsize = portalclusters*leafbytes;
-	uncompressedvis = (byte*)malloc(originalvismapsize);
+	if ( g_TraceClusterStart < 0 )
+	{
+		s_visRows = (ClusterVisRow *)calloc( portalclusters, sizeof(ClusterVisRow) );
+		if ( !s_visRows )
+			Error( "LoadPortals: cannot allocate visibility rows" );
+	}
 
+	visdatasize = 0; // Discard the previous compressed size when rebuilding visibility.
 	vismap = vismap_p = dvisdata;
 	dvis->numclusters = portalclusters;
 	vismap_p = (byte *)&dvis->bitofs[portalclusters];
@@ -496,10 +534,10 @@ void LoadPortals (char *name)
 		if (fscanf (f, "%i %i %i ", &numpoints, &leafnums[0], &leafnums[1])
 			!= 3)
 			Error ("LoadPortals: reading portal %i", i);
-		if (numpoints > MAX_POINTS_ON_WINDING)
-			Error ("LoadPortals: portal %i has too many points", i);
-		if ( (unsigned)leafnums[0] > portalclusters
-		|| (unsigned)leafnums[1] > portalclusters)
+		if (numpoints < 3 || numpoints > MAX_POINTS_ON_WINDING)
+			Error ("LoadPortals: portal %i has an invalid point count", i);
+		if ( (unsigned)leafnums[0] >= (unsigned)portalclusters
+		|| (unsigned)leafnums[1] >= (unsigned)portalclusters)
 			Error ("LoadPortals: reading portal %i", i);
 		
 		w = p->winding = NewWinding (numpoints);
@@ -571,16 +609,18 @@ void CalcPAS (void)
 	int		bitbyte;
 	long	*dest, *src;
 	byte	*scan;
-	int		count;
-	byte	uncompressed[MAX_MAP_LEAFS/8];
-	byte	compressed[MAX_MAP_LEAFS/8];
+	int64 count;
+	byte uncompressed[MAX_MAP_LEAFS/8];
+	byte compressed[2 * ((MAX_MAP_CLUSTERS + 7) / 8)];
 
 	Msg ("Building PAS...\n");
 
 	count = 0;
 	for (i=0 ; i<portalclusters ; i++)
 	{
-		scan = uncompressedvis + i*leafbytes;
+		byte scanBuffer[MAX_MAP_LEAFS/8];
+		scan = scanBuffer;
+		s_visRows[i].Expand( scan, leafbytes );
 		memcpy (uncompressed, scan, leafbytes);
 		for (j=0 ; j<leafbytes ; j++)
 		{
@@ -595,10 +635,11 @@ void CalcPAS (void)
 				index = ((j<<3)+k);
 				if (index >= portalclusters)
 					Error ("Bad bit in PVS");	// pad bits should be 0
-				src = (long *)(uncompressedvis + index*leafbytes);
-				dest = (long *)uncompressed;
-				for (l=0 ; l<leaflongs ; l++)
-					((long *)uncompressed)[l] |= src[l];
+				const ClusterVisRow &row = s_visRows[index];
+				src = (long *)row.bits;
+				dest = (long *)(uncompressed + row.first);
+				for ( l = 0; l < row.bytes / (int)sizeof(long); ++l )
+					dest[l] |= src[l];
 			}
 		}
 		for (j=0 ; j<portalclusters ; j++)
@@ -615,17 +656,16 @@ void CalcPAS (void)
 		j = CompressVis (uncompressed, compressed);
 
 		dest = (long *)vismap_p;
+		if ( j > vismap_end - vismap_p )
+			Error( "Vismap expansion overflow" );
 		vismap_p += j;
-		
-		if (vismap_p > vismap_end)
-			Error ("Vismap expansion overflow");
 
 		dvis->bitofs[i][DVIS_PAS] = (byte *)dest-vismap;
 
 		memcpy (dest, compressed, j);	
 	}
 
-	Msg ("Average clusters audible: %i\n", count/portalclusters);
+	Msg ("Average clusters audible: %lld\n", count/portalclusters);
 }
 
 
@@ -642,7 +682,7 @@ static void GetBoundsForFace( int faceID, Vector &faceMin, Vector &faceMax )
 		{
 			edgeID = -edgeID;
 		}
-		dedge_t *pEdge = &dedges[edgeID];
+		bspedge_t *pEdge = &dedges[edgeID];
 		dvertex_t *pVert0 = &dvertexes[pEdge->v[0]];
 		dvertex_t *pVert1 = &dvertexes[pEdge->v[1]];
 		AddPointToBounds( pVert0->point, faceMin, faceMax );	
@@ -1080,6 +1120,9 @@ int RunVVis( int argc, char **argv )
 
 
 	Msg( "Valve Software - vvis.exe (%s)\n", __DATE__ );
+#ifdef TERROR
+	Msg( "TERROR map tool: coordbits=%d bspmax=%d\n", TERROR_WORLD_COORD_BITS, BSPVERSION );
+#endif
 
 	verbose = false;
 
@@ -1164,6 +1207,11 @@ int RunVVis( int argc, char **argv )
 	{
 		CalcVis ();
 		CalcPAS ();
+		for ( int cluster = 0; cluster < portalclusters; ++cluster )
+			free( s_visRows[cluster].bits );
+		free( s_visRows );
+		s_visRows = NULL;
+		visdatasize = vismap_p - dvisdata;
 
 		// We need a mapping from cluster to leaves, since the PVS
 		// deals with clusters for both CalcVisibleFogVolumes and 

@@ -1062,11 +1062,20 @@ ControllerMove
 void CInput::ControllerMove( int nSlot, float frametime, CUserCmd *cmd )
 {
 	ConVarRef cl_mouseenable( "cl_mouseenable" );
+#ifdef TERROR
+	// A remote client's last detected device can be a gamepad even when
+	// controller input is disabled. Do not let that stale state block mouse look.
+	static ConVarRef joystickDisabled( "joystick_force_disabled", true );
+	const bool keyboardMouse = g_pInputSystem->IsDeviceReadingInput( INPUT_DEVICE_KEYBOARD_MOUSE ) ||
+		( IsPC() && ( !in_joystick.GetBool() || ( joystickDisabled.IsValid() && joystickDisabled.GetBool() ) ) );
+#else
+	const bool keyboardMouse = g_pInputSystem->IsDeviceReadingInput( INPUT_DEVICE_KEYBOARD_MOUSE );
+#endif
 
 	if ( ( IsPC() || IsPlatformPS3() ) &&
 		 cl_mouseenable.GetBool() &&
 		 nSlot == in_forceuser.GetInt() &&
-		 g_pInputSystem->IsDeviceReadingInput( INPUT_DEVICE_KEYBOARD_MOUSE ) )
+		 keyboardMouse )
 	{
 		if ( !GetPerUser( nSlot ).m_fCameraInterceptingMouse && m_fMouseActive )
 		{

@@ -159,7 +159,11 @@ public:
 private:
 
 	// This represents a grid from (-1,-1,-1) to (1,1,1).
+#ifdef TERROR
+	enum {NUM_SUBDIVS = 16};
+#else
 	enum {NUM_SUBDIVS = 8};
+#endif
 	CUtlVector<int>	m_NormalGrid[NUM_SUBDIVS][NUM_SUBDIVS][NUM_SUBDIVS];
 };
 
@@ -167,7 +171,7 @@ private:
 int g_iCurFace;
 edgeshare_t	edgeshare[MAX_MAP_EDGES];
 
-Vector	face_centroids[MAX_MAP_EDGES];
+Vector	face_centroids[MAX_MAP_FACES];
 
 int vertexref[MAX_MAP_VERTS];
 int *vertexface[MAX_MAP_VERTS];
@@ -200,7 +204,7 @@ int CNormalList::FindOrAddNormal( Vector const &vNormal )
 	for( int iDim=0; iDim < 3; iDim++ )
 	{
 		gi[iDim] = (int)( ((vNormal[iDim] + 1.0f) * 0.5f) * NUM_SUBDIVS - 0.000001f );
-		gi[iDim] = min( gi[iDim], NUM_SUBDIVS );
+		gi[iDim] = min( gi[iDim], NUM_SUBDIVS - 1 );
 		gi[iDim] = max( gi[iDim], 0 );
 	}
 
@@ -280,7 +284,7 @@ void PairEdges (void)
 	for (i = 0; i < numvertexes; i++)
 	{
 		// use the count from above to allocate a big enough array
-		vertexface[i] = ( int* )calloc( vertexref[i], sizeof( vertexface[0] ) );
+		vertexface[i] = ( int* )calloc( vertexref[i], sizeof( *vertexface[0] ) );
 		// clear the temporary data
 		vertexref[i] = 0;
 	}
@@ -404,12 +408,10 @@ void PairEdges (void)
 				if (m >= numneighbors)
 				{
 					// add to neighbor list
+					if ( numneighbors >= ARRAYSIZE(tmpneighbor) )
+						Error("Stack overflow in neighbors\n");
 					tmpneighbor[m] = vertexface[n][k];
 					numneighbors++;
-					if ( numneighbors > ARRAYSIZE(tmpneighbor) )
-					{
-						Error("Stack overflow in neighbors\n");
-					}
 				}
             }
         }
@@ -467,7 +469,10 @@ void SaveVertexNormals( void )
 				Error( "g_numvertnormalindices == MAX_MAP_VERTNORMALINDICES" );
 			}
 			
-			g_vertnormalindices[g_numvertnormalindices] = (unsigned short)normalList.FindOrAddNormal( vNormal );
+			const int normalID = normalList.FindOrAddNormal( vNormal );
+			if ( normalID >= MAX_MAP_VERTNORMALS || (unsigned int)normalID > (bspnormalindex_t)~(bspnormalindex_t)0 )
+				Error( "Vertex normal index exceeds format capacity" );
+			g_vertnormalindices[g_numvertnormalindices] = (bspnormalindex_t)normalID;
 			g_numvertnormalindices++;
 		}
 	}

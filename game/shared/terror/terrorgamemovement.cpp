@@ -3,6 +3,9 @@
 // Copyright (c) 2006 Turtle Rock Studios, Inc.
 
 #include "cbase.h"
+#ifdef TERROR
+#include "dynamic_water.h"
+#endif
 #include "terrorgamemovement.h"
 #include "cs_gamerules.h"
 #include "in_buttons.h"
@@ -265,7 +268,7 @@ bool CTerrorGameMovement::CanBeStuck( void )
 	if ( m_terrorPlayer->IsHangingFromLedge() )
 		return false;
 
-	if ( m_terrorPlayer->IsPounceVictim() || m_terrorPlayer->IsPouncing() )
+	if ( m_terrorPlayer->IsSIWICaptured() || m_terrorPlayer->IsSIWICapturing() || m_terrorPlayer->IsPounceVictim() || m_terrorPlayer->IsPouncing() )
 		return false;
 
 	if ( m_terrorPlayer->IsJockeyVictim() || m_terrorPlayer->IsJockeyAttacker() )
@@ -342,7 +345,13 @@ void CTerrorGameMovement::CheckParameters( void )
 		mv->m_nButtons &= ~IN_JUMP;
 	}
 
-	if ( m_terrorPlayer->IsBeingRevived() )
+	if ( m_terrorPlayer->IsSIWICaptured() || m_terrorPlayer->IsSIWICapturing() )
+	{
+		mv->m_nButtons &= ~(IN_JUMP|IN_FORWARD|IN_BACK|IN_USE|IN_MOVELEFT|IN_MOVERIGHT|IN_ATTACK|IN_RELOAD);
+		if ( m_terrorPlayer->IsSIWICaptured() ) mv->m_nButtons &= ~IN_ATTACK2;
+		mv->m_flForwardMove = mv->m_flUpMove = mv->m_flSideMove = 0.0f;
+	}
+	else if ( m_terrorPlayer->IsBeingRevived() )
 	{
 		mv->m_nButtons &= ~(IN_JUMP|IN_FORWARD|IN_BACK|IN_USE|IN_MOVELEFT|IN_MOVERIGHT|IN_ATTACK2);
 		mv->m_flForwardMove = 0.0f;
@@ -1494,8 +1503,9 @@ void CTerrorGameMovement::PlayerRoughLandingEffects( float fvol )
 	{
 		// copied from anim events in cs_player
 		const Vector &origin = player->GetAbsOrigin();
-		bool bKneesInWater = ( enginetrace->GetPointContents(origin + Vector( 0, 0, 0 ), CONTENTS_WATER) & CONTENTS_WATER ) ? true : false;
-		bool bFeetInWater = bKneesInWater || ( enginetrace->GetPointContents(origin, CONTENTS_WATER) & CONTENTS_WATER );
+		bool bKneesInWater = DynamicWaterContents( origin + Vector( 0, 0, 18 ), gpGlobals->curtime ) ||
+			( enginetrace->GetPointContents( origin, CONTENTS_WATER ) & CONTENTS_WATER );
+		bool bFeetInWater = bKneesInWater || DynamicWaterContents( origin + Vector( 0, 0, 1 ), gpGlobals->curtime );
 		player->PlayFootstepSound( origin, true, bFeetInWater, bKneesInWater, true );
 	}
 
@@ -1823,7 +1833,7 @@ bool CTerrorGameMovement::LadderMove( void )
 	}
 
 	// pounced players let go of ladders
-	if ( m_terrorPlayer->IsPounceVictim() || m_terrorPlayer->IsPouncing() )
+	if ( m_terrorPlayer->IsSIWICaptured() || m_terrorPlayer->IsSIWICapturing() || m_terrorPlayer->IsPounceVictim() || m_terrorPlayer->IsPouncing() )
 	{
 		return false;
 	}
@@ -2406,7 +2416,9 @@ bool CTerrorGameMovement::CanPlayerSwim( void )
 	if ( m_terrorPlayer )
 	{
 		if ( m_terrorPlayer->IsOnASurvivorTeam() )
-			return ( survivor_can_swim.GetBool() ) && m_terrorPlayer->IsAlive() &&
+			return ( survivor_can_swim.GetBool() ||
+				( mv && DynamicWaterContents( mv->GetAbsOrigin() + Vector( 0, 0, 1 ), gpGlobals->curtime ) ) ) &&
+				m_terrorPlayer->IsAlive() &&
 				!m_terrorPlayer->IsIncapacitated() && !m_terrorPlayer->IsImmobilized() &&
 				!m_terrorPlayer->IsDominatedBySpecialInfected() && !m_terrorPlayer->HasSurvivorFallBody();
 		if ( m_terrorPlayer->GetTeamNumber() == TEAM_ZOMBIE )

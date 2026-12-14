@@ -508,7 +508,14 @@ void MaterialSystem_CreateSortinfo( void )
 	materials->GetSortInfo( materialSortInfoArray );
 
 	int i = 0;
+	#ifdef TERROR
+	// Large material tables can exceed the thread stack reservation.
+	CUtlVector<sortmap_t> sortMap;
+	sortMap.SetCount( nSortIDs );
+	sortmap_t *pMap = sortMap.Base();
+#else
 	sortmap_t *pMap = (sortmap_t *)stackalloc( sizeof(sortmap_t) * nSortIDs );
+#endif
 	for ( i = 0; i < nSortIDs; i++ )
 	{
 		pMap[i].info = materialSortInfoArray[i];
@@ -520,7 +527,13 @@ void MaterialSystem_CreateSortinfo( void )
 
 	qsort( pMap, nSortIDs, sizeof( sortmap_t ), SortMapCompareFunc );
 
+	#ifdef TERROR
+	CUtlVector<int> sortIDRemap;
+	sortIDRemap.SetCount( nSortIDs );
+	int *pSortIDRemap = sortIDRemap.Base();
+#else
 	int *pSortIDRemap = (int *)stackalloc( sizeof(int) * nSortIDs );
+#endif
 	for ( i = 0; i < nSortIDs; i++ )
 	{
 		materialSortInfoArray[i] = pMap[i].info;
@@ -532,6 +545,10 @@ void MaterialSystem_CreateSortinfo( void )
 	{
 		SurfaceHandle_t surfID = SurfaceHandleFromIndex( surfaceIndex );
 		int sortID = MSurf_MaterialSortID( surfID );
+#ifdef TERROR
+		if ( sortID < 0 || sortID >= nSortIDs )
+			Error( "Invalid material sort ID %d (count %d) on surface %d\n", sortID, nSortIDs, surfaceIndex );
+#endif
 #if _DEBUG
 		IMaterial *pMaterial = MSurf_TexInfo( surfID )->material;
 		Assert ( materialSortInfoArray[pSortIDRemap[sortID]].material == pMaterial );
@@ -700,7 +717,11 @@ void BuildMSurfacePrimIndices( worldbrushdata_t *pBrushData, mprimitive_t *prim,
 	for ( int i = 0; i < prim->indexCount; i++ )
 	{
 		unsigned short primIndex = pBrushData->primindices[prim->firstIndex + i];
+#ifdef TERROR
+		builder.Index( primIndex ); // all loaded primitive indices are local
+#else
 		builder.Index( primIndex - prim->firstVert );
+#endif
 		builder.AdvanceIndex();
 	}
 }
@@ -915,7 +936,7 @@ void CMSurfaceSortList::AddSurfaceToTail( msurface2_t *pSurface, int sortGroup, 
 #endif
 
 	materiallist_t *pList = NULL;
-	short prevIndex = -1;
+	int prevIndex = -1;
 	int vertCount = MSurf_VertCount(pSurface);
 	int triangleCount = vertCount - 2;
 	pGroup->vertexCount += vertCount;
@@ -947,7 +968,7 @@ void CMSurfaceSortList::AddSurfaceToTail( msurface2_t *pSurface, int sortGroup, 
 	else
 	{
 		// allocate a new block
-		short nextBlock = m_list.AddToTail();
+		const int nextBlock = m_list.AddToTail();
 		if ( prevIndex >= 0 )
 		{
 			m_list[prevIndex].nextBlock = nextBlock;

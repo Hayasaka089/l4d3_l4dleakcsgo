@@ -1171,6 +1171,8 @@ void CNetworkStringTable::ParseUpdate( bf_read &buf, int entries )
 				{
 					int index = buf.ReadUBitLong( 5 );
 					int bytestocopy = buf.ReadUBitLong( SUBSTRING_BITS );
+					if ( index >= history.Count() || bytestocopy > Q_strlen( history[index].string ) )
+						Host_Error( "Invalid substring history in string table %s\n", GetTableName() );
 					Q_strncpy( entry, history[ index ].string, bytestocopy + 1 );
 					buf.ReadString( substr, sizeof(substr) );
 					Q_strncat( entry, substr, sizeof(entry), COPY_ALL_CHARACTERS );
@@ -1213,6 +1215,9 @@ void CNetworkStringTable::ParseUpdate( bf_read &buf, int entries )
 			pUserData = tempbuf;
 		}
 
+		if ( buf.IsOverflowed() )
+			Host_Error( "Truncated string table update for %s\n", GetTableName() );
+
 		// Check if we are updating an old entry or adding a new one
 		if ( entryIndex < GetNumStrings() )
 		{
@@ -1228,7 +1233,8 @@ void CNetworkStringTable::ParseUpdate( bf_read &buf, int entries )
 		else
 		{
 			// Grow the table (entryindex must be the next empty slot)
-			Assert( (entryIndex == GetNumStrings()) && (pEntry != NULL) );
+			if ( entryIndex != GetNumStrings() || !pEntry )
+				Host_Error( "Non-contiguous string table update in %s (index %d, count %d)\n", GetTableName(), entryIndex, GetNumStrings() );
 				
 			if ( pEntry == NULL )
 			{

@@ -53,6 +53,7 @@
 #include "materialsystem/imaterial.h"
 #include "materialsystem/imesh.h"
 #include "materialsystem/imaterialvar.h"
+#include "materialsystem/itexture.h"
 
 // use the JPEGLIB_USE_STDIO define so that we can read in jpeg's from outside the game directory tree.  For Spray Import.
 #define JPEGLIB_USE_STDIO
@@ -62,6 +63,8 @@
 #include <setjmp.h>
 
 #include "bitmap/tgawriter.h"
+#include "bitmap/tgaloader.h"
+#include "vtf/vtf.h"
 #include "ivtex.h"
 #ifdef WIN32
 #include <io.h>
@@ -137,6 +140,27 @@ bool SelectCustomLogoFile(const char *fullpath, const char *finalpathSubfolder)
 
 	Q_strncpy(tgaPath, fullpath, sizeof(tgaPath));
 
+#ifdef WIN32
+	if ( !stricmp( extension, "tga" ) )
+	{
+		char tempDir[MAX_PATH], tempFile[MAX_PATH];
+		if ( !GetTempPathA( sizeof( tempDir ), tempDir ) ||
+			!GetTempFileNameA( tempDir, "l4d", 0, tempFile ) )
+		{
+			surface()->SetCursor( dc_arrow );
+			return false;
+		}
+		Q_strncpy( tgaPath, tempFile, sizeof( tgaPath ) );
+		if ( !CopyFileA( fullpath, tgaPath, FALSE ) )
+		{
+			DeleteFileA( tempFile );
+			surface()->SetCursor( dc_arrow );
+			return false;
+		}
+		deleteIntermediateTGA = true;
+	}
+#endif
+
 	if (stricmp(extension, "tga"))
 	{
 		// construct a .tga version of this file path.
@@ -171,7 +195,12 @@ bool SelectCustomLogoFile(const char *fullpath, const char *finalpathSubfolder)
 			do {
 				Q_snprintf(tgaPath, sizeof(tgaPath), "%stemp%d.tga", origpath, index);
 				++index;
-			} while (_access(tgaPath, 0) != -1);
+								char vtfTemp[MAX_PATH * 2];
+					Q_strncpy( vtfTemp, tgaPath, sizeof( vtfTemp ) );
+					Q_SetExtension( vtfTemp, ".vtf", sizeof( vtfTemp ) );
+					if ( _access( tgaPath, 0 ) == -1 && _access( vtfTemp, 0 ) == -1 )
+						break;
+				} while ( true );
 		}
 
 		if (!stricmp(extension, "jpg") || !stricmp(extension, "jpeg"))
@@ -265,7 +294,7 @@ bool SelectCustomLogoFile(const char *fullpath, const char *finalpathSubfolder)
 	if (convertTGAToVTF && !failed)
 	{
 		// convert the TGA file to the VTF format.
-		errcode = ConvertTGA(tgaPath); // resize TGA so that it has power-of-two dimensions with a max size of 256x256.
+		errcode = CE_SUCCESS; // Native VTF conversion below performs bounded RGBA resampling.
 		if (errcode != CE_SUCCESS)
 		{
 			failed = true;
@@ -424,6 +453,16 @@ bool SelectCustomLogoFile(const char *fullpath, const char *finalpathSubfolder)
 #endif
 			}
 
+						if ( bSuccess )
+			{
+				const char *name = Q_UnqualifiedFileName( finalPath );
+				char stem[MAX_PATH], textureName[MAX_PATH];
+				Q_StripExtension( name, stem, sizeof( stem ) );
+				Q_snprintf( textureName, sizeof( textureName ), "vgui/logos/%s%s", finalpathSubfolder ? finalpathSubfolder : "", stem );
+				ITexture *pTexture = materials->FindTexture( textureName, TEXTURE_GROUP_DECAL );
+				if ( !IsErrorTexture( pTexture ) )
+					pTexture->Download();
+			}
 			if ( !bSuccess )
 			{
 				vgui::MessageBox *errorDialog = new vgui::MessageBox("#GameUI_Spray_Import_Error_Title", "#GameUI_Spray_Import_Error_Writing_Output");
@@ -435,16 +474,6 @@ bool SelectCustomLogoFile(const char *fullpath, const char *finalpathSubfolder)
 	// delete the intermediate VTF file if one was made.
 	if (deleteIntermediateVTF)
 	{
-		DeleteFile(vtfPath);
-
-		// the TGA->VTF conversion process generates a .txt file if one wasn't already there.
-		// in this case, delete the .txt file.
-		c = vtfPath + strlen(vtfPath);
-		while ((c > vtfPath) && (*(c-1) != '.'))
-		{
-			--c;
-		}
-		Q_strncpy(c, "txt", sizeof(vtfPath)-(c-vtfPath));
 		DeleteFile(vtfPath);
 	}
 
@@ -1248,75 +1277,61 @@ ConversionErrorType PadRGBAImage(const unsigned char *srcBuf, const int srcWidth
 // convert TGA file at the given location to a VTF file of the same root name at the same location.
 ConversionErrorType ConvertTGAToVTF(const char *tgaPath)
 {
-	FILE *infile = fopen(tgaPath, "rb");
-	if (infile == NULL)
-	{
+	// Use the linked Source bitmap/VTF libraries; no 32-bit vtex DLL or
+	// subprocess is necessary. TGA decoding handles origin and channel order.
+	CUtlBuffer input;
+	const unsigned int nFileSize = g_pFullFileSystem->Size( tgaPath );
+	if ( !nFileSize || nFileSize > 128u * 1024u * 1024u ||
+		!g_pFullFileSystem->ReadFile( tgaPath, NULL, input ) )
 		return CE_CANT_OPEN_SOURCE_FILE;
-	}
 
-	// read out the header of the image.
-	TGAHeader header;
-	ReadTGAHeader(infile, header);
+	int width = 0, height = 0;
+	ImageFormat sourceFormat;
+	float gamma = 2.2f;
+	if ( !TGALoader::GetInfo( input, &width, &height, &sourceFormat, &gamma ) ||
+		width <= 0 || height <= 0 || width > 8192 || height > 8192 ||
+		static_cast<uint64>( width ) * height > 16777216u )
+		return CE_ERROR_PARSING_SOURCE;
 
-	// check to make sure that the TGA has the proper dimensions and size.
-	if (!IsPowerOfTwo(header.width) || !IsPowerOfTwo(header.height))
+	input.SeekGet( CUtlBuffer::SEEK_HEAD, 0 );
+	CUtlVector<unsigned char> source;
+	source.SetCount( width * height * 4 );
+	if ( !TGALoader::Load( source.Base(), input, width, height, IMAGE_FORMAT_RGBA8888, 2.2f, false ) )
+		return CE_ERROR_PARSING_SOURCE;
+
+	int texWidth = 1, texHeight = 1;
+	while ( texWidth < width && texWidth < 256 ) texWidth *= 2;
+	while ( texHeight < height && texHeight < 256 ) texHeight *= 2;
+	const float scale = MIN( static_cast<float>( texWidth ) / width, static_cast<float>( texHeight ) / height );
+	const int fitWidth = clamp( static_cast<int>( width * scale + 0.5f ), 1, texWidth );
+	const int fitHeight = clamp( static_cast<int>( height * scale + 0.5f ), 1, texHeight );
+	CUtlVector<unsigned char> resized;
+	resized.SetCount( fitWidth * fitHeight * 4 );
+	if ( StretchRGBAImage( source.Base(), width, height, resized.Base(), fitWidth, fitHeight ) != CE_SUCCESS )
+		return CE_ERROR_PARSING_SOURCE;
+
+	IVTFTexture *texture = CreateVTFTexture();
+	if ( !texture )
+		return CE_MEMORY_ERROR;
+	if ( !texture->Init( texWidth, texHeight, 1, IMAGE_FORMAT_RGBA8888, TEXTUREFLAGS_CLAMPS | TEXTUREFLAGS_CLAMPT | TEXTUREFLAGS_TRILINEAR, 1 ) )
 	{
-		fclose(infile);
-		return CE_SOURCE_FILE_FORMAT_NOT_SUPPORTED;
+		DestroyVTFTexture( texture );
+		return CE_MEMORY_ERROR;
 	}
+	PadRGBAImage( resized.Base(), fitWidth, fitHeight, texture->ImageData( 0, 0, 0 ), texWidth, texHeight );
+	texture->GenerateMipmaps();
+	texture->ComputeAlphaFlags();
+	texture->ComputeReflectivity();
+	CUtlBuffer output;
+	const bool bSerialized = texture->Serialize( output );
+	DestroyVTFTexture( texture );
+	if ( !bSerialized || output.TellPut() <= 0 || output.TellPut() > MAX_CUSTOM_FILE_SIZE )
+		return CE_ERROR_WRITING_OUTPUT_FILE;
 
-	// check to make sure that the TGA isn't too big.
-	if ((header.width > 256) || (header.height > 256))
-	{
-		fclose(infile);
-		return CE_SOURCE_FILE_FORMAT_NOT_SUPPORTED;
-	}
-
-	int imageMemoryFootprint = header.width * header.height * header.bits / 8;
-
-	CUtlBuffer inbuf(0, imageMemoryFootprint);
-
-	// read in the image
-	int nBytesRead = fread(inbuf.Base(), imageMemoryFootprint, 1, infile);
-
-	fclose(infile);
-	inbuf.SeekPut( CUtlBuffer::SEEK_HEAD, nBytesRead );
-
-	// load vtex_dll.dll and get the interface to it.
-	CSysModule *vtexmod = Sys_LoadModule("vtex_dll");
-	if (vtexmod == NULL)
-	{
-		return CE_ERROR_LOADING_DLL;
-	}
-
-	CreateInterfaceFn factory = Sys_GetFactory(vtexmod);
-	if (factory == NULL)
-	{
-		Sys_UnloadModule(vtexmod);
-		return CE_ERROR_LOADING_DLL;
-	}
-
-	IVTex *vtex = (IVTex *)factory(IVTEX_VERSION_STRING, NULL);
-	if (vtex == NULL)
-	{
-		Sys_UnloadModule(vtexmod);
-		return CE_ERROR_LOADING_DLL;
-	}
-
-	char *vtfParams[4];
-
-	// the 0th entry is skipped cause normally thats the program name.
-	vtfParams[0] = "";
-	vtfParams[1] = "-quiet";
-	vtfParams[2] = "-dontusegamedir";
-	vtfParams[3] = (char *)tgaPath;
-
-	// call vtex to do the conversion.
-	vtex->VTex(4, vtfParams);
-
-	Sys_UnloadModule(vtexmod);
-
-	return CE_SUCCESS;
+	char path[MAX_PATH * 2];
+	Q_strncpy( path, tgaPath, sizeof( path ) );
+	Q_SetExtension( path, ".vtf", sizeof( path ) );
+	return g_pFullFileSystem->WriteFile( path, NULL, output ) ? CE_SUCCESS : CE_ERROR_WRITING_OUTPUT_FILE;
 }
 
 // write a VMT file for the spray VTF file at the given path.
@@ -1337,19 +1352,9 @@ ConversionErrorType WriteSprayVMT(const char *vtfPath, const char *finalpathSubf
 	}
 	Q_strncpy(c, "vmt", sizeof(vmtPath) - (c - vmtPath));
 
-	// get the root filename for the vtf file
+	// Strip only the last extension, preserving names such as my.spray.vtf.
 	char filename[MAX_PATH];
-	while ((c > vmtPath) && (*(c-1) != '/') && (*(c-1) != '\\'))
-	{
-		--c;
-	}
-
-	int i = 0;
-	while ((*c != 0) && (*c != '.'))
-	{
-		filename[i++] = *(c++);
-	}
-	filename[i] = 0;
+	Q_StripExtension( Q_UnqualifiedFileName( vtfPath ), filename, sizeof( filename ) );
 
 	// create the vmt file.
 	FILE *vmtFile = fopen(vmtPath, "w");
@@ -1364,7 +1369,7 @@ ConversionErrorType WriteSprayVMT(const char *vtfPath, const char *finalpathSubf
 	}
 
 	// write the contents of the file.
-	fprintf(vmtFile, "LightmappedGeneric\n{\n\t\"$basetexture\"	\"vgui\\logos\\%s%s\"\n\t\"$translucent\" \"1\"\n\t\"$decal\" \"1\"\n\t\"$decalscale\" \"0.250\"\n}\n", finalpathSubfolder, filename);
+	fprintf(vmtFile, "LightmappedGeneric\n{\n\t\"$basetexture\"	\"vgui/logos/%s%s\"\n\t\"$translucent\" \"1\"\n\t\"$decal\" \"1\"\n\t\"$decalscale\" \"0.250\"\n}\n", finalpathSubfolder, filename);
 
 	fclose(vmtFile);
 
@@ -2478,47 +2483,37 @@ void COptionsSubMultiplayer::InitAdvCrosshairStyleList(CLabeledCommandComboBox *
 //-----------------------------------------------------------------------------
 void RemapLogo( char *pchLogoname, vgui::ImagePanel *pLogoImage, const char *finalpathSubfolder = NULL )
 {
-	if ( !pLogoImage )
-	{
+	if ( !pLogoImage || !pchLogoname || !pchLogoname[0] )
 		return;
-	}
 
-	if ( finalpathSubfolder == NULL )
+	// Keep the world decal and its UI material separate; a default and a
+	// custom spray can legitimately share the same filename.
+	const char *pSubfolder = finalpathSubfolder ? finalpathSubfolder : "";
+	const char *pPreviewFolder = pSubfolder[0] ? "custom/" : "default/";
+	char directory[MAX_PATH], preview[MAX_PATH], fullLogoName[MAX_PATH], texture[MAX_PATH];
+	Q_snprintf( directory, sizeof( directory ), "materials/vgui/logos/ui/%s", pPreviewFolder );
+	Q_snprintf( preview, sizeof( preview ), "logos/ui/%s%s", pPreviewFolder, pchLogoname );
+	Q_snprintf( fullLogoName, sizeof( fullLogoName ), "materials/vgui/%s.vmt", preview );
+	Q_snprintf( texture, sizeof( texture ), "vgui/logos/%s%s", pSubfolder, pchLogoname );
+	Q_FixSlashes( texture, '/' );
+	g_pFullFileSystem->CreateDirHierarchy( directory, "DEFAULT_WRITE_PATH" );
+
+	if ( !g_pFullFileSystem->FileExists( fullLogoName, "GAME" ) )
 	{
-		// If no sub folder was given use a blank string
-		finalpathSubfolder = "";
-	}
-
-	char fullLogoName[512];
-
-	// make sure there is a version with the proper shader
-	g_pFullFileSystem->CreateDirHierarchy( "materials/VGUI/logos/UI", "DEFAULT_WRITE_PATH" );
-	Q_snprintf( fullLogoName, sizeof( fullLogoName ), "materials/VGUI/logos/UI/%s.vmt", pchLogoname );
-	if ( !g_pFullFileSystem->FileExists( fullLogoName ) )
-	{
-		FileHandle_t fp = g_pFullFileSystem->Open( fullLogoName, "wb" );
+		FileHandle_t fp = g_pFullFileSystem->Open( fullLogoName, "wb", "DEFAULT_WRITE_PATH" );
 		if ( !fp )
 			return;
-
 		char data[1024];
-		Q_snprintf( data, sizeof( data ), "\"UnlitGeneric\"\n\
-											{\n\
-												// Original shader: BaseTimesVertexColorAlphaBlendNoOverbright\n\
-												\"$translucent\" 1\n\
-												\"$basetexture\" \"VGUI\\logos\\%s%s\"\n\
-												\"$vertexcolor\" 1\n\
-												\"$vertexalpha\" 1\n\
-												\"$no_fullbright\" 1\n\
-												\"$ignorez\" 1\n\
-											}\n\
-											", finalpathSubfolder, pchLogoname );
-
-		g_pFullFileSystem->Write( data, strlen( data ), fp );
+		Q_snprintf( data, sizeof( data ),
+			"UnlitGeneric\n{\n\t\"$basetexture\" \"%s\"\n\t\"$translucent\" \"1\"\n"
+			"\t\"$vertexcolor\" \"1\"\n\t\"$vertexalpha\" \"1\"\n\t\"$ignorez\" \"1\"\n}\n", texture );
+		g_pFullFileSystem->Write( data, Q_strlen( data ), fp );
 		g_pFullFileSystem->Close( fp );
 	}
 
-	Q_snprintf( fullLogoName, sizeof( fullLogoName ), "logos/UI/%s", pchLogoname );
-	pLogoImage->SetImage( fullLogoName );
+	pLogoImage->SetShouldScaleImage( true );
+	pLogoImage->SetImage( preview );
+	pLogoImage->InvalidateLayout( true, true );
 }
 
 //-----------------------------------------------------------------------------

@@ -173,11 +173,20 @@ float4 main(PS_INPUT i) : COLOR
     if (end <= start)
         return 0.0f;
 
-    // Shallow rays need smaller steps to avoid stippling after the cloud buffer is upscaled.
+    // Match the sample count to the actual optical path. A vertical ray
+    // crosses one layer thickness, not the entire distant horizon.
+    // Keep the old maximum for grazing rays; never increase their workload.
     float samples = lerp(24.0f, 68.0f, saturate(QualityAndTime.x / 3.0f));
-    int steps = (int)max(samples, min(samples * 1.8f, (end - start) / 110.0f));
-    float distanceStep = (end - start) / steps;
-    const float sampleOffset = 0.5f;
+    float rayLength = end - start;
+    float legacySteps = max(samples, min(samples * 1.8f, rayLength / 110.0f));
+    float targetSpacing = max(18.0f, min(110.0f, SizeDetailThicknessHeight.z / (samples * 0.60f)));
+    float minimumSteps = max(8.0f, ceil(samples * 0.32f));
+    int steps = (int)min(legacySteps, max(minimumSteps, ceil(rayLength / targetSpacing)));
+    float distanceStep = rayLength / steps;
+    // Stable per-ray stratification breaks concentric depth-sampling bands.
+    // Use the existing temporal phase only when the caller supplies it.
+    float jitter = frac(52.9829189f * frac(dot(floor(i.uv * 1024.0f), float2(0.06711056f, 0.00583715f))));
+    float sampleOffset = clamp(0.25f + 0.5f * jitter + TanHalfFov.z, 0.05f, 0.95f);
     float2 direction;
     sincos(radians(WindAndShading.y), direction.y, direction.x);
     float3 wind = float3(direction * WindAndShading.x, WindAndShading.z * 0.0001f) * QualityAndTime.y;
@@ -197,12 +206,20 @@ float4 main(PS_INPUT i) : COLOR
         float distanceAlongRay = start + (n + sampleOffset) * distanceStep;
         float3 position = ViewOrigin.xyz + ray * distanceAlongRay;
         float footprint = CloudFootprint(position, wind);
+        // Empty weather cells do not need the 3D shape/erosion or lighting work.
+        [branch]
+        if (footprint <= 0.001f)
+            continue;
         float density = CloudDensity(position, wind, footprint, true);
+        [branch]
         if (density > 0.00001f)
         {
             // Approximate the light path from local extinction and one sunward probe.
             // Only the view march needs full weather and erosion samples.
-            float sunwardDensity = CloudDensity(position + sun * lightStep * 1.6f, wind, footprint, false);
+            float sunwardDensity = 0.0f;
+            [branch]
+            if (sunlightHeight * SunColor.a > 0.0001f)
+                sunwardDensity = CloudDensity(position + sun * lightStep * 1.6f, wind, footprint, false);
             float opticalDepth = (density * 0.55f + sunwardDensity * 2.05f) * lightStep;
             // A broad secondary lobe approximates light that scatters multiple times.
             float sunlight = 0.55f * exp(-opticalDepth) + 0.45f * exp(-opticalDepth * 0.17f);
@@ -213,8 +230,8 @@ float4 main(PS_INPUT i) : COLOR
             float3 groundTint = float3(0.86f, 0.90f, 0.97f);
             float3 ambient = AmbientColor.rgb * lerp(groundTint, float3(1,1,1), height) * ambientVisibility;
             // The narrow forward lobe is strongest on thin, sunlit edges.
-            float silverLining = forward * exp(-opticalDepth * 1.45f) * 0.85f;
-            float directEnergy = sunlight * lerp(1.30f, 1.92f, sunAngle) + silverLining;
+            float silverLining = forward * exp(-opticalDepth * 1.45f) * 0.32f;
+            float directEnergy = sunlight * lerp(0.92f, 1.30f, sunAngle) + silverLining;
             float3 direct = SunColor.rgb * SunColor.a * directEnergy * sunlightHeight;
             float3 light = (ambient + direct) * EdgeBrightnessPrecipType.y * WindAndShading.w;
             // Aerial perspective attenuates cloud contrast toward the horizon.

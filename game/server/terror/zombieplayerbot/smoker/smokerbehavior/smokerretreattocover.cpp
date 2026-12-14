@@ -50,7 +50,7 @@ ActionResult< Smoker > SmokerRetreatToCover::Update( Smoker *me, float interval 
 	// flee!
 	m_escapePath.Update( me );
 
-	if ( !TheDirector->GetTacticalServices()->IsVisibleToTeam( me, TEAM_SURVIVOR, VMT_DISREGARD_FOV ) )
+	if ( !TheDirector->GetTacticalServices()->IsVisibleToInfectedTargets( me, VMT_DISREGARD_FOV ) )
 	{
 		Done( "Reached opportunistic cover" );
 	}

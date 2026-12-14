@@ -1,0 +1,4 @@
+Patch
+{
+    "include" "materials/particle/warp_ripple3_noz.vmt"
+}

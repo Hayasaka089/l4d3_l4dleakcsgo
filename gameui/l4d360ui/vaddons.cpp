@@ -330,12 +330,14 @@ static bool ResolveListedAddon( const char *modPath, const char *key, char *path
     return ResolveAddonPath( g_pFullFileSystem, modPath, normalized, path, size );
 }
 // Read exactly one archive without mounting it in the global search path.
-static bool ReadAddonVPKMember( const char *archive, const char *member, CUtlVector<char> &data, int maxBytes )
+static bool ReadAddonVPKMember( const char *archive, const char *member, CUtlVector<char> &data, int maxBytes, bool *missing = NULL )
 {
     data.RemoveAll();
     char resolved[MAX_PATH];
     CPackedStore *pack = new CPackedStore( archive, resolved, g_pFullFileSystem );
     CPackedStoreFileHandle file = pack->OpenFile( member );
+    if ( missing )
+        *missing = !pack->IsEmpty() && !file;
     bool ok = false;
     if ( file && file.m_nFileSize > 0 && file.m_nFileSize <= maxBytes )
     {
@@ -755,7 +757,7 @@ void Addons::Activate()
 			}
 			else
 			{
-				// Do not list packages without valid addoninfo metadata.
+				// Unreadable packages or invalid manifests cannot be listed.
 				continue;
             }
 
@@ -1208,9 +1210,15 @@ bool Addons::LoadAddonInfoFile( KeyValues *pAddonInfo, const char *pcAddonDir, b
 	V_ComposeFileName( addonPath, ADDONINFO_FILENAME, addoninfoFilename, sizeof( addoninfoFilename ) );
 
 	CUtlVector<char> data;
+	bool missingManifest = false;
 	const bool read = bIsVPK ?
-		ReadAddonVPKMember( addonPath, ADDONINFO_FILENAME, data, 1024 * 1024 ) :
+		ReadAddonVPKMember( addonPath, ADDONINFO_FILENAME, data, 1024 * 1024, &missingManifest ) :
 		ReadAddonInfoLoose( addoninfoFilename, data );
+	if ( missingManifest )
+	{
+		pAddonInfo->SetString( "addontitle", V_UnqualifiedFileName( pcAddonDir ) );
+		return true;
+	}
 	return read && L4D2_ParseAddonInfo( pAddonInfo, addoninfoFilename, data );
 }
 
@@ -1388,7 +1396,7 @@ void Addons::OnThink()
 			PopulateAddonListPanel( false );
 	}
 
-	if ( GetLegacyData::IsInstalled() && m_pInstallingSupportPanel && !m_pInstallingSupportPanel->IsVisible() )
+	if ( GetLegacyData::IsInstalling() && m_pInstallingSupportPanel && !m_pInstallingSupportPanel->IsVisible() )
 	{
 		if ( m_pSupportRequiredPanel )
 		{
@@ -1516,13 +1524,15 @@ bool Addons::StartAsyncWorkshopPreviewImageLoad( PublishedFileId_t unWorkshopID 
 	if ( workshop && workshop->WorkshopManager() && unWorkshopID != 0 )
 	{
 		const PublishedFileInfo_t *pFileInfo = workshop->GetPublishedFileInfoByID( unWorkshopID );
-		Assert( pFileInfo );
-		if ( pFileInfo  )
+		if ( pFileInfo )
 		{
 			UGCFileRequestStatus_t status = workshop->WorkshopManager()->GetUGCFileRequestStatus( pFileInfo->m_hPreviewFile );
 			if ( status == UGCFILEREQUEST_ERROR )
 			{
-				return false;
+				m_PendingPreviewImageID = 0;
+				ClearPreviewImage();
+				m_flTransitionStartTime = Plat_FloatTime();
+				return true;
 			}
 			else if ( status != UGCFILEREQUEST_FINISHED )
 			{
@@ -1538,14 +1548,21 @@ bool Addons::StartAsyncWorkshopPreviewImageLoad( PublishedFileId_t unWorkshopID 
 				// The file is downloaded, so do a normal async load from disk
 				char szPreviewImageFilename[MAX_PATH];
 				workshop->WorkshopManager()->GetUGCFullPath( pFileInfo->m_hPreviewFile, szPreviewImageFilename, sizeof(szPreviewImageFilename) );
-				StartAsyncPreviewImageLoad( szPreviewImageFilename );
+				if ( !StartAsyncPreviewImageLoad( szPreviewImageFilename ) )
+				{
+					m_PendingPreviewImageID = unWorkshopID;
+					return false;
+				}
 				m_PendingPreviewImageID = 0;
+				return true;
 			}
 		}
 	}
 
-	// Done
-	
+	// No Workshop metadata/service: show the existing missing-image art.
+	m_PendingPreviewImageID = 0;
+	ClearPreviewImage();
+	m_flTransitionStartTime = Plat_FloatTime();
 	return true;
 }
 
@@ -1654,7 +1671,10 @@ void Addons::LoadPreviewImageFromDisk( const char *lpszPreviewImageFilename )
 {
 	// Read archive previews directly; missing optional JPEG is not an error.
     if ( !lpszPreviewImageFilename || !lpszPreviewImageFilename[0] )
+    {
+        m_flTransitionStartTime = Plat_FloatTime();
         return;
+    }
     char archive[MAX_PATH];
     V_strncpy( archive, lpszPreviewImageFilename, sizeof( archive ) );
     V_FixSlashes( archive, '/' );
@@ -1672,6 +1692,8 @@ void Addons::LoadPreviewImageFromDisk( const char *lpszPreviewImageFilename )
                 localRequest.pData = data.Base();
                 PreviewImageLoaded( localRequest, data.Count() - 1, FSASYNC_OK );
             }
+            else
+                m_flTransitionStartTime = Plat_FloatTime();
             return;
         }
     }
@@ -1697,7 +1719,7 @@ void Addons::LoadPreviewImageFromDisk( const char *lpszPreviewImageFilename )
 // On completion of a file load, read the JPEG and setup our dynamic texture ID
 void Addons::PreviewImageLoaded( const FileAsyncRequest_t &asyncRequest, int nNumReadBytes, FSAsyncStatus_t err )
 {
-	if ( err == FSASYNC_OK )
+	if ( err == FSASYNC_OK && asyncRequest.pData && nNumReadBytes > 0 && nNumReadBytes <= 8 * 1024 * 1024 )
 	{
 		int nWidth = 0, nHeight = 0;
 		CUtlBuffer srcBuf;
@@ -1729,7 +1751,8 @@ void Addons::PreviewImageLoaded( const FileAsyncRequest_t &asyncRequest, int nNu
 	}
 	else
 	{
-		Assert( 0 );
+		ClearPreviewImage();
+		m_flTransitionStartTime = Plat_FloatTime();
 	}
 }
 
@@ -1934,19 +1957,22 @@ public:
 
 	static boolean imp_fill_input_buffer(j_decompress_ptr cinfo)
 	{
-		Assert( false ); // They should never need to call these functions since we give them all the data up front.
-		return 0;
+		// The in-memory input is exhausted; report a suspended/truncated JPEG.
+		return FALSE;
 	}
 
 	static void imp_skip_input_data(j_decompress_ptr cinfo, long num_bytes)
 	{
-		Assert( false ); // They should never need to call these functions since we give them all the data up front.
+		if ( num_bytes <= 0 )
+			return;
+		const size_t skip = MIN( static_cast<size_t>( num_bytes ), cinfo->src->bytes_in_buffer );
+		cinfo->src->next_input_byte += skip;
+		cinfo->src->bytes_in_buffer -= skip;
 	}
 
 	static boolean imp_resync_to_restart(j_decompress_ptr cinfo, int desired)
 	{
-		Assert( false ); // They should never need to call these functions since we give them all the data up front.
-		return false;
+		return jpeg_resync_to_restart( cinfo, desired );
 	}
 
 	static void imp_term_source(j_decompress_ptr cinfo)
@@ -1960,6 +1986,10 @@ public:
 Addons::ConversionErrorType ImgUtl_ReadJPEGAsRGBA( CUtlBuffer &srcBuf, CUtlBuffer &dstBuf, int &width, int &height )
 {
 #if !defined( _X360 )
+	width = height = 0;
+	if ( !srcBuf.Base() || srcBuf.Size() <= 0 || srcBuf.Size() > 8 * 1024 * 1024 )
+		return Addons::CE_ERROR_PARSING_SOURCE;
+
 	// Point directly to our CUtlBuffer data
 	CJpegSourceMgr jpgMgr;
 	jpgMgr.bytes_in_buffer = srcBuf.Size();
@@ -1989,10 +2019,19 @@ Addons::ConversionErrorType ImgUtl_ReadJPEGAsRGBA( CUtlBuffer &srcBuf, CUtlBuffe
 	// read in the jpeg header and make sure that's all good.
 	if (jpeg_read_header(&jpegInfo, TRUE) != JPEG_HEADER_OK)
 	{
-		//fclose( infile );
-		//g_pFullFileSystem->Close( fileHandle );
+		jpeg_destroy_decompress( &jpegInfo );
 		return Addons::CE_ERROR_PARSING_SOURCE;
 	}
+
+	// Bound the decoded allocation before libjpeg starts decompressing.
+	if ( !jpegInfo.image_width || !jpegInfo.image_height ||
+		jpegInfo.image_width > 4096 || jpegInfo.image_height > 4096 ||
+		static_cast<uint64>( jpegInfo.image_width ) * jpegInfo.image_height > 8388608u )
+	{
+		jpeg_destroy_decompress( &jpegInfo );
+		return Addons::CE_SOURCE_FILE_SIZE_NOT_SUPPORTED;
+	}
+	jpegInfo.out_color_space = JCS_RGB;
 
 	// start the decompress with the jpeg engine.
 	if ( !jpeg_start_decompress(&jpegInfo) )
@@ -2036,6 +2075,7 @@ Addons::ConversionErrorType ImgUtl_ReadJPEGAsRGBA( CUtlBuffer &srcBuf, CUtlBuffe
 		if ( !jpeg_read_scanlines(&jpegInfo, row_pointer, 1) )
 		{
 			working = false;
+			break;
 		}
 
 		// Expand the row RGB -> RGBA

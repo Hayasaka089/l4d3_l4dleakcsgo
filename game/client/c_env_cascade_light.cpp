@@ -1690,6 +1690,23 @@ void CCascadeLightManager::ComputeShadowDepthTextures( const CViewSetup &viewSet
 		const Vector4D sun = C_CascadeLight::Get()->GetEnvironmentSun();
 		m_curState.m_CSMParallelSplit.GetLightState().m_SunLightShaderParams.m_vEnvironmentSun = sun;
 		m_curViewModelState.m_CSMParallelSplit.GetLightState().m_SunLightShaderParams.m_vEnvironmentSun = sun;
+		extern const Vector4D &GetTerrorCloudShadowProjection();
+		const Vector4D &cloud = GetTerrorCloudShadowProjection();
+		CascadedShadowMappingState_t *states[] = {
+			&m_curState.m_CSMParallelSplit.GetLightState().m_SunLightShaderParams,
+			&m_curViewModelState.m_CSMParallelSplit.GetLightState().m_SunLightShaderParams
+		};
+		for ( int i = 0; i < ARRAYSIZE( states ); ++i )
+		{
+			// Use spare constant components without changing the cross-DLL CSM layout.
+			if ( cloud.w > 0.0f )
+			{
+				states[i]->m_flPadding1 = cloud.z;
+				states[i]->m_TexParams3.m_flUnused0 = cloud.x;
+				states[i]->m_TexParams3.m_flUnused1 = cloud.y;
+				states[i]->m_vCamPosition.w = -cloud.w;
+			}
+		}
 #endif
 		if ( cl_csm_capture_state.GetInt() )
 		{

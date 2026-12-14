@@ -432,8 +432,9 @@ void L4D360HybridButton::PaintButtonEx()
 	int textWide, textTall;
 	surface()->GetTextSize( m_hTextFont, szUnicode, textWide, textTall );
 
-	textWide = clamp( textWide, 0, wide - m_textInsetX * 2 );
-	textTall = clamp( textTall, 0, tall - m_textInsetX * 2 );
+	const int measuredWidth = textWide;
+	textWide = clamp( textWide, 0, MAX( 0, wide - m_textInsetX * 2 ) );
+	textTall = clamp( textTall, 0, MAX( 0, tall - m_textInsetY * 2 ) );
 
 	int textInsetX = m_textInsetX;
 	if ( m_nStyle == BUTTON_DIALOG )
@@ -507,7 +508,20 @@ void L4D360HybridButton::PaintButtonEx()
 	// draw the text
 	if ( bDrawText )
 	{
-		int availableWidth = GetWide() - x - textInsetX;
+		int availableWidth = MIN( GetWide(), wide ) - x - textInsetX;
+		if ( m_nStyle == BUTTON_DROPDOWN && curState != Open && m_DropDownSelection.String()[0] )
+		{
+			wchar_t value[512];
+			const wchar_t *selection = g_pVGuiLocalize->Find( m_DropDownSelection.String() );
+			if ( !selection )
+			{
+				g_pVGuiLocalize->ConvertANSIToUnicode( m_DropDownSelection.String(), value, sizeof(value) );
+				selection = value;
+			}
+			int sw, sh;
+			surface()->GetTextSize( m_hSelectionFont, selection, sw, sh );
+			availableWidth -= sw + textInsetX + 6;
+		}
 
 		if ( m_bShowDropDownIndicator )
 		{
@@ -559,7 +573,7 @@ void L4D360HybridButton::PaintButtonEx()
 		vgui::surface()->DrawSetTextPos( x + textInsetX, y + m_textInsetY  );
 		vgui::surface()->DrawSetTextColor( col );
 
-		if ( textWide > availableWidth )
+		if ( measuredWidth > availableWidth )
 		{
 			// length of 3 dots
 			int ellipsesLen = 3 * vgui::surface()->GetCharacterWidth( m_hTextFont, L'.' );
@@ -570,6 +584,7 @@ void L4D360HybridButton::PaintButtonEx()
 			int charX = x + textInsetX;
 			for ( int i=0; i < len; i++ )
 			{
+				if ( charX + vgui::surface()->GetCharacterWidth( m_hTextFont, szUnicode[i] ) > x + textInsetX + availableWidth ) break;
 				vgui::surface()->DrawUnicodeChar( szUnicode[i] );
 				iLabelCharsDrawn++;
 
@@ -578,7 +593,7 @@ void L4D360HybridButton::PaintButtonEx()
 					break;
 			}
 			
-			vgui::surface()->DrawPrintText( L"...", 3 );
+			if ( availableWidth >= 0 ) vgui::surface()->DrawPrintText( L"...", 3 );
 		}
 		else
 		{
@@ -588,7 +603,7 @@ void L4D360HybridButton::PaintButtonEx()
 	else if ( GetCurrentState() == Disabled || GetCurrentState() == FocusDisabled )
 	{
 		Color textcol = col;
-		textcol[ 3 ] = 64;
+		textcol[ 3 ] = 175;
 
 		vgui::surface()->DrawSetTextFont( m_hTextFont );
 		vgui::surface()->DrawSetTextPos( x + textInsetX, y + m_textInsetY  );
@@ -662,7 +677,7 @@ void L4D360HybridButton::PaintButtonEx()
 		xx -= 8;
 #endif
 		// vertical center within
-		int yy = ( tall - textTall )/2;
+		int yy = y + ( tall - textTall )/2;
 
 		// draw the drop down selection text
 		vgui::surface()->DrawSetTextFont( m_hSelectionFont );
@@ -800,6 +815,9 @@ void L4D360HybridButton::ApplySettings( KeyValues * inResourceData )
 		m_hTextBlurFont = scheme->GetFont( "DefaultBoldBlur", true );
 	}
 	
+	if ( !m_hTextFont ) m_hTextFont = scheme->GetFont( "Default", true );
+	if ( !m_hHintTextFont ) m_hHintTextFont = m_hTextFont;
+	if ( !m_hSelectionFont ) m_hSelectionFont = m_hTextFont;
 	m_nTextFontHeight = vgui::surface()->GetFontTall( m_hTextFont );
 	m_nHintTextFontHeight = vgui::surface()->GetFontTall( m_hHintTextFont );
 
@@ -936,6 +954,11 @@ void L4D360HybridButton::ApplySchemeSettings( vgui::IScheme *pScheme )
 
 void L4D360HybridButton::OnKeyCodePressed( vgui::KeyCode code )
 {
+	if ( IsPC() && !IsJoystickCode( code ) )
+	{
+		BaseClass::OnKeyCodePressed( code );
+		return;
+	}
 	int iJoystick = GetJoystickForCode( code );
 
 	if ( m_bOnlyActiveUser )

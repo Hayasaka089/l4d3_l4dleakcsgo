@@ -13,6 +13,7 @@
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
+
 extern ConVar z_charge_max_speed;
 extern ConVar z_charge_duration;
 // Hayasaka890
@@ -33,7 +34,7 @@ ActionResult< Charger > ChargerChargeAtVictim::OnStart( Charger *me, Action< Cha
 	}
 
 	// reaction time can be super-human, because PZ's can see through walls and anticipate
-	switch ( GetDifficulty() )
+	switch ( GetSelectedDifficulty() )
 	{
 	case DIFFICULTY_EASY:
 		m_chargeTimer.Start( RandomFloat( 0.2f, 0.66f ) );
@@ -46,6 +47,9 @@ ActionResult< Charger > ChargerChargeAtVictim::OnStart( Charger *me, Action< Cha
 	case DIFFICULTY_HARD:
 	case DIFFICULTY_IMPOSSIBLE:
 		m_chargeTimer.Start( 0.1f );
+		break;
+	case DIFFICULTY_APOCALYPSE:
+		m_chargeTimer.Start( 0.03f );
 		break;
 	}
 

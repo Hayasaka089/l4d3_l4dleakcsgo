@@ -539,6 +539,8 @@ void CPlayerItem::OnPlayerActivity( KeyValues *pEvent )
 char const * CPlayerItem::GetVoiceStatus() const
 {
 	KeyValues *pInfo = GetPlayerInfo();
+	if ( !pInfo )
+		return "#GameUI_Icons_VOICE_OFF";
 
 	char const *szVoice = pInfo->GetString( "voice", "" );
 	XUID xuid = pInfo->GetUint64( "xuid", 0ull );
@@ -1751,9 +1753,11 @@ void GameLobby::LeaveLobby()
 
 void GameLobby::InitializePlayersList()
 {
-	KeyValues *pMembers = m_pSettings->FindKey( "Members" );
+	KeyValues *pMembers = m_pSettings ? m_pSettings->FindKey( "Members" ) : NULL;
+	if ( !pMembers )
+		return;
 
-	int numSlots = pMembers->GetInt( "numSlots"	);
+	int numSlots = pMembers->GetInt( "numSlots" );
 	DevMsg( "Lobby: Session slots: %d\n", numSlots );
 	m_pPlayersList->RemoveAllPanelItems();
 	for ( int k = 0; k < numSlots; ++ k )
@@ -1793,6 +1797,10 @@ void GameLobby::InitializeFromSettings()
 	if ( vgui::ImagePanel *pWorkingAnim = dynamic_cast< vgui::ImagePanel * >( FindChildByName( "WorkingAnim" ) ) )
 		pWorkingAnim->SetVisible( false );
 
+	// A capacity change must resize the actual player rows, not just the summary.
+	if ( m_pPlayersList->GetPanelItemCount() != m_pSettings->GetInt( "Members/numSlots" ) )
+		InitializePlayersList();
+
 	// Force all settings to be applied
 	ApplyUpdatedSettings( m_pSettings );
 
@@ -1814,7 +1822,7 @@ void GameLobby::InitializeFromSettings()
 	char const *szCharacterSelectorNames[] = { "DrpCharacter", "DrpVersusCharacter", "DrpCharacterUnavailable" };
 	int iActiveCharacterSelector = 0;
 	const bool bSvS = !Q_stricmp( m_pSettings->GetString( "Game/mode", "coop" ), "survivorsvssurvivors" );
-	if ( m_pSettings->GetInt( "Members/numSlots" ) > 4 && !bSvS )
+	if ( TerrorModeAllowsInfected( m_pSettings->GetString( "Game/mode", "coop" ) ) && !bSvS )
 	{
 		iActiveCharacterSelector = 1;
 	}
@@ -1923,7 +1931,7 @@ void GameLobby::UpdateAvatars( void )
 	char const *szCharacterSelectorNames[] = { "DrpCharacter", "DrpVersusCharacter" };
 	int iActiveCharacterSelector = 0;
 	const bool bSvS = !Q_stricmp( m_pSettings->GetString( "Game/mode", "coop" ), "survivorsvssurvivors" );
-	if ( m_pSettings->GetInt( "Members/numSlots" ) > 4 && !bSvS )
+	if ( TerrorModeAllowsInfected( m_pSettings->GetString( "Game/mode", "coop" ) ) && !bSvS )
 	{
 		iActiveCharacterSelector = 1;
 	}
@@ -1973,7 +1981,7 @@ void GameLobby::UpdateAvatars( void )
 		{
 			const char *pszName = pButton->GetName();
 
-			int iFullCount = bSvS ? 2 : ( ( !Q_strcmp( pszName, "BtnInfected" ) ) ? 4 : 1 );
+			int iFullCount = bSvS ? 2 : ( ( !Q_strcmp( pszName, "BtnInfected" ) ) ? GetTerrorConfiguredSurvivorLimit( m_pSettings ) : ( TerrorModeSupportsExtraSurvivors( m_pSettings->GetString( "Game/mode", "coop" ) ) && GetTerrorConfiguredSurvivorLimit( m_pSettings ) > 4 ? 2 : 1 ) );
 
 			bool bEnabled = true;
 
@@ -2049,7 +2057,7 @@ void GameLobby::UpdateStartButton()
 	
 				bStartable = ( numPlayers == numSlots );
 			}
-			else if ( m_pSettings->GetInt( "Members/numSlots" ) > 4 )
+			else if ( TerrorModeAllowsInfected( szGameMode ) )
 			{
 				// Need at least one person on each team before the game can start
 				int numRandom = 0, numInfected = 0, numSurvivors = 0;
@@ -2063,7 +2071,7 @@ void GameLobby::UpdateStartButton()
 						KeyValues *pPlayer = pMachine->FindKey( CFmtStr( "player%d", j ) );
 						const char *pszAvatar = pPlayer->GetString( "game/Avatar", "" );
 	
-						if ( !*pszAvatar )
+						if ( !*pszAvatar || !Q_stricmp( pszAvatar, "random" ) )
 							++ numRandom;
 						else if ( !Q_stricmp( "infected", pszAvatar ) )
 							++ numInfected;

@@ -650,7 +650,8 @@ void SV_ComputeClientPacks(
 	if ( g_pLocalNetworkBackdoor )
 	{
 #if !defined( DEDICATED )
-		if ( GetBaseLocalClient().m_pServerClasses == NULL )
+		CClientState *localClient = TryGetBaseLocalClient();
+		if ( !localClient || !localClient->m_pServerClasses || clientCount <= 0 || !sv.m_StringTables )
 		{
 			// Edge case - the local client has been cleaned up but we have a deferred tick to execute.
 			// As far as I know, this can only happen if the player quits the game with a synchronous cbuf_execute while a server tick is in flight.

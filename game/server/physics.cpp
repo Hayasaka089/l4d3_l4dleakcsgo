@@ -24,6 +24,9 @@
 #include "world.h"
 #include "decals.h"
 #include "physics_fx.h"
+#ifdef TERROR
+#include "terror/terrorshared.h"
+#endif
 #include "vphysics_sound.h"
 #include "vphysics/vehicles.h"
 #include "vehicle_sounds.h"
@@ -1963,6 +1966,9 @@ void CCollisionEvent::PostCollision( vcollisionevent_t *pEvent )
 	// copy off the post-collision variable data
 	m_gameEvent.collisionSpeed = pEvent->collisionSpeed;
 	m_gameEvent.pInternalData = pEvent->pInternalData;
+#ifdef TERROR
+	DynamicSurface_PhysicsCollision( pEvent );
+#endif
 
 	// special case for hitting self, only make one non-shadow call
 	if ( m_gameEvent.pEntities[0] == m_gameEvent.pEntities[1] )
@@ -2013,6 +2019,9 @@ void PhysForceEntityToSleep( CBaseEntity *pEntity, IPhysicsObject *pObject )
 void CCollisionEvent::Friction( IPhysicsObject *pObject, float energy, int surfaceProps, int surfacePropsHit, IPhysicsCollisionData *pData )
 {
 	CallbackContext check( this );
+#ifdef TERROR
+	DynamicSurface_PhysicsFriction( pObject, energy, surfacePropsHit, pData );
+#endif
 	//Get our friction information
 	Vector vecPos, vecVel;
 	pData->GetContactPoint( vecPos );
@@ -2105,6 +2114,10 @@ void CCollisionEvent::FlushQueuedOperations()
 
 void CCollisionEvent::FrameUpdate( void )
 {
+#ifdef TERROR
+	DynamicSurface_SamplePressure( physenv );
+	DynamicSurface_FlushImpacts();
+#endif
 	UpdateFrictionSounds();
 	UpdateTouchEvents();
 	UpdatePenetrateEvents();

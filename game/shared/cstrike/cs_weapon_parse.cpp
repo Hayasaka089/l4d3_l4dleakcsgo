@@ -12,6 +12,10 @@
 #include "icvar.h"
 #include "cs_gamerules.h"
 #include "cs_blackmarket.h"
+#if defined( TERROR ) && !defined( CLIENT_DLL )
+#include "filesystem.h"
+#include "terror/SIWIManager/siwi_manager.h"
+#endif
 
 // NOTE: This has to be the last file included!
 #include "tier0/memdbgon.h"
@@ -247,7 +251,15 @@ void CCSWeaponInfo::Parse( KeyValues *pKeyValuesData, const char *szWeaponName )
 #ifdef TERROR
 	// We aren't using an ICEKey, and we're not encrypting the weapon text files.  Ensuring CRCs are the same
 	// on the server and all clients is enough.
-	engine->ForceExactFile( UTIL_VarArgs("scripts/%s.txt", szWeaponName ) );
+	char scriptPath[MAX_PATH];
+	Q_snprintf( scriptPath, sizeof( scriptPath ), "scripts/%s.txt", szWeaponName );
+	if ( !filesystem->FileExists( scriptPath, "GAME" ) )
+	{
+		char customPath[MAX_PATH];
+		if ( SIWI_FindCustomWeaponScript( filesystem, szWeaponName, customPath, sizeof( customPath ) ) )
+			Q_strncpy( scriptPath, customPath, sizeof( scriptPath ) );
+	}
+	engine->ForceExactFile( scriptPath );
 #else
 	engine->ForceExactFile( UTIL_VarArgs("scripts/%s.ctx", szWeaponName ) );
 #endif

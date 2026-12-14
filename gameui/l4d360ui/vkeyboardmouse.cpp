@@ -51,6 +51,8 @@ BaseClass(parent, panelName)
 	m_sldMouseAcceleration = NULL;
 	m_drpDeveloperConsole = NULL;
 	m_drpGamepadEnable = NULL;
+	m_drpGamepadAutoAim = NULL;
+	m_drpGamepadVibration = NULL;
 	m_sldGamepadHSensitivity = NULL;
 	m_sldGamepadVSensitivity = NULL;
 	m_drpGamepadYInvert = NULL;
@@ -208,6 +210,23 @@ void KeyboardMouse::Activate()
 		}
 	}
 
+	if ( m_drpGamepadAutoAim )
+	{
+		CGameUIConVarRef autoaim( "cl_autoaim", true );
+		m_drpGamepadAutoAim->SetCurrentSelection( autoaim.GetBool() ? "GamepadAutoAimEnabled" : "GamepadAutoAimDisabled", false );
+		m_drpGamepadAutoAim->SetEnabled( joystick.GetBool() && autoaim.IsValid() );
+		if ( FlyoutMenu *pFlyout = m_drpGamepadAutoAim->GetCurrentFlyout() )
+			pFlyout->SetListener( this );
+	}
+	if ( m_drpGamepadVibration )
+	{
+		CGameUIConVarRef rumble( "cl_rumblescale", true );
+		m_drpGamepadVibration->SetCurrentSelection( rumble.GetFloat() > 0.0f ? "GamepadVibrationEnabled" : "GamepadVibrationDisabled", false );
+		m_drpGamepadVibration->SetEnabled( joystick.GetBool() && rumble.IsValid() );
+		if ( FlyoutMenu *pFlyout = m_drpGamepadVibration->GetCurrentFlyout() )
+			pFlyout->SetListener( this );
+	}
+
 	if ( m_sldGamepadHSensitivity )
 	{
 		m_sldGamepadHSensitivity->Reset();
@@ -302,85 +321,96 @@ void KeyboardMouse::OnThink()
 	if( !m_btnEditBindings )
 	{
 		m_btnEditBindings = dynamic_cast< L4D360HybridButton* >( FindChildByName( "BtnEditBindings" ) );
-		needsActivate = true;
+		needsActivate |= (m_btnEditBindings != NULL);
 	}
 
 	if( !m_drpMouseYInvert )
 	{
 		m_drpMouseYInvert = dynamic_cast< DropDownMenu* >( FindChildByName( "DrpMouseYInvert" ) );
-		needsActivate = true;
+		needsActivate |= (m_drpMouseYInvert != NULL);
 	}
 
 	if( !m_drpMouseFilter )
 	{
 		m_drpMouseFilter = dynamic_cast< DropDownMenu* >( FindChildByName( "DrpMouseFilter" ) );
-		needsActivate = true;
+		needsActivate |= (m_drpMouseFilter != NULL);
 	}
 
 	if( !m_sldMouseSensitivity )
 	{
 		m_sldMouseSensitivity = dynamic_cast< SliderControl* >( FindChildByName( "SldMouseSensitivity" ) );
-		needsActivate = true;
+		needsActivate |= (m_sldMouseSensitivity != NULL);
 	}
 
 	if( !m_drpRawMouse )
 	{
 		m_drpRawMouse = dynamic_cast< DropDownMenu* >( FindChildByName( "DrpRawMouse" ) );
-		needsActivate = true;
+		needsActivate |= (m_drpRawMouse != NULL);
 	}
 
 	if( !m_drpMouseAcceleration )
 	{
 		m_drpMouseAcceleration = dynamic_cast< DropDownMenu* >( FindChildByName( "DrpMouseAcceleration" ) );
-		needsActivate = true;
+		needsActivate |= (m_drpMouseAcceleration != NULL);
 	}
 
 	if( !m_sldMouseAcceleration )
 	{
 		m_sldMouseAcceleration = dynamic_cast< SliderControl* >( FindChildByName( "SldMouseAcceleration" ) );
-		needsActivate = true;
+		needsActivate |= (m_sldMouseAcceleration != NULL);
 	}
 
 	if( !m_drpDeveloperConsole )
 	{
 		m_drpDeveloperConsole = dynamic_cast< DropDownMenu* >( FindChildByName( "DrpDeveloperConsole" ) );
-		needsActivate = true;
+		needsActivate |= (m_drpDeveloperConsole != NULL);
 	}
 
 	if( !m_drpGamepadEnable )
 	{
 		m_drpGamepadEnable = dynamic_cast< DropDownMenu* >( FindChildByName( "DrpGamepadEnable" ) );
-		needsActivate = true;
+		needsActivate |= (m_drpGamepadEnable != NULL);
+	}
+
+	if ( !m_drpGamepadAutoAim )
+	{
+		m_drpGamepadAutoAim = dynamic_cast< DropDownMenu* >( FindChildByName( "DrpGamepadAutoAim" ) );
+		needsActivate |= (m_drpGamepadAutoAim != NULL);
+	}
+	if ( !m_drpGamepadVibration )
+	{
+		m_drpGamepadVibration = dynamic_cast< DropDownMenu* >( FindChildByName( "DrpGamepadVibration" ) );
+		needsActivate |= (m_drpGamepadVibration != NULL);
 	}
 
 	if( !m_sldGamepadHSensitivity )
 	{
 		m_sldGamepadHSensitivity = dynamic_cast< SliderControl* >( FindChildByName( "SldGamepadHSensitivity" ) );
-		needsActivate = true;
+		needsActivate |= (m_sldGamepadHSensitivity != NULL);
 	}
 
 	if( !m_sldGamepadVSensitivity )
 	{
 		m_sldGamepadVSensitivity = dynamic_cast< SliderControl* >( FindChildByName( "SldGamepadVSensitivity" ) );
-		needsActivate = true;
+		needsActivate |= (m_sldGamepadVSensitivity != NULL);
 	}
 
 	if( !m_drpGamepadYInvert )
 	{
 		m_drpGamepadYInvert = dynamic_cast< DropDownMenu* >( FindChildByName( "DrpGamepadYInvert" ) );
-		needsActivate = true;
+		needsActivate |= (m_drpGamepadYInvert != NULL);
 	}
 
 	if( !m_drpGamepadSwapSticks )
 	{
 		m_drpGamepadSwapSticks = dynamic_cast< DropDownMenu* >( FindChildByName( "DrpGamepadSwapSticks" ) );
-		needsActivate = true;
+		needsActivate |= (m_drpGamepadSwapSticks != NULL);
 	}
 
 	if( !m_btnCancel )
 	{
 		m_btnCancel = dynamic_cast< L4D360HybridButton* >( FindChildByName( "BtnCancel" ) );
-		needsActivate = true;
+		needsActivate |= (m_btnCancel != NULL);
 	}
 
 	if( needsActivate )
@@ -499,6 +529,18 @@ void KeyboardMouse::OnCommand(const char *command)
 		SetControlEnabled( "SldGamepadVSensitivity", true );
 		SetControlEnabled( "DrpGamepadYInvert", true );
 		SetControlEnabled( "DrpGamepadSwapSticks", true );
+		CGameUIConVarRef autoaim( "cl_autoaim", true );
+		CGameUIConVarRef rumble( "cl_rumblescale", true );
+		if ( m_drpGamepadAutoAim )
+		{
+			m_drpGamepadAutoAim->SetEnabled( autoaim.IsValid() );
+			m_drpGamepadAutoAim->SetCurrentSelection( autoaim.GetBool() ? "GamepadAutoAimEnabled" : "GamepadAutoAimDisabled", false );
+		}
+		if ( m_drpGamepadVibration )
+		{
+			m_drpGamepadVibration->SetEnabled( rumble.IsValid() );
+			m_drpGamepadVibration->SetCurrentSelection( rumble.GetFloat() > 0.0f ? "GamepadVibrationEnabled" : "GamepadVibrationDisabled", false );
+		}
 	}
 	else if( Q_stricmp( "GamepadDisabled", command ) == 0 )
 	{
@@ -519,6 +561,16 @@ void KeyboardMouse::OnCommand(const char *command)
 
 		SetControlEnabled( "SldGamepadHSensitivity", false );
 		SetControlEnabled( "SldGamepadVSensitivity", false );
+		if ( m_drpGamepadAutoAim )
+		{
+			m_drpGamepadAutoAim->CloseDropDown();
+			m_drpGamepadAutoAim->SetEnabled( false );
+		}
+		if ( m_drpGamepadVibration )
+		{
+			m_drpGamepadVibration->CloseDropDown();
+			m_drpGamepadVibration->SetEnabled( false );
+		}
 
 		if ( m_drpGamepadYInvert )
 		{
@@ -530,6 +582,31 @@ void KeyboardMouse::OnCommand(const char *command)
 		{
 			m_drpGamepadSwapSticks->CloseDropDown();
 			m_drpGamepadSwapSticks->SetEnabled( false );
+		}
+	}
+	else if ( !Q_stricmp( command, "GamepadAutoAimEnabled" ) || !Q_stricmp( command, "GamepadAutoAimDisabled" ) )
+	{
+		CGameUIConVarRef autoaim( "cl_autoaim", true );
+		CGameUIConVarRef dampen( "joy_autoaimdampen", true );
+		CGameUIConVarRef range( "joy_autoaimdampenrange", true );
+		const bool enable = !Q_stricmp( command, "GamepadAutoAimEnabled" );
+		if ( autoaim.IsValid() )
+			autoaim.SetValue( enable );
+		// Keep the user's calibrated stick settings when the feature is switched off.
+		if ( enable && dampen.IsValid() && dampen.GetFloat() <= 0.0f )
+			dampen.SetValue( 0.3f );
+		if ( enable && range.IsValid() && range.GetFloat() <= 0.0f )
+			range.SetValue( 0.85f );
+	}
+	else if ( !Q_stricmp( command, "GamepadVibrationEnabled" ) || !Q_stricmp( command, "GamepadVibrationDisabled" ) )
+	{
+		CGameUIConVarRef rumble( "cl_rumblescale", true );
+		if ( rumble.IsValid() )
+		{
+			if ( !Q_stricmp( command, "GamepadVibrationDisabled" ) )
+				rumble.SetValue( 0.0f );
+			else if ( rumble.GetFloat() <= 0.0f )
+				rumble.SetValue( 1.0f );
 		}
 	}
 	else if( Q_stricmp( "GamepadYInvertEnabled", command ) == 0 )

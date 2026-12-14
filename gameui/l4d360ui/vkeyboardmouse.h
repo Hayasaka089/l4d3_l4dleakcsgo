@@ -53,6 +53,8 @@ private:
 	SliderControl		*m_sldMouseAcceleration;
 	DropDownMenu		*m_drpDeveloperConsole;
 	DropDownMenu		*m_drpGamepadEnable;
+	DropDownMenu		*m_drpGamepadAutoAim;
+	DropDownMenu		*m_drpGamepadVibration;
 	SliderControl		*m_sldGamepadHSensitivity;
 	SliderControl		*m_sldGamepadVSensitivity;
 	DropDownMenu		*m_drpGamepadYInvert;

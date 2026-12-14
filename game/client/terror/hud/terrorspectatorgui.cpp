@@ -150,6 +150,8 @@ void CTerrorSpectatorGUI::UpdatePlayerLabel( int specMode, C_BaseEntity *specTar
 //--------------------------------------------------------------------------------------------------------
 void CTerrorSpectatorGUI::ShowPanel( bool bShow )
 {
+	C_TerrorPlayer *local = C_TerrorPlayer::GetLocalTerrorPlayer();
+	if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() && local && local->IsOnASurvivorTeam() ) bShow = false;
 	if ( BaseClass::IsVisible() == bShow )
 		return;
 
@@ -175,6 +177,8 @@ void CTerrorSpectatorGUI::ShowPanel( bool bShow )
 
 bool CTerrorSpectatorGUI::IsVisible( void )
 {
+	C_TerrorPlayer *local = C_TerrorPlayer::GetLocalTerrorPlayer();
+	if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() && local && local->IsOnASurvivorTeam() ) return false;
 	if ( gameui_ingame_menu_active.GetBool() )
 	{
 		return false;

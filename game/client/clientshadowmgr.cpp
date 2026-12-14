@@ -1677,6 +1677,11 @@ void CClientShadowMgr::ShutdownRenderToTextureShadows()
 //-----------------------------------------------------------------------------
 void CClientShadowMgr::SetShadowColor( unsigned char r, unsigned char g, unsigned char b )
 {
+	#ifdef TERROR
+	// Multiplicative shadows should retain the underlying lightmap hue.
+	const unsigned char luminance = (54u*r + 183u*g + 19u*b + 128u) >> 8;
+	r = g = b = luminance;
+#endif
 	float fr = (float)r / 255.0f;
 	float fg = (float)g / 255.0f;
 	float fb = (float)b / 255.0f;

@@ -846,6 +846,36 @@ void FX_Blood( Vector &pos, Vector &dir, float r, float g, float b, float a )
 // Input  : &origin - position
 //			&tr - trace information
 //-----------------------------------------------------------------------------
+#ifdef TERROR
+// Terrain powder uses the original neutral smoke asset, never blood/acid
+// flecks or potentially uninitialized surface-lighting colors.
+void FX_TerrainPowder( const Vector &origin, const Vector &normal, const Vector &color, float scale )
+{
+	if ( !fx_drawimpactdust.GetBool() || !g_Mat_DustPuff[0] ) return;
+	CSmartPtr<CDustParticle> emitter = CDustParticle::Create("terrain_powder");
+	if ( !emitter ) return;
+	emitter->SetSortOrigin(origin);
+	const int count = clamp((int)(scale*5)+2,2,7);
+	for (int i=0;i<count;++i)
+	{
+		SimpleParticle *p = (SimpleParticle*)emitter->AddParticle(sizeof(SimpleParticle),g_Mat_DustPuff[0],origin+normal*1.0f);
+		if (!p) continue;
+		p->m_flLifetime=0;
+		p->m_flDieTime=random->RandomFloat(.22f,.48f);
+		p->m_vecVelocity.Random(-18,18);
+		p->m_vecVelocity += normal * random->RandomFloat(20,65)*scale;
+		const float shade=random->RandomFloat(.80f,1.0f);
+		for (int c=0;c<3;++c) p->m_uchColor[c]=(unsigned char)(clamp(color[c]*shade,0.0f,1.0f)*255);
+		p->m_uchStartSize=(unsigned char)MAX(1,(int)(3*scale));
+		p->m_uchEndSize=(unsigned char)MAX(2,(int)(8*scale));
+		p->m_uchStartAlpha=(unsigned char)random->RandomInt(45,100);
+		p->m_uchEndAlpha=0;
+		p->m_flRoll=random->RandomFloat(0,360);
+		p->m_flRollDelta=random->RandomFloat(-3,3);
+	}
+}
+#endif
+
 void FX_DustImpact( const Vector &origin, trace_t *tr, int iScale )
 {
 	if ( !fx_drawimpactdust.GetBool() )

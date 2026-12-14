@@ -21,6 +21,7 @@
 
 ConVar WitchDamagePerKillHit( "z_witch_damage_per_kill_hit", "30", FCVAR_CHEAT );
 extern ConVar SurvivorIncapacitatedHealth;
+extern ConVar z_witch_kill_quota;
 
 //----------------------------------------------------------------------------------------------
 WitchKillIncapVictim::WitchKillIncapVictim( CBaseEntity *victim )
@@ -58,8 +59,18 @@ ZombieActionResult WitchKillIncapVictim::Update( Infected *me, float interval )
 	// if we lose our m_victim, retreat
 	if ( m_victim.Get() == NULL )
 	{
+		if ( z_witch_kill_quota.GetInt() > 1 )
+			return Done( "Return to Witch pursuit after losing victim" );
 		AWARD_LOG( 2, UTIL_VarArgs( "(%d) -WitchHarassment- Witch retreating after target lost.\n", me->entindex() ) );
 		return ChangeTo( new WitchRetreat, "Victim became NULL" );
+	}
+
+	// Resume the parent pursuit, which owns the kill quota and target selection.
+	if ( z_witch_kill_quota.GetInt() > 1 )
+	{
+		CTerrorPlayer *victim = ToTerrorPlayer( m_victim.Get() );
+		if ( !victim || !victim->IsAlive() || !victim->IsIncapacitated() )
+			return Done( "Return to Witch pursuit" );
 	}
 
 	// If a smoker or charger moved our victim, respond by dropping back into attack behavior

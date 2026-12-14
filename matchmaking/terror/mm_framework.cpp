@@ -342,7 +342,22 @@ static void PlayerEvent( const char *name, XUID player, const char *state )
 	KeyValues *event = new KeyValues( name );
 	event->SetUint64( "xuid", player );
 	event->SetString( "state", state );
+	// Retail GameUI consumes player as a pointer on updates and as a
+	// subkey on removal. Keep the identity alive for the synchronous event.
+	KeyValues *identity = new KeyValues( "player" );
+	identity->SetUint64( "xuid", player );
+	const CSteamID id( player );
+	ISteamFriends *friends = Steam() ? Steam()->SteamFriends() : NULL;
+	const char *persona = friends && id.IsValid() && id.BIndividualAccount()
+	                      ? friends->GetFriendPersonaName( id ) : NULL;
+	identity->SetString( "name", persona && *persona ? persona : "Unknown" );
+	if ( !Q_stricmp( name, "OnPlayerRemoved" ) )
+		event->AddSubKey( identity );
+	else
+		event->SetPtr( "player", identity );
 	s_Events.BroadcastEvent( event );
+	if ( Q_stricmp( name, "OnPlayerRemoved" ) )
+		identity->deleteThis();
 	event->deleteThis();
 }
 #include "terror_advanced_options.h"
@@ -1406,6 +1421,14 @@ class TerrorSession : public IMatchSession
 			}
 			return;
 		}
+		if ( lobby.IsValid() && ( update->FindKey( "game/advanced/campaign_slots" ) || update->FindKey( "game/advanced/team_slots" ) ) )
+		{
+			KeyValues *candidate = m_Settings->MakeCopy();
+			KeyValues::AutoDelete cleanup( candidate );
+			ApplyTerrorSettingsUpdate( candidate, update );
+			if ( GetTerrorConfiguredPlayerLimit( candidate ) < m_Settings->GetInt( "members/numPlayers", 1 ) )
+				return;
+		}
 		ApplyTerrorSettingsUpdate( m_Settings, update );
 		if ( ( update->FindKey( "game/campaign" ) || update->FindKey( "game/chapter" ) ) &&
 		     !update->FindKey( "game/mission" ) )
@@ -1543,7 +1566,7 @@ class TerrorVoice : public IMatchVoice
 	bool IsMember( XUID id )
 	{
 		ISteamMatchmaking *mm = Steam() ? Steam()->SteamMatchmaking() : NULL;
-		if ( !mm || !m_Lobby )
+		if ( !mm || !m_Lobby || !mm->GetLobbyOwner( CSteamID( m_Lobby ) ).IsValid() )
 			return false;
 		for ( int i = 0; i < mm->GetNumLobbyMembers( CSteamID( m_Lobby ) ); ++i )
 			if ( mm->GetLobbyMemberByIndex( CSteamID( m_Lobby ), i ).ConvertToUint64() == id )
@@ -1554,7 +1577,7 @@ class TerrorVoice : public IMatchVoice
   public:
 	bool CanPlaybackTalker( XUID id )
 	{
-		return IsMember( id ) && !IsTalkerMuted( id );
+		return !IsTalkerMuted( id ) && ( !m_Active || IsMember( id ) );
 	}
 
 	bool IsTalkerMuted( XUID id )
@@ -1575,7 +1598,8 @@ class TerrorVoice : public IMatchVoice
 	void SetVoiceRecording( bool enabled )
 	{
 		ISteamUser *user = Steam() ? Steam()->SteamUser() : NULL;
-		enabled = enabled && m_Active && user && s_LobbyVoiceEngine;
+		ConVarRef voiceEnabled( "voice_enable", true );
+		enabled = enabled && m_Active && user && s_LobbyVoiceEngine && ( !voiceEnabled.IsValid() || voiceEnabled.GetBool() );
 		if ( enabled == m_Recording )
 			return;
 		m_Recording = enabled;
@@ -1599,6 +1623,8 @@ class TerrorVoice : public IMatchVoice
 		const int index = m_Talkers.Find( id );
 		if ( mute && index != m_Talkers.InvalidIndex() && s_LobbyVoiceEngine )
 			s_LobbyVoiceEngine->StopLobbyTalker( index );
+		KeyValues::AutoDelete event( new KeyValues( "OnSysMuteListChanged" ) );
+		s_Events.BroadcastEvent( event );
 	}
 
 	void Reset()
@@ -1626,7 +1652,11 @@ class TerrorVoice : public IMatchVoice
 	{
 		KeyValues *settings = session ? session->GetSessionSettings() : NULL;
 		const uint64 lobby = settings ? settings->GetUint64( "system/lobby" ) : 0;
-		const bool available = lobby && !Q_stricmp( settings->GetString( "game/state" ), "lobby" ) &&
+		ConVarRef voiceEnabled( "voice_enable", true );
+		ConVarRef voiceSystem( "voice_system_enable", true );
+		const bool available = lobby && ( !voiceEnabled.IsValid() || voiceEnabled.GetBool() ) &&
+		                       ( !voiceSystem.IsValid() || voiceSystem.GetBool() ) &&
+		                       !Q_stricmp( settings->GetString( "game/state" ), "lobby" ) &&
 		                       Q_stricmp( settings->GetString( "system/lock" ), "loading" ) &&
 		                       s_LobbyVoiceEngine && Steam() && Steam()->SteamUser() &&
 		                       Steam()->SteamNetworking();
@@ -1684,7 +1714,7 @@ class TerrorVoice : public IMatchVoice
 			const unsigned int header = offsetof( Packet, audio );
 			if ( received < header || packet.magic != 0x3344564c || packet.lobby != m_Lobby ||
 			     !packet.bytes || packet.bytes > MAX_BYTES || received != header + packet.bytes ||
-			     id == s_Host->GetLocalXUID() || !CanPlaybackTalker( id ) )
+			     id == s_Host->GetLocalXUID() || !IsMember( id ) || !CanPlaybackTalker( id ) )
 				continue;
 			int index = m_Talkers.Find( id );
 			if ( index == m_Talkers.InvalidIndex() )
@@ -1712,9 +1742,14 @@ class TerrorVoice : public IMatchVoice
 		                                     0 ) != k_EVoiceResultOK ||
 		     !bytes )
 			return;
+		KeyValues::AutoDelete activity( new KeyValues( "OnPlayerActivity" ) );
+		activity->SetUint64( "xuid", s_Host->GetLocalXUID() );
+		activity->SetString( "act", "voice" );
+		s_Events.BroadcastEvent( activity );
 		packet.magic = 0x3344564c;
 		packet.bytes = bytes;
 		packet.lobby = m_Lobby;
+		if ( !Steam()->SteamMatchmaking()->GetLobbyOwner( CSteamID( m_Lobby ) ).IsValid() ) return;
 		ISteamMatchmaking *mm = Steam()->SteamMatchmaking();
 		for ( int i = 0; i < mm->GetNumLobbyMembers( CSteamID( m_Lobby ) ); ++i )
 		{
@@ -2702,6 +2737,10 @@ class TerrorFramework : public IMatchFramework, public ITerrorMatchModule, priva
 	double m_NextPresence = 0;
 	bool m_Registered;
 	double m_LastRefresh;
+	CSteamID m_InterruptedLobby;
+	uint64 m_LastOnlineUser = 0;
+	uint64 m_InterruptedUser = 0;
+	double m_RecoverUntil = 0;
 	uint32 m_HostedIP = 0;
 	uint16 m_HostedPort = 0;
 	CSteamID m_HostedSteamID;
@@ -3078,22 +3117,25 @@ class TerrorFramework : public IMatchFramework, public ITerrorMatchModule, priva
 		    GetTerrorSelectedSurvivorSet( settings, mission ? mission->m_nSurvivorSet : 2 ) == 1;
 		CUtlVector<XUID> current;
 		CUtlVector<CUtlString> avatars;
-		for ( int i = 0; i < MM()->GetNumLobbyMembers( m_Lobby ); ++i )
+		// Capture one roster: Steam may change the member count during refresh.
+		const int rosterCount = MM()->GetNumLobbyMembers( m_Lobby );
+		for ( int i = 0; i < rosterCount; ++i )
 		{
 			CSteamID id = MM()->GetLobbyMemberByIndex( m_Lobby, i );
+			if ( !id.IsValid() || !id.BIndividualAccount() || current.Find( id.ConvertToUint64() ) != current.InvalidIndex() )
+				return; // retry on the next refresh rather than publishing a partial roster
 			current.AddToTail( id.ConvertToUint64() );
 			const char *avatar = ValidAvatar( MM()->GetLobbyMemberData( m_Lobby, id, "avatar" ) );
 			if ( !Q_stricmp( avatar, "infected" ) &&
 			     !TerrorModeAllowsInfected( settings->GetString( "game/mode" ) ) )
 				avatar = "random";
 			avatar = GetTerrorAvatarForSurvivorSet( avatar, originalSurvivors ? 1 : 2,
-			    TerrorModeSupportsExtraSurvivors( settings->GetString( "game/mode", "coop" ) ) &&
-			    GetTerrorConfiguredSurvivorLimit( settings ) > 4 );
+			    false );
 			bool taken = false;
 			int sameAvatar = 0;
 			FOR_EACH_VEC( avatars, k ) if ( !Q_stricmp( avatars[k].Get(), avatar ) )++ sameAvatar;
 			taken =
-			    Q_stricmp( avatar, "random" ) && sameAvatar >= ( !Q_stricmp( avatar, "infected" ) ? 4 : 1 );
+			    Q_stricmp( avatar, "random" ) && sameAvatar >= ( !Q_stricmp( avatar, "infected" ) ? GetTerrorConfiguredSurvivorLimit( settings ) : ( TerrorModeSupportsExtraSurvivors( settings->GetString( "game/mode", "coop" ) ) && GetTerrorConfiguredSurvivorLimit( settings ) > 4 ? 2 : 1 ) );
 			avatars.AddToTail( CUtlString( taken ? "random" : avatar ) );
 			if ( host )
 			{
@@ -3104,7 +3146,7 @@ class TerrorFramework : public IMatchFramework, public ITerrorMatchModule, priva
 		}
 		KeyValues *members = settings->FindKey( "members", true );
 		members->Clear();
-		int count = MM()->GetNumLobbyMembers( m_Lobby );
+		const int count = current.Count();
 		members->SetInt( "numPlayers", count );
 		members->SetInt( "numMachines", count );
 		if ( host )
@@ -3117,7 +3159,7 @@ class TerrorFramework : public IMatchFramework, public ITerrorMatchModule, priva
 		members->SetInt( "numSlots", memberLimit > 0 ? memberLimit : MAX( count, GetTerrorConfiguredPlayerLimit( settings ) ) );
 		for ( int i = 0; i < count; ++i )
 		{
-			CSteamID id = MM()->GetLobbyMemberByIndex( m_Lobby, i );
+			CSteamID id( current[i] );
 			char name[32];
 			Q_snprintf( name, sizeof( name ), "machine%d", i );
 			KeyValues *machine = members->FindKey( name, true );
@@ -3131,6 +3173,7 @@ class TerrorFramework : public IMatchFramework, public ITerrorMatchModule, priva
 				                          : NULL;
 				player->SetString( "name", persona && *persona ? persona : "Unknown" );
 			const bool localPlayer = id.ConvertToUint64() == s_Host->GetLocalXUID();
+			player->SetString( "voice", "enabled" );
 			const char *publishedAvatar = MM()->GetLobbyData( m_Lobby, CFmtStr( "avatar_%llu", id.ConvertToUint64() ) );
 			player->SetString( "game/avatar", host || localPlayer || !*publishedAvatar
 			                   ? avatars[i].Get() : ValidAvatar( publishedAvatar ) );
@@ -3198,10 +3241,11 @@ class TerrorFramework : public IMatchFramework, public ITerrorMatchModule, priva
 				m_NetSupport = support;
 			if ( IVEngineClient *client = static_cast<IVEngineClient *>( factory( VENGINE_CLIENT_INTERFACE_VERSION, NULL ) ) )
 				m_EngineClient = client;
+			if ( IEngineLobbyVoice *voice = static_cast<IEngineLobbyVoice *>( factory( ENGINE_LOBBY_VOICE_VERSION, NULL ) ) )
+				s_LobbyVoiceEngine = voice;
 		}
 		if ( m_Connected )
 			return true;
-		s_LobbyVoiceEngine = (IEngineLobbyVoice *)factory( ENGINE_LOBBY_VOICE_VERSION, NULL );
 		ConnectTier1Libraries( &factory, 1 );
 		ConnectTier2Libraries( &factory, 1 );
 		ConVar_Register();
@@ -3273,6 +3317,32 @@ class TerrorFramework : public IMatchFramework, public ITerrorMatchModule, priva
 		if ( !m_Initialized || !s_Host )
 			return;
 		m_Title.RunFrame();
+		// Rejoin only our interrupted, already playable room. Never create a
+		// second match or retry after a kick, explicit exit or account switch.
+		KeyValues *liveSettings = m_Session ? m_Session->GetSessionSettings() : NULL;
+		if ( !liveSettings || !m_Lobby.IsValid() || m_CloseRequested || m_QueuedInvite.IsValid() ||
+		     Q_stricmp( liveSettings->GetString( "game/state" ), "game" ) ||
+		     Q_stricmp( liveSettings->GetString( "options/server" ), "listen" ) )
+			m_InterruptedLobby.Clear();
+		else if ( !Online() && !m_InterruptedLobby.IsValid() )
+		{
+			m_InterruptedLobby = m_Lobby;
+			m_InterruptedUser = m_LastOnlineUser;
+			m_RecoverUntil = Plat_FloatTime() + 12.0;
+		}
+		else if ( Online() && m_InterruptedLobby.IsValid() )
+		{
+			if ( m_InterruptedLobby == m_Lobby && Plat_FloatTime() < m_RecoverUntil &&
+			     m_InterruptedUser && m_InterruptedUser == Steam()->SteamUser()->GetSteamID().ConvertToUint64() &&
+			     !MM()->GetLobbyOwner( m_Lobby ).IsValid() )
+			{
+				const SteamAPICall_t recovery = MM()->JoinLobby( m_Lobby );
+				Msg( "[Matchmaking] Restoring interrupted lobby membership (queued=%d).\n", recovery != k_uAPICallInvalid );
+			}
+			m_InterruptedLobby.Clear();
+			m_LastRefresh = -1;
+		}
+		if ( Online() ) m_LastOnlineUser = Steam()->SteamUser()->GetSteamID().ConvertToUint64();
 		if ( m_Session && !m_Ready &&
 		     !Q_stricmp( m_Session->GetSessionSettings()->GetString( "system/network", "offline" ), "offline" ) )
 		{
@@ -3922,6 +3992,7 @@ bool TerrorFramework::IsLocalLobbyMember( CSteamID lobby )
 	if ( !lobby.IsValid() || !Online() )
 		return false;
 	const CSteamID local = Steam()->SteamUser()->GetSteamID();
+	if ( lobby == m_Lobby && !MM()->GetLobbyOwner( lobby ).IsValid() ) return false;
 	const int count = MM()->GetNumLobbyMembers( lobby );
 	for ( int i = 0; i < count; ++i )
 		if ( MM()->GetLobbyMemberByIndex( lobby, i ) == local )
@@ -4398,6 +4469,7 @@ static void UpdateSteamLobby( KeyValues *settings )
 	CSteamID lobby( settings->GetUint64( "system/lobby" ) );
 	if ( !lobby.IsValid() )
 		return;
+	if ( !Steam()->SteamUser()->BLoggedOn() || !mm->GetLobbyOwner( lobby ).IsValid() ) return;
 	mm->SetLobbyMemberData( lobby, "avatar", settings->GetString( "game/avatar", "random" ) );
 	const XUID hostXuid = settings->GetUint64( "system/xuidHost" );
 	if ( !s_Host || hostXuid != s_Host->GetLocalXUID() )

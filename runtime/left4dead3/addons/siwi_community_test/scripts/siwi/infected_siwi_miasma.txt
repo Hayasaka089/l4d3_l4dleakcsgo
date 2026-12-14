@@ -1,0 +1,52 @@
+"InfectedData"
+{
+    "Name" "Miasma"
+    "Model" "models/infected/common_female_tanktop_jeans.mdl"
+    "Health" "260"
+    "Speed" "215"
+    "Playable" "1"
+    "BotBehavior" "infected_siwi_miasma"
+    "Animations"
+    {
+        "Idle" "ACT_IDLE"
+        "Walk" "ACT_WALK"
+        "Run" "ACT_RUN"
+        "Capture" "ACT_MELEE_ATTACK1"
+    }
+    "Role" "support"
+    "Shoveable" "1"
+    "Abilities"
+    {
+        "spore_bind"
+        {
+            "Name" "Spore Bind"
+            "Range" "90"
+            "Cooldown" "14"
+            "Windup" "0.55"
+            "Duration" "4"
+            "Capture" "pin"
+            "CaptureCamera" "1"
+            "CaptureDamage" "2"
+            "CaptureInterval" "0.75"
+            "CaptureBreakDamage" "45"
+            "WindupActivity" "ACT_MELEE_ATTACK1"
+            "ActiveActivity" "ACT_MELEE_ATTACK1"
+            "VictimActivity" "ACT_CROUCHIDLE"
+            "AutoUse" "1"
+        }
+        "spore_burst"
+        {
+            "Name" "Spore Burst"
+            "Range" "180"
+            "Cooldown" "9"
+            "Windup" "0.35"
+            "Duration" "1.2"
+            "TickInterval" "0.3"
+            "RequiresTarget" "0"
+            "LockMovement" "1"
+            "CancelOnDamage" "1"
+            "AutoUse" "1"
+            "ActiveActivity" "ACT_MELEE_ATTACK1"
+        }
+    }
+}

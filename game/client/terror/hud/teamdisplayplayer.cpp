@@ -831,7 +831,7 @@ void TeamDisplayPlayer::UpdateDisplay( void )
 	ControlState_t newState;
 
 	newState.m_bAlive = IsAlive();
-	wcsncpy( newState.m_playerName, m_playerName, MAX_PLAYER_NAME_LENGTH );
+	V_wcsncpy( newState.m_playerName, m_playerName, sizeof( newState.m_playerName ) );
 	newState.m_bShowHealthNumber = IsAlive() && m_alpha > 0 && !IsIncapacitated();
 	newState.m_nTotalHealth = m_health + m_healthBuffer;
 	newState.m_weaponInFirstAidSlot = m_weaponInFirstAidSlot;
@@ -846,7 +846,7 @@ void TeamDisplayPlayer::UpdateDisplay( void )
 		newState.m_bDucking = ( pPlayer->IsDucking() || pPlayer->IsDucked() ) && 
 								( pPlayer->GetFlags() & FL_ONGROUND ) &&
 								( !pPlayer->IsPounceVictim() ) &&
-								( pPlayer->m_nButtons & IN_DUCK );
+								( classicCard || ( pPlayer->m_nButtons & IN_DUCK ) );
 	}
 
 	if ( pPlayer && pPlayer->IsBot() )

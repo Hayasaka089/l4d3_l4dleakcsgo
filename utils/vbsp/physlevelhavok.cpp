@@ -187,7 +187,7 @@ void CPhysLevelHavokEmitter::AddBrushes(int nNode, CVarBitVec &isBrushAdded)
 	}
 	else
 	{
-		dnode_t *pNode = m_pNodes + nNode;
+		bspnode_t *pNode = m_pNodes + nNode;
 
 		AddBrushes( pNode->children[0] , isBrushAdded );
 		AddBrushes( pNode->children[1] , isBrushAdded );

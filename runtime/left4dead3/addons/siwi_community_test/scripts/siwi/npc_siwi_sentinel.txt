@@ -1,0 +1,25 @@
+"ActorData"
+{
+    "Model" "models/infected/common_male_tshirt_cargos.mdl"
+    "Health" "220"
+    "Speed" "185"
+    "Team" "3"
+    "AutoTarget" "1"
+    "VisionRange" "1500"
+    "FieldOfView" "125"
+    "ReactionTime" "0.25"
+    "HullWidth" "32"
+    "HullHeight" "72"
+    "Abilities"
+    {
+        "bash"
+        {
+            "Range" "84"
+            "Cooldown" "3.0"
+            "Windup" "0.4"
+            "Duration" "0.1"
+            "RequiresTarget" "1"
+            "AutoUse" "1"
+        }
+    }
+}

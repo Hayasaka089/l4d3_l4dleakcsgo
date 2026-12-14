@@ -98,8 +98,8 @@ void ZombieBotVision::Update( void )
 
 
 	// collect all living survivors
-	PlayerCollector theSurvivors( TEAM_SURVIVOR );
-	ForEachSurvivor( theSurvivors );
+	PlayerCollector theSurvivors( TEAM_ANY );
+	ForEachInfectedTarget( theSurvivors );
 
 	// find the closest visible
 	m_subjectRangeSq = 99999999999.9f;

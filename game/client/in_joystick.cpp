@@ -103,6 +103,9 @@ static ConVar joy_accelscale( "joy_accelscale", "0.6", FCVAR_ARCHIVE);
 static ConVar joy_accelmax( "joy_accelmax", "1.0", FCVAR_ARCHIVE);
 static ConVar joy_autoaimdampenrange( "joy_autoaimdampenrange", "0", FCVAR_ARCHIVE, "The stick range where autoaim dampening is applied. 0 = off" );
 ConVar joy_autoaimdampen( "joy_autoaimdampen", "0", FCVAR_ARCHIVE | FCVAR_USERINFO, "How much to scale user stick input when the gun is pointing at a valid target." );
+#if defined( TERROR )
+ConVar cl_autoaim( "cl_autoaim", "1", FCVAR_ARCHIVE | FCVAR_USERINFO | FCVAR_RELEASE | FCVAR_SS, "Set to 1 to use autoaim on joysticks, 0 to disable.", true, 0.0f, true, 1.0f );
+#endif
 
 static ConVar joy_vehicle_turn_lowend("joy_vehicle_turn_lowend", "0.7");
 static ConVar joy_vehicle_turn_lowmap("joy_vehicle_turn_lowmap", "0.4");
@@ -330,6 +333,11 @@ static float ResponseCurve( int curve, float x, int axis, float sensitivity )
 //-----------------------------------------------
 float AutoAimDampening( float x, int axis, float dist )
 {
+#if defined( TERROR )
+	static SplitScreenConVarRef autoaim( "cl_autoaim" );
+	if ( autoaim.IsValid() && !autoaim.GetBool( GET_ACTIVE_SPLITSCREEN_SLOT() ) )
+		return 1.0f;
+#endif
 	// Help the user stay on target if the feature is enabled and the user
 	// is not making a gross stick movement.
 	if ( joy_autoaimdampen.GetFloat() > 0.0f && fabs(x) < joy_autoaimdampenrange.GetFloat() )

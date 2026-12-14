@@ -7,6 +7,7 @@
 
 #include "server_pch.h"
 #include "baseclient.h"
+#include "logofile_shared.h"
 #include "server.h"
 #include "networkstringtable.h"
 #include "framesnapshot.h"
@@ -117,7 +118,17 @@ bool CBaseClient::FillUserInfo( player_info_s &userInfo )
 	userInfo.isreplay = IsReplay();
 #endif		
 	for( int i=0; i< MAX_CUSTOM_FILES; i++ )
+	{
+#ifdef TERROR
+		// Do not advertise a spray until the server actually has the cached file.
+		if ( !m_nCustomFiles[i].crc || !g_pFileSystem )
+			continue;
+		CCustomFilename cached( m_nCustomFiles[i].crc );
+		if ( !g_pFileSystem->FileExists( cached.m_Filename ) )
+			continue;
+#endif
 		userInfo.customFiles[i] = m_nCustomFiles[i].crc;
+	}
 
 	userInfo.filesDownloaded = m_nFilesDownloaded;
 

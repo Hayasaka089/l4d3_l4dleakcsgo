@@ -18,8 +18,13 @@ template <class Element_t>
 class CMaterialsBuckets
 {
 public:
+	#ifdef TERROR
+	typedef int SortIDHandle_t;
+	typedef int ElementHandle_t;
+#else
 	typedef unsigned short SortIDHandle_t;
 	typedef unsigned short ElementHandle_t;
+#endif
 	CMaterialsBuckets()
 	{
 		m_FlushCount = -1;
@@ -96,7 +101,7 @@ public:
 	void AddElement( int sortID, Element_t elem )
 	{
 		// Allocate an element to stick this in.
-		unsigned short elemID = m_Elements.Alloc( true );
+		ElementHandle_t elemID = m_Elements.Alloc( true );
 		m_Elements[elemID] = elem;
 		
 		if( m_MaterialSortInfoArray[sortID].m_FlushCount != m_FlushCount )
@@ -129,22 +134,22 @@ private:
 	{
 		MaterialSortInfo_t() :
 			m_FlushCount( -1 ),
-			m_Head( (unsigned short)-1 )  // i.e., InvalidIndex()
+			m_Head( (ElementHandle_t)-1 )  // i.e., InvalidIndex()
 		{
 		}
 		
 		int m_FlushCount;
-		unsigned short m_Head;
+		ElementHandle_t m_Head;
 	};
 	
 	// This is a list of material sort info ids that have been used since flush.
-	CUtlLinkedList<unsigned short> m_UsedSortIDs;
+	CUtlLinkedList<SortIDHandle_t, SortIDHandle_t> m_UsedSortIDs;
 
 	// This is m_NumMaterialSortIDs big.
 	CUtlVector<MaterialSortInfo_t> m_MaterialSortInfoArray;
 	
 	// This is used in multilist mode to make elements that belong in the multiple lists of 
-	CUtlLinkedList<Element_t, unsigned short, true> m_Elements;
+	CUtlLinkedList<Element_t, ElementHandle_t, true> m_Elements;
 
 	int m_FlushCount;
 		

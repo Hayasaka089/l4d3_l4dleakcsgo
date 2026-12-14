@@ -24,7 +24,24 @@
 
 // MINBSPVERSION is the minimum acceptable version.  The engine will load MINBSPVERSION through BSPVERSION
 #define MINBSPVERSION 19
-#define BSPVERSION 21
+#define BSPVERSION_LEGACY 21
+#ifdef TERROR
+// Extended files get a distinct header version so older engines cannot
+// accidentally interpret 44-byte records as legacy 32-byte records.
+#define BSPVERSION_BOUNDS32 22
+#define BSPVERSION_VERTEX32 23
+#define BSPVERSION_REFS32 24
+#define BSPVERSION_PLANE32 25
+#define BSPVERSION_NORMAL32 26
+#define BSPVERSION_PRIMITIVE32 27
+#define BSPVERSION_BRUSH32 28
+#define BSPVERSION_AMBIENT32 29
+#define BSPVERSION_FACE32 30
+#define BSPVERSION_DISPFACE32 31
+#define BSPVERSION BSPVERSION_DISPFACE32
+#else
+#define BSPVERSION BSPVERSION_LEGACY
+#endif
 
 
 // This is one more than what vbsp cuts for to allow for rounding errors
@@ -56,15 +73,15 @@
 
 #if !defined( BSP_USE_LESS_MEMORY )
 // Common limits
-// leaffaces, leafbrushes, planes, and verts are still bounded by
-// 16 bit short limits
+// TERROR BSP30/31 permit 32-bit face references; legacy disk layouts remain supported.
+// TERROR supports widened plane/vertex/brush IDs and leaf reference offsets.
 #ifdef TERROR
 #define MAX_MAP_MODELS 4096
 #else
 #define	MAX_MAP_MODELS					1024
 #endif
 #ifdef TERROR
-#define MAX_MAP_BRUSHES 32768
+#define MAX_MAP_BRUSHES 131072
 #else
 #define	MAX_MAP_BRUSHES					8192
 #endif
@@ -92,34 +109,68 @@
 #define MAX_MAP_AREA_BYTES				(MAX_MAP_AREAS/8)
 #define	MAX_MAP_AREAPORTALS				1024
 // Planes come in pairs, thus an even number.
+#ifdef TERROR
+#define MAX_MAP_PLANES 262144
+#else
 #define	MAX_MAP_PLANES					65536
+#endif
 #define	MAX_MAP_NODES					65536
 #ifdef TERROR
 // dbrush_t::firstside is 32-bit; runtime cbrush_t must agree.
-#define MAX_MAP_BRUSHSIDES 262144
+#define MAX_MAP_BRUSHSIDES 1048576
 #else
 #define	MAX_MAP_BRUSHSIDES				65536 
 #endif
 #define	MAX_MAP_LEAFS					65536
-#define	MAX_MAP_VERTS					65536
+#ifdef TERROR
+#define MAX_MAP_DISK_LEAFS (MAX_MAP_LEAFS - 1)
+#else
+#define MAX_MAP_DISK_LEAFS MAX_MAP_LEAFS
+#endif
+#ifdef TERROR
+#define MAX_MAP_VERTS 262144
+#else
+#define MAX_MAP_VERTS 65536
+#endif
 #define MAX_MAP_VERTNORMALS				256000
+#ifdef TERROR
+#define MAX_MAP_VERTNORMALINDICES 1048576
+#else
 #define MAX_MAP_VERTNORMALINDICES		256000
+#endif
+#ifdef TERROR
+#define MAX_MAP_FACES 131072
+#else
 #define	MAX_MAP_FACES					65536
+#endif
+#ifdef TERROR
+// List offsets are independent of the 16-bit face/brush IDs stored in them.
+#define MAX_MAP_LEAFFACES 1048576
+#define MAX_MAP_LEAFBRUSHES 1048576
+#else
 #define	MAX_MAP_LEAFFACES				65536
 #define	MAX_MAP_LEAFBRUSHES 			65536
+#endif
 #define	MAX_MAP_PORTALS					65536
 #define MAX_MAP_CLUSTERS				65536
 #define MAX_MAP_LEAFWATERDATA			32768
 #define MAX_MAP_PORTALVERTS				128000
-#define	MAX_MAP_EDGES					256000
-#define	MAX_MAP_SURFEDGES				512000
 #ifdef TERROR
-#define MAX_MAP_LIGHTING 0x4000000
+// Surface-edge offsets and signed edge references are 32-bit in VBSP v21.
+// TERROR v23 permits 32-bit vertex IDs; legacy edges retain 16-bit IDs.
+#define MAX_MAP_EDGES 1024000
+#define MAX_MAP_SURFEDGES 2048000
+#else
+#define	MAX_MAP_EDGES				256000
+#define	MAX_MAP_SURFEDGES				512000
+#endif
+#ifdef TERROR
+#define MAX_MAP_LIGHTING 0x10000000 // 256 MiB per lighting lump
 #else
 #define	MAX_MAP_LIGHTING				0x1000000
 #endif
 #ifdef TERROR
-#define MAX_MAP_VISIBILITY 0x2000000
+#define MAX_MAP_VISIBILITY 0x8000000 // 128 MiB compressed visibility
 #else
 #define	MAX_MAP_VISIBILITY				0x1000000			// increased BSPVERSION 7
 #endif
@@ -134,7 +185,11 @@
 #else
 #define MAX_MAP_CUBEMAPSAMPLES			1024
 #endif
-#define MAX_MAP_OVERLAYS				1024 
+#ifdef TERROR
+#define MAX_MAP_OVERLAYS				4096
+#else
+#define MAX_MAP_OVERLAYS				1024
+#endif
 #define MAX_MAP_WATEROVERLAYS			16384
 #ifdef TERROR
 #define MAX_MAP_TEXDATA_STRING_DATA 1048576
@@ -144,8 +199,13 @@
 #define MAX_MAP_TEXDATA_STRING_TABLE	65536
 // this is stuff for trilist/tristrips, etc.
 #define MAX_MAP_PRIMITIVES				32768
+#ifdef TERROR
+#define MAX_MAP_PRIMVERTS 262144
+#define MAX_MAP_PRIMINDICES 1048576
+#else
 #define MAX_MAP_PRIMVERTS				65536
 #define MAX_MAP_PRIMINDICES				65536
+#endif
 
 #else
 
@@ -167,6 +227,8 @@
 #define	MAX_MAP_NODES					2
 #define	MAX_MAP_BRUSHSIDES				2
 #define	MAX_MAP_LEAFS					2
+#undef MAX_MAP_DISK_LEAFS
+#define MAX_MAP_DISK_LEAFS MAX_MAP_LEAFS
 #define	MAX_MAP_VERTS					2
 #define MAX_MAP_VERTNORMALS				2
 #define MAX_MAP_VERTNORMALINDICES		2
@@ -417,6 +479,29 @@ enum
 	LUMP_WORLDLIGHTS_VERSION	   = 1
 };
 
+#ifdef TERROR
+// Bounds-only extension. Keep the original VBSP header and legacy record
+// layouts; lump versions distinguish the new signed 32-bit coordinates.
+enum
+{
+	LUMP_NODES_BOUNDS32_VERSION = 1,
+	LUMP_LEAFS_BOUNDS32_VERSION = 2,
+	LUMP_EDGES_VERTEX32_VERSION = 1,
+	LUMP_NODES_REFS32_VERSION = 2,
+	LUMP_LEAFS_REFS32_VERSION = 3,
+    LUMP_FACES_PLANE32_VERSION = 2,
+    LUMP_BRUSHSIDES_PLANE32_VERSION = 1,
+    LUMP_VERTNORMALINDICES_NORMAL32_VERSION = 1,
+    LUMP_PRIMITIVES_OFFSET32_VERSION = 1,
+    LUMP_DISPINFO_FACE32_VERSION = 1,
+    LUMP_LEAFFACES_FACE32_VERSION = 1,
+    LUMP_LEAFBRUSHES_BRUSH32_VERSION = 1,
+    LUMP_FACEBRUSHES_BRUSH32_VERSION = 1,
+    LUMP_FACEBRUSHLIST_REFS32_VERSION = 1,
+    LUMP_LEAF_AMBIENT_INDEX_REFS32_VERSION = 1
+};
+#endif
+
 
 #define	HEADER_LUMPS		64
 
@@ -617,6 +702,32 @@ struct dnode_t
 								// this is the area index. If not, this is -1.
 };
 
+#ifdef TERROR
+struct dnode_bounds32_t
+{
+	DECLARE_BYTESWAP_DATADESC();
+	int planenum;
+	int children[2];
+	int mins[3];
+	int maxs[3];
+	unsigned short firstface;
+	unsigned short numfaces;
+	short area;
+};
+
+struct dnode_refs32_t
+{
+	DECLARE_BYTESWAP_DATADESC();
+	int planenum;
+	int children[2];
+	int mins[3];
+	int maxs[3];
+	unsigned int firstface;
+	unsigned int numfaces;
+	short area;
+};
+#endif
+
 typedef struct texinfo_s
 {
 	DECLARE_BYTESWAP_DATADESC();
@@ -791,7 +902,25 @@ public:
     float       smoothingAngle;                     // lighting smoothing angle
     int         contents;                           // surface contents
 
-	unsigned short	m_iMapFace;						// Which map face this displacement comes from.
+	unsigned short	m_iMapFace;
+#ifdef TERROR
+	// Version 0 leaves bytes 38..39 unspecified. Version 1 stores a second
+	// independently byte-swapped word there, keeping all following offsets.
+	unsigned short m_iMapFaceHigh;
+	void DecodeParentFace( int version )
+	{
+		if ( version == 0 )
+			m_iMapFaceHigh = 0;
+	}
+	unsigned int ParentFace() const { return m_iMapFace | ( (unsigned int)m_iMapFaceHigh << 16 ); }
+	void SetParentFace( unsigned int face )
+	{
+		m_iMapFace = (unsigned short)(face & 0xffffu);
+		m_iMapFaceHigh = (unsigned short)(face >> 16);
+	}
+#else
+	unsigned int ParentFace() const { return m_iMapFace; }
+#endif
 	
 	int			m_iLightmapAlphaStart;				// Index into ddisplightmapalpha.
 													// The count is m_pParent->lightmapTextureSizeInLuxels[0]*m_pParent->lightmapTextureSizeInLuxels[1].
@@ -807,6 +936,12 @@ public:
 };
 
 
+#ifdef TERROR
+COMPILE_TIME_ASSERT( sizeof(ddispinfo_t) == 176 );
+COMPILE_TIME_ASSERT( offsetof(ddispinfo_t, m_iMapFaceHigh) == 38 );
+COMPILE_TIME_ASSERT( offsetof(ddispinfo_t, m_iLightmapAlphaStart) == 40 );
+#endif
+
 // note that edge 0 is never used, because negative edge nums are used for
 // counterclockwise use of the edge in a face
 struct dedge_t
@@ -814,6 +949,21 @@ struct dedge_t
 	DECLARE_BYTESWAP_DATADESC();
 	unsigned short	v[2];		// vertex numbers
 };
+
+#ifdef TERROR
+struct dedge_vertex32_t
+{
+	DECLARE_BYTESWAP_DATADESC();
+	unsigned int v[2];
+};
+COMPILE_TIME_ASSERT( sizeof(dedge_t) == 4 );
+COMPILE_TIME_ASSERT( sizeof(dedge_vertex32_t) == 8 );
+typedef dedge_vertex32_t bspedge_t;
+typedef unsigned int BSPVertexIndex_t;
+#else
+typedef dedge_t bspedge_t;
+typedef unsigned short BSPVertexIndex_t;
+#endif
 
 #define	MAXLIGHTMAPS	4
 
@@ -823,6 +973,67 @@ enum dprimitive_type
 	PRIM_TRISTRIP=1,
 };
 
+#ifdef TERROR
+struct dprimitive_legacy_t
+{
+	DECLARE_BYTESWAP_DATADESC();
+	unsigned char type;
+	unsigned short firstIndex;
+	unsigned short indexCount;
+	unsigned short firstVert;
+	unsigned short vertCount;
+};
+
+// Global table offsets are wide, but the index buffer remains 16-bit.
+// v1 uses indices local to the primitive, including subdivided water.
+struct dprimitive_t
+{
+	DECLARE_BYTESWAP_DATADESC();
+	unsigned char type;
+	unsigned short indexCount;
+	unsigned short vertCount;
+	unsigned int firstIndex;
+	unsigned int firstVert;
+};
+COMPILE_TIME_ASSERT( sizeof(dprimitive_legacy_t) == 10 );
+COMPILE_TIME_ASSERT( sizeof(dprimitive_t) == 16 );
+
+template <class D, class S> inline void BSPConvertPrimitive( D &dst, const S &src )
+{
+	dst = D();
+	dst.type = src.type;
+	dst.firstIndex = src.firstIndex;
+	dst.indexCount = src.indexCount;
+	dst.firstVert = src.firstVert;
+	dst.vertCount = src.vertCount;
+}
+
+template <class T> inline bool BSPPrimitiveRangeValid( const T &p, unsigned int indices, unsigned int verts )
+{
+	return ( p.type == PRIM_TRILIST || p.type == PRIM_TRISTRIP ) &&
+		p.firstIndex <= indices && p.indexCount <= indices - p.firstIndex &&
+		p.firstVert <= verts && p.vertCount <= verts - p.firstVert;
+}
+
+template <class T> inline bool BSPPrimitiveDecodeIndex( const T &p, bool local, unsigned short diskIndex, unsigned short &result )
+{
+	// Tessellation-only primitives already use the face's local vertices.
+	if ( !p.vertCount )
+	{
+		result = diskIndex;
+		return true;
+	}
+	unsigned int index = diskIndex;
+	if ( !local )
+	{
+		if ( index < p.firstVert ) return false;
+		index -= p.firstVert;
+	}
+	if ( index >= p.vertCount ) return false;
+	result = (unsigned short)index;
+	return true;
+}
+#else
 struct dprimitive_t
 {
 	DECLARE_BYTESWAP_DATADESC();
@@ -832,6 +1043,7 @@ struct dprimitive_t
 	unsigned short	firstVert;
 	unsigned short	vertCount;
 };
+#endif
 
 struct dprimvert_t
 {
@@ -839,7 +1051,8 @@ struct dprimvert_t
 	Vector		pos;
 };
 
-struct dface_t
+#ifdef TERROR
+struct dface_legacy_t
 {
 	DECLARE_BYTESWAP_DATADESC();
 	unsigned short	planenum;
@@ -893,6 +1106,89 @@ public:
 };
 
 
+inline unsigned short dface_legacy_t::GetNumPrims() const
+{
+	return m_NumPrims & 0x7FFF;
+}
+
+inline void dface_legacy_t::SetNumPrims( unsigned short nPrims )
+{
+	Assert( (nPrims & 0x8000) == 0 );
+	m_NumPrims &= ~0x7FFF;
+	m_NumPrims |= (nPrims & 0x7FFF);
+}
+
+inline bool dface_legacy_t::AreDynamicShadowsEnabled()
+{
+	return (m_NumPrims & 0x8000) == 0;
+}
+
+inline void dface_legacy_t::SetDynamicShadowsEnabled( bool bEnabled )
+{
+	if ( bEnabled )
+		m_NumPrims &= ~0x8000;
+	else
+		m_NumPrims |= 0x8000;
+}
+#endif
+struct dface_t
+{
+	DECLARE_BYTESWAP_DATADESC();
+#ifdef TERROR
+    unsigned int planenum;
+#else
+    unsigned short planenum;
+#endif
+	byte		side;	// faces opposite to the node's plane direction
+	byte		onNode; // 1 of on node, 0 if in leaf
+
+	int			firstedge;		// we must support > 64k edges
+	short		numedges;
+	short		texinfo;
+	// This is a union under the assumption that a fog volume boundary (ie. water surface)
+	// isn't a displacement map.
+	// FIXME: These should be made a union with a flags or type field for which one it is
+	// if we can add more to this.
+//	union
+//	{
+	    short       dispinfo;
+		// This is only for surfaces that are the boundaries of fog volumes
+		// (ie. water surfaces)
+		// All of the rest of the surfaces can look at their leaf to find out
+		// what fog volume they are in.
+		short		surfaceFogVolumeID;
+//	};
+
+	// lighting info
+	byte		styles[MAXLIGHTMAPS];
+	int			lightofs;		// start of [numstyles*surfsize] samples
+    float       area;
+
+	// TODO: make these unsigned chars?
+	int			m_LightmapTextureMinsInLuxels[2];
+	int			m_LightmapTextureSizeInLuxels[2];
+
+	int origFace;				// reference the original face this face was derived from
+
+
+public:
+
+	unsigned short GetNumPrims() const;
+	void SetNumPrims( unsigned short nPrims );
+	bool AreDynamicShadowsEnabled();
+	void SetDynamicShadowsEnabled( bool bEnabled );
+
+	// non-polygon primitives (strips and lists)
+private:
+	unsigned short m_NumPrims;	// Top bit, if set, disables shadows on this surface (this is why there are accessors).
+
+public:
+	unsigned short	firstPrimID;
+
+	unsigned int	smoothingGroups;
+};
+
+
 inline unsigned short dface_t::GetNumPrims() const
 {
 	return m_NumPrims & 0x7FFF;
@@ -918,18 +1214,53 @@ inline void dface_t::SetDynamicShadowsEnabled( bool bEnabled )
 		m_NumPrims |= 0x8000;
 }
 
+#ifdef TERROR
+typedef unsigned int bspnormalindex_t;
+#else
+typedef unsigned short bspnormalindex_t;
+#endif
+
 struct dfaceid_t
 {
 	DECLARE_BYTESWAP_DATADESC();
 	unsigned short	hammerfaceid;
 };
 
+#ifdef TERROR
+typedef unsigned int bspfaceindex_t;
+COMPILE_TIME_ASSERT( sizeof(bspfaceindex_t) == 4 );
+inline bool BSPFaceIndexNeeds32( bspfaceindex_t index ) { return index > 65535u; }
+typedef unsigned int bspbrushindex_t;
+struct dfacebrushlist_legacy_t
+{
+	DECLARE_BYTESWAP_DATADESC();
+	unsigned short m_nFaceBrushCount;
+	unsigned short m_nFaceBrushStart;
+};
+#else
+typedef unsigned short bspfaceindex_t;
+typedef unsigned short bspbrushindex_t;
+#endif
+
 struct dfacebrushlist_t
 {
 	DECLARE_BYTESWAP_DATADESC();
-	unsigned short	m_nFaceBrushCount;		// number of brushes that contributed a side to this face
-	unsigned short	m_nFaceBrushStart;		// first brush. NOTE: if m_nFaceBrushCount is 1, this is a brush index!
+	bspbrushindex_t m_nFaceBrushCount;
+	bspbrushindex_t m_nFaceBrushStart; // direct brush ID when count == 1
 };
+
+#ifdef TERROR
+COMPILE_TIME_ASSERT( sizeof(dfacebrushlist_legacy_t) == 4 );
+COMPILE_TIME_ASSERT( sizeof(dfacebrushlist_t) == 8 );
+inline bool BSPFaceBrushRangeValid( const dfacebrushlist_t &list, unsigned int refs, unsigned int brushes )
+{
+	if ( list.m_nFaceBrushCount == 0 )
+		return true;
+	if ( list.m_nFaceBrushCount == 1 )
+		return list.m_nFaceBrushStart < brushes || (list.m_nFaceBrushStart == 65535u && brushes <= 65535u);
+	return list.m_nFaceBrushStart <= refs && list.m_nFaceBrushCount <= refs - list.m_nFaceBrushStart;
+}
+#endif
 
 
 // NOTE: Only 7-bits stored on disk!!!
@@ -998,12 +1329,67 @@ struct dleaf_t
 	// Precaculated light info for entities.
 //	CompressedLightCube m_AmbientLighting;
 };
+#ifdef TERROR
+struct dleaf_bounds32_t
+{
+	DECLARE_BYTESWAP_DATADESC();
+	int contents;
+	short cluster;
+	BEGIN_BITFIELD( bf );
+	short area:9;
+	short flags:7;
+	END_BITFIELD();
+	int mins[3];
+	int maxs[3];
+	unsigned short firstleafface;
+	unsigned short numleaffaces;
+	unsigned short firstleafbrush;
+	unsigned short numleafbrushes;
+	short leafWaterDataID;
+};
+
+struct dleaf_refs32_t
+{
+	DECLARE_BYTESWAP_DATADESC();
+	int contents;
+	short cluster;
+	BEGIN_BITFIELD( bf );
+	short area:9;
+	short flags:7;
+	END_BITFIELD();
+	int mins[3];
+	int maxs[3];
+	unsigned int firstleafface;
+	unsigned int numleaffaces;
+	unsigned int firstleafbrush;
+	unsigned int numleafbrushes;
+	short leafWaterDataID;
+};
+#endif
 #pragma warning( default:4201 )	// C4201: nonstandard extension used: nameless struct/union
 #if defined( _X360 )
 #pragma bitfield_order( pop )
 #elif defined( _PS3 )
 #pragma ms_struct off
 #pragma reverse_bitfields off
+#endif
+
+#ifdef TERROR
+COMPILE_TIME_ASSERT( sizeof(dnode_t) == 32 );
+COMPILE_TIME_ASSERT( sizeof(dleaf_t) == 32 );
+COMPILE_TIME_ASSERT( sizeof(dnode_bounds32_t) == 44 );
+COMPILE_TIME_ASSERT( sizeof(dleaf_bounds32_t) == 44 );
+COMPILE_TIME_ASSERT( sizeof(dnode_refs32_t) == 48 );
+COMPILE_TIME_ASSERT( sizeof(dleaf_refs32_t) == 52 );
+#endif
+
+// Compiler working records. The on-disk legacy types above never change.
+#ifdef TERROR
+typedef dnode_refs32_t bspnode_t;
+typedef dleaf_refs32_t bspleaf_t;
+#else
+typedef dnode_t bspnode_t;
+typedef dleaf_t bspleaf_t;
 #endif
 
 // each leaf contains N samples of the ambient lighting
@@ -1019,15 +1405,44 @@ struct dleafambientlighting_t
 	byte pad;	// unused
 };
 
-struct dleafambientindex_t
+#ifdef TERROR
+// Sample records keep their compact 28-byte layout. Only their global index
+// table is widened; a zero-count entry refers to another leaf instead.
+#define MAX_MAP_LEAF_AMBIENT_SAMPLES 4194304
+struct dleafambientindex_legacy_t
 {
 	DECLARE_BYTESWAP_DATADESC();
-
 	unsigned short ambientSampleCount;
 	unsigned short firstAmbientSample;
 };
+#endif
 
-struct dbrushside_t
+struct dleafambientindex_t
+{
+	DECLARE_BYTESWAP_DATADESC();
+#ifdef TERROR
+	unsigned int ambientSampleCount;
+	unsigned int firstAmbientSample;
+#else
+	unsigned short ambientSampleCount;
+	unsigned short firstAmbientSample;
+#endif
+};
+
+#ifdef TERROR
+COMPILE_TIME_ASSERT( sizeof(dleafambientindex_legacy_t) == 4 );
+COMPILE_TIME_ASSERT( sizeof(dleafambientindex_t) == 8 );
+inline bool BSPAmbientRangeValid( const dleafambientindex_t &entry, unsigned int leaves, unsigned int samples )
+{
+	if ( !entry.ambientSampleCount )
+		return entry.firstAmbientSample < leaves;
+	return entry.firstAmbientSample <= samples &&
+		entry.ambientSampleCount <= samples - entry.firstAmbientSample;
+}
+#endif
+
+#ifdef TERROR
+struct dbrushside_legacy_t
 {
 	DECLARE_BYTESWAP_DATADESC();
 	unsigned short	planenum;		// facing out of the leaf
@@ -1036,6 +1451,64 @@ struct dbrushside_t
 	byte			bevel;			// is the side a bevel plane? (BSPVERSION 7)
 	byte			thin;			// is a thin side?
 };
+#endif
+struct dbrushside_t
+{
+	DECLARE_BYTESWAP_DATADESC();
+#ifdef TERROR
+    unsigned int planenum;
+#else
+    unsigned short planenum;
+#endif
+	short			texinfo;
+	short			dispinfo;		// displacement info (BSPVERSION 7)
+	byte			bevel;			// is the side a bevel plane? (BSPVERSION 7)
+	byte			thin;			// is a thin side?
+};
+
+#ifdef TERROR
+COMPILE_TIME_ASSERT( sizeof(dface_legacy_t) == 56 );
+COMPILE_TIME_ASSERT( sizeof(dface_t) == 60 );
+COMPILE_TIME_ASSERT( sizeof(dbrushside_legacy_t) == 8 );
+COMPILE_TIME_ASSERT( sizeof(dbrushside_t) == 12 );
+
+// Keep disk padding and packed primitive/shadow bits independent of layout.
+template <class D, class S> inline void BSPConvertFace( D &dst, S &src )
+{
+    dst = D();
+    dst.planenum = src.planenum;
+    dst.side = src.side;
+    dst.onNode = src.onNode;
+    dst.firstedge = src.firstedge;
+    dst.numedges = src.numedges;
+    dst.texinfo = src.texinfo;
+    dst.dispinfo = src.dispinfo;
+    dst.surfaceFogVolumeID = src.surfaceFogVolumeID;
+    for ( int i = 0; i < MAXLIGHTMAPS; ++i ) dst.styles[i] = src.styles[i];
+    dst.lightofs = src.lightofs;
+    dst.area = src.area;
+    for ( int i = 0; i < 2; ++i )
+    {
+        dst.m_LightmapTextureMinsInLuxels[i] = src.m_LightmapTextureMinsInLuxels[i];
+        dst.m_LightmapTextureSizeInLuxels[i] = src.m_LightmapTextureSizeInLuxels[i];
+    }
+    dst.origFace = src.origFace;
+    dst.SetDynamicShadowsEnabled( src.AreDynamicShadowsEnabled() );
+    dst.SetNumPrims( src.GetNumPrims() );
+    dst.firstPrimID = src.firstPrimID;
+    dst.smoothingGroups = src.smoothingGroups;
+}
+
+template <class D, class S> inline void BSPConvertBrushSide( D &dst, const S &src )
+{
+    dst = D();
+    dst.planenum = src.planenum;
+    dst.texinfo = src.texinfo;
+    dst.dispinfo = src.dispinfo;
+    dst.bevel = src.bevel;
+    dst.thin = src.thin;
+}
+#endif
 
 struct dbrush_t
 {

@@ -1,74 +1,22 @@
 "Resource/UI/HUD/HudSvSLives.res"
 {
-	"HudSvSLives"
-	{
-		"fieldName" "HudSvSLives"
-		"xpos" "c-100"
-		"ypos" "16"
-		"wide" "200"
-		"tall" "66"
-		"visible" "1"
-		"enabled" "1"
-		"PaintBackground" "0"
-	}
-	"RedLives"
-	{
-		"ControlName" "Label"
-		"fieldName" "RedLives"
-		"xpos" "0"
-		"ypos" "0"
-		"wide" "95"
-		"tall" "36"
-		"visible" "1"
-		"enabled" "1"
-		"font" "SurvivalNumbers"
-		"labelText" "0"
-		"textAlignment" "center"
-		"fgcolor_override" "255 85 85 255"
-	}
-	"BlueLives"
-	{
-		"ControlName" "Label"
-		"fieldName" "BlueLives"
-		"xpos" "105"
-		"ypos" "0"
-		"wide" "95"
-		"tall" "36"
-		"visible" "1"
-		"enabled" "1"
-		"font" "SurvivalNumbers"
-		"labelText" "0"
-		"textAlignment" "center"
-		"fgcolor_override" "85 160 255 255"
-	}
-	"RedWinner"
-	{
-		"ControlName" "Label"
-		"fieldName" "RedWinner"
-		"xpos" "0"
-		"ypos" "36"
-		"wide" "200"
-		"tall" "24"
-		"visible" "0"
-		"enabled" "1"
-		"font" "HudNumbers"
-		"labelText" "RED WINS"
-		"textAlignment" "center"
-		"fgcolor_override" "255 85 85 255"
-	}
-	"BlueWinner"
-	{
-		"ControlName" "Label"
-		"fieldName" "BlueWinner"
-		"xpos" "0"
-		"ypos" "36"
-		"wide" "200"
-		"tall" "24"
-		"visible" "0"
-		"enabled" "1"
-		"font" "HudNumbers"
-		"labelText" "BLUE WINS"
-		"textAlignment" "center"
-		"fgcolor_override" "85 160 255 255"
-	}
+"HudSvSLives" { "fieldName" "HudSvSLives" "xpos" "0" "ypos" "0" "wide" "f0" "tall" "f0" "visible" "1" "enabled" "1" "PaintBackground" "0" }
+"RoundBackground" { "ControlName" "ImagePanel" "fieldName" "RoundBackground" "xpos" "c-150" "ypos" "8" "wide" "300" "tall" "53" "fillcolor" "0 0 0 175" "visible" "1" "enabled" "1" "zpos" "-1" }
+"RedTeam" { "ControlName" "Label" "fieldName" "RedTeam" "xpos" "c-150" "ypos" "10" "wide" "85" "tall" "14" "font" "DefaultSmall" "labelText" "RED" "textAlignment" "center" "fgcolor_override" "240 105 105 255" "visible" "1" "enabled" "1" }
+"BlueTeam" { "ControlName" "Label" "fieldName" "BlueTeam" "xpos" "c65" "ypos" "10" "wide" "85" "tall" "14" "font" "DefaultSmall" "labelText" "BLUE" "textAlignment" "center" "fgcolor_override" "115 175 245 255" "visible" "1" "enabled" "1" }
+"RedLives" { "ControlName" "Label" "fieldName" "RedLives" "xpos" "c-150" "ypos" "23" "wide" "85" "tall" "30" "font" "SurvivalNumbers" "labelText" "20" "textAlignment" "center" "fgcolor_override" "255 255 255 255" "visible" "1" "enabled" "1" }
+"BlueLives" { "ControlName" "Label" "fieldName" "BlueLives" "xpos" "c65" "ypos" "23" "wide" "85" "tall" "30" "font" "SurvivalNumbers" "labelText" "20" "textAlignment" "center" "fgcolor_override" "255 255 255 255" "visible" "1" "enabled" "1" }
+"RoundTime" { "ControlName" "Label" "fieldName" "RoundTime" "xpos" "c-65" "ypos" "9" "wide" "130" "tall" "34" "font" "SurvivalNumbers" "labelText" "10:00" "textAlignment" "center" "fgcolor_override" "255 255 255 255" "visible" "1" "enabled" "1" }
+"RoundMode" { "ControlName" "Label" "fieldName" "RoundMode" "xpos" "c-130" "ypos" "43" "wide" "260" "tall" "16" "font" "DefaultSmall" "labelText" "SURVIVORS VS SURVIVORS" "textAlignment" "center" "fgcolor_override" "255 255 255 255" "visible" "1" "enabled" "1" }
+"RedWinner" { "ControlName" "Label" "fieldName" "RedWinner" "xpos" "c-150" "ypos" "63" "wide" "300" "tall" "24" "font" "HudNumbers" "labelText" "RED WINS" "textAlignment" "center" "fgcolor_override" "255 85 85 255" "visible" "0" "enabled" "1" }
+"BlueWinner" { "ControlName" "Label" "fieldName" "BlueWinner" "xpos" "c-150" "ypos" "63" "wide" "300" "tall" "24" "font" "HudNumbers" "labelText" "BLUE WINS" "textAlignment" "center" "fgcolor_override" "85 160 255 255" "visible" "0" "enabled" "1" }
+"PointsBackground" { "ControlName" "ImagePanel" "fieldName" "PointsBackground" "xpos" "14" "ypos" "r110" "wide" "132" "tall" "30" "fillcolor" "0 0 0 175" "visible" "0" "enabled" "1" "zpos" "-1" }
+"PointsLabel" { "ControlName" "Label" "fieldName" "PointsLabel" "xpos" "16" "ypos" "r110" "wide" "31" "tall" "30" "font" "DefaultSmall" "labelText" "PTS" "textAlignment" "center" "fgcolor_override" "200 200 200 255" "visible" "0" "enabled" "1" }
+"PointsValue" { "ControlName" "Label" "fieldName" "PointsValue" "xpos" "48" "ypos" "r110" "wide" "96" "tall" "30" "font" "HudNumbers" "labelText" "0" "textAlignment" "center" "fgcolor_override" "255 255 255 255" "visible" "0" "enabled" "1" }
+"DeathBackground" { "ControlName" "ImagePanel" "fieldName" "DeathBackground" "xpos" "c-205" "ypos" "r80" "wide" "410" "tall" "53" "fillcolor" "0 0 0 175" "visible" "0" "enabled" "1" "zpos" "-1" }
+"KilledByLabel" { "ControlName" "Label" "fieldName" "KilledByLabel" "xpos" "c-203" "ypos" "r78" "wide" "156" "tall" "15" "font" "DefaultSmall" "labelText" "KILLED BY" "textAlignment" "center" "fgcolor_override" "255 95 95 255" "visible" "0" "enabled" "1" }
+"KillerName" { "ControlName" "Label" "fieldName" "KillerName" "xpos" "c-203" "ypos" "r63" "wide" "156" "tall" "27" "font" "HudNumbers" "labelText" "-" "textAlignment" "center" "fgcolor_override" "255 255 255 255" "visible" "0" "enabled" "1" }
+"KillerWeapon" { "ControlName" "Label" "fieldName" "KillerWeapon" "xpos" "c-45" "ypos" "r67" "wide" "130" "tall" "28" "font" "DefaultSmall" "labelText" "" "textAlignment" "center" "fgcolor_override" "220 220 220 255" "visible" "0" "enabled" "1" }
+"RespawnLabel" { "ControlName" "Label" "fieldName" "RespawnLabel" "xpos" "c85" "ypos" "r78" "wide" "118" "tall" "15" "font" "DefaultSmall" "labelText" "RESPAWNING IN" "textAlignment" "center" "fgcolor_override" "210 210 210 255" "visible" "0" "enabled" "1" }
+"RespawnTime" { "ControlName" "Label" "fieldName" "RespawnTime" "xpos" "c85" "ypos" "r63" "wide" "118" "tall" "30" "font" "SurvivalNumbers" "labelText" "-" "textAlignment" "center" "fgcolor_override" "255 255 255 255" "visible" "0" "enabled" "1" }
 }

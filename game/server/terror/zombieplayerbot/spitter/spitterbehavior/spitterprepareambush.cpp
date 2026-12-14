@@ -120,7 +120,7 @@ ActionResult< Spitter > SpitterPrepareAmbush::Update( Spitter *me, float interva
 	}
 	else
 	{
-		if( TheDirector->GetTacticalServices()->IsVisibleToTeam( me, TEAM_SURVIVOR ) )
+		if( TheDirector->GetTacticalServices()->IsVisibleToInfectedTargets( me ) )
 		{
 			return ChangeTo( new SpitterAttack, "Did not locate an ambush spot - EXPOSED" );
 		}
@@ -332,7 +332,7 @@ ActionResult< Spitter > SpitterWaitInAmbush::Update( Spitter *me, float interval
 		return ChangeTo( new SpitterAttack, "Survivors passed me on the flow" );
 	}
 
-	if( TheDirector->GetTacticalServices()->IsVisibleToTeam( me, TEAM_SURVIVOR, 0, 0.0f, m_pAmbushArea ) )
+	if( TheDirector->GetTacticalServices()->IsVisibleToInfectedTargets( me, 0, 0.0f, m_pAmbushArea ) )
 	{
 		if( me->IsCustomAbilityReadyToFire() )
 		{

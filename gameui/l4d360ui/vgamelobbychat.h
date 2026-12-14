@@ -100,9 +100,11 @@ public:
 
 protected:
 	void NotifyPlayerChange( KeyValues *pPlayer, char const *szFmtName );
+	void NotifyAdvancedChanges( KeyValues *settings );
 
 protected:
 	char m_chLastAccessPrinted[64];
+	KeyValues *m_pLastRuleSettings;
 };
 
 

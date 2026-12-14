@@ -16,7 +16,11 @@
 #include "bspfile.h"
 
 
+#ifdef TERROR
+#define VRAD_INTERFACE_VERSION "vraddll_4"
+#else
 #define VRAD_INTERFACE_VERSION "vraddll_1"
+#endif
 
 
 class CBSPInfo
@@ -33,7 +37,7 @@ public:
 	dvertex_t		*dvertexes;
 	int				numvertexes;
 
-	dedge_t			*dedges;
+	bspedge_t			*dedges;
 	int				numedges;
 
 	int				*dsurfedges;

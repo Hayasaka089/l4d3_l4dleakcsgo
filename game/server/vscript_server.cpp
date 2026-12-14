@@ -2786,6 +2786,22 @@ void VScriptServerRunAddonScripts( const char *scriptName, HSCRIPT scope )
     CUtlVector<CUtlString> clear, encrypted, executed;
     filesystem->FindFileAbsoluteList(clear, CFmtStr("scripts/vscripts/%s.nut", scriptName), "GAME");
     filesystem->FindFileAbsoluteList(encrypted, CFmtStr("scripts/vscripts/%s.nuc", scriptName), "GAME");
+    // Exact-name enumeration can omit VPK entries. Probe the virtual path of
+    // each mounted addon pack so a loose hook cannot mask the packed copies.
+    CUtlVector<CUtlString> mountedPacks;
+    filesystem->GetVPKFileNames( mountedPacks );
+    FOR_EACH_VEC( mountedPacks, packIndex )
+    {
+        const char *pack = mountedPacks[packIndex].String();
+        if ( !IsMountedScriptAddonPath( pack, localRoot ) && !IsMountedScriptAddonPath( pack, steamRoot ) )
+            continue;
+
+        char path[MAX_PATH];
+        V_ComposeFileName( pack, CFmtStr( "scripts/vscripts/%s.nut", scriptName ), path, sizeof(path) );
+        clear.AddToTail( path );
+        V_ComposeFileName( pack, CFmtStr( "scripts/vscripts/%s.nuc", scriptName ), path, sizeof(path) );
+        encrypted.AddToTail( path );
+    }
     // Prefer .nut over .nuc for a given mounted package, preserving distinct addon copies.
     for ( int pass = 0; pass < 2; ++pass )
     {
@@ -2802,12 +2818,12 @@ void VScriptServerRunAddonScripts( const char *scriptName, HSCRIPT scope )
             bool duplicate = false;
             FOR_EACH_VEC(executed, j) if ( !V_stricmp(executed[j].String(), key) ) { duplicate = true; break; }
             if ( duplicate ) continue;
-            executed.AddToTail(key);
             if ( g_ScriptServerRunScriptDepth > 16 ) return;
             ++g_ScriptServerRunScriptDepth;
             HSCRIPT compiled = VScriptServerCompileScriptInternal(scriptName, false, file);
             if ( compiled )
             {
+                executed.AddToTail(key);
                 if ( g_pScriptVM->Run(compiled, scope) == SCRIPT_ERROR )
                     Warning("Error running addon script %s\n", file);
                 g_pScriptVM->ReleaseScript(compiled);

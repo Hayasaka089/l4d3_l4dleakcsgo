@@ -305,6 +305,16 @@ IVP_DOUBLE IVP_Core::calc_correct_virt_mass(const IVP_U_Float_Point *core_point,
 void IVP_Core::apply_velocity_limit() {
     float unk;
 
+    // Sanitize both accumulated impulses and current velocities before limits.
+    const IVP_DOUBLE linear_sq = speed.quad_length();
+    const IVP_DOUBLE linear_change_sq = speed_change.quad_length();
+    const IVP_DOUBLE angular_sq = rot_speed.quad_length();
+    const IVP_DOUBLE angular_change_sq = rot_speed_change.quad_length();
+    if ( !( linear_sq >= 0.0 && linear_sq <= FLT_MAX ) ) speed.set_to_zero();
+    if ( !( linear_change_sq >= 0.0 && linear_change_sq <= FLT_MAX ) ) speed_change.set_to_zero();
+    if ( !( angular_sq >= 0.0 && angular_sq <= FLT_MAX ) ) rot_speed.set_to_zero();
+    if ( !( angular_change_sq >= 0.0 && angular_change_sq <= FLT_MAX ) ) rot_speed_change.set_to_zero();
+
     IVP_Anomaly_Limits* al = environment->get_anomaly_limits();
     IVP_DOUBLE max_speed = al->get_max_velocity();
     if (max_speed > 0.0)
@@ -334,7 +344,7 @@ void IVP_Core::apply_velocity_limit() {
             rot_speed.mult(unk);
         }
 
-        IVP_DOUBLE rot_change_len = speed_change.real_length();
+        IVP_DOUBLE rot_change_len = rot_speed_change.real_length();
         if (rot_change_len > max_rot_speed)
         {
             unk = max_rot_speed / rot_change_len;

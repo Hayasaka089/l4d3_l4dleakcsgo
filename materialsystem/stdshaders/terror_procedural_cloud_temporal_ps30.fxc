@@ -1,0 +1,43 @@
+// Quarter-resolution sky-only temporal resolve. Linear premultiplied RGBA.
+#include "common_fxc.h"
+sampler2D CurrentSampler : register(s0);
+sampler2D HistorySampler : register(s1);
+float4 CurrentUV : register(c0); // active scale, half texel
+float4 HistoryUV : register(c1);
+float4 CurrentForward : register(c2); // w = tan half horizontal FOV
+float4 CurrentRight : register(c3);   // w = tan half vertical FOV
+float4 CurrentUp : register(c4);
+float4 PrevForward : register(c5);
+float4 PrevRight : register(c6);
+float4 PrevUp : register(c7);
+float4 TemporalControl : register(c8); // x = history weight
+struct PS_INPUT { float2 uv : TEXCOORD0; };
+
+float4 CurrentSample(float2 uv)
+{
+    return tex2D(CurrentSampler, clamp(uv, CurrentUV.zw, CurrentUV.xy-CurrentUV.zw));
+}
+float4 main(PS_INPUT i) : COLOR
+{
+    float2 uv = i.uv * CurrentUV.xy;
+    float4 current = CurrentSample(uv);
+    [branch] if (TemporalControl.x <= 0.0f) return current;
+    float2 ndc = i.uv * 2.0f - 1.0f;
+    float3 ray = CurrentForward.xyz + CurrentRight.xyz*ndc.x*CurrentForward.w
+        - CurrentUp.xyz*ndc.y*CurrentRight.w;
+    float prevZ = dot(ray, PrevForward.xyz);
+    if (prevZ <= 0.001f) return current;
+    float2 prev = float2(dot(ray,PrevRight.xyz)/(prevZ*PrevForward.w),
+        -dot(ray,PrevUp.xyz)/(prevZ*PrevRight.w))*0.5f+0.5f;
+    if (any(prev < 0.0f) || any(prev > 1.0f)) return current;
+    float4 history = tex2D(HistorySampler, clamp(prev*HistoryUV.xy,HistoryUV.zw,HistoryUV.xy-HistoryUV.zw));
+    // Neighborhood clipping rejects stale cloud edges after motion or weather changes.
+    float2 pixel = CurrentUV.zw*2.0f;
+    float4 l = CurrentSample(uv-float2(pixel.x,0)), r = CurrentSample(uv+float2(pixel.x,0));
+    float4 u = CurrentSample(uv-float2(0,pixel.y)), d = CurrentSample(uv+float2(0,pixel.y));
+    float4 low = min(current,min(min(l,r),min(u,d)));
+    float4 high = max(current,max(max(l,r),max(u,d)));
+    history = clamp(history,low,high);
+    float confidence = 1.0f-smoothstep(0.08f,0.40f,abs(history.a-current.a));
+    return lerp(current,history,TemporalControl.x*confidence);
+}

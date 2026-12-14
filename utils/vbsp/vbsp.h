@@ -20,6 +20,9 @@
 #include "qfiles.h"
 #include "utilmatlib.h"
 #include "ChunkFile.h"
+#ifdef TERROR
+#include "tier1/memstack.h"
+#endif
 
 #ifdef WIN32
 #pragma warning( disable: 4706 )
@@ -260,6 +263,10 @@ class CMapFile
 {
 public:
 			CMapFile( void ) { Init(); }
+#ifdef TERROR
+	~CMapFile();
+	void EnsureBrushStorage( int brushCount, int sideCount );
+#endif
 
 	void	Init( void );
 
@@ -303,18 +310,36 @@ public:
 	plane_t		mapplanes[MAX_MAP_PLANES];
 	int			nummapplanes;
 
+#ifdef TERROR
+	#define PLANE_HASHES 8192
+#else
 	#define	PLANE_HASHES	1024
+#endif
 	plane_t		*planehash[PLANE_HASHES];
 
 	int			nummapbrushes;
+#ifdef TERROR
+	mapbrush_t *mapbrushes;
+#else
 	mapbrush_t	mapbrushes[MAX_MAP_BRUSHES];
+#endif
 
 	Vector		map_mins, map_maxs;
 
 	int			nummapbrushsides;
+#ifdef TERROR
+	// Stable reserved addresses: geometry stores raw pointers to both arrays.
+	side_t *brushsides;
+	brush_texture_t *side_brushtextures;
+private:
+	CMemoryStack m_BrushStorage;
+	CMemoryStack m_SideStorage;
+	CMemoryStack m_SideTextureStorage;
+public:
+#else
 	side_t		brushsides[MAX_MAP_BRUSHSIDES];
-
 	brush_texture_t side_brushtextures[MAX_MAP_BRUSHSIDES];
+#endif
 
 	int			num_entities;
 	entity_t	entities[MAX_MAP_ENTITIES];

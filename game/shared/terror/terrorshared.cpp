@@ -8,6 +8,11 @@
 #include "physics_shared.h"
 #include "vphysics_interface.h"
 #include "terrorshared.h"
+#include "vphysics/friction.h"
+#ifdef GAME_DLL
+#include "te_effect_dispatch.h"
+#include "recipientfilter.h"
+#endif
 #ifdef CLIENT_DLL
 	#include "clientterrorplayer.h"
 	#include <vgui/ilocalize.h>
@@ -58,6 +63,12 @@ bool IsASurvivorTeam( int iTeam )
 {
 	return ( iTeam == TEAM_SURVIVOR || iTeam == TEAM_L4D1_SURVIVOR ||
 		( iTeam == TEAM_SURVIVOR2 && CTerrorGameRules::IsSurvivorsVsSurvivorsMode() ) );
+}
+
+bool IsInfectedTargetTeam( int team )
+{
+ return team == TEAM_SURVIVOR ||
+  ( team == TEAM_SURVIVOR2 && CTerrorGameRules::IsSurvivorsVsSurvivorsMode() );
 }
 
 bool AreOpposingSurvivorTeams( int firstTeam, int secondTeam )
@@ -197,6 +208,49 @@ static void DifficultyChanged( IConVar *var, const char *pOldValue, float flOldV
 	}
 
 	s_difficulty = newDifficulty;
+
+	// Apply the difficulty default on a real difficulty transition. Console/scripts
+	// can still override the general Witch quota until the next difficulty change.
+	ConVarRef witchKillQuota( "z_witch_kill_quota", true );
+	if ( witchKillQuota.IsValid() )
+		witchKillQuota.SetValue( newDifficulty == DIFFICULTY_APOCALYPSE ? 2 : 1 );
+
+	// Apply a difficulty profile to existing/general gameplay controls.
+	// Leave ordinary difficulty transitions alone; restore defaults on leaving Apocalypse.
+	if ( ( oldDifficulty == DIFFICULTY_APOCALYPSE ) != ( newDifficulty == DIFFICULTY_APOCALYPSE ) )
+	{
+		static const struct { const char *name; const char *apocalypseValue; } profile[] =
+		{
+			{ "z_pounce_damage_delay", "0.8" },
+			{ "z_pounce_damage_interval", "0.45" },
+			{ "z_jockey_ride_damage_interval", "0.85" },
+			{ "tongue_choke_damage_interval", "0.85" },
+			{ "z_charger_pound_dmg", "20" },
+			{ "z_hit_from_behind_factor", "1" },
+			{ "z_smoker_ledge_grab", "0" },
+			{ "z_jockey_ledge_grab", "0" },
+			{ "z_special_damage_scale", "1" },
+			{ "spit_damage_scale", "1.2" },
+			{ "spit_incap_damage_scale", "-1" },
+			{ "spit_bot_damage_scale", "0.6" },
+			{ "spit_scaling_min_scale", "0.45" },
+			{ "survivor_melee_friendly_fire_factor", "0.2" },
+			{ "tank_punch_instant_kill", "1" },
+			{ "director_special_respawn_interval", "33.75" },
+			{ "z_common_attack_damage_override", "24" },
+			{ "director_pressure_min_interval_scale", "0.60" },
+			{ "director_kit_spawn_chance", "0.25" },
+			{ "director_medicine_density_scale", "0.45" },
+			{ "director_ammo_density_scale", "0.5" },
+			{ "z_common_run_speed_override", "225" },
+		};
+		for ( int i = 0; i < ARRAYSIZE( profile ); ++i )
+		{
+			ConVarRef setting( profile[i].name, true );
+			if ( setting.IsValid() )
+				setting.SetValue( newDifficulty == DIFFICULTY_APOCALYPSE ? profile[i].apocalypseValue : setting.GetDefault() );
+		}
+	}
 
 	if ( gameeventmanager )
 	{
@@ -1524,6 +1578,10 @@ namespace
 		float m_flSurfaceDepth;
 		float m_flSurfaceWetness;
 		float m_flSurfaceCompaction;
+		float m_flFootprintDepth, m_flFootprintLength, m_flFootprintWidth, m_flFootprintRim, m_flFootprintCompaction;
+		float m_flImpactResistance, m_flImpactMaxDepth, m_flImpactRecovery, m_flImpactParticles;
+		float m_flPlayerSink, m_flRagdollSink;
+		float m_flImpactScale[DYNAMIC_TERRAIN_IMPACT_COUNT];
 		float m_flFrictionScale;
 		float m_flSpeedScale;
 		float m_flJumpScale;
@@ -1544,6 +1602,9 @@ namespace
 	static DynamicSurfaceZoneInternal_t s_DynamicSurfaceZones[MAX_DYNAMIC_SURFACE_ZONES];
 	static int s_nDynamicSurfaceProfiles = 0;
 	static int s_nDynamicSurfaceZones = 0;
+	struct TerrainSurfaceBinding_t { char name[64]; int profile; };
+	static TerrainSurfaceBinding_t s_TerrainBindings[128];
+	static int s_nTerrainBindings = 0;
 
 	static int DynamicSurface_FindProfile( const char *pszName )
 	{
@@ -1580,6 +1641,11 @@ namespace
 		return sscanf( pszValue, "%f %f %f", &value.x, &value.y, &value.z ) == 3;
 	}
 
+	static const char *s_ImpactScaleKeys[DYNAMIC_TERRAIN_IMPACT_COUNT] =
+	{
+		"bullet_scale", "collision_scale", "scrape_scale", "pressure_scale", "damage_scale", "landing_scale", "movement_scale"
+	};
+
 	static void DynamicSurface_ParseProfile( KeyValues *pNode )
 	{
 		if ( !pNode || !pNode->GetName() || !pNode->GetName()[0] )
@@ -1602,6 +1668,19 @@ namespace
 		profile.m_flSurfaceDepth = clamp( pNode->GetFloat( "depth", 0.0f ), 0.0f, 128.0f );
 		profile.m_flSurfaceWetness = clamp( pNode->GetFloat( "wetness", 0.0f ), 0.0f, 1.0f );
 		profile.m_flSurfaceCompaction = clamp( pNode->GetFloat( "compaction", 0.0f ), 0.0f, 1.0f );
+		profile.m_flFootprintDepth = clamp( pNode->GetFloat( "footprint_depth", profile.m_flSurfaceDepth * 0.45f ), 0.0f, 12.0f );
+		profile.m_flPlayerSink = clamp(pNode->GetFloat("player_sink_depth",profile.m_flFootprintDepth*.55f),0.0f,MIN(6.0f,profile.m_flSurfaceDepth));
+		profile.m_flRagdollSink = clamp(pNode->GetFloat("ragdoll_sink_depth",profile.m_flFootprintDepth*.75f),0.0f,MIN(8.0f,profile.m_flSurfaceDepth));
+		profile.m_flFootprintLength = clamp( pNode->GetFloat( "footprint_length", 15.0f ), 4.0f, 40.0f );
+		profile.m_flFootprintWidth = clamp( pNode->GetFloat( "footprint_width", 7.0f ), 2.0f, 24.0f );
+		profile.m_flFootprintRim = clamp( pNode->GetFloat( "footprint_rim", 0.25f ), 0.0f, 1.0f );
+		profile.m_flFootprintCompaction = clamp( pNode->GetFloat( "footprint_compaction", 0.7f ), 0.0f, 1.0f );
+		profile.m_flImpactResistance = clamp( pNode->GetFloat( "impact_resistance", 1.0f ), .05f, 20.0f );
+		profile.m_flImpactMaxDepth = clamp( pNode->GetFloat( "impact_max_depth", 12.0f ), 0.0f, 12.0f );
+		profile.m_flImpactRecovery = clamp( pNode->GetFloat( "impact_recovery_scale", 1.0f ), .05f, 10.0f );
+		profile.m_flImpactParticles = clamp( pNode->GetFloat( "impact_particles", 1.0f ), 0.0f, 2.0f );
+		for ( int i = 0; i < DYNAMIC_TERRAIN_IMPACT_COUNT; ++i )
+			profile.m_flImpactScale[i] = clamp( pNode->GetFloat( s_ImpactScaleKeys[i], 1.0f ), 0.0f, 4.0f );
 		profile.m_flFrictionScale = clamp( pNode->GetFloat( "friction_scale", 1.0f ), 0.1f, 2.0f );
 		profile.m_flSpeedScale = clamp( pNode->GetFloat( "speed_scale", 1.0f ), 0.1f, 2.0f );
 		profile.m_flJumpScale = clamp( pNode->GetFloat( "jump_scale", 1.0f ), 0.1f, 2.0f );
@@ -1661,6 +1740,24 @@ namespace
 				DynamicSurface_ParseProfile( pProfile );
 		}
 
+		// Optional per-map mappings preserve the retail surfaceprops/sound names.
+		KeyValues *pBindings = pRoot->FindKey( "surfaceprops" );
+		if ( pBindings )
+		{
+			for ( KeyValues *kv = pBindings->GetFirstSubKey(); kv; kv = kv->GetNextKey() )
+			{
+				const int profile = DynamicSurface_FindProfile( kv->GetString() );
+				if ( profile < 0 || Q_strlen(kv->GetName()) >= sizeof(s_TerrainBindings[0].name) ) continue;
+				int slot = 0;
+				for ( ; slot < s_nTerrainBindings; ++slot )
+					if ( !Q_stricmp( s_TerrainBindings[slot].name, kv->GetName() ) ) break;
+				if ( slot >= ARRAYSIZE(s_TerrainBindings) ) continue;
+				if ( slot == s_nTerrainBindings ) ++s_nTerrainBindings;
+				Q_strncpy( s_TerrainBindings[slot].name, kv->GetName(), sizeof(s_TerrainBindings[slot].name) );
+				s_TerrainBindings[slot].profile = profile;
+			}
+		}
+
 		// Profiles are parsed before zones so each zone can resolve its profile name.
 		KeyValues *pZones = pRoot->FindKey( "zones" );
 		if ( pZones )
@@ -1674,10 +1771,13 @@ namespace
 	}
 }
 
+static void DynamicSurface_ResetContacts();
 void DynamicSurface_InitMapConfig()
 {
+	DynamicSurface_ResetContacts();
 	s_nDynamicSurfaceProfiles = 0;
 	s_nDynamicSurfaceZones = 0;
+	s_nTerrainBindings = 0;
 
 	DynamicSurface_ParseConfigFile( "scripts/dynamic_surfaces/default.txt" );
 
@@ -1709,6 +1809,16 @@ bool DynamicSurface_GetSample( int surfaceProps, const Vector &position, Dynamic
 	sample.m_flSurfaceDepth = 0.0f;
 	sample.m_flSurfaceWetness = 0.0f;
 	sample.m_flSurfaceCompaction = 0.0f;
+	sample.m_flFootprintDepth = 0.0f;
+	sample.m_flFootprintLength = 15.0f;
+	sample.m_flFootprintWidth = 7.0f;
+	sample.m_flFootprintRim = 0.25f;
+	sample.m_flFootprintCompaction = 0.7f;
+	sample.m_flImpactResistance = 1.0f;
+	sample.m_flImpactMaxDepth = 0.0f;
+	sample.m_flImpactRecovery = 1.0f;
+	sample.m_flImpactParticles = 0.0f;
+	for ( int i = 0; i < DYNAMIC_TERRAIN_IMPACT_COUNT; ++i ) sample.m_flImpactScale[i] = 0;
 	sample.m_flFrictionScale = 1.0f;
 	sample.m_flSpeedScale = 1.0f;
 	sample.m_flJumpScale = 1.0f;
@@ -1725,6 +1835,10 @@ bool DynamicSurface_GetSample( int surfaceProps, const Vector &position, Dynamic
 		const char *pszSurfaceName = physprops->GetPropName( surfaceProps );
 		sample.m_pszSurfaceName = pszSurfaceName;
 		profileIndex = DynamicSurface_FindProfile( pszSurfaceName );
+		if ( pszSurfaceName )
+			for ( int i = 0; i < s_nTerrainBindings; ++i )
+				if ( !Q_stricmp( s_TerrainBindings[i].name, pszSurfaceName ) )
+				{ profileIndex = s_TerrainBindings[i].profile; break; }
 	}
 
 	int zoneProfile = -1;
@@ -1757,6 +1871,16 @@ bool DynamicSurface_GetSample( int surfaceProps, const Vector &position, Dynamic
 	sample.m_flSurfaceDepth = profile.m_flSurfaceDepth;
 	sample.m_flSurfaceWetness = profile.m_flSurfaceWetness;
 	sample.m_flSurfaceCompaction = profile.m_flSurfaceCompaction;
+	sample.m_flFootprintDepth = profile.m_flFootprintDepth;
+	sample.m_flFootprintLength = profile.m_flFootprintLength;
+	sample.m_flFootprintWidth = profile.m_flFootprintWidth;
+	sample.m_flFootprintRim = profile.m_flFootprintRim;
+	sample.m_flFootprintCompaction = profile.m_flFootprintCompaction;
+	sample.m_flImpactResistance = profile.m_flImpactResistance;
+	sample.m_flImpactMaxDepth = profile.m_flImpactMaxDepth;
+	sample.m_flImpactRecovery = profile.m_flImpactRecovery;
+	sample.m_flImpactParticles = profile.m_flImpactParticles;
+	for ( int i = 0; i < DYNAMIC_TERRAIN_IMPACT_COUNT; ++i ) sample.m_flImpactScale[i] = profile.m_flImpactScale[i];
 	sample.m_flFrictionScale = profile.m_flFrictionScale;
 	sample.m_flSpeedScale = profile.m_flSpeedScale;
 	sample.m_flJumpScale = profile.m_flJumpScale;
@@ -1764,4 +1888,316 @@ bool DynamicSurface_GetSample( int surfaceProps, const Vector &position, Dynamic
 	sample.m_flFootstepVolumeScale = profile.m_flFootstepVolumeScale;
 	sample.m_nSoundSurfaceProps = profile.m_nSoundSurfaceProps;
 	return true;
+}
+
+
+// Private profile fields; keep DynamicSurfaceSample_t ABI unchanged.
+float DynamicSurface_GetVisualSink(const DynamicSurfaceSample_t &sample, bool ragdoll)
+{
+	if (!sample.m_pszSurfaceName || sample.m_nType == DYNAMIC_SURFACE_NORMAL) return 0;
+	const int index=DynamicSurface_FindProfile(sample.m_pszSurfaceName);
+	if(index<0) return 0;
+	const DynamicSurfaceProfileInternal_t &p=s_DynamicSurfaceProfiles[index];
+	return (ragdoll?p.m_flRagdollSink:p.m_flPlayerSink)*(1.0f-.75f*sample.m_flSurfaceCompaction);
+}
+
+namespace
+{
+	struct TerrainContact_t
+	{
+		Vector pos, dir;
+		float impulse, radius, probe;
+		DynamicTerrainImpact_t kind;
+		bool blast;
+	};
+	static CUtlVector<TerrainContact_t> s_TerrainContacts;
+	static ConVar terrain_contact_enabled( "sv_dynamic_terrain_contacts", "1", FCVAR_REPLICATED, "Enable force-driven dynamic terrain contacts." );
+	static ConVar terrain_contact_budget( "sv_dynamic_terrain_contact_budget", "24", FCVAR_REPLICATED, "Maximum resolved terrain contacts per frame.", true, 1, true, 64 );
+	static ConVar terrain_pressure_enabled( "sv_dynamic_terrain_pressure", "1", FCVAR_REPLICATED, "Sample normal loads from active VPhysics contacts." );
+	static ConVar terrain_pressure_interval( "sv_dynamic_terrain_pressure_interval", "0.2", FCVAR_REPLICATED, "Seconds between normal force samples.", true, .1f, true, 2.0f );
+	static ConVar terrain_contact_debug( "sv_dynamic_terrain_contact_debug", "0", FCVAR_REPLICATED | FCVAR_CHEAT, "Log resolved terrain impulses and stamp dimensions." );
+	static float s_TerrainPressureTime = -1;
+	static int s_TerrainPressureCursor = 0;
+}
+
+static void QueueTerrainContact( const Vector &pos, const Vector &direction, float impulse,
+	float contactRadius, DynamicTerrainImpact_t kind, float probe, bool blast )
+{
+	if ( !terrain_contact_enabled.GetBool() || !gpGlobals || !pos.IsValid() || !direction.IsValid() ||
+	     !IsFinite( impulse ) || !IsFinite( contactRadius ) || !IsFinite( probe ) || impulse <= 0 || kind < 0 || kind >= DYNAMIC_TERRAIN_IMPACT_COUNT )
+		return;
+	TerrainContact_t c;
+	c.pos = pos; c.dir = direction;
+	c.impulse = MIN( impulse, 1000000.0f );
+	c.radius = clamp( contactRadius, 1.0f, 48.0f );
+	c.probe = clamp( probe, 2.0f, 24.0f );
+	c.kind = kind;
+	c.blast = blast;
+	// Coalesce contacts in the same simulation frame before any expensive traces.
+	for ( int i = s_TerrainContacts.Count() - 1; i >= 0; --i )
+	{
+		TerrainContact_t &old = s_TerrainContacts[i];
+		if ( old.kind == kind && old.blast == blast && old.pos.DistToSqr( pos ) < Square( kind == DYNAMIC_TERRAIN_BULLET ? 1.0f : 4.0f ) )
+		{
+			if ( c.impulse > old.impulse ) old = c;
+			return;
+		}
+	}
+	if ( s_TerrainContacts.Count() < 128 )
+		s_TerrainContacts.AddToTail( c );
+	else
+	{
+		int weakest = 0;
+		for ( int i = 1; i < s_TerrainContacts.Count(); ++i )
+			if ( s_TerrainContacts[i].impulse < s_TerrainContacts[weakest].impulse ) weakest = i;
+		if ( c.impulse > s_TerrainContacts[weakest].impulse ) s_TerrainContacts[weakest] = c;
+	}
+}
+
+void DynamicSurface_QueueImpact( const Vector &pos, const Vector &direction, float impulse,
+	float contactRadius, DynamicTerrainImpact_t kind, float probe )
+{
+	QueueTerrainContact( pos, direction, impulse, contactRadius, kind, probe, false );
+}
+
+#ifdef GAME_DLL
+extern ConVar phys_pushscale;
+
+void DynamicSurface_QueueBlast( const CTakeDamageInfo &info, const Vector &origin, float radius )
+{
+	if ( !terrain_contact_enabled.GetBool() || !gpGlobals || !origin.IsValid() || !IsFinite( radius ) ||
+	     radius <= 0 || !( info.GetDamageType() & DMG_BLAST ) ||
+	     ( info.GetDamageType() & DMG_PREVENT_PHYSICS_FORCE ) )
+		return;
+
+	// Explicit peak force or the engine's deterministic base impulse.
+	// Do not consume gameplay RNG merely to produce a terrain effect.
+	if ( !info.GetDamageForce().IsValid() ) return;
+	float impulse = info.GetDamageForce().Length();
+	if ( !IsFinite( impulse ) ) return;
+	if ( impulse <= 0 )
+		impulse = clamp( info.GetBaseDamage() * 300.0f, 0.0f, 30000.0f ) * phys_pushscale.GetFloat();
+	if ( impulse <= 0 || !IsFinite( impulse ) ) return;
+
+	trace_t tr;
+	const Vector start = origin + Vector( 0, 0, 1 );
+	UTIL_TraceLine( start, start - Vector( 0, 0, radius + 1 ), MASK_SOLID_BRUSHONLY,
+		info.GetInflictor(), COLLISION_GROUP_NONE, &tr );
+	if ( !tr.DidHitWorld() || tr.startsolid || tr.plane.normal.z < .7f ) return;
+	const float distance = origin.DistTo( tr.endpos );
+	if ( distance >= radius ) return;
+	const float falloff = 1.0f - distance / radius;
+	impulse *= Square( falloff );
+	const float contactRadius = clamp( sqrtf( impulse ) * .45f, 2.0f,
+		MAX( 2.0f, MIN( 30.0f, radius * .25f ) ) );
+	QueueTerrainContact( tr.endpos, Vector( 0, 0, -1 ), impulse, contactRadius,
+		DYNAMIC_TERRAIN_DAMAGE, 8.0f, true );
+}
+#endif
+
+static float TerrainBodyRadius( IPhysicsObject *obj )
+{
+	// Use collision shape rather than deriving area from mass: two props of
+	// equal dimensions but different mass should not have equal pressure.
+	if ( obj->GetSphereRadius() > 0 )
+		return clamp( obj->GetSphereRadius() * .6f, 2.0f, 32.0f );
+	if ( physcollision && obj->GetCollide() )
+	{
+		Vector mins,maxs; QAngle angles;
+		obj->GetPosition( NULL, &angles );
+		physcollision->CollideGetAABB( &mins, &maxs, obj->GetCollide(), vec3_origin, angles );
+		const Vector size = maxs - mins;
+		return clamp( sqrtf( MAX( size.x * size.y, 1.0f ) ) * .35f, 2.0f, 32.0f );
+	}
+	return 6.0f;
+}
+
+static bool TerrainIsDynamicBody( IPhysicsObject *obj )
+{
+	if ( !obj || !obj->IsMoveable() || obj->IsTrigger() || obj->GetShadowController() )
+		return false;
+#ifdef CLIENT_DLL
+	// Server-owned props are replicated by the authoritative terrain effect.
+	C_BaseEntity *ent = reinterpret_cast<C_BaseEntity *>( obj->GetGameData() );
+	if ( !ent || ( !ent->IsClientCreated() && !ent->m_bClientSideRagdoll ) ) return false;
+#endif
+	return true;
+}
+
+void DynamicSurface_PhysicsCollision( vcollisionevent_t *event )
+{
+	if ( !terrain_contact_enabled.GetBool() || !event || !event->pInternalData || !event->isCollision ||
+	     event->collisionSpeed < 25.0f || !event->pObjects[0] || !event->pObjects[1] )
+		return;
+	for ( int i = 0; i < 2; ++i )
+	{
+		IPhysicsObject *body = event->pObjects[i];
+		IPhysicsObject *ground = event->pObjects[!i];
+		if ( !TerrainIsDynamicBody( body ) || !ground->IsStatic() ) continue;
+		Vector pos, normal, speed;
+		event->pInternalData->GetContactPoint( pos );
+		event->pInternalData->GetSurfaceNormal( normal );
+		event->pInternalData->GetContactSpeed( speed );
+		if ( fabsf( normal.z ) < .7f ) continue;
+		// The callback reports relative contact velocity, not an impulse. Estimate
+		// normal momentum from the moving body's mass and collision speed.
+		const float mass = body->GetMass();
+		const float normalSpeed = MAX( event->collisionSpeed * .25f, fabsf( DotProduct( speed, normal ) ) );
+		if ( i == 0 ) speed *= -1.0f; // relative velocity of moving body
+		speed.z = -normalSpeed;
+		DynamicSurface_QueueImpact( pos, speed, mass * normalSpeed, TerrainBodyRadius( body ), DYNAMIC_TERRAIN_COLLISION );
+	}
+}
+
+void DynamicSurface_PhysicsFriction( IPhysicsObject *object, float energy, int hitSurface, IPhysicsCollisionData *data )
+{
+	if ( !terrain_contact_enabled.GetBool() || !TerrainIsDynamicBody( object ) || !data || energy <= .05f ) return;
+	Vector pos, velocity, normal;
+	data->GetContactPoint( pos );
+	data->GetSurfaceNormal( normal );
+	if ( fabsf( normal.z ) < .7f ) return;
+	object->GetVelocityAtPoint( pos, &velocity );
+	if ( velocity.Length2D() < 12.0f ) return;
+	DynamicSurfaceSample_t profile;
+	if ( !DynamicSurface_GetSample( hitSurface, pos, profile ) || profile.m_flImpactScale[DYNAMIC_TERRAIN_SCRAPE] <= 0 ) return;
+	const float mass = object->GetMass();
+	DynamicSurface_QueueImpact( pos, velocity, sqrtf( MAX( 0.0f, 2.0f * mass * energy ) ),
+		TerrainBodyRadius( object ) * .7f, DYNAMIC_TERRAIN_SCRAPE );
+}
+
+void DynamicSurface_PhysicsPressure( IPhysicsObject *object )
+{
+	if ( !TerrainIsDynamicBody( object ) ) return;
+	IPhysicsFrictionSnapshot *snapshot = object->CreateFrictionSnapshot();
+	if ( !snapshot ) return;
+	int count = 0;
+	for ( ; snapshot->IsValid() && count < 4; snapshot->NextFrictionData() )
+	{
+		IPhysicsObject *other = snapshot->GetObject( 1 );
+		if ( !other || !other->IsStatic() ) continue;
+		Vector pos, normal;
+		snapshot->GetContactPoint( pos );
+		snapshot->GetSurfaceNormal( normal );
+		if ( fabsf( normal.z ) < .7f ) continue;
+		DynamicSurfaceSample_t profile;
+		if ( !DynamicSurface_GetSample( snapshot->GetMaterial( 1 ), pos, profile ) || profile.m_flImpactScale[DYNAMIC_TERRAIN_PRESSURE] <= 0 ) continue;
+		const float load = snapshot->GetNormalForce();
+		if ( load <= 0 ) continue;
+		const float radius = TerrainBodyRadius( object );
+		DynamicSurface_QueueImpact( pos, Vector( 0, 0, -1 ), load * terrain_pressure_interval.GetFloat(), radius, DYNAMIC_TERRAIN_PRESSURE );
+		++count;
+	}
+	object->DestroyFrictionSnapshot( snapshot );
+}
+
+void DynamicSurface_SamplePressure( IPhysicsEnvironment *env )
+{
+	if ( !env || !terrain_contact_enabled.GetBool() || !terrain_pressure_enabled.GetBool() ||
+	     gpGlobals->curtime < s_TerrainPressureTime ) return;
+	s_TerrainPressureTime = gpGlobals->curtime + terrain_pressure_interval.GetFloat();
+	int count = env->GetActiveObjectCount();
+	if ( count <= 0 ) return;
+	CUtlVector<IPhysicsObject *> active;
+	active.SetCount( count );
+	env->GetActiveObjects( active.Base() );
+	const int budget = MIN( count, 24 );
+	for ( int i = 0; i < budget; ++i )
+		DynamicSurface_PhysicsPressure( active[(s_TerrainPressureCursor + i) % count] );
+	s_TerrainPressureCursor = ( s_TerrainPressureCursor + budget ) % count;
+}
+
+#ifdef CLIENT_DLL
+extern void DynamicSurface_AddResolvedContact( const Vector &pos, const Vector &direction,
+	float depth, float length, float width, DynamicTerrainImpact_t kind );
+#endif
+
+static void DynamicSurface_ResetContacts()
+{
+	s_TerrainContacts.RemoveAll();
+	s_TerrainPressureTime = -1;
+	s_TerrainPressureCursor = 0;
+}
+
+void DynamicSurface_FlushImpacts()
+{
+	if ( !terrain_contact_enabled.GetBool() ) { s_TerrainContacts.RemoveAll(); return; }
+	const int budget = terrain_contact_budget.GetInt();
+	int emitted = 0;
+	// Stronger contacts take precedence under a busy horde/physics pile.
+	while ( s_TerrainContacts.Count() && emitted < budget )
+	{
+		int best = 0;
+		for ( int i = 1; i < s_TerrainContacts.Count(); ++i )
+			if ( s_TerrainContacts[i].impulse > s_TerrainContacts[best].impulse ) best = i;
+		const TerrainContact_t c = s_TerrainContacts[best];
+		s_TerrainContacts.FastRemove( best );
+		trace_t tr;
+		UTIL_TraceLine( c.pos + Vector( 0,0,4 ), c.pos - Vector( 0,0,c.probe ),
+			MASK_SOLID_BRUSHONLY, NULL, COLLISION_GROUP_NONE, &tr );
+		if ( !tr.DidHitWorld() || tr.startsolid || tr.plane.normal.z < .7f ) continue;
+		DynamicSurfaceSample_t p;
+		if ( !DynamicSurface_GetSample( tr.surface.surfaceProps, tr.endpos, p ) ||
+		     p.m_nType == DYNAMIC_SURFACE_NORMAL || p.m_flImpactScale[c.kind] <= 0 || p.m_flImpactMaxDepth <= 0 ) continue;
+		Vector dir = c.dir;
+		const float speed = VectorNormalize( dir );
+		const float normalFraction = speed > .001f ? clamp( -DotProduct( dir, tr.plane.normal ), 0.0f, 1.0f ) : 1.0f;
+		const bool scrape = c.kind == DYNAMIC_TERRAIN_SCRAPE || c.kind == DYNAMIC_TERRAIN_MOVEMENT;
+		if ( c.kind == DYNAMIC_TERRAIN_BULLET && normalFraction < .05f ) continue;
+		// Calibrated response, not a material stress solver. Impulse/area is a
+		// pressure proxy; saturation limits extreme forces and tiny bullets.
+		const bool bullet = c.kind == DYNAMIC_TERRAIN_BULLET;
+		const bool pressure = c.kind == DYNAMIC_TERRAIN_PRESSURE;
+		const bool landing = c.kind == DYNAMIC_TERRAIN_LANDING;
+		const float reference = c.blast ? 3.0f : ( bullet ? 160.0f : ( pressure ? 55.0f : ( landing ? 70.0f : ( scrape ? 35.0f : 30.0f ) ) ) );
+		const float effectiveImpulse = c.kind == DYNAMIC_TERRAIN_PRESSURE ? c.impulse / terrain_pressure_interval.GetFloat() * .2f : c.impulse;
+		const float load = effectiveImpulse * ( scrape ? 1.0f : MAX( .12f, normalFraction ) ) /
+			( Square( c.radius ) * reference * p.m_flImpactResistance );
+		const float response = clamp( sqrtf( MAX( 0.0f, load ) ) * p.m_flImpactScale[c.kind], 0.0f, 2.0f );
+		float depth = MIN( p.m_flImpactMaxDepth, p.m_flFootprintDepth * response );
+		if (!c.blast && !bullet && !pressure) depth=MIN(depth,p.m_flFootprintDepth*(landing?1.1f:1.0f));
+		if ( p.m_flSurfaceDepth > 0 ) depth = MIN( depth, p.m_flSurfaceDepth );
+		if ( bullet )
+			depth = MIN( depth * .23f, 1.25f );
+		else if ( pressure )
+			depth = MIN( depth * .5f, p.m_flSurfaceDepth * .35f );
+		else if ( landing )
+			depth = MIN( depth * .75f, p.m_flSurfaceDepth * .85f );
+		if ( depth < .12f ) continue;
+		float width = clamp( c.radius * 2 * ( .8f + response * .25f ), 2.0f, 64.0f );
+		float length = clamp( width * ( scrape ? 2.3f : 1.0f + (1.0f-normalFraction)*.75f ), 2.0f, 96.0f );
+		if ( bullet )
+		{
+			width = clamp( c.radius * ( .9f + response * .2f ), 2.0f, 3.0f );
+			length = clamp( width * ( 1.0f + ( 1.0f - normalFraction ) * 1.5f ), 2.0f, 6.0f );
+		}
+		else if ( c.blast )
+		{
+			width = clamp( c.radius * 2.0f, 4.0f, 64.0f );
+			length = width;
+		}
+		else if ( landing )
+		{
+			width = clamp( c.radius * 1.6f, 8.0f, 24.0f );
+			length = clamp( width * ( 1.2f + ( 1.0f - normalFraction ) ), 10.0f, 40.0f );
+		}
+		if ( speed < .001f ) dir.Init( 0,0,-1 );
+		if ( terrain_contact_debug.GetBool() ) DevMsg( "Terrain contact kind=%d impulse=%.1f radius=%.1f depth=%.2f length=%.1f width=%.1f profile=%s\n", c.kind, c.impulse, c.radius, depth, length, width, p.m_pszSurfaceName );
+#ifdef GAME_DLL
+		CEffectData effect;
+		effect.m_vOrigin = tr.endpos;
+		effect.m_vNormal = dir;
+		effect.m_flScale = depth;
+		effect.m_flRadius = width;
+		effect.m_flMagnitude = length;
+		effect.m_fFlags = c.kind;
+		CPVSFilter filter( tr.endpos );
+		filter.SetIgnorePredictionCull( true );
+		DispatchEffect( filter, 0, "DynamicTerrainContact", effect );
+#else
+		DynamicSurface_AddResolvedContact( tr.endpos, dir, depth, length, width, c.kind );
+#endif
+		++emitted;
+	}
+	// No delayed stale contacts from a previous frame.
+	s_TerrainContacts.RemoveAll();
 }

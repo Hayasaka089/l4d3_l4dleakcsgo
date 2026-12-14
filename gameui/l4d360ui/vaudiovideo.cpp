@@ -262,55 +262,55 @@ void AudioVideo::OnThink()
 	if ( !m_sldBrightness )
 	{
 		m_sldBrightness = dynamic_cast< SliderControl* >( FindChildByName( "SldBrightness" ) );
-		needsActivate = true;
+		needsActivate |= (m_sldBrightness != NULL);
 	}
 
 	if ( !m_drpColorMode )
 	{
 		m_drpColorMode = dynamic_cast< DropDownMenu* >( FindChildByName( "DrpColorMode" ) );
-		needsActivate = true;
+		needsActivate |= (m_drpColorMode != NULL);
 	}
 
 	if ( !m_sldFilmGrain )
 	{
 		m_sldFilmGrain = dynamic_cast< SliderControl* >( FindChildByName( "SldFilmGrain" ) );
-		needsActivate = true;
+		needsActivate |= (m_sldFilmGrain != NULL);
 	}
 
 	if ( !m_drpSplitScreenDirection)
 	{
 		m_drpSplitScreenDirection = dynamic_cast< DropDownMenu* >( FindChildByName( "DrpSplitScreenDirection" ) );
-		needsActivate = true;
+		needsActivate |= (m_drpSplitScreenDirection != NULL);
 	}
 
 	if ( !m_sldGameVolume )
 	{
 		m_sldGameVolume = dynamic_cast< SliderControl* >( FindChildByName( "SldGameVolume" ) );
-		needsActivate = true;
+		needsActivate |= (m_sldGameVolume != NULL);
 	}
 
 	if ( !m_sldMusicVolume )
 	{
 		m_sldMusicVolume = dynamic_cast< SliderControl* >( FindChildByName( "SldMusicVolume" ) );
-		needsActivate = true;
+		needsActivate |= (m_sldMusicVolume != NULL);
 	}
 
 	if ( !m_drpCaptioning )
 	{
 		m_drpCaptioning = dynamic_cast< DropDownMenu* >( FindChildByName( "DrpCaptioning" ) );
-		needsActivate = true;
+		needsActivate |= (m_drpCaptioning != NULL);
 	}
 
 	if ( !m_drpLanguage )
 	{
 		m_drpLanguage = dynamic_cast< DropDownMenu* >( FindChildByName( "DrpLanguage" ) );
-		needsActivate = true;
+		needsActivate |= (m_drpLanguage != NULL);
 	}
 
 	if ( !m_drpGore )
 	{
 		m_drpGore = dynamic_cast< DropDownMenu* >( FindChildByName( "DrpGore" ) );
-		needsActivate = true;
+		needsActivate |= (m_drpGore != NULL);
 	}
 
 	if ( needsActivate )

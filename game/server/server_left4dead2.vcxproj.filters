@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
     <Filter Include="Header Files">
@@ -1590,6 +1590,9 @@
       <Filter>Source Files\Left 4 Dead</Filter>
     </ClInclude>
     <ClInclude Include="terror\director_survival.h">
+      <Filter>Source Files\Left 4 Dead</Filter>
+    </ClInclude>
+    <ClInclude Include="terror\supplybox.h">
       <Filter>Source Files\Left 4 Dead</Filter>
     </ClInclude>
     <ClInclude Include="terror\director_survivorvssurvivor.h">
@@ -3857,6 +3860,9 @@
       <Filter>Source Files\Left 4 Dead</Filter>
     </ClCompile>
     <ClCompile Include="terror\director_survival.cpp">
+      <Filter>Source Files\Left 4 Dead</Filter>
+    </ClCompile>
+    <ClCompile Include="terror\supplybox.cpp">
       <Filter>Source Files\Left 4 Dead</Filter>
     </ClCompile>
     <ClCompile Include="terror\director_survivorvssurvivor.cpp">

@@ -15,6 +15,9 @@
 #include "saverestore.h"
 #include "entitylist.h"
 #include "gamerules.h"
+#ifdef TERROR
+#include "game_timescale_shared.h"
+#endif
 #include "soundent.h"
 #include "player.h"
 #include "server_class.h"
@@ -1782,7 +1785,11 @@ void CServerGameDLL::PrecacheParticleSystemFile( const char *pParticleSystemFile
 
 void CServerGameClients::ClientFullyConnect( edict_t *pEdict )
 {
-	// The engine already emits player_connect_full. Parent callback is empty.
+	// The engine already emits player_connect_full.
+#ifdef TERROR
+	CBasePlayer *player = pEdict ? ToBasePlayer( GetContainingEntity( pEdict ) ) : NULL;
+	GameTimescale()->SynchronizeClient( player );
+#endif
 }
 bool CServerGameClients::ClientReplayEvent( edict_t *pEdict, const ClientReplayEventParams_t &params )
 {
@@ -1899,6 +1906,10 @@ void CServerGameDLL::CreateNetworkStringTables( void )
 
 	PrecacheEffect( "error" );	// ensure error effect is handy
 	Assert( GetEffectIndex( "error" ) == 0 );
+#ifdef TERROR
+	// Register before the effect-dispatch string table is locked for signon.
+	PrecacheEffect( "DynamicTerrainContact" );
+#endif
 
 	PrecacheMaterial( "engine/preloadtexture" );
 
@@ -2330,7 +2341,8 @@ void CServerGameDLL::ApplyGameSettings( KeyValues *pKV )
 		{
 			// We are already reserved, but we still need to let the engine
 			// baseserver know how many human slots to allocate
-			int numSlots = !CTerrorGameRules::HasPlayerControlledZombies() ? 4 : 8;
+			const int survivors = ConVarRef( "survivor_limit" ).GetInt();
+			int numSlots = survivors * ( CTerrorGameRules::HasPlayerControlledZombies() ? 2 : 1 );
 			pKV->SetInt( "Members/numSlots", numSlots );
 			return;
 		}
@@ -2417,6 +2429,20 @@ void CServerGameDLL::ApplyGameSettings( KeyValues *pKV )
 	// Ordinary map commands and chapter changes retain administrator settings.
 	if ( !bAlreadyLoadingMap || bLocalHostLaunch )
 	{
+		// Match the reservation's advertised human capacity to the actual teams.
+		const bool infected = CTerrorGameRules::HasPlayerControlledZombies();
+		const bool campaign = !infected && ( CTerrorGameRules::IsCoopMode() || CTerrorGameRules::IsRealismMode() );
+		KeyValues *mode = g_pMatchExtL4D->GetGameModeInfo( szGameMode );
+		const int normal = mode ? mode->GetInt( "maxplayers", infected ? 8 : 4 ) : ( infected ? 8 : 4 );
+		const int maximum = campaign && normal > 1 ? 8 : clamp( infected ? normal / 2 : normal, 1, 4 );
+		const int selected = pKV->GetInt( campaign ? "game/advanced/campaign_slots" : "game/advanced/team_slots", 0 );
+		const int slots = selected > 0 ? clamp( selected, 1, maximum ) : clamp( infected ? normal / 2 : normal, 1, maximum );
+		ConVarRef survivors( "survivor_limit" ), zombies( "z_max_player_zombies" );
+		if ( survivors.IsValid() )
+			survivors.SetValue( slots );
+		if ( zombies.IsValid() && infected )
+			zombies.SetValue( slots );
+		pKV->SetInt( "Members/numSlots", slots * ( infected ? 2 : 1 ) );
 		sv_addonconfig_override.SetValue( -1 );
 		const char *newOptions[] = { "survivor_use_ragdoll_corpse", "survivor_use_realistic_ragdolls", "director_cinematic_camera", "ammo_magazine_system", "survivor_realistic_injuries", "survivor_active_ragdoll" };
 		for ( int i = 0; i < ARRAYSIZE( newOptions ); ++i )

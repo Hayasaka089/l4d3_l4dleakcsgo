@@ -77,9 +77,9 @@ extern	CUtlVector<char> dentdata;
 
 extern	int			    numleafs;
 #if !defined( _X360 )
-extern	dleaf_t			dleafs[MAX_MAP_LEAFS];
+extern	bspleaf_t			dleafs[MAX_MAP_LEAFS];
 #else
-extern	dleaf_t			*dleafs;
+extern	bspleaf_t			*dleafs;
 #endif
 extern	CUtlVector<dleafambientlighting_t> *g_pLeafAmbientLighting;
 extern	CUtlVector<dleafambientindex_t> *g_pLeafAmbientIndex;
@@ -92,13 +92,13 @@ extern	int			    numvertexes;
 extern	dvertex_t	    dvertexes[MAX_MAP_VERTS];
 
 extern	int				g_numvertnormalindices;	// dfaces reference these. These index g_vertnormals.
-extern	unsigned short	g_vertnormalindices[MAX_MAP_VERTNORMALS];
+extern	bspnormalindex_t	g_vertnormalindices[MAX_MAP_VERTNORMALINDICES];
 
 extern	int				g_numvertnormals;	
 extern	Vector			g_vertnormals[MAX_MAP_VERTNORMALS];
 
 extern	int			    numnodes;
-extern	dnode_t		    dnodes[MAX_MAP_NODES];
+extern	bspnode_t		    dnodes[MAX_MAP_NODES];
 
 extern  CUtlVector<texinfo_t> texinfo;
 
@@ -129,20 +129,20 @@ extern	dface_t		    dfaces[MAX_MAP_FACES];
 
 extern	int				numfaceids;
 extern	CUtlVector<dfaceid_t>	dfaceids;
-extern	CUtlVector<uint16>	dfacebrushes;
+extern	CUtlVector<bspbrushindex_t>	dfacebrushes;
 extern	CUtlVector<dfacebrushlist_t>	dfacebrushlists;
 
 extern	int			    numfaces_hdr;
 extern	dface_t		    dfaces_hdr[MAX_MAP_FACES];
 
 extern	int			    numedges;
-extern	dedge_t		    dedges[MAX_MAP_EDGES];
+extern	bspedge_t		    dedges[MAX_MAP_EDGES];
 
 extern	int			    numleaffaces;
-extern	unsigned short	dleaffaces[MAX_MAP_LEAFFACES];
+extern	bspfaceindex_t	dleaffaces[MAX_MAP_LEAFFACES];
 
 extern	int			    numleafbrushes;
-extern	unsigned short	dleafbrushes[MAX_MAP_LEAFBRUSHES];
+extern	bspbrushindex_t	dleafbrushes[MAX_MAP_LEAFBRUSHES];
 
 extern	int			    numsurfedges;
 extern	int			    dsurfedges[MAX_MAP_SURFEDGES];

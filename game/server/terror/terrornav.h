@@ -427,32 +427,38 @@ public:
 			Set( initArea, initAttributes );
 		}
 
+		// On disk v16/14 stores a 32-bit vector index. Resolve it once
+		// after every area exists; live references must survive FastRemove.
 		AreaBindInfo( int initAreaId, VisibilityType initAttributes )
 		{
-			data = ( initAreaId << 2 | initAttributes );
+			data = initAreaId < 0 ? 0 : ( (uintp(initAreaId) + 1) << 2 ) | uintp(initAttributes);
 		}
 
 		void Set( TerrorNavArea *initArea, VisibilityType initAttributes )
 		{
-			if ( (intp) initArea & ATTRIBUTES_MASK )
-			{
-				Error( "Bad nav area pointer" );
-			}
-			data = ( ((uint16)initArea->GetIndex() << 2 ) | (uint16)initAttributes );
+			const uintp address = reinterpret_cast<uintp>( initArea );
+			Assert( (address & ATTRIBUTES_MASK) == 0 );
+			data = address ? address | (uintp(initAttributes) & ATTRIBUTES_MASK) : 0;
 		}
 
 		void PostLoad()
 		{
+			const uintp indexPlusOne = data >> 2;
+			const VisibilityType flags = GetVisibilityType();
+			if ( !indexPlusOne || indexPlusOne > uintp(TheNavAreas.Count()) )
+				Set( NULL, NOT_VISIBLE );
+			else
+				Set( static_cast<TerrorNavArea *>( TheNavAreas[int(indexPlusOne - 1)] ), flags );
 		}
 
 		bool operator==( const AreaBindInfo &other ) const
 		{
-			return (GetArea() == other.GetArea());
+			return GetArea() == other.GetArea();
 		}
 
 		TerrorNavArea *GetArea() const
 		{
-			return (TerrorNavArea *)TheNavAreas[ data >> 2];
+			return reinterpret_cast<TerrorNavArea *>( data & ~uintp(ATTRIBUTES_MASK) );
 		}
 
 		VisibilityType GetVisibilityType() const
@@ -466,7 +472,7 @@ public:
 			ATTRIBUTES_MASK = 0x3
 		};
 
-		uint16 data;
+		uintp data;
 	};
 
 private:

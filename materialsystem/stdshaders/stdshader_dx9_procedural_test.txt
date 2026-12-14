@@ -5,3 +5,6 @@ terror_procedural_sky_vs20.fxc
 terror_procedural_clouds_ps20.fxc
 terror_procedural_clouds_ps2x.fxc
 terror_procedural_clouds_ps30.fxc
+terror_procedural_cloud_scene_ps30.fxc
+terror_procedural_cloud_composite_ps30.fxc
+terror_procedural_cloud_temporal_ps30.fxc

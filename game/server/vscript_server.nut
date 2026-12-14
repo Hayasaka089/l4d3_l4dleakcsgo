@@ -4,6 +4,176 @@
 //
 //=============================================================================
 
+// Scripted modes publish their help during initialization, including in release builds.
+function AddToScriptHelp( scope )
+{
+	local root = getroottable();
+	if ( typeof( scope ) != "table" || !( "RegisterFunctionDocumentation" in root ) ||
+		!( "GetFunctionSignature" in root ) )
+		return;
+
+	foreach ( name, fn in scope )
+	{
+		if ( typeof( name ) != "string" || typeof( fn ) != "function" )
+			continue;
+
+		local key = "scripthelp_" + name;
+		if ( key in scope && typeof( scope[key] ) == "string" )
+			root.RegisterFunctionDocumentation( fn, name, root.GetFunctionSignature( fn, name ), scope[key] );
+	}
+}
+
+// L4D2 EMS update callbacks are driven by the Director's existing one-second tick.
+local emsUpdates = {};
+local emsSlowPoll = {};
+local emsNext = [];
+local emsTick = 0;
+
+function ScriptedMode_AddUpdate( callback )
+{
+	if ( typeof callback == "function" && !(callback in emsUpdates) )
+		emsUpdates[callback] <- this.weakref();
+}
+
+function ScriptedMode_RemoveUpdate( callback )
+{
+	if ( callback in emsUpdates )
+		delete emsUpdates[callback];
+}
+
+function ScriptedMode_AddSlowPoll( callback )
+{
+	if ( typeof callback == "function" && !(callback in emsSlowPoll) )
+		emsSlowPoll[callback] <- this.weakref();
+}
+
+function ScriptedMode_RemoveSlowPoll( callback )
+{
+	if ( callback in emsSlowPoll )
+		delete emsSlowPoll[callback];
+}
+
+function ScriptedMode_CallNextUpdate( callback )
+{
+	if ( typeof callback == "function" )
+		emsNext.append( [callback, this.weakref()] );
+}
+
+local function RunEMSCallback( callback, scope )
+{
+	if ( scope == null )
+		return;
+
+	try
+	{
+		callback.call( scope );
+	}
+	catch ( error )
+	{
+		printl( "ScriptedMode update: " + error );
+	}
+}
+
+local function RunEMSUpdates( updates )
+{
+	foreach ( callback, unused in clone updates )
+	{
+		if ( !(callback in updates) )
+			continue;
+		local scope = updates[callback];
+		if ( scope == null )
+			delete updates[callback];
+		else
+			RunEMSCallback( callback, scope );
+	}
+}
+
+function __L4D2RunEMSUpdates()
+{
+	local ready = emsNext;
+	emsNext = [];
+	foreach ( item in ready )
+		RunEMSCallback( item[0], item[1] );
+
+	RunEMSUpdates( emsUpdates );
+	emsTick = (emsTick + 1) % 3;
+	if ( emsTick == 0 )
+		RunEMSUpdates( emsSlowPoll );
+}
+
+function __L4D2RemoveEMSUpdatesForScope( scope )
+{
+	foreach ( updates in [emsUpdates, emsSlowPoll] )
+	{
+		foreach ( callback, owner in clone updates )
+		{
+			if ( owner == scope )
+				delete updates[callback];
+		}
+	}
+
+	for ( local i = emsNext.len() - 1; i >= 0; --i )
+	{
+		if ( emsNext[i][1] == scope )
+			emsNext.remove( i );
+	}
+}
+
+function ScriptDebugIterateKeysRecursive( matches, path, scope, visited, callback )
+{
+	if ( scope in visited )
+		return;
+	visited[scope] <- true;
+
+	foreach ( key, value in scope )
+	{
+		if ( typeof key != "string" )
+			continue;
+		local keyPath = path == null ? key : path + "." + key;
+		if ( matches( keyPath ) )
+			callback( keyPath, key, value );
+		if ( typeof value == "table" )
+			ScriptDebugIterateKeysRecursive( matches, keyPath, value, visited, callback );
+	}
+}
+
+function ScriptDebugIterateKeys( name, callback, scope = null )
+{
+	local pattern = name.len() && name[0] == '@' ? regexp( name.slice(1) ) : null;
+	local exact = name.len() && name[0] == '#';
+	local matches = function( path )
+	{
+		if ( pattern != null )
+			return pattern.match( path );
+		if ( exact )
+			return path == name.slice( 1 );
+		return name == "" || path.find( name ) != null;
+	};
+	ScriptDebugIterateKeysRecursive( matches, null, scope == null ? getroottable() : scope, {}, callback );
+}
+
+function ScriptDebugDumpKeys( name, scope = null )
+{
+	ScriptDebugIterateKeys( name, function( path, key, value )
+	{
+		printl( path + " = " + (value == null ? "null" : value.tostring()) );
+	}, scope );
+}
+
+// Print the public slots without invoking getters or following reference cycles.
+function DumpObject( value )
+{
+	local kind = typeof value;
+	printl( kind + ": " + (value == null ? "null" : value.tostring()) );
+	if ( kind == "instance" )
+		value = value.getclass();
+	else if ( kind != "class" && kind != "table" && kind != "array" )
+		return;
+
+	foreach ( key, member in value )
+		printl( "  " + key + " (" + typeof member + ")" );
+}
+
 function UniqueString( string = "" )
 {
 	return DoUniqueString( string.tostring() );

@@ -84,7 +84,7 @@ ActionResult< Hunter > HunterAttack::Update( Hunter *me, float interval )
 	// watch our victim
 	body->AimHeadTowards( m_victim, IBody::IMPORTANT, 1.0f );
 
-	bool isExposed = TheDirector->GetTacticalServices()->IsVisibleToTeam( me, TEAM_SURVIVOR );
+	bool isExposed = TheDirector->GetTacticalServices()->IsVisibleToInfectedTargets( me );
 
 	if ( !isExposed && !me->IsOnFire() )
 	{
@@ -179,7 +179,7 @@ ActionResult< Hunter > HunterAttack::Update( Hunter *me, float interval )
 					 !myArea->IsPotentiallyVisibleToSurvivorTeam() &&
 					 goalArea->IsPotentiallyVisibleToSurvivorTeam() )
 				{
-					if ( !TheDirector->GetTacticalServices()->IsVisibleToTeam( me, TEAM_SURVIVOR, VMT_DISREGARD_LIGHT ) )
+					if ( !TheDirector->GetTacticalServices()->IsVisibleToInfectedTargets( me, VMT_DISREGARD_LIGHT ) )
 					{
 						// just on the edge of being visible - wait here
 						return Continue();
@@ -241,7 +241,7 @@ EventDesiredResult< Hunter > HunterAttack::OnInjured( Hunter *me, const CTakeDam
 EventDesiredResult< Hunter > HunterAttack::OnContact( Hunter *me, CBaseEntity *other, CGameTrace *result )
 {
 	CTerrorPlayer *player = ToTerrorPlayer( other );
-	if ( player && player->GetTeamNumber() == TEAM_SURVIVOR && !player->IsIncapacitated() )
+	if ( player && IsInfectedTargetTeam( player->GetTeamNumber() ) && !player->IsIncapacitated() )
 	{
 		// don't change targets if our victim is "IT"
 		if ( m_victim.Get() == NULL || !m_victim->IsPlayer() || !ToTerrorPlayer( m_victim )->IsIT() )

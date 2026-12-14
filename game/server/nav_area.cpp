@@ -153,10 +153,14 @@ void CNavArea::CompressIDs( void )
 		CNavArea *area = TheNavAreas[id];
 		area->m_id = m_nextID++;
 
-		// remove and re-add the area from the nav mesh to update the hashed ID
-		TheNavMesh->RemoveNavArea( area );
-		TheNavMesh->AddNavArea( area );
 	}
+	// Rebuild once after all IDs have changed. Removing using the new ID could
+	// otherwise leave a stale bucket or evict a different area.
+	// During CNavMesh construction, Reset() calls CompressIDs() before
+	// NavMeshFactory() returns and publishes TheNavMesh. The new mesh's
+	// index has already been cleared by DestroyNavigationMesh().
+	if ( TheNavMesh )
+		TheNavMesh->RebuildAreaIDIndex();
 }
 
 

@@ -180,9 +180,6 @@ private:
 	bool m_bBlurFadeActive;
 	bool m_bHoldBlurFade;
 	CountdownTimer m_blurFadeTimer;
-	bool m_bSvSDeathFadePending;
-	bool m_bSvSDeathPostProcessActive;
-	CountdownTimer m_svSDeathFadeTimer;
 	float m_BlurFadeScale;
 
 	static PostProcessEffectParams_t ms_postProcessParams[];

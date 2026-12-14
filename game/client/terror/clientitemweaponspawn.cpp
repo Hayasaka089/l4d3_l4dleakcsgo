@@ -21,6 +21,41 @@
 #undef CWeaponSpawn
 #endif
 
+// SvS supply box: native client-side use targeting, server-owned price and cooldown.
+class C_SupplyBox : public C_BaseAnimating
+{
+public:
+	DECLARE_CLASS( C_SupplyBox, C_BaseAnimating );
+	DECLARE_CLIENTCLASS();
+	 bool Allowed() const
+ {
+  C_BasePlayer *p = C_BasePlayer::GetLocalPlayer();
+  return m_iVisibleTeam.Get() == 0 || ( p &&
+   ( ( m_iVisibleTeam.Get() == 1 && p->GetTeamNumber() == TEAM_SURVIVOR1 ) ||
+     ( m_iVisibleTeam.Get() == 2 && p->GetTeamNumber() == TEAM_SURVIVOR2 ) ) );
+ }
+ bool ShouldDraw() OVERRIDE { return Allowed() && BaseClass::ShouldDraw(); }
+ bool IsPotentiallyUsable() OVERRIDE { return true; }
+ int ObjectCaps() OVERRIDE { return Allowed() ? BaseClass::ObjectCaps() | FCAP_CONTINUOUS_USE | FCAP_USE_IN_RADIUS : 0; }
+	wchar_t *GetUseString( CBaseEntity *activator ) OVERRIDE
+	{
+		if ( gpGlobals->curtime < m_flReady )
+			V_snwprintf( m_szHint, ARRAYSIZE(m_szHint), L"SUPPLY BOX - %d SEC", MAX(0,(int)ceilf(m_flReady-gpGlobals->curtime)) );
+		else V_snwprintf( m_szHint, ARRAYSIZE(m_szHint), L"SUPPLY BOX - %d PTS", m_iPrice.Get() );
+		return m_szHint;
+	}
+private:
+	CNetworkVar( int, m_iPrice );
+	CNetworkVar( float, m_flReady );
+ CNetworkVar( int, m_iVisibleTeam );
+	wchar_t m_szHint[80];
+};
+IMPLEMENT_CLIENTCLASS_DT( C_SupplyBox, DT_SupplyBox, CSupplyBox )
+	RecvPropInt( RECVINFO(m_iPrice) ),
+	RecvPropTime( RECVINFO(m_flReady) ),
+ RecvPropInt( RECVINFO(m_iVisibleTeam) ),
+END_RECV_TABLE()
+
 ConVar weapon_spawn_fade_distance( "weapon_spawn_fade_distance", "1000", FCVAR_RELEASE, "Maximum visible distance of weapon spawns" );
 
 //----------------------------------------------------------------------------

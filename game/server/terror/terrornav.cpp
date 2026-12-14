@@ -4,6 +4,12 @@
 
 #include "cbase.h"
 #include "fmtstr.h"
+#include "worldsize.h"
+#if TERROR_WORLD_COORD_BITS > 14
+#include <queue>
+#include <vector>
+#include <float.h>
+#endif
 
 #include "world.h"
 #include "func_break.h"
@@ -14,6 +20,7 @@
 #include "tier0/vprof.h"
 #include "tier0/tslist.h"
 #include "tier1/utlhash.h"
+#include "tier1/utlhashtable.h"
 #include "tier1/generichash.h"
 #include "vstdlib/jobthread.h"
 #include "collisionutils.h"
@@ -695,40 +702,16 @@ uint32 TerrorNavArea::s_nCurrVisTestCounter = 0;
 
 int AreaSortFunc(const TerrorNavArea::AreaBindInfo *pLeft, const TerrorNavArea::AreaBindInfo *pRight)
 {
-	return ( pLeft->GetArea() - pRight->GetArea() );
+	const uintptr_t left = reinterpret_cast<uintptr_t>( pLeft->GetArea() );
+	const uintptr_t right = reinterpret_cast<uintptr_t>( pRight->GetArea() );
+	return left < right ? -1 : ( left > right ? 1 : 0 );
 }
 
-struct TerrorNavVisPair_t
-{
-	void SetPair( TerrorNavArea *pArea1, TerrorNavArea *pArea2 )
-	{
-		int iArea1 = (int)( pArea1 > pArea2 );
-		int iArea2 = ( iArea1 + 1 ) % 2;
-		pAreas[iArea1] = pArea1;
-		pAreas[iArea2] = pArea2;
-	}
-
-	TerrorNavArea *pAreas[2];
-};
-
-class CVisPairHashFuncs
-{
-public:
-	CVisPairHashFuncs( int ) {}
-
-	bool operator()( const TerrorNavVisPair_t &lhs, const TerrorNavVisPair_t &rhs ) const
-	{
-		return ( lhs.pAreas[0] == rhs.pAreas[0] && lhs.pAreas[1] == rhs.pAreas[1] );
-	}
-
-	unsigned int operator()( const TerrorNavVisPair_t &item ) const
-	{
-		uintptr_t key[2] = { reinterpret_cast<uintptr_t>( item.pAreas[0] ) + item.pAreas[1]->GetID(), reinterpret_cast<uintptr_t>( item.pAreas[1] ) + item.pAreas[0]->GetID() };
-		return HashBlock( key, sizeof( key ) );	
-	}
-};
-
-CUtlHash<TerrorNavVisPair_t, CVisPairHashFuncs, CVisPairHashFuncs> *g_pTerrorNavVisPairHash;
+// Full analysis visits TheNavAreas in ascending index order. The
+// radius query uses symmetric center distance, so each pair can be
+// owned by its lower index without retaining a global pair hash.
+static bool s_bOrderedFullVisibilityAnalysis = false;
+static float s_flFullVisibilityRadius = 0.0f;
 
 
 //--------------------------------------------------------------------------------------------------------
@@ -2079,6 +2062,8 @@ void TerrorNavArea::SetupPVS( void ) const
  */
 TerrorNavArea::VisibilityType TerrorNavArea::ComputeVisibility( const TerrorNavArea *area, bool isPVSValid, bool bCheckPVS, bool *pOutsidePVS ) const
 {
+	if ( pOutsidePVS )
+		*pOutsidePVS = false;
 	float distanceSq = area->GetCenter().DistToSqr( GetCenter() );
 
 	if ( NavMaxViewDistance.GetFloat() > 0.00001f )
@@ -2231,53 +2216,37 @@ const TerrorNavArea::CAreaBindInfoArray &TerrorNavArea::ComputeVisibilityDelta( 
 		return delta;
 	}
 
-	// add any visible areas in my list that are not in 'others' list into the delta
-	int i, j;
-	for( i=0; i<m_potentiallyVisibleAreas.Count(); ++i )
-	{
-		if ( m_potentiallyVisibleAreas[i].GetArea() )
-		{
-			// is my visible area also in adjacent area's vis list
-			for( j=0; j<other->m_potentiallyVisibleAreas.Count(); ++j )
-			{
-				if ( m_potentiallyVisibleAreas[i].GetArea() == other->m_potentiallyVisibleAreas[j].GetArea() &&
-					 m_potentiallyVisibleAreas[i].GetVisibilityType() == other->m_potentiallyVisibleAreas[j].GetVisibilityType() )
-				{
-					// mutually identically visible
-					break;
-				}
-			}
+	// The original implementation searched both lists for every entry (O(A*B)).
+	// Index exact visibility pairs and membership independently; keep the original
+	// delta order, including explicit NOT_VISIBLE overrides.
+	static CUtlHashtable<uint64> otherVisibility;
+	static CUtlHashtable<uint32> ownAreas;
+	otherVisibility.RemoveAll();
+	ownAreas.RemoveAll();
 
-			if ( j == other->m_potentiallyVisibleAreas.Count() )
-			{
-				// my vis area not in adjacent area's vis list or has different visibility attributes - add to delta
-				delta.AddToTail( m_potentiallyVisibleAreas[i] );
-			}
-		}
+	FOR_EACH_VEC( other->m_potentiallyVisibleAreas, j )
+	{
+		const AreaBindInfo &entry = other->m_potentiallyVisibleAreas[j];
+		if ( entry.GetArea() )
+			otherVisibility.Insert( ( static_cast<uint64>(entry.GetArea()->GetID()) << 32 ) | static_cast<uint32>(entry.GetVisibilityType()) );
 	}
 
-	// add explicit NOT_VISIBLE references to areas in 'others' list that are NOT in mine
-	for( j=0; j<other->m_potentiallyVisibleAreas.Count(); ++j )
+	FOR_EACH_VEC( m_potentiallyVisibleAreas, i )
 	{
-		if ( other->m_potentiallyVisibleAreas[j].GetArea() )
-		{
-			for( i=0; i<m_potentiallyVisibleAreas.Count(); ++i )
-			{
-				if ( m_potentiallyVisibleAreas[i].GetArea() == other->m_potentiallyVisibleAreas[j].GetArea() )
-				{
-					// area in both lists - already handled in delta above
-					break;
-				}
-			}
+		const AreaBindInfo &entry = m_potentiallyVisibleAreas[i];
+		if ( !entry.GetArea() )
+			continue;
+		const uint32 id = entry.GetArea()->GetID();
+		ownAreas.Insert( id );
+		if ( !otherVisibility.HasElement( ( static_cast<uint64>(id) << 32 ) | static_cast<uint32>(entry.GetVisibilityType()) ) )
+			delta.AddToTail( entry );
+	}
 
-			if ( i == m_potentiallyVisibleAreas.Count() )
-			{
-				// 'other' has area in their list that we don't - mark it explicitly NOT_VISIBLE
-				AreaBindInfo info( other->m_potentiallyVisibleAreas[j].GetArea(), NOT_VISIBLE );
-
-				delta.AddToTail( info );
-			}
-		}
+	FOR_EACH_VEC( other->m_potentiallyVisibleAreas, j )
+	{
+		const AreaBindInfo &entry = other->m_potentiallyVisibleAreas[j];
+		if ( entry.GetArea() && !ownAreas.HasElement( entry.GetArea()->GetID() ) )
+			delta.AddToTail( AreaBindInfo( entry.GetArea(), NOT_VISIBLE ) );
 	}
 
 	return delta;
@@ -2367,25 +2336,24 @@ void TerrorNavArea::CustomAnalysis( bool isIncremental )
 	m_isInheritedFrom = false;
 
 	NavAreaCollector collector;
-	float radius = NavMaxViewDistance.GetFloat();
-	if ( radius == 0.0f )
+	const bool ordered = s_bOrderedFullVisibilityAnalysis && TheNavMesh->IsGenerating();
+	float radius = ordered ? s_flFullVisibilityRadius : NavMaxViewDistance.GetFloat();
+	if ( !IsFinite(radius) || radius <= 0.0f )
 	{
 		radius = DEF_NAV_VIEW_DISTANCE;
 	}
 	collector.m_area.EnsureCapacity( 1000 );
 	TheNavMesh->ForAllAreasInRadius( collector, GetCenter(), radius );
 
-	TerrorNavVisPair_t visPair;
-	UtlHashHandle_t hHash;
-
-	// First eliminate the ones already calculated
-	for ( int i = collector.m_area.Count() - 1; i >= 0; --i )
+	// ForAllAreasInRadius emits each area once. Full analysis processes
+	// ascending indices, including self exactly once; edits must test all
+	// neighbors. ComputeVisToArea still evaluates both visibility directions.
+	if ( ordered )
 	{
-		visPair.SetPair( this, (TerrorNavArea *)collector.m_area[i] );
-		hHash = g_pTerrorNavVisPairHash->Find( visPair );
-		if ( hHash != g_pTerrorNavVisPairHash->InvalidHandle() )
+		for ( int i = collector.m_area.Count() - 1; i >= 0; --i )
 		{
-			collector.m_area.FastRemove( i );
+			if ( collector.m_area[i]->GetIndex() < GetIndex() )
+				collector.m_area.FastRemove( i );
 		}
 	}
 
@@ -2394,7 +2362,7 @@ void TerrorNavArea::CustomAnalysis( bool isIncremental )
 	g_pCurVisArea = this;
 	ParallelProcess( collector.m_area.Base(), collector.m_area.Count(), &ComputeVisToArea );
 
-	m_potentiallyVisibleAreas.EnsureCapacity( g_ComputedVis.Count() );
+	m_potentiallyVisibleAreas.EnsureCapacity( m_potentiallyVisibleAreas.Count() + g_ComputedVis.Count() );
 	Assert( g_ComputedVis.Count() <=  collector.m_area.Count() );
 	while ( g_ComputedVis.Count() )
 	{
@@ -2402,12 +2370,6 @@ void TerrorNavArea::CustomAnalysis( bool isIncremental )
 	}
 
 
-	FOR_EACH_VEC( collector.m_area, it )
-	{
-		visPair.SetPair( this, (TerrorNavArea *)collector.m_area[it] );
-		Assert( g_pTerrorNavVisPairHash->Find( visPair ) == g_pTerrorNavVisPairHash->InvalidHandle() );
-		g_pTerrorNavVisPairHash->Insert( visPair );
-	}
 }
 
 
@@ -3388,9 +3350,17 @@ void TerrorNavMesh::PreLoadAreas( int nAreas )
 		}
 
 		// Before loading areas, need to get contiguous hunk allocation on a 128 byte boundary
-		byte *p = (unsigned char*)engine->AllocLevelStaticData( nAreas * sizeof(TerrorNavArea) + 128 );
+		if ( nAreas <= 0 || size_t(nAreas) > (size_t(-1) - 128) / sizeof(TerrorNavArea) )
+			Error( "Invalid NAV area allocation: %d\n", nAreas );
+		byte *p = (unsigned char*)engine->AllocLevelStaticData( size_t(nAreas) * sizeof(TerrorNavArea) + 128 );
+		if ( !p )
+			Error( "Unable to allocate %d Terror NAV areas\n", nAreas );
 		s_pPreallocatedAreaBase = s_pNextPreallocatedArea = AlignValue( (TerrorNavArea *)p, 128 );
 		s_pNextPreallocatedLimit = s_pNextPreallocatedArea + nAreas;
+	}
+	else
+	{
+		s_pPreallocatedAreaBase = s_pNextPreallocatedArea = s_pNextPreallocatedLimit = NULL;
 	}
 	m_requiresReanalyze = false;
 }
@@ -3398,7 +3368,7 @@ void TerrorNavMesh::PreLoadAreas( int nAreas )
 
 CNavArea *TerrorNavMesh::CreateArea( void ) const
 {
-	if ( !IsDebug() && s_pNextPreallocatedArea < s_pNextPreallocatedLimit )
+	if ( !IsDebug() && s_pNextPreallocatedArea && s_pNextPreallocatedArea < s_pNextPreallocatedLimit )
 	{
 		TerrorNavArea *pArea = s_pNextPreallocatedArea++;
 		Construct( pArea );
@@ -3422,14 +3392,23 @@ void TerrorNavMesh::DestroyArea( CNavArea *pArea ) const
 		TheNavAreas[index]->SetIndex( index );
 	}
 
-	if ( !IsDebug() && pArea >= s_pPreallocatedAreaBase && s_pPreallocatedAreaBase < s_pNextPreallocatedLimit )
+	// Areas created during edits after the preallocated pool is exhausted
+	// are individually allocated. Compare both bounds, not the pool base
+	// twice, and do not use a mutable debug cvar to decide ownership.
+	const uintp address = reinterpret_cast<uintp>( pArea );
+	const uintp base = reinterpret_cast<uintp>( s_pPreallocatedAreaBase );
+	const uintp end = reinterpret_cast<uintp>( s_pNextPreallocatedArea );
+	if ( base && address >= base && address < end &&
+		 (address - base) % sizeof(TerrorNavArea) == 0 )
 	{
-		Destruct( pArea );
+		Destruct( static_cast<TerrorNavArea *>( pArea ) );
 	}
 	else
 	{
 		delete pArea;
 	}
+	if ( TheNavAreas.Count() == 0 )
+		s_pPreallocatedAreaBase = s_pNextPreallocatedArea = s_pNextPreallocatedLimit = NULL;
 }
 
 
@@ -3659,6 +3638,24 @@ void TerrorNavMesh::RecomputeFlowDistances( void )
 
 
 //--------------------------------------------------------------------------------------------------------
+#if TERROR_WORLD_COORD_BITS > 14
+namespace
+{
+	struct TerrorFlowEntry
+	{
+		TerrorNavArea *area;
+		float distance;
+		unsigned int order;
+	};
+	struct TerrorFlowEntryGreater
+	{
+		bool operator()( const TerrorFlowEntry &a, const TerrorFlowEntry &b ) const
+		{
+			return a.distance > b.distance || ( a.distance == b.distance && a.order > b.order );
+		}
+	};
+}
+#endif
 bool TerrorNavMesh::ComputeDirectedFlowDistances( TerrorNavArea::FlowType type, TerrorNavArea *startArea, TerrorNavArea *endArea )
 {
 	// keep track of where flow starts
@@ -3673,8 +3670,19 @@ bool TerrorNavMesh::ComputeDirectedFlowDistances( TerrorNavArea::FlowType type, 
 	TerrorNavArea *startSearchArea = ( type == TerrorNavArea::INCREASING_AWAY_FROM_START ) ? startArea : endArea;
 	TerrorNavArea *endSearchArea   = ( type == TerrorNavArea::INCREASING_AWAY_FROM_START ) ? endArea : startArea;
 
+	if ( !startSearchArea || !endSearchArea )
+		return false;
 	startSearchArea->SetFlowDistance( 0.0f, type );
+#if TERROR_WORLD_COORD_BITS > 14
+	// Dijkstra: the retail FIFO can repeatedly revisit long weighted routes.
+	// Use a local queue so we do not change the global NavArea search list ABI.
+	std::priority_queue<TerrorFlowEntry, std::vector<TerrorFlowEntry>, TerrorFlowEntryGreater> pending;
+	unsigned int sequence = 0;
+	TerrorFlowEntry first = { startSearchArea, 0.0f, sequence++ };
+	pending.push( first );
+#else
 	startSearchArea->AddToOpenList();
+#endif
 	startSearchArea->Mark();
 
 	float endSearchAreaFlow = 999999999.9f;
@@ -3685,10 +3693,20 @@ bool TerrorNavMesh::ComputeDirectedFlowDistances( TerrorNavArea::FlowType type, 
 	float flMaxSurvivorClimbHeight = NavFlowMaxSurvivorClimbHeight.GetFloat();
 	float flMaxSurvivorDropHeight = NavFlowMaxSurvivorDropHeight.GetFloat();
 
+#if TERROR_WORLD_COORD_BITS > 14
+	while ( !pending.empty() )
+	{
+		const TerrorFlowEntry current = pending.top();
+		pending.pop();
+		TerrorNavArea *area = current.area;
+		if ( current.distance != area->GetFlowDistance( type ) )
+			continue;
+#else
 	while( !CNavArea::IsOpenListEmpty() )
 	{
 		// get next area to check
 		TerrorNavArea *area = (TerrorNavArea *)CNavArea::PopOpenList();
+#endif
 
 		if ( area->HasAttributes( TerrorNavArea::NAV_TANK_ONLY | TerrorNavArea::NAV_MOB_ONLY | TerrorNavArea::NAV_PLAYERCLIP ) )
 		{
@@ -3813,6 +3831,10 @@ bool TerrorNavMesh::ComputeDirectedFlowDistances( TerrorNavArea::FlowType type, 
 			// Order of operations here is tuned to limit 360 penalties [7/3/2008 tom]
 			Assert( pConnect->length > 0 );
 			float between = pConnect->length;
+#if TERROR_WORLD_COORD_BITS > 14
+			if ( !IsFinite( between ) || between < 0.0f )
+				continue;
+#endif
 			float adjacentFlow = adjArea->GetFlowDistance( type );
 			float newFlow = area->GetFlowDistance( type ) + between;
 
@@ -3821,19 +3843,22 @@ bool TerrorNavMesh::ComputeDirectedFlowDistances( TerrorNavArea::FlowType type, 
 				adjArea->SetFlowDistance( newFlow, type );
 				adjArea->Mark();
 
+#if TERROR_WORLD_COORD_BITS > 14
+				TerrorFlowEntry entry = { adjArea, newFlow, sequence++ };
+				pending.push( entry );
+#else
 				if ( !adjArea->IsOpen() )
 				{
 					// Since we're doing a breadth-first search, this area will end up at the end of the list.
 					// Adding it to the tail explicitly saves us a bunch of list traversals.
 					adjArea->AddToOpenListTail();
 				}
+#endif
 			}
 		}
 
 		// collect areas linked by ladders		
-		const int maxLadderLinks = 16;
-		TerrorNavArea *ladderLink[ maxLadderLinks ];
-		int ladderLinkCount = 0;
+		CUtlVectorFixedGrowable< TerrorNavArea *, 16 > ladderLink;
 
 		// check up ladders
 		const NavLadderConnectVector *ladders = area->GetLadders( CNavLadder::LADDER_UP );
@@ -3846,19 +3871,19 @@ bool TerrorNavMesh::ComputeDirectedFlowDistances( TerrorNavArea::FlowType type, 
 					continue;
 
 				// do not use BEHIND connection, as its very hard to get to when going up a ladder
-				if ( ladder->m_topForwardArea && ladderLinkCount < maxLadderLinks )
+				if ( ladder->m_topForwardArea )
 				{
-					ladderLink[ ladderLinkCount++ ] = (TerrorNavArea *)ladder->m_topForwardArea;
+					ladderLink.AddToTail( (TerrorNavArea *)ladder->m_topForwardArea );
 				}
 
-				if ( ladder->m_topLeftArea && ladderLinkCount < maxLadderLinks )
+				if ( ladder->m_topLeftArea )
 				{
-					ladderLink[ ladderLinkCount++ ] = (TerrorNavArea *)ladder->m_topLeftArea;
+					ladderLink.AddToTail( (TerrorNavArea *)ladder->m_topLeftArea );
 				}
 
-				if ( ladder->m_topRightArea && ladderLinkCount < maxLadderLinks )
+				if ( ladder->m_topRightArea )
 				{
-					ladderLink[ ladderLinkCount++ ] = (TerrorNavArea *)ladder->m_topRightArea;
+					ladderLink.AddToTail( (TerrorNavArea *)ladder->m_topRightArea );
 				}
 			}
 		}
@@ -3873,9 +3898,9 @@ bool TerrorNavMesh::ComputeDirectedFlowDistances( TerrorNavArea::FlowType type, 
 				if ( !ladder->IsUsableByTeam( TEAM_SURVIVOR ) )
 					continue;
 
-				if ( ladder->m_bottomArea && ladderLinkCount < maxLadderLinks )
+				if ( ladder->m_bottomArea )
 				{
-					ladderLink[ ladderLinkCount++ ] = (TerrorNavArea *)ladder->m_bottomArea;
+					ladderLink.AddToTail( (TerrorNavArea *)ladder->m_bottomArea );
 				}
 			}
 		}
@@ -3886,14 +3911,14 @@ bool TerrorNavMesh::ComputeDirectedFlowDistances( TerrorNavArea::FlowType type, 
 			CNavArea *elevatorArea = area->GetElevatorAreas()[ eit ].area;
 
 			// you can ride a func_elevator up from start to get here (end)
-			if ( elevatorArea && ladderLinkCount < maxLadderLinks )
+			if ( elevatorArea )
 			{
-				ladderLink[ ladderLinkCount++ ] = (TerrorNavArea *)elevatorArea;
+				ladderLink.AddToTail( (TerrorNavArea *)elevatorArea );
 			}
 		}
 
 		// check collected ladder/elevator areas
-		for( int i=0; i<ladderLinkCount; ++i )
+		for( int i=0; i<ladderLink.Count(); ++i )
 		{
 			float between = ( ladderLink[i]->GetCenter() - area->GetCenter() ).Length();
 			float newFlow = area->GetFlowDistance( type ) + between;
@@ -3903,12 +3928,17 @@ bool TerrorNavMesh::ComputeDirectedFlowDistances( TerrorNavArea::FlowType type, 
 				ladderLink[i]->SetFlowDistance( newFlow, type );
 				ladderLink[i]->Mark();
 
+#if TERROR_WORLD_COORD_BITS > 14
+				TerrorFlowEntry entry = { ladderLink[i], newFlow, sequence++ };
+				pending.push( entry );
+#else
 				if ( !ladderLink[i]->IsOpen() )
 				{
 					// Since we're doing a breadth-first search, this area will end up at the end of the list.
 					// Adding it to the tail explicitly saves us a bunch of list traversals.
 					ladderLink[i]->AddToOpenListTail();
 				}
+#endif
 			}		
 		}
 	}
@@ -5101,14 +5131,10 @@ void TerrorNavMesh::RemoveWanderersInActiveAreaSet( void )
 //--------------------------------------------------------------------------------------------------------
 void TerrorNavMesh::BeginCustomAnalysis( bool bIncremental )
 {
-	if ( !g_pTerrorNavVisPairHash )
-	{
-		g_pTerrorNavVisPairHash = new CUtlHash<TerrorNavVisPair_t, CVisPairHashFuncs, CVisPairHashFuncs>( 16*1024 );
-	}
-	else
-	{
-		g_pTerrorNavVisPairHash->RemoveAll();
-	}
+	s_bOrderedFullVisibilityAnalysis = !bIncremental;
+	s_flFullVisibilityRadius = NavMaxViewDistance.GetFloat();
+	if ( !IsFinite(s_flFullVisibilityRadius) || s_flFullVisibilityRadius <= 0.0f )
+		s_flFullVisibilityRadius = DEF_NAV_VIEW_DISTANCE;
 	FOR_EACH_VEC( TheNavAreas, it )
 	{
 		TerrorNavArea *area = (TerrorNavArea *)TheNavAreas[ it ];
@@ -5119,7 +5145,8 @@ void TerrorNavMesh::BeginCustomAnalysis( bool bIncremental )
 //--------------------------------------------------------------------------------------------------------
 void TerrorNavMesh::EndCustomAnalysis()
 {
-	g_pTerrorNavVisPairHash->RemoveAll();
+	s_bOrderedFullVisibilityAnalysis = false;
+	s_flFullVisibilityRadius = 0.0f;
 }
 
 
@@ -6249,9 +6276,45 @@ void TerrorNavMesh::OnNodeAdded( CNavNode *node )
 	extent.hi = extent.lo + Vector( GenerationStepSize, GenerationStepSize, 0 );
 
 	bool bMobWall = false,bTankWall = false;
-	// TODO - speed up finding breakables -- this does a brute force search through entity list for each node.  Cache the small # of breakables and
-	//		search that list instead.
-	FindBreakables( extent, &bTankWall, &bMobWall );
+	// Generation runs on the server thread. Cache only qualifying breakable
+	// bounds for this frame, so movers and deletions refresh on the next frame.
+	struct NavGenerationWall { Vector mins, maxs; int flags; };
+	static CUtlVector<NavGenerationWall> walls;
+	static int cachedFrame = -1;
+	if ( cachedFrame != gpGlobals->framecount || node->GetID() == 1 )
+	{
+		cachedFrame = gpGlobals->framecount;
+		walls.RemoveAll();
+		const char *classes[] = { "prop_physics", "func_breakable" };
+		for ( int i = 0; i < ARRAYSIZE( classes ); ++i )
+		{
+			CBaseEntity *entity = NULL;
+			while ( ( entity = gEntList.FindEntityByClassname( entity, classes[i] ) ) != NULL )
+			{
+				if ( !entity->edict() && !entity->IsEFlagSet( EFL_SERVER_ONLY ) )
+					continue;
+				const int flags = entity->GetSpawnFlags() & ( SF_BREAK_MOB_ONLY | SF_BREAK_HULK_ONLY );
+				if ( !flags || entity->GetHealth() == 0 )
+					continue;
+				if ( i == 0 ? !dynamic_cast<CPhysicsProp *>( entity ) : !dynamic_cast<CBreakable *>( entity ) )
+					continue;
+				NavGenerationWall &wall = walls[walls.AddToTail()];
+				entity->CollisionProp()->WorldSpaceAABB( &wall.mins, &wall.maxs );
+				wall.flags = flags;
+			}
+		}
+	}
+	FOR_EACH_VEC( walls, it )
+	{
+		const NavGenerationWall &wall = walls[it];
+		if ( IsBoxIntersectingBox( extent.lo, extent.hi, wall.mins, wall.maxs ) )
+		{
+			bMobWall |= ( wall.flags & SF_BREAK_MOB_ONLY ) != 0;
+			bTankWall |= ( wall.flags & SF_BREAK_HULK_ONLY ) != 0;
+			if ( bMobWall && bTankWall )
+				break;
+		}
+	}
 	if ( bMobWall )
 	{
 		node->SetAttributes( node->GetAttributes() | TerrorNavArea::NAV_MOB_ONLY );
@@ -6738,13 +6801,15 @@ void CFuncNavAttributeRegion::InputApplyNavAttributes( inputdata_t &inputdata )
 	const int oldSolidFlags = GetSolidFlags();
 	RemoveSolidFlags( FSOLID_NOT_SOLID );
 
-	// Iterate over all areas and set spawn attributes for the ones overlapping the region.
-	// NOTE: DO NOT USE TheNavMesh->ForAllAreasOverlappingExtent, since we want to add a fudge
-	// factor to accommodate regions that are flush with the ground (and areas).
-	FOR_EACH_VEC( TheNavAreas, it )
+	// Expand the query downward by the same distance as the exact test
+	// extends each area upward. Keep the brush trace for non-box volumes.
+	Extent query = regionExtent;
+	query.lo.z -= 1.0f;
+	NavAreaCollector nearby;
+	TheNavMesh->ForAllAreasOverlappingExtent( nearby, query );
+	FOR_EACH_VEC( nearby.m_area, it )
 	{
-		TerrorNavArea *area = static_cast< TerrorNavArea * >(TheNavAreas[it]);
-
+		TerrorNavArea *area = static_cast< TerrorNavArea * >( nearby.m_area[it] );
 		area->GetExtent( &areaExtent );
 		areaExtent.hi.z += 1.0f; // add a little fudge so areas flush on the ground will intersect attribute regions that also are flush on the ground
 		if ( regionExtent.IsOverlapping( areaExtent ) )
@@ -6800,3 +6865,31 @@ int CFuncNavAttributeRegion::DrawDebugTextOverlays( void )
 
 	return offset;
 }
+
+
+#ifdef TERROR
+CON_COMMAND( terror_largeworld_status, "Report current large-world NAV and entity capacity" )
+{
+	TerrorNavMesh *mesh = TheTerrorNavMesh();
+	if ( !mesh )
+	{
+		Msg("[LargeWorld] No navigation mesh loaded.\n");
+		return;
+	}
+	int start = 0, goal = 0, reachable = 0;
+	FOR_EACH_VEC( TheNavAreas, i )
+	{
+		TerrorNavArea *area = static_cast<TerrorNavArea *>( TheNavAreas[i] );
+		if ( area->HasSpawnAttributes( TerrorNavArea::SPAWN_PLAYER_START ) ) ++start;
+		if ( area->HasSpawnAttributes( TerrorNavArea::SPAWN_RESCUE_VEHICLE ) ) ++goal;
+		if ( mesh->IsFlowValid() && area->GetFlowDistance() >= 0.0f && IsFinite(area->GetFlowDistance()) ) ++reachable;
+	}
+	Msg("[LargeWorld] map=%s profile=%d width=%d edict_highwater=%d/%d\n",
+		STRING(gpGlobals->mapname), TERROR_WORLD_COORD_BITS, COORD_EXTENT, engine->GetEntityCount(), MAX_EDICTS);
+	Msg("[LargeWorld] nav=%d loaded=%d analyzed=%d flow_valid=%d start=%d rescue=%d reachable=%d max_flow=%.1f\n",
+		TheNavAreas.Count(), mesh->IsLoaded(), mesh->IsAnalyzed(), mesh->IsFlowValid(),
+		start, goal, reachable, mesh->GetMaxFlowDistance());
+	TerrorNavArea *zero = mesh->GetZeroFlowArea(), *end = mesh->GetGoalArea();
+	Msg("[LargeWorld] flow origin=%u goal=%u\n", zero ? zero->GetID() : 0, end ? end->GetID() : 0);
+}
+#endif

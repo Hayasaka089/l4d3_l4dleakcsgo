@@ -210,6 +210,13 @@ private:
 		RENDER_FLAGS_BOUNDS_ALWAYS_RECOMPUTE = 0x40,
 	};
 
+#ifdef TERROR
+	// The public render handle remains 16-bit; membership links need not.
+	typedef unsigned int LeafRenderableLink_t;
+#else
+	typedef unsigned short LeafRenderableLink_t;
+#endif
+
 	// All the information associated with a particular handle
 	struct RenderableInfo_t
 	{
@@ -217,8 +224,8 @@ private:
 		CClientAlphaProperty *m_pAlphaProperty;
 		int					m_EnumCount;				// Have I been added to a particular shadow yet?
 		int					m_nRenderFrame;
-		unsigned short		m_FirstShadow;				// The first shadow caster that cast on it
-		unsigned short		m_LeafList;					// What leafs is it in?
+		LeafRenderableLink_t		m_FirstShadow;				// The first shadow caster that cast on it
+		LeafRenderableLink_t	m_LeafList;					// What leafs is it in?
 		short				m_Area;						// -1 if the renderable spans multiple areas.
 		uint16				m_Flags : 10;				// rendering flags
 		uint16				m_nSplitscreenEnabled : 2;	// splitscreen rendering flags
@@ -236,11 +243,11 @@ private:
 	// The leaf contains an index into a list of renderables
 	struct ClientLeaf_t
 	{
-		unsigned short	m_FirstElement;
-		unsigned short	m_FirstShadow;
+		LeafRenderableLink_t	m_FirstElement;
+		LeafRenderableLink_t	m_FirstShadow;
 
-		unsigned short	m_FirstDetailProp;
-		unsigned short	m_DetailPropCount;
+		int	m_FirstDetailProp;
+		int	m_DetailPropCount;
 		int				m_DetailPropRenderFrame;
 		CClientLeafSubSystemData *m_pSubSystemData[N_CLSUBSYSTEMS];
 	};
@@ -248,8 +255,8 @@ private:
 	// Shadow information
 	struct ShadowInfo_t
 	{
-		unsigned short	m_FirstLeaf;
-		unsigned short	m_FirstRenderable;
+		LeafRenderableLink_t	m_FirstLeaf;
+		LeafRenderableLink_t	m_FirstRenderable;
 		int				m_EnumCount;
 		ClientShadowHandle_t	m_Shadow;
 		unsigned short	m_Flags;
@@ -335,32 +342,32 @@ private:
 	void CalcRenderableWorldSpaceAABB_Bloated( const RenderableInfo_t &info, Vector &absMin, Vector &absMax );
 
 	// Methods associated with the various bi-directional sets
-	static unsigned short& FirstRenderableInLeaf( int leaf ) 
+	static LeafRenderableLink_t& FirstRenderableInLeaf( int leaf )
 	{ 
 		return s_ClientLeafSystem.m_Leaf[leaf].m_FirstElement;
 	}
 
-	static unsigned short& FirstLeafInRenderable( unsigned short renderable ) 
+	static LeafRenderableLink_t& FirstLeafInRenderable( unsigned short renderable )
 	{ 
 		return s_ClientLeafSystem.m_Renderables[renderable].m_LeafList;
 	}
 
-	static unsigned short& FirstShadowInLeaf( int leaf ) 
+	static LeafRenderableLink_t& FirstShadowInLeaf( int leaf )
 	{ 
 		return s_ClientLeafSystem.m_Leaf[leaf].m_FirstShadow;
 	}
 
-	static unsigned short& FirstLeafInShadow( ClientLeafShadowHandle_t shadow ) 
+	static LeafRenderableLink_t& FirstLeafInShadow( ClientLeafShadowHandle_t shadow )
 	{ 
 		return s_ClientLeafSystem.m_Shadows[shadow].m_FirstLeaf;
 	}
 
-	static unsigned short& FirstShadowOnRenderable( unsigned short renderable ) 
+	static LeafRenderableLink_t& FirstShadowOnRenderable( unsigned short renderable )
 	{ 
 		return s_ClientLeafSystem.m_Renderables[renderable].m_FirstShadow;
 	}
 
-	static unsigned short& FirstRenderableInShadow( ClientLeafShadowHandle_t shadow ) 
+	static LeafRenderableLink_t& FirstRenderableInShadow( ClientLeafShadowHandle_t shadow )
 	{ 
 		return s_ClientLeafSystem.m_Shadows[shadow].m_FirstRenderable;
 	}
@@ -385,13 +392,13 @@ private:
 	CUtlLinkedList< ShadowInfo_t, ClientLeafShadowHandle_t, false, unsigned int >	m_Shadows;
 
 	// Maintains the list of all renderables in a particular leaf
-	CBidirectionalSet< int, ClientRenderHandle_t, unsigned short, unsigned int >	m_RenderablesInLeaf;
+	CBidirectionalSet< int, ClientRenderHandle_t, LeafRenderableLink_t, unsigned int >	m_RenderablesInLeaf;
 
 	// Maintains a list of all shadows in a particular leaf 
-	CBidirectionalSet< int, ClientLeafShadowHandle_t, unsigned short, unsigned int >	m_ShadowsInLeaf;
+	CBidirectionalSet< int, ClientLeafShadowHandle_t, LeafRenderableLink_t, unsigned int >	m_ShadowsInLeaf;
 
 	// Maintains a list of all shadows cast on a particular renderable
-	CBidirectionalSet< ClientRenderHandle_t, ClientLeafShadowHandle_t, unsigned short, unsigned int >	m_ShadowsOnRenderable;
+	CBidirectionalSet< ClientRenderHandle_t, ClientLeafShadowHandle_t, LeafRenderableLink_t, unsigned int >	m_ShadowsOnRenderable;
 
 	// Dirty list of renderables
 	CUtlVector< ClientRenderHandle_t >	m_DirtyRenderables;
@@ -1330,7 +1337,7 @@ void CClientLeafSystem::AddShadowToLeaf( int leaf, ClientLeafShadowHandle_t shad
 	}
 
 	// Add the shadow exactly once to all renderables in the leaf
-	unsigned short i = m_RenderablesInLeaf.FirstElement( leaf );
+	unsigned int i = m_RenderablesInLeaf.FirstElement( leaf );
 	while ( i != m_RenderablesInLeaf.InvalidIndex() )
 	{
 		ClientRenderHandle_t renderable = m_RenderablesInLeaf.Element(i);
@@ -1408,7 +1415,7 @@ void CClientLeafSystem::EnumerateShadowsInLeaves( int leafCount, WorldListLeafDa
 	{
 		int leaf = pLeaves[i].leafIndex;
 
-		unsigned short j = m_ShadowsInLeaf.FirstElement( leaf );
+		LeafRenderableLink_t j = m_ShadowsInLeaf.FirstElement( leaf );
 		while ( j != m_ShadowsInLeaf.InvalidIndex() )
 		{
 			ClientLeafShadowHandle_t shadow = m_ShadowsInLeaf.Element(j);
@@ -1448,7 +1455,7 @@ void CClientLeafSystem::AddRenderableToLeaf( int leaf, ClientRenderHandle_t rend
 		// skipping this code entirely is only safe with single-pass flashlight (i.e. on the 360)
 
 		// Add all shadows in the leaf to the renderable...
-		unsigned short i = m_ShadowsInLeaf.FirstElement( leaf );
+		LeafRenderableLink_t i = m_ShadowsInLeaf.FirstElement( leaf );
 		while ( i != m_ShadowsInLeaf.InvalidIndex() )
 		{
 			ClientLeafShadowHandle_t shadow = m_ShadowsInLeaf.Element(i);
@@ -1469,7 +1476,7 @@ void CClientLeafSystem::AddRenderableToLeaf( int leaf, ClientRenderHandle_t rend
 		// for non-singlepass flashlight (i.e. PC) we need to still add all flashlights to the renderable
 		
 		// Add all flashlights in the leaf to the renderable...
-		unsigned short i = m_ShadowsInLeaf.FirstElement( leaf );
+		LeafRenderableLink_t i = m_ShadowsInLeaf.FirstElement( leaf );
 		while ( i != m_ShadowsInLeaf.InvalidIndex() )
 		{
 			ClientLeafShadowHandle_t shadow = m_ShadowsInLeaf.Element(i);
@@ -2755,7 +2762,7 @@ void CClientLeafSystem::BuildRenderablesList( const SetupRenderInfo_t &info )
 			orderedList.AddToTail( LeafToMarker( leaf ) );
 
 			// iterate over all elements in this leaf
-			unsigned short idx = m_RenderablesInLeaf.FirstElement(leaf);
+			unsigned int idx = m_RenderablesInLeaf.FirstElement(leaf);
 			for ( ; idx != m_RenderablesInLeaf.InvalidIndex(); idx = m_RenderablesInLeaf.NextElement( idx ) )
 			{
 				orderedList.AddToTail( &m_Renderables[ m_RenderablesInLeaf.Element(idx) ] );

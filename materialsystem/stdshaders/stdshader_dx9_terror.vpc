@@ -5,6 +5,7 @@ $Project
  {
   $File "TerrorSkyLDR.cpp"
   $File "terror_procedural_sky.cpp"
+  $File "dynamic_water_underwater.cpp"
   $File "grass.cpp" [$WINDOWS]
   $File "grass_vs30.fxc" [$WINDOWS]
   $File "grass_ps30.fxc" [$WINDOWS]

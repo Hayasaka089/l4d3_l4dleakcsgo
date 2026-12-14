@@ -5,8 +5,7 @@
 // STATIC: "HALFLAMBERT"				"0..1"
 // STATIC: "USE_STATIC_CONTROL_FLOW"	"0..1" [vs20]
 
-// DYNAMIC: "COMPRESSED_VERTS"			"0..0"	[PC]
-// DYNAMIC: "COMPRESSED_VERTS"			"0..1"	[XBOX]
+// DYNAMIC: "COMPRESSED_VERTS"            "0..1"
 #include "common_fog_vs_forcevertexfog_fxc.h"
 // DYNAMIC: "SKINNING"					"0..1"
 // DYNAMIC: "STATICLIGHT"				"0..1"
@@ -16,6 +15,20 @@
 //  SKIP: $USE_STATIC_CONTROL_FLOW && ( $NUM_LIGHTS > 0 ) [vs20]
 
 #include "common_vs_fxc.h"
+
+// L4D2 static-light decoder, absent from the CS:GO common vertex header.
+#if !defined( _X360 )
+float3 DecompressVertex_StaticLight( const float3 vStaticLight )
+{
+#if defined( _X360 )
+	// The vertexdecl is still non-normalized 11:11:10 format, so have to convert [0,255] to [0,1]
+	return ( vStaticLight.rgb / 255 );
+#else // _X360
+	return vStaticLight.rgb;
+#endif // _X360
+}
+#endif
+
 #include "common_infected_fxc.h"
 
 

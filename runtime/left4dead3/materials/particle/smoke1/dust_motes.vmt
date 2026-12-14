@@ -1,0 +1,4 @@
+Patch
+{
+    "include" "materials/particle/smoke1/smoke1_dustmote.vmt"
+}

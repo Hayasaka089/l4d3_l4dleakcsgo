@@ -304,8 +304,8 @@ bool Witch::TryToCull( void )
 	}
 
 	// find the survivor closest to us
-	ClosestPlayerScan closestSurvivor( GetAbsOrigin(), TEAM_SURVIVOR );
-	ForEachPlayer( closestSurvivor );
+	ClosestSurvivorScan closestSurvivor( GetAbsOrigin(), NULL, true );
+	ForEachInfectedTarget( closestSurvivor );
 
 	if ( closestSurvivor.m_close == NULL )
 	{
@@ -321,7 +321,7 @@ bool Witch::TryToCull( void )
 
 	// we are beyond the discard range, or have not been seen and are out of the active set
 	// do a final real visibility check before we cull
-	if ( !TheDirector->GetTacticalServices()->IsVisibleToTeam( this, TEAM_SURVIVOR ) )
+	if ( !TheDirector->GetTacticalServices()->IsVisibleToInfectedTargets( this ) )
 	{
 		UTIL_Remove( this );
 		return true;

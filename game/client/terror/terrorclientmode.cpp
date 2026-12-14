@@ -3,6 +3,7 @@
 
 #include "cbase.h"
 #include "terrorclientmode.h"
+#include "vgui_int.h"
 #include "TerrorVisualFilters.h"
 
 #include "hud.h"
@@ -107,7 +108,7 @@ extern ConVar voice_modenable;
 
 void DrawClientPaths( void );
 
-ConVar fov_desired( "fov_desired", "90", FCVAR_USERINFO | FCVAR_SS, "Sets the base field-of-view.", true, 75.0, true, 110.0 );
+ConVar fov_desired( "fov_desired", "90", FCVAR_ARCHIVE | FCVAR_USERINFO | FCVAR_RELEASE | FCVAR_SS, "Sets the base field-of-view for non-splitscreen.", true, 75.0, true, 120.0 );
 ConVar voice_spatialize( "voice_spatialize", "0", FCVAR_USERINFO, "Spatializes voice chat", true, 0, true, 1 );
 
 ConVar r_bloomtintexponent( "r_bloomtintexponent", "2.2" );
@@ -151,7 +152,7 @@ static void ViewModelFOVSurvivorChangeCallback( IConVar *var, const char *pOldVa
 // FIXME FIXME!!!!!!!  These need to be cheats for the PC.  VGui_OnSplitScreenStateChanged needs to get called after convars get reverted so that these can be marked as cheats.
 // This is a hack to get these working properly on the 360. 
 // Exposing survivor viewmodel FOV for PC customers to tweak their weapon position. (KWD)
-ConVar cl_viewmodelfovsurvivor( "cl_viewmodelfovsurvivor", "51", FCVAR_RELEASE | FCVAR_ARCHIVE, "", ViewModelFOVSurvivorChangeCallback );
+ConVar cl_viewmodelfovsurvivor( "cl_viewmodelfovsurvivor", "51", FCVAR_RELEASE | FCVAR_ARCHIVE, "FOV of the survivor viewmodel.", ViewModelFOVSurvivorChangeCallback );
 ConVar cl_viewmodelfovhunter( "cl_viewmodelfovhunter", "50", FCVAR_DEVELOPMENTONLY );
 ConVar cl_viewmodelfovtank( "cl_viewmodelfovtank", "50", FCVAR_DEVELOPMENTONLY );
 ConVar cl_viewmodelfovboomer( "cl_viewmodelfovboomer", "50", FCVAR_DEVELOPMENTONLY );
@@ -348,8 +349,6 @@ TerrorClientMode::TerrorClientMode()
 
 	m_bBlurFadeActive = false;
 	m_bHoldBlurFade = false;
-	m_bSvSDeathFadePending = false;
-	m_bSvSDeathPostProcessActive = false;
 	m_bIsInTransition = false;
 	m_BlurFadeScale = 0;
 
@@ -635,9 +634,6 @@ void TerrorClientMode::LevelInit( const char *newmap )
 
 	m_bBlurFadeActive = false;
 	m_bHoldBlurFade = false;
-	m_bSvSDeathFadePending = false;
-	m_bSvSDeathPostProcessActive = false;
-	m_svSDeathFadeTimer.Invalidate();
 	m_bIsInTransition = false;
 	m_blurFadeTimer.Invalidate();
 
@@ -802,33 +798,7 @@ void TerrorClientMode::Update( void )
 {
 	BaseClass::Update();
 
-	// A short svs_respawn_delay can bring the player back before the death fade.
-	// Never apply or retain the death post-process once the local player is alive,
-	// or after leaving SvS / losing the local player entity.
-	C_TerrorPlayer *pLocalDeathPlayer = C_TerrorPlayer::GetLocalTerrorPlayer();
-	const bool bSvSPlayerStillDead = CTerrorGameRules::IsSurvivorsVsSurvivorsMode() &&
-		pLocalDeathPlayer && !pLocalDeathPlayer->IsAlive();
-	if ( ( m_bSvSDeathFadePending || m_bSvSDeathPostProcessActive ) && !bSvSPlayerStillDead )
-	{
-		const bool bWasPostProcessActive = m_bSvSDeathPostProcessActive;
-		m_bSvSDeathFadePending = false;
-		m_bSvSDeathPostProcessActive = false;
-		m_svSDeathFadeTimer.Invalidate();
-		if ( bWasPostProcessActive )
-			PostProcessLerpTo( POST_EFFECT_DEFAULT, 0.18f );
-	}
-	else if ( m_bSvSDeathFadePending && m_svSDeathFadeTimer.IsElapsed() )
-	{
-		// Start at 2.5s and cover the server's fixed +2.76s observer handoff.
-		m_bSvSDeathFadePending = false;
-		m_bSvSDeathPostProcessActive = true;
-		m_svSDeathFadeTimer.Start( 0.26f );
-	}
-	else if ( m_bSvSDeathPostProcessActive && m_svSDeathFadeTimer.IsElapsed() )
-	{
-		m_bSvSDeathPostProcessActive = false;
-		PostProcessLerpTo( POST_EFFECT_DEFAULT, 0.18f );
-	}	TheTutorDisplay().Update();
+	TheTutorDisplay().Update();
 	UpdateHudPosition();
 	UpdateCinematicFlashlightEffect();
 	UpdatePostProcessingEffects();
@@ -1315,12 +1285,6 @@ void TerrorClientMode::LoadPostProcessParamsFromFile( const char* pFileName )
 //--------------------------------------------------------------------------------------------------------
 void TerrorClientMode::UpdatePostProcessingEffects()
 {
-	if ( m_bSvSDeathPostProcessActive )
-	{
-		// POST_EFFECT_INCAPACITATED_3 is the native near-black incap state.
-		PostProcessLerpTo( POST_EFFECT_INCAPACITATED, 0.12f, &ms_postProcessParams[ POST_EFFECT_INCAPACITATED_3 ] );
-		return;
-	}
 	static ConVarRef survivor_incap_health( "survivor_incap_health" );
 
 	C_TerrorPlayer *player = C_TerrorPlayer::GetLocalOrInEyeTerrorPlayer();
@@ -1960,37 +1924,11 @@ void TerrorClientMode::FireGameEvent( IGameEvent *event )
 				// Clear the local crouch toggle for death, team changes and respawns.
 				IN_ClearDuckToggle();
 
-				if ( Q_strcmp( "player_death", eventname ) == 0 && CTerrorGameRules::IsSurvivorsVsSurvivorsMode() )
-				{
-					// The server's observer handoff is scheduled from GetDeathTime() + 2.76s.
-					// Use the replicated death timestamp so event delivery latency does not
-					// restart the full fade interval on the client.
-					const float flDeathFadeDuration = 2.5f;
-					C_TerrorPlayer *pTerrorPlayer = ToTerrorPlayer( pPlayer );
-					const float flDeathTime = pTerrorPlayer ? pTerrorPlayer->GetDeathTime() : 0.0f;
-					const bool bDeathTimeIsRecent = flDeathTime > 0.0f &&
-						flDeathTime <= gpGlobals->curtime + 0.1f &&
-						(gpGlobals->curtime - flDeathTime) <= flDeathFadeDuration;
-					const float flFadeRemaining = bDeathTimeIsRecent ?
-						MAX( 0.0f, flDeathTime + flDeathFadeDuration - gpGlobals->curtime ) :
-						flDeathFadeDuration;
-					m_svSDeathFadeTimer.Start( flFadeRemaining );
-					m_bSvSDeathFadePending = true;
-					m_bSvSDeathPostProcessActive = false;
-				}
-				else if ( Q_strcmp( "player_team", eventname ) == 0 || Q_strcmp( "player_spawn", eventname ) == 0 )
-				{
-					const bool bWasPostProcessActive = m_bSvSDeathPostProcessActive;
-					m_bSvSDeathFadePending = false;
-					m_bSvSDeathPostProcessActive = false;
-					m_svSDeathFadeTimer.Invalidate();
-					if ( bWasPostProcessActive )
-						PostProcessLerpTo( POST_EFFECT_DEFAULT, 0.18f );
-				}
+				
 			}
 		}
 	}
-	else if ( Q_strcmp( "round_end", eventname ) == 0 ||
+else if ( Q_strcmp( "round_end", eventname ) == 0 ||
 				Q_strcmp( "round_start", eventname ) == 0 )
 	{
 		FOR_EACH_VALID_SPLITSCREEN_PLAYER( hh )
@@ -2013,9 +1951,6 @@ void TerrorClientMode::FireGameEvent( IGameEvent *event )
 	}
 	else if ( Q_strcmp( "round_start", eventname ) == 0 )
 	{
-		m_bSvSDeathFadePending = false;
-		m_bSvSDeathPostProcessActive = false;
-		m_svSDeathFadeTimer.Invalidate();
 		extern void ResetTerrorCharacterMoistureHistory();
 		ResetTerrorCharacterMoistureHistory();
 
@@ -3618,6 +3553,7 @@ float TerrorClientMode::GetViewModelFOV( void )
 	int nSlot = GetSplitScreenPlayerSlot();
 	ACTIVE_SPLITSCREEN_PLAYER_GUARD( nSlot );
 
+	const float survivorFOV = VGui_IsSplitScreen() ? VGui_GetSplitScreenSurvivorViewModelFOV() : cl_viewmodelfovsurvivor.GetFloat();
 	C_TerrorPlayer *localPlayer = C_TerrorPlayer::GetLocalOrInEyeTerrorPlayer();
 	if ( localPlayer && !localPlayer->IsInThirdPersonView() && ( localPlayer->GetTeamNumber() == TEAM_ZOMBIE ) )
 	{
@@ -3632,10 +3568,10 @@ float TerrorClientMode::GetViewModelFOV( void )
 		case ZOMBIE_TANK:
 			return cl_viewmodelfovtank.GetFloat();
 		default:
-			return cl_viewmodelfovsurvivor.GetFloat();
+			return survivorFOV;
 		}
 	}
-	return cl_viewmodelfovsurvivor.GetFloat();
+	return survivorFOV;
 }
 
 //-----------------------------------------------------------------------------

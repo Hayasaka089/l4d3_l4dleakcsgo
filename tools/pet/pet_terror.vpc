@@ -5,6 +5,7 @@
 //-----------------------------------------------------------------------------
 
 $Macro SRCDIR		"..\.."
+$Macro OUTBINNAME "pet"
 $Macro OUTBINDIR	"$SRCDIR\..\game\bin\tools"
 
 $Include "$SRCDIR\vpc_scripts\source_dll_win32_base.vpc"

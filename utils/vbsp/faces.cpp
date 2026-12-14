@@ -77,7 +77,16 @@ typedef struct hashvert_s
 } hashvert_t;
 
 #define HASH_BITS	7
-#define	HASH_SIZE	(COORD_EXTENT>>HASH_BITS)
+// Keep a bounded 256x256 bucket array even when the world grows.
+// Increase cell size with world extent; the inclusive last cell is clamped.
+#define HASH_SIZE 256
+static int HashAxis( float coord )
+{
+	if ( !IsFinite( coord ) || coord < MIN_COORD_FLOAT || coord > MAX_COORD_FLOAT )
+		Error( "HashVec: point outside valid range" );
+	const double cell = ( (double)coord - MIN_COORD_FLOAT ) * HASH_SIZE / COORD_EXTENT;
+	return MIN( HASH_SIZE - 1, MAX( 0, (int)cell ) );
+}
 
 
 int	vertexchain[MAX_MAP_VERTS];		// the next vertex in a hash chain
@@ -92,8 +101,8 @@ unsigned HashVec (Vector& vec)
 {
 	int			x, y;
 
-	x = (MAX_COORD_INTEGER + (int)(vec[0]+0.5)) >> HASH_BITS;
-	y = (MAX_COORD_INTEGER + (int)(vec[1]+0.5)) >> HASH_BITS;
+	x = HashAxis( vec[0] );
+	y = HashAxis( vec[1] );
 
 	if ( x < 0 || x >= HASH_SIZE || y < 0 || y >= HASH_SIZE )
 		Error ("HashVec: point outside valid range");
@@ -354,10 +363,10 @@ void FindEdgeVerts (Vector& v1, Vector& v2)
 }
 #endif
 
-	x1 = (MAX_COORD_INTEGER + (int)(v1[0]+0.5)) >> HASH_BITS;
-	y1 = (MAX_COORD_INTEGER + (int)(v1[1]+0.5)) >> HASH_BITS;
-	x2 = (MAX_COORD_INTEGER + (int)(v2[0]+0.5)) >> HASH_BITS;
-	y2 = (MAX_COORD_INTEGER + (int)(v2[1]+0.5)) >> HASH_BITS;
+	x1 = HashAxis( v1[0] );
+	y1 = HashAxis( v1[1] );
+	x2 = HashAxis( v2[0] );
+	y2 = HashAxis( v2[1] );
 
 	if (x1 > x2)
 	{
@@ -673,6 +682,9 @@ void FixFaceEdges (face_t **pList, face_t *f)
 			inIndices.AddToTail( i );
 		}
 		Triangulate_r( outIndices, inIndices, poly );
+		if ( g_numprimitives >= MAX_MAP_PRIMITIVES || outIndices.Count() > 65535 ||
+			outIndices.Count() > MAX_MAP_PRIMINDICES - g_numprimindices )
+			Error( "Too many t-junction primitives or indices" );
 		dprimitive_t &newPrim = g_primitives[g_numprimitives];
 		f->firstPrimID = g_numprimitives;
 		g_numprimitives++;
@@ -868,13 +880,15 @@ int AddEdge( int v1, int v2, face_t *f )
 {
 	if (numedges >= MAX_MAP_EDGES)
 		Error ("Too many edges in map, max == %d", MAX_MAP_EDGES);
+	if ( v1 < 0 || v2 < 0 || v1 >= numvertexes || v2 >= numvertexes )
+		Error( "AddEdge: invalid vertex reference" );
 
 	g_VertEdgeList[v1].AddToTail( numedges );
 	g_VertEdgeList[v2].AddToTail( numedges );
 	IntSort( g_VertEdgeList[v1] );
 	IntSort( g_VertEdgeList[v2] );
 			  
-	dedge_t *edge = &dedges[numedges];
+	bspedge_t *edge = &dedges[numedges];
 	numedges++;
     
     edge->v[0] = v1;
@@ -894,7 +908,7 @@ Don't allow four way edges
 */
 int GetEdge2 (int v1, int v2,  face_t *f)
 {
-	dedge_t	*edge;
+	bspedge_t	*edge;
 
 	c_tryedges++;
 
@@ -1501,13 +1515,23 @@ int AddWindingToPrimverts( const winding_t *w, unsigned short *pIndices, int ver
 
 			if( tmp.LengthSqr() < POINT_EPSILON*POINT_EPSILON )
 			{
+#ifdef TERROR
+				pIndices[i] = (unsigned short)(j - vertStart);
+#else
 				pIndices[i] = j;
+#endif
 				break;
 			}
 		}
 		if ( j >= vertStart + vertCount )
 		{
+			if ( g_numprimverts >= MAX_MAP_PRIMVERTS || vertCount >= 65535 )
+				Error( "Primitive vertex capacity exceeded" );
+#ifdef TERROR
+			pIndices[i] = (unsigned short)(j - vertStart);
+#else
 			pIndices[i] = j;
+#endif
 			g_primverts[j].pos = w->p[i];
 			vertCount++;
 			g_numprimverts++;
@@ -1660,6 +1684,9 @@ static void SubdivideFaceBySubdivSize( face_t *f, float subdivsize )
 		}
 	}
 	FreeWinding( w );
+	const int oldPrimVertCount = g_numprimverts;
+	if ( g_numprimitives >= MAX_MAP_PRIMITIVES )
+		Error( "Too many water primitives" );
 	dprimitive_t &newPrim = g_primitives[g_numprimitives];
 	f->firstPrimID = g_numprimitives;
 	f->numPrims = 1;
@@ -1699,6 +1726,9 @@ static void SubdivideFaceBySubdivSize( face_t *f, float subdivsize )
 	// We've already updated the verts and have a trilist. . let's strip it!
 	if( !triListIndices.Count() )
 	{
+		f->numPrims = 0;
+		f->firstPrimID = 0;
+		g_numprimverts = oldPrimVertCount;
 		return;
 	}
 	
@@ -1713,8 +1743,14 @@ static void SubdivideFaceBySubdivSize( face_t *f, float subdivsize )
 
 	for( i = 0; i < numTristripIndices; i++ )
 	{
-		Assert( pStripIndices[i] >= newPrim.firstVert && 
+#ifdef TERROR
+		Assert( pStripIndices[i] < newPrim.vertCount );
+#else
+		Assert( pStripIndices[i] >= newPrim.firstVert &&
 			pStripIndices[i] < newPrim.firstVert + newPrim.vertCount );
+#endif
+		if ( g_numprimindices >= MAX_MAP_PRIMINDICES || newPrim.indexCount == 65535 )
+			Error( "Primitive index capacity exceeded" );
 		g_primindices[newPrim.firstIndex + newPrim.indexCount] = pStripIndices[i];
 		newPrim.indexCount++;
 		g_numprimindices++;
@@ -1727,6 +1763,8 @@ static void SubdivideFaceBySubdivSize( face_t *f, float subdivsize )
 #else
 	for( i = 0; i < triListIndices.Size(); i++ )
 	{
+		if ( g_numprimindices >= MAX_MAP_PRIMINDICES || newPrim.indexCount == 65535 )
+			Error( "Primitive index capacity exceeded" );
 		g_primindices[newPrim.firstIndex + newPrim.indexCount] = triListIndices[i];
 		newPrim.indexCount++;
 		g_numprimindices++;

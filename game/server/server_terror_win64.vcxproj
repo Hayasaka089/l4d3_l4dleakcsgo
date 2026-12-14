@@ -711,6 +711,7 @@
     <ClInclude Include="terror\director_scriptedevents.h" />
     <ClInclude Include="terror\director_session.h" />
     <ClInclude Include="terror\director_survival.h" />
+    <ClInclude Include="terror\supplybox.h" />
     <ClInclude Include="terror\director_survivorvssurvivor.h" />
     <ClInclude Include="terror\director_tactical.h" />
     <ClInclude Include="terror\director_versus.h" />
@@ -1593,6 +1594,7 @@
     <ClCompile Include="terror\director_scriptedevents.cpp" />
     <ClCompile Include="terror\director_session.cpp" />
     <ClCompile Include="terror\director_survival.cpp" />
+    <ClCompile Include="terror\supplybox.cpp" />
     <ClCompile Include="terror\director_survivorvssurvivor.cpp" />
     <ClCompile Include="terror\director_tactical.cpp" />
     <ClCompile Include="terror\director_versus.cpp" />

@@ -48,13 +48,13 @@ void EmitPlanes (void)
 	int			i;
 	dplane_t	*dp;
 	plane_t		*mp;
-	int		planetranslate[MAX_MAP_PLANES];
 
+	if ( g_MainMap->nummapplanes > MAX_MAP_PLANES - numplanes )
+		Error( "Too many BSP planes (%d, limit %d).", numplanes + g_MainMap->nummapplanes, MAX_MAP_PLANES );
 	mp = g_MainMap->mapplanes;
 	for (i=0 ; i<g_MainMap->nummapplanes ; i++, mp++)
 	{
 		dp = &dplanes[numplanes];
-		planetranslate[i] = numplanes;
 		VectorCopy ( mp->normal, dp->normal);
 		dp->dist = mp->dist;
 		dp->type = mp->type;
@@ -65,7 +65,7 @@ void EmitPlanes (void)
 
 //========================================================
 
-void EmitMarkFace (dleaf_t *leaf_p, face_t *f)
+void EmitMarkFace (bspleaf_t *leaf_p, face_t *f)
 {
 	int			i;
 	int			facenum;
@@ -106,9 +106,25 @@ void EmitMarkFace (dleaf_t *leaf_p, face_t *f)
 EmitLeaf
 ==================
 */
+#ifdef TERROR
+static void EmitBounds32( const Vector &mins, const Vector &maxs, int *outMins, int *outMaxs )
+{
+	for ( int axis = 0; axis < 3; ++axis )
+	{
+		const double lo = floor( static_cast<double>(mins[axis]) );
+		const double hi = ceil( static_cast<double>(maxs[axis]) );
+		if ( !(lo >= -2147483648.0 && lo <= 2147483647.0 &&
+			   hi >= -2147483648.0 && hi <= 2147483647.0) )
+			Error( "BSP bound out of signed 32-bit range" );
+		outMins[axis] = static_cast<int>(lo);
+		outMaxs[axis] = static_cast<int>(hi);
+	}
+}
+#endif
+
 void EmitLeaf (node_t *node)
 {
-	dleaf_t		*leaf_p;
+	bspleaf_t		*leaf_p;
 	portal_t	*p;
 	int			s;
 	face_t		*f;
@@ -118,8 +134,8 @@ void EmitLeaf (node_t *node)
 	leafface_t	*pList;
 
 	// emit a leaf
-	if (numleafs >= MAX_MAP_LEAFS)
-		Error ("Too many BSP leaves, max = %d", MAX_MAP_LEAFS);
+	if (numleafs >= MAX_MAP_DISK_LEAFS)
+		Error ("Too many BSP leaves, max = %d", MAX_MAP_DISK_LEAFS);
 
 	node->diskId = numleafs;
 	leaf_p = &dleafs[numleafs];
@@ -148,8 +164,12 @@ void EmitLeaf (node_t *node)
 	//
 	// write bounding box info
 	//	
+#ifdef TERROR
+	EmitBounds32( node->mins, node->maxs, leaf_p->mins, leaf_p->maxs );
+#else
 	VECTOR_COPY (node->mins, leaf_p->mins);
 	VECTOR_COPY (node->maxs, leaf_p->maxs);
+#endif
 	
 	//
 	// write the leafbrushes
@@ -406,13 +426,69 @@ int FindOrCreateOrigFace( face_t *f )
     return index;
 }
 
-// dumb linear search.  Hopefully this is not too slow
-uint16 BrushIndexFromSide( side_t *pSide )
+#ifdef TERROR
+// Cache ownership of original sides; avoids scanning every brush for every face.
+// Rebuild if geometry grows during world processing. Unknown owners fall back
+// to the original search, so temporary or moved sides are still supported.
+static CUtlVector<int> s_SideBrushOwners;
+static int s_nSideOwnerBrushCount = -1;
+static CMapFile *s_pSideOwnerMap = NULL;
+
+static int OriginalSideIndex( const side_t *pSide )
 {
+	const uintp base = (uintp)g_MainMap->brushsides;
+	const uintp addr = (uintp)pSide;
+	if ( addr < base || (addr - base) % sizeof(side_t) )
+		return -1;
+	const uintp index = (addr - base) / sizeof(side_t);
+	return index < (uintp)g_MainMap->nummapbrushsides ? (int)index : -1;
+}
+
+static void RebuildSideBrushOwners()
+{
+	s_SideBrushOwners.SetCount( g_MainMap->nummapbrushsides );
+	for ( int i = 0; i < s_SideBrushOwners.Count(); ++i )
+		s_SideBrushOwners[i] = -1;
+	for ( int i = 0; i < g_MainMap->nummapbrushes; ++i )
+	{
+		const mapbrush_t &brush = g_MainMap->mapbrushes[i];
+		const int first = OriginalSideIndex( brush.original_sides );
+		if ( first < 0 || brush.numsides < 0 || brush.numsides > s_SideBrushOwners.Count() - first )
+			continue;
+		for ( int j = first; j < first + brush.numsides; ++j )
+			if ( s_SideBrushOwners[j] < 0 )
+				s_SideBrushOwners[j] = i;
+	}
+	s_nSideOwnerBrushCount = g_MainMap->nummapbrushes;
+	s_pSideOwnerMap = g_MainMap;
+}
+#endif
+
+bspbrushindex_t BrushIndexFromSide( side_t *pSide )
+{
+	if ( !pSide )
+		return bspbrushindex_t(-1);
 	if ( pSide->original )
 	{
 		pSide = pSide->original;
 	}
+#ifdef TERROR
+	if ( s_pSideOwnerMap != g_MainMap || s_nSideOwnerBrushCount != g_MainMap->nummapbrushes ||
+		s_SideBrushOwners.Count() != g_MainMap->nummapbrushsides )
+		RebuildSideBrushOwners();
+	const int sideIndex = OriginalSideIndex( pSide );
+	if ( sideIndex >= 0 )
+	{
+		const int owner = s_SideBrushOwners[sideIndex];
+		if ( owner >= 0 )
+		{
+			const mapbrush_t &brush = g_MainMap->mapbrushes[owner];
+			const int first = OriginalSideIndex( brush.original_sides );
+			if ( first >= 0 && sideIndex >= first && sideIndex - first < brush.numsides )
+				return bspbrushindex_t(owner);
+		}
+	}
+#endif
 	for ( int i = 0; i < g_MainMap->nummapbrushes; i++ )
 	{
 		mapbrush_t *pBrush = &g_MainMap->mapbrushes[i];
@@ -420,23 +496,26 @@ uint16 BrushIndexFromSide( side_t *pSide )
 		const side_t *pLastSide = pFirstSide + pBrush->numsides;
 		if ( pSide >= pFirstSide && pSide < pLastSide )
 		{
-			return uint16(i);
+			return bspbrushindex_t(i);
 		}
 	}
-	return uint16(-1);
+	return bspbrushindex_t(-1);
 }
 
 
 void BuildBrushListForFace( CUtlVectorFixedGrowable<int, 64> &brushList, face_t *pFace )
 {
-	int nFaceBrush = BrushIndexFromSide( pFace->originalface );
-	brushList.AddToTail( nFaceBrush );
+	bspbrushindex_t nFaceBrush = BrushIndexFromSide( pFace->originalface );
+#ifdef TERROR
+	if ( nFaceBrush != bspbrushindex_t(-1) )
+#endif
+		brushList.AddToTail( nFaceBrush );
 	if ( pFace->pMergedList )
 	{
 		for ( int i = 0; i < pFace->pMergedList->Count(); i++ )
 		{
-			int nAddBrush = BrushIndexFromSide( pFace->pMergedList->Element(i) );
-			if ( nAddBrush == uint16(-1) )
+			bspbrushindex_t nAddBrush = BrushIndexFromSide( pFace->pMergedList->Element(i) );
+			if ( nAddBrush == bspbrushindex_t(-1) )
 				continue;
 
 			bool bFound = false;
@@ -517,7 +596,11 @@ void EmitFace( face_t *f, qboolean onNode )
 	{
 		dfacebrushlists[nOut].m_nFaceBrushCount = brushList.Count();
 		int nStart = dfacebrushes.Count();
-		dfacebrushlists[nOut].m_nFaceBrushStart = nStart;
+#ifdef TERROR
+		if ( nStart > MAX_MAP_LEAFBRUSHES || brushList.Count() > MAX_MAP_LEAFBRUSHES - nStart )
+			Error( "Too many face brush references" );
+#endif
+		dfacebrushlists[nOut].m_nFaceBrushStart = brushList.Count() ? nStart : 0;
 		dfacebrushes.AddMultipleToTail( brushList.Count() );
 		for ( int i = 0; i < brushList.Count(); i++ )
 		{
@@ -641,7 +724,7 @@ EmitDrawingNode_r
 */
 int EmitDrawNode_r (node_t *node)
 {
-	dnode_t	*n;
+	bspnode_t	*n;
 	face_t	*f;
 	int		i;
 
@@ -659,8 +742,12 @@ int EmitDrawNode_r (node_t *node)
 	n = &dnodes[numnodes];
 	numnodes++;
 
+#ifdef TERROR
+	EmitBounds32( node->mins, node->maxs, n->mins, n->maxs );
+#else
 	VECTOR_COPY (node->mins, n->mins);
 	VECTOR_COPY (node->maxs, n->maxs);
+#endif
 
 	if (node->planenum & 1)
 		Error ("WriteDrawNodes_r: odd planenum");
@@ -1197,6 +1284,11 @@ BeginBSPFile
 */
 void BeginBSPFile (void)
 {
+#ifdef TERROR
+	s_SideBrushOwners.Purge();
+	s_nSideOwnerBrushCount = -1;
+	s_pSideOwnerMap = NULL;
+#endif
 	// these values may actually be initialized
 	// if the file existed when loaded, so clear them explicitly
 	nummodels = 0;
@@ -1445,7 +1537,7 @@ static int PointLeafnum_r (const Vector& p, int num)
 	float		d;
 	while (num >= 0)
 	{
-		dnode_t* node = dnodes + num;
+		bspnode_t* node = dnodes + num;
 		dplane_t* plane = dplanes + node->planenum;
 		
 		if (plane->type < 3)
@@ -1511,7 +1603,7 @@ static void AddNodeToBounds(int node, CUtlVector<int>& skipAreas, Vector& mins, 
 			{
 				Assert( firstedge+j < numsurfedges );
 				int edge = abs(dsurfedges[firstedge+j]); 
-				dedge_t* pEdge = &dedges[edge];
+				bspedge_t* pEdge = &dedges[edge];
 				Assert( pEdge->v[0] >= 0 );
 				Assert( pEdge->v[1] >= 0 );
 				AddPointToBounds (dvertexes[pEdge->v[0]].point, mins, maxs);
@@ -1554,7 +1646,7 @@ bool IsBoxInsideWorld( int node, CUtlVector<int> &skipAreas, const Vector &vecMi
 		//
 		// get displacement bounding box position relative to the node plane
 		//
-		dnode_t *pNode = &dnodes[ node ];
+		bspnode_t *pNode = &dnodes[ node ];
 		dplane_t *pPlane = &dplanes[ pNode->planenum ];
 
         int sideResult = BrushBspBoxOnPlaneSide( vecMins, vecMaxs, pPlane );

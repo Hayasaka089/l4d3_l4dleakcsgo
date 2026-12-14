@@ -618,8 +618,10 @@ $Project "Client (Terror)"
 			{
 
 				$File	"terror\effects\clientinferno.cpp"
+				$File	"terror\effects\c_chicken.cpp"
 
 				$File	"terror\effects\clientinferno.h"
+				$File	"terror\effects\c_chicken.h"
 
 				$File	"terror\effects\proxybloodyhands.cpp"
 
@@ -1046,6 +1048,7 @@ $Project "Client (Terror)"
 				$File	"$SRCDIR\game\shared\terror\weapons\meleeweaponinfo.cpp"
 				$File	"$SRCDIR\game\shared\terror\SIWIManager\siwi_info.cpp"
 				$File	"$SRCDIR\game\shared\terror\SIWIManager\siwi_manager.cpp"
+				$File	"$SRCDIR\game\shared\terror\SIWIManager\siwi_sounds.cpp"
 				$File	"$SRCDIR\game\shared\terror\SIWIManager\siwi_infected.cpp"
 				$File	"$SRCDIR\game\shared\terror\SIWIManager\siwi_claw.cpp"
 				$File	"$SRCDIR\game\shared\terror\SIWIManager\siwi_weapons.cpp"
@@ -1053,6 +1056,7 @@ $Project "Client (Terror)"
 				$File	"$SRCDIR\game\shared\terror\SIWIManager\siwi_throwables.cpp"
 				$File	"$SRCDIR\game\shared\terror\SIWIManager\siwi_info.h"
 				$File	"$SRCDIR\game\shared\terror\SIWIManager\siwi_manager.h"
+				$File	"$SRCDIR\game\shared\terror\SIWIManager\siwi_sounds.h"
 				$File	"$SRCDIR\game\shared\terror\SIWIManager\siwi_weapons.h"
 				$File	"$SRCDIR\game\shared\terror\SIWIManager\siwi_items.h"
 				$File	"$SRCDIR\game\shared\terror\SIWIManager\siwi_throwables.h"

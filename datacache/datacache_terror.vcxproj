@@ -496,4 +496,7 @@
       <LinkLibraryDependencies>false</LinkLibraryDependencies>
     </ProjectReference>
   </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="..\public\terror_vtx_compat.h" />
+  </ItemGroup>
 </Project>

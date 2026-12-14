@@ -64,7 +64,7 @@ void TerrorPrepareIndirectSkyWindings()
 		for ( int leaf = 0; leaf < numleafs; ++leaf )
 		{
 			g_TerrorIndirectLeafOffsets[leaf] = int(g_TerrorIndirectLeafFaces.size());
-			const dleaf_t &data = dleafs[leaf];
+			const bspleaf_t &data = dleafs[leaf];
 			for ( int j = 0; j < data.numleaffaces; ++j )
 			{
 				int id = dleaffaces[data.firstleafface + j];
@@ -449,7 +449,7 @@ public:
 		Vector pt;
 		VectorMA( ray.m_Start, f, ray.m_Delta, pt );
 
-		dnode_t* pNode = &dnodes[node];
+		bspnode_t* pNode = &dnodes[node];
 		dface_t* pFace = &g_pFaces[pNode->firstface];
 		for (int i=0 ; i < pNode->numfaces ; ++i, ++pFace)
 		{
@@ -493,7 +493,7 @@ public:
 	virtual bool EnumerateLeaf( int leaf, Ray_t const& ray, float start, float end, intp context )
 	{
 		bool hit = false;
-		dleaf_t* pLeaf = &dleafs[leaf];
+		bspleaf_t* pLeaf = &dleafs[leaf];
 #ifdef TERROR
 		bool filtered = g_TerrorIndirectSkyFaces == g_pFaces &&
 			g_TerrorIndirectLeafOffsets.size() == size_t(numleafs + 1);

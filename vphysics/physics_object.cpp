@@ -790,7 +790,7 @@ void CPhysicsObject::WorldToLocalVector( Vector *localVector, const Vector &worl
 // Apply force impulse (momentum) to the object
 void CPhysicsObject::ApplyForceCenter( const Vector &forceVector )
 {
-	if ( !IsMoveable() )
+	if ( !IsMoveable() || !forceVector.IsValid() )
 		return;
 
 	IVP_U_Float_Point tmp;
@@ -804,7 +804,7 @@ void CPhysicsObject::ApplyForceCenter( const Vector &forceVector )
 
 void CPhysicsObject::ApplyForceOffset( const Vector &forceVector, const Vector &worldPosition )
 {
-	if ( !IsMoveable() )
+	if ( !IsMoveable() || !forceVector.IsValid() || !worldPosition.IsValid() )
 		return;
 
 	IVP_U_Point pos;
@@ -871,7 +871,7 @@ void CPhysicsObject::CalculateVelocityOffset( const Vector &forceVector, const V
 
 void CPhysicsObject::ApplyTorqueCenter( const AngularImpulse &torqueImpulse )
 {
-	if ( !IsMoveable() )
+	if ( !IsMoveable() || !torqueImpulse.IsValid() )
 		return;
 	IVP_U_Float_Point ivpTorque;
 	ConvertAngularImpulseToIVP( torqueImpulse, ivpTorque );
@@ -996,6 +996,8 @@ void CPhysicsObject::AddVelocity( const Vector *velocity, const AngularImpulse *
 	Assert(IsMoveable());
 	if ( !IsMoveable() )
 		return;
+	if ( ( velocity && !velocity->IsValid() ) || ( angularVelocity && !angularVelocity->IsValid() ) )
+		return;
 	IVP_Core *core = m_pObject->get_core();
 
 	Wake();
@@ -1019,6 +1021,9 @@ void CPhysicsObject::AddVelocity( const Vector *velocity, const AngularImpulse *
 
 void CPhysicsObject::SetPosition( const Vector &worldPosition, const QAngle &angles, bool isTeleport )
 {
+	if ( !worldPosition.IsValid() || !angles.IsValid() )
+		return;
+
 	IVP_U_Quat rot;
 	IVP_U_Point pos;
 
@@ -1044,6 +1049,9 @@ void CPhysicsObject::SetPosition( const Vector &worldPosition, const QAngle &ang
 
 void CPhysicsObject::SetPositionMatrix( const matrix3x4_t& matrix, bool isTeleport )
 {
+	if ( !matrix.IsValid() )
+		return;
+
 	if ( m_pShadow )
 	{
 		Vector worldPosition;
@@ -1077,6 +1085,8 @@ void CPhysicsObject::SetVelocityInstantaneous( const Vector *velocity, const Ang
 	Assert(IsMoveable());
 	if ( !IsMoveable() )
 		return;
+	if ( ( velocity && !velocity->IsValid() ) || ( angularVelocity && !angularVelocity->IsValid() ) )
+		return;
 	IVP_Core *core = m_pObject->get_core();
 
 	WakeNow();
@@ -1098,6 +1108,8 @@ void CPhysicsObject::SetVelocityInstantaneous( const Vector *velocity, const Ang
 void CPhysicsObject::SetVelocity( const Vector *velocity, const AngularImpulse *angularVelocity )
 {
 	if ( !IsMoveable() )
+		return;
+	if ( ( velocity && !velocity->IsValid() ) || ( angularVelocity && !angularVelocity->IsValid() ) )
 		return;
 	IVP_Core *core = m_pObject->get_core();
 

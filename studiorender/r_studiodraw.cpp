@@ -1852,7 +1852,8 @@ void CStudioRender::R_StudioProcessFlexedMesh_StreamOffset( mstudiomesh_t* pmesh
 		return;
 
 	int vertCount = pmesh->vertexdata.numLODVertexes[lod];
-	m_VertexCache.SetupComputation( pmesh, true );
+	if ( !m_VertexCache.SetupComputation( pmesh, true ) )
+		return;
 	mstudioflex_t *pflex = pmesh->pFlex( 0 );
 
 	for (int i = 0; i < pmesh->numflexes; i++)
@@ -2663,7 +2664,8 @@ int CStudioRender::R_StudioDrawEyeball( IMatRenderContext *pRenderContext, mstud
 	mstudiovertex_t *pVertices = vertData->Vertex( 0 );
 
 	pRenderContext->SetNumBoneWeights( 0 );
-	m_VertexCache.SetupComputation( pmesh );
+	if ( !m_VertexCache.SetupComputation( pmesh ) )
+		return 0;
 
 	int nAlpnaInt = RoundFloatToInt( m_pRC->m_AlphaMod * 255 );
 	unsigned char a = clamp( nAlpnaInt, 0, 255 );

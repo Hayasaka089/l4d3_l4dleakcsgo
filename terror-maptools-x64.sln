@@ -1,0 +1,82 @@
+
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 16
+#
+# Automatically generated solution:
+# devtools\bin\vpc /win64 /2022 /terror /define:TERROR +fgdlib +vmpi +lzma +libmad +vbsp +vvis_dll +vvis_launcher +vrad_dll +vrad_launcher +shaderapiempty /projsuffix terror_maptools /mksln terror-maptools-x64.sln 
+#
+#
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "fgdlib_win64_terror_maptools", "fgdlib\fgdlib_win64_terror_maptools.vcxproj", "{A92003B5-7134-6532-AF22-1EBA3924F308}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "vmpi_win64_terror_maptools", "utils\vmpi\vmpi_win64_terror_maptools.vcxproj", "{E3EB1F57-EC9B-BAF2-C008-171EA07B9944}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "lzma_win64_terror_maptools", "utils\lzma\lzma_win64_terror_maptools.vcxproj", "{A60DC9B9-A891-591C-C5C8-A32178AADC41}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "libmad_win64_terror_maptools", "utils\libmad\libmad_win64_terror_maptools.vcxproj", "{E04BE928-46EB-AE9D-D444-CA91B07D6110}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "vbsp_win64_terror_maptools", "utils\vbsp\vbsp_win64_terror_maptools.vcxproj", "{FFE1395C-22E9-1266-A20F-1495CDA68742}"
+	ProjectSection(ProjectDependencies) = postProject
+		{E04BE928-46EB-AE9D-D444-CA91B07D6110} = {E04BE928-46EB-AE9D-D444-CA91B07D6110}
+	EndProjectSection
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "vvis_dll_win64_terror_maptools", "utils\vvis\vvis_dll_win64_terror_maptools.vcxproj", "{E930E2AD-D217-B4A7-A64B-71CAD4A5B0AD}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "vvis_launcher_win64_terror_maptools", "utils\vvis_launcher\vvis_launcher_win64_terror_maptools.vcxproj", "{4EA192AD-06A5-DFC5-8536-47DFB7504CD9}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "vrad_dll_win64_terror_maptools", "utils\vrad\vrad_dll_win64_terror_maptools.vcxproj", "{620DB830-3CE8-3915-60B3-871DF022C259}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "vrad_launcher_win64_terror_maptools", "utils\vrad_launcher\vrad_launcher_win64_terror_maptools.vcxproj", "{8A0B4CCD-258B-DFBE-0807-965A72B4A917}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "shaderapiempty_win64_terror_maptools", "materialsystem\shaderapiempty\shaderapiempty_win64_terror_maptools.vcxproj", "{EA2DDAC9-861D-EA61-7806-EE29CAF542C4}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|x64 = Debug|x64
+		Release|x64 = Release|x64
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{A92003B5-7134-6532-AF22-1EBA3924F308}.Debug|x64.ActiveCfg = Debug|x64
+		{A92003B5-7134-6532-AF22-1EBA3924F308}.Debug|x64.Build.0 = Debug|x64
+		{A92003B5-7134-6532-AF22-1EBA3924F308}.Release|x64.ActiveCfg = Release|x64
+		{A92003B5-7134-6532-AF22-1EBA3924F308}.Release|x64.Build.0 = Release|x64
+		{E3EB1F57-EC9B-BAF2-C008-171EA07B9944}.Debug|x64.ActiveCfg = Debug|x64
+		{E3EB1F57-EC9B-BAF2-C008-171EA07B9944}.Debug|x64.Build.0 = Debug|x64
+		{E3EB1F57-EC9B-BAF2-C008-171EA07B9944}.Release|x64.ActiveCfg = Release|x64
+		{E3EB1F57-EC9B-BAF2-C008-171EA07B9944}.Release|x64.Build.0 = Release|x64
+		{A60DC9B9-A891-591C-C5C8-A32178AADC41}.Debug|x64.ActiveCfg = Debug|x64
+		{A60DC9B9-A891-591C-C5C8-A32178AADC41}.Debug|x64.Build.0 = Debug|x64
+		{A60DC9B9-A891-591C-C5C8-A32178AADC41}.Release|x64.ActiveCfg = Release|x64
+		{A60DC9B9-A891-591C-C5C8-A32178AADC41}.Release|x64.Build.0 = Release|x64
+		{E04BE928-46EB-AE9D-D444-CA91B07D6110}.Debug|x64.ActiveCfg = Debug|x64
+		{E04BE928-46EB-AE9D-D444-CA91B07D6110}.Debug|x64.Build.0 = Debug|x64
+		{E04BE928-46EB-AE9D-D444-CA91B07D6110}.Release|x64.ActiveCfg = Release|x64
+		{E04BE928-46EB-AE9D-D444-CA91B07D6110}.Release|x64.Build.0 = Release|x64
+		{FFE1395C-22E9-1266-A20F-1495CDA68742}.Debug|x64.ActiveCfg = Debug|x64
+		{FFE1395C-22E9-1266-A20F-1495CDA68742}.Debug|x64.Build.0 = Debug|x64
+		{FFE1395C-22E9-1266-A20F-1495CDA68742}.Release|x64.ActiveCfg = Release|x64
+		{FFE1395C-22E9-1266-A20F-1495CDA68742}.Release|x64.Build.0 = Release|x64
+		{E930E2AD-D217-B4A7-A64B-71CAD4A5B0AD}.Debug|x64.ActiveCfg = Debug|x64
+		{E930E2AD-D217-B4A7-A64B-71CAD4A5B0AD}.Debug|x64.Build.0 = Debug|x64
+		{E930E2AD-D217-B4A7-A64B-71CAD4A5B0AD}.Release|x64.ActiveCfg = Release|x64
+		{E930E2AD-D217-B4A7-A64B-71CAD4A5B0AD}.Release|x64.Build.0 = Release|x64
+		{4EA192AD-06A5-DFC5-8536-47DFB7504CD9}.Debug|x64.ActiveCfg = Debug|x64
+		{4EA192AD-06A5-DFC5-8536-47DFB7504CD9}.Debug|x64.Build.0 = Debug|x64
+		{4EA192AD-06A5-DFC5-8536-47DFB7504CD9}.Release|x64.ActiveCfg = Release|x64
+		{4EA192AD-06A5-DFC5-8536-47DFB7504CD9}.Release|x64.Build.0 = Release|x64
+		{620DB830-3CE8-3915-60B3-871DF022C259}.Debug|x64.ActiveCfg = Debug|x64
+		{620DB830-3CE8-3915-60B3-871DF022C259}.Debug|x64.Build.0 = Debug|x64
+		{620DB830-3CE8-3915-60B3-871DF022C259}.Release|x64.ActiveCfg = Release|x64
+		{620DB830-3CE8-3915-60B3-871DF022C259}.Release|x64.Build.0 = Release|x64
+		{8A0B4CCD-258B-DFBE-0807-965A72B4A917}.Debug|x64.ActiveCfg = Debug|x64
+		{8A0B4CCD-258B-DFBE-0807-965A72B4A917}.Debug|x64.Build.0 = Debug|x64
+		{8A0B4CCD-258B-DFBE-0807-965A72B4A917}.Release|x64.ActiveCfg = Release|x64
+		{8A0B4CCD-258B-DFBE-0807-965A72B4A917}.Release|x64.Build.0 = Release|x64
+		{EA2DDAC9-861D-EA61-7806-EE29CAF542C4}.Debug|x64.ActiveCfg = Debug|x64
+		{EA2DDAC9-861D-EA61-7806-EE29CAF542C4}.Debug|x64.Build.0 = Debug|x64
+		{EA2DDAC9-861D-EA61-7806-EE29CAF542C4}.Release|x64.ActiveCfg = Release|x64
+		{EA2DDAC9-861D-EA61-7806-EE29CAF542C4}.Release|x64.Build.0 = Release|x64
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+EndGlobal

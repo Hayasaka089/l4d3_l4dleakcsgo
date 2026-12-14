@@ -16,6 +16,8 @@
 #include "cs_player.h"
 #include "keyvalues.h"
 #include "gamematerial.h"
+#include "terrorgamerules.h"
+#include "shake.h"
 #endif
 
 // NOTE: This has to be the last file included!
@@ -240,6 +242,8 @@ void CPipeBombProjectile::BounceTouch( CBaseEntity *pOther )
 void CPipeBombProjectile::Detonate( void )
 {
 	Vector start = GetAbsOrigin();
+	if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() )
+		UTIL_ScreenShake( start, 8.0f, 90.0f, 0.65f, 450.0f, SHAKE_START, true );
 
 	Vector end = start + Vector( 0, 0, -128.0f );
 	trace_t trace;

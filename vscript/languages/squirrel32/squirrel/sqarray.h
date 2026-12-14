@@ -33,6 +33,11 @@ public:
         }
         else return false;
     }
+    bool IsWeakReference(SQInteger index) const
+    {
+        return index >= 0 && index < static_cast<SQInteger>(_values.size()) &&
+            sq_type(_values[index]) == OT_WEAKREF;
+    }
     bool Set(const SQInteger nidx,const SQObjectPtr &val)
     {
         if(nidx>=0 && nidx<(SQInteger)_values.size()){

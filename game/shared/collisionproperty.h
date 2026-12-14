@@ -96,7 +96,7 @@ public:
 	// Spatial partition management
 	void			CreatePartitionHandle();
 	void			DestroyPartitionHandle();
-	unsigned short	GetPartitionHandle() const;
+	SpatialPartitionHandle_t GetPartitionHandle() const;
 
 	// Marks the spatial partition dirty
 	void			MarkPartitionHandleDirty();
@@ -314,7 +314,7 @@ inline const CBaseEntity *CCollisionProperty::GetOuter() const
 //-----------------------------------------------------------------------------
 // Spatial partition
 //-----------------------------------------------------------------------------
-inline unsigned short CCollisionProperty::GetPartitionHandle() const
+inline SpatialPartitionHandle_t CCollisionProperty::GetPartitionHandle() const
 {
 	return m_Partition;
 }

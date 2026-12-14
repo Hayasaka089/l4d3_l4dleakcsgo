@@ -31,6 +31,9 @@ public:
 	virtual void InitClientRenderTargets( IMaterialSystem* pMaterialSystem, IMaterialSystemHardwareConfig* pHardwareConfig );
 	virtual void ShutdownClientRenderTargets();
 	ITexture* GetProceduralSkyCloudsTexture() { return m_ProceduralSkyCloudsTexture; }
+	ITexture* GetProceduralSceneCloudsTexture() { return m_ProceduralSceneCloudsTexture; }
+	ITexture* GetProceduralCloudDepthTexture() { return m_ProceduralCloudDepthTexture; }
+	ITexture* GetProceduralCloudHistory( int i ) { return m_ProceduralCloudHistory[i & 1]; }
 
 	ITexture* GetPortal1Texture( void );
 	ITexture* GetPortal2Texture( void );
@@ -49,6 +52,9 @@ private:
 	CTextureReference m_WaterReflectionTextures[2];
 	// Low-resolution, single-sample target for the optional client-side sky pass.
 	CTextureReference m_ProceduralSkyCloudsTexture;
+	CTextureReference m_ProceduralSceneCloudsTexture;
+	CTextureReference m_ProceduralCloudDepthTexture;
+	CTextureReference m_ProceduralCloudHistory[2];
 
 	ITexture* InitPortal1Texture ( IMaterialSystem* pMaterialSystem );
 	ITexture* InitPortal2Texture ( IMaterialSystem* pMaterialSystem );

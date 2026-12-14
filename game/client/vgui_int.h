@@ -40,6 +40,9 @@ int VGUI_FindSlotForRootPanel( vgui::Panel *pRoot );
 void VGui_GetTrueScreenSize( int &w, int &h );
 void VGui_OnScreenSizeChanged();
 bool VGui_IsSplitScreen();
+#if defined( TERROR )
+float VGui_GetSplitScreenSurvivorViewModelFOV();
+#endif
 
 void VGui_OnSplitScreenStateChanged();
 

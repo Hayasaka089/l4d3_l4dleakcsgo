@@ -41,6 +41,8 @@ ConVar nav_show_approach_points( "nav_show_approach_points", "0", FCVAR_GAMEDLL 
 ConVar nav_show_danger( "nav_show_danger", "0", FCVAR_GAMEDLL | FCVAR_CHEAT, "Show current 'danger' levels." );
 ConVar nav_show_player_counts( "nav_show_player_counts", "0", FCVAR_GAMEDLL | FCVAR_CHEAT, "Show current player counts in each area." );
 
+static ConVar nav_generate_time_budget_ms( "nav_generate_time_budget_ms", "120", FCVAR_CHEAT, "CPU time budget per frame during NAV generation, in milliseconds", true, 5.0f, true, 500.0f );
+
 int g_DebugPathfindCounter = 0;
 
 
@@ -197,11 +199,9 @@ void CNavMesh::DestroyNavigationMesh( bool incremental )
 		m_gridSizeY = 0;
 	}
 
-	// clear the hash table
-	for( int i=0; i<HASH_TABLE_SIZE; ++i )
-	{
-		m_hashTable[i] = NULL;
-	}
+	// Incremental generation keeps the old areas live until AllocateGrid rebuilds the index.
+	if ( !incremental )
+		m_areaByID.Purge();
 
 	if ( !incremental )
 	{
@@ -244,7 +244,7 @@ void CNavMesh::Update( void )
 
 	if (IsGenerating())
 	{
-		UpdateGeneration( 0.03 );
+		UpdateGeneration( nav_generate_time_budget_ms.GetFloat() * 0.001f );
 		return; // don't bother trying to draw stuff while we're generating
 	}
 
@@ -402,14 +402,33 @@ void CNavMesh::FireGameEvent( IGameEvent *gameEvent )
 void CNavMesh::AllocateGrid( float minX, float maxX, float minY, float maxY )
 {
 	m_grid.RemoveAll();
+	m_areaByID.RemoveAll();
+	m_transientAreas.RemoveAll();
+	m_areaCount = 0;
 
+	// Empty meshes use a single cell. Ordinary maps retain the original grid.
+	if ( !IsFinite( minX ) || !IsFinite( maxX ) || maxX < minX )
+		minX = maxX = 0.0f;
+	if ( !IsFinite( minY ) || !IsFinite( maxY ) || maxY < minY )
+		minY = maxY = 0.0f;
 	m_minX = minX;
 	m_minY = minY;
 
-	m_gridSizeX = (int)((maxX - minX) / m_gridCellSize) + 1;
-	m_gridSizeY = (int)((maxY - minY) / m_gridCellSize) + 1;
+	const double spanX = static_cast<double>( maxX ) - minX;
+	const double spanY = static_cast<double>( maxY ) - minY;
+	const int maxGridCells = 256 * 1024;
+	m_gridCellSize = 300.0f;
+	// Check in double before converting to int or multiplying dimensions.
+	while ( ( floor( spanX / m_gridCellSize ) + 1.0 ) *
+	        ( floor( spanY / m_gridCellSize ) + 1.0 ) > maxGridCells )
+		m_gridCellSize *= 2.0f;
 
+	m_gridSizeX = static_cast<int>( spanX / m_gridCellSize ) + 1;
+	m_gridSizeY = static_cast<int>( spanY / m_gridCellSize ) + 1;
 	m_grid.SetCount( m_gridSizeX * m_gridSizeY );
+	if ( m_gridCellSize > 300.0f )
+		Msg( "[NAV] Large-world grid: %d x %d cells, %.0f units per cell\n",
+		     m_gridSizeX, m_gridSizeY, m_gridCellSize );
 }
 
 //--------------------------------------------------------------------------------------------------------------
@@ -438,24 +457,9 @@ void CNavMesh::AddNavArea( CNavArea *area )
 		}
 	}
 
-	// add to hash table
-	int key = ComputeHashKey( area->GetID() );
-
-	if (m_hashTable[key])
-	{
-		// add to head of list in this slot
-		area->m_prevHash = NULL;
-		area->m_nextHash = m_hashTable[key];
-		m_hashTable[key]->m_prevHash = area;
-		m_hashTable[key] = area;
-	}
-	else
-	{
-		// first entry in this slot
-		m_hashTable[key] = area;
-		area->m_nextHash = NULL;
-		area->m_prevHash = NULL;
-	}
+	// Duplicate IDs are invalid, but retain the last inserted area as the old hash did.
+	const UtlHashHandle_t handle = m_areaByID.Insert( area->GetID(), area );
+	m_areaByID.Element( handle ) = area;
 
 	if ( area->GetAttributes() & NAV_MESH_TRANSIENT )
 	{
@@ -485,28 +489,9 @@ void CNavMesh::RemoveNavArea( CNavArea *area )
 		}
 	}
 
-	// remove from hash table
-	int key = ComputeHashKey( area->GetID() );
-
-	if (area->m_prevHash)
-	{
-		area->m_prevHash->m_nextHash = area->m_nextHash;
-	}
-	else
-	{
-		// area was at start of list
-		m_hashTable[key] = area->m_nextHash;
-
-		if (m_hashTable[key])
-		{
-			m_hashTable[key]->m_prevHash = NULL;
-		}
-	}
-
-	if (area->m_nextHash)
-	{
-		area->m_nextHash->m_prevHash = area->m_prevHash;
-	}
+	const UtlHashHandle_t handle = m_areaByID.Find( area->GetID() );
+	if ( handle != m_areaByID.InvalidHandle() && m_areaByID.Element( handle ) == area )
+		m_areaByID.Remove( area->GetID() );
 
 	if ( area->GetAttributes() & NAV_MESH_TRANSIENT )
 	{
@@ -853,6 +838,8 @@ CNavArea *CNavMesh::GetNearestNavArea( const Vector &pos, bool anyZ, float maxDi
 	}
 
 	source.z += HalfHumanHeight;
+	Vector safePos;
+	bool safePosKnown = false;
 
 	// find closest nav area
 
@@ -871,7 +858,10 @@ CNavArea *CNavMesh::GetNearestNavArea( const Vector &pos, bool anyZ, float maxDi
 	int originX = WorldToGridX( pos.x );
 	int originY = WorldToGridY( pos.y );
 
-	int shiftLimit = ceil(maxDist / m_gridCellSize);
+	const int maxRing = MAX( MAX( originX, m_gridSizeX - 1 - originX ),
+	                         MAX( originY, m_gridSizeY - 1 - originY ) );
+	int shiftLimit = static_cast<int>( MIN( static_cast<double>( maxRing ),
+	                                      ceil( static_cast<double>( maxDist ) / m_gridCellSize ) ) );
 
 	//
 	// Search in increasing rings out from origin, starting with cell
@@ -882,21 +872,21 @@ CNavArea *CNavMesh::GetNearestNavArea( const Vector &pos, bool anyZ, float maxDi
 	// 
 	for( int shift=0; shift <= shiftLimit; ++shift )
 	{
-		for( int x = originX - shift; x <= originX + shift; ++x )
+		const int left = originX - shift, right = originX + shift;
+		const int bottom = originY - shift, top = originY + shift;
+		const int xBegin = MAX( 0, left ), xEnd = MIN( m_gridSizeX - 1, right );
+		const int yBegin = MAX( 0, bottom ), yEnd = MIN( m_gridSizeY - 1, top );
+		for ( int x = xBegin; x <= xEnd; ++x )
 		{
-			if ( x < 0 || x >= m_gridSizeX )
-				continue;
-
-			for( int y = originY - shift; y <= originY + shift; ++y )
+			const bool verticalEdge = ( x == left || x == right );
+			// Keep the same x-major traversal and tie-breaking. Interior columns
+			// visit only the two horizontal edges, if those are within the grid.
+			const int firstY = verticalEdge ? yBegin : bottom;
+			const int lastY = verticalEdge ? yEnd : top;
+			const int stepY = verticalEdge ? 1 : MAX( 1, top - bottom );
+			for ( int y = firstY; y <= lastY; y += stepY )
 			{
-				if ( y < 0 || y >= m_gridSizeY )
-					continue;
-
-				// only check these areas if we're on the outer edge of our spiral
-				if ( x > originX - shift &&
-					 x < originX + shift &&
-					 y > originY - shift &&
-					 y < originY + shift )
+				if ( y < yBegin || y > yEnd )
 					continue;
 
 				NavAreaVector *areaVector = &m_grid[ x + y*m_gridSizeX ];
@@ -937,17 +927,11 @@ CNavArea *CNavMesh::GetNearestNavArea( const Vector &pos, bool anyZ, float maxDi
 						trace_t result;
 
 						// make sure 'pos' is not embedded in the world
-						Vector safePos;
-
-						UTIL_TraceLine( pos, pos + Vector( 0, 0, StepHeight ), MASK_ZOMBIESOLID_BRUSHONLY, NULL, COLLISION_GROUP_NONE, &result );
-						if ( result.startsolid )
+						if ( !safePosKnown )
 						{
-							// it was embedded - move it out
-							safePos = result.endpos + Vector( 0, 0, 1.0f );
-						}
-						else
-						{
-							safePos = pos;
+							UTIL_TraceLine( pos, pos + Vector( 0, 0, StepHeight ), MASK_ZOMBIESOLID_BRUSHONLY, NULL, COLLISION_GROUP_NONE, &result );
+							safePos = result.startsolid ? result.endpos + Vector( 0, 0, 1.0f ) : pos;
+							safePosKnown = true;
 						}
 
 						// Don't bother tracing from the nav area up to safePos.z if it's within StepHeight of the area, since areas can be embedded in the ground a bit
@@ -975,8 +959,11 @@ CNavArea *CNavMesh::GetNearestNavArea( const Vector &pos, bool anyZ, float maxDi
 					closeDistSq = distSq;
 					close = area;
 
-					// look one more step outwards
-					shiftLimit = shift+1;
+					// A cell above or below the query can be far away in Z.
+					// Bound the remaining XY rings by actual 3D distance.
+					const double rings = ceil( sqrt( (double)closeDistSq ) / m_gridCellSize ) + 1.0;
+					if ( rings < shiftLimit )
+						shiftLimit = static_cast<int>( rings );
 				}
 			}
 		}
@@ -1050,18 +1037,22 @@ CNavArea *CNavMesh::GetNavAreaByID( unsigned int id ) const
 	if (id == 0)
 		return NULL;
 
-	int key = ComputeHashKey( id );
-
-	for( CNavArea *area = m_hashTable[key]; area; area = area->m_nextHash )
-	{
-		if (area->GetID() == id)
-		{
-			return area;
-		}
-	}
-
-	return NULL;
+	const UtlHashHandle_t handle = m_areaByID.Find( id );
+	return handle != m_areaByID.InvalidHandle() ? m_areaByID.Element( handle ) : NULL;
 }
+
+// Rebuild only the ID lookup after renumbering, not the spatial grid or actor lists.
+void CNavMesh::RebuildAreaIDIndex()
+{
+	m_areaByID.RemoveAll();
+	FOR_EACH_VEC( TheNavAreas, it )
+	{
+		CNavArea *area = TheNavAreas[it];
+		const UtlHashHandle_t handle = m_areaByID.Insert( area->GetID(), area );
+		m_areaByID.Element( handle ) = area;
+	}
+}
+
 
 //--------------------------------------------------------------------------------------------------------------
 /**

@@ -801,7 +801,7 @@ bool CVRadDispMgr::DispFaceList_EnumerateLeaf( int ndxLeaf, intp context )
 	//
 	// add the faces found in this leaf to the face list
 	//
-	dleaf_t *pLeaf = &dleafs[ndxLeaf];
+	bspleaf_t *pLeaf = &dleafs[ndxLeaf];
 	for( int ndxFace = 0; ndxFace < pLeaf->numleaffaces; ndxFace++ )
 	{
 		// get the current face index

@@ -12428,7 +12428,13 @@ void CShaderAPIDx8::CopyRenderTargetToTextureEx( ShaderAPITextureHandle_t textur
 #elif defined( _WIN32 ) && !defined( DX_TO_GL_ABSTRACTION )
 	static ConVarRef mat_resolveFullFrameDepth( "mat_resolveFullFrameDepth" );
 
-	if ( ( nRenderTargetID == -1 ) && g_pHardwareConfig->SupportsResolveDepth() && g_pHardwareConfig->HasFullResolutionDepthTexture() )
+	// -2 is the private cloud depth resolve. Keep the legacy -1 policy untouched.
+	const bool bCloudDepthResolve = nRenderTargetID == -2;
+	const bool bNativeCloudResolve = bCloudDepthResolve &&
+		g_pHardwareConfig->GetDXSupportLevel() >= 95 &&
+		g_pHardwareConfig->ActualCaps().m_bSupportsINTZ &&
+		( g_pHardwareConfig->ActualCaps().m_bSupportsRESZ || g_pHardwareConfig->ActualCaps().m_VendorID == VENDORID_NVIDIA );
+	if ( bNativeCloudResolve || ( ( nRenderTargetID == -1 ) && g_pHardwareConfig->SupportsResolveDepth() && g_pHardwareConfig->HasFullResolutionDepthTexture() ) )
 	{
 		// z buffer resolve tricks
 
@@ -12544,7 +12550,7 @@ void CShaderAPIDx8::CopyRenderTargetToTextureEx( ShaderAPITextureHandle_t textur
 	}
 	else
 	{
-		if ( nRenderTargetID == -1 )
+		if ( nRenderTargetID == -1 || nRenderTargetID == -2 )
 		{
 			// copy depth request
 			// nothing to do here, extra depth pass required

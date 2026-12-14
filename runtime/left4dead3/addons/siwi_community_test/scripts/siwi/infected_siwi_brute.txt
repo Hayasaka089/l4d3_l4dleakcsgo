@@ -1,0 +1,67 @@
+"InfectedData"
+{
+    "Name" "Brute"
+    "Model" "models/infected/common_male_ceda.mdl"
+    "Health" "560"
+    "Speed" "190"
+    "Playable" "1"
+    "BotBehavior" "infected_siwi_brute"
+    "Animations"
+    {
+        "Idle" "ACT_IDLE"
+        "Walk" "ACT_WALK"
+        "Run" "ACT_RUN"
+        "Capture" "ACT_MELEE_ATTACK1"
+    }
+    "Role" "boss"
+    "Shoveable" "0"
+    "Abilities"
+    {
+        "charge"
+        {
+            "Name" "Charge"
+            "Range" "180"
+            "Cooldown" "12"
+            "Windup" "0.2"
+            "Duration" "1.5"
+            "ActiveSpeed" "390"
+            "FrictionMultiplier" "0.65"
+            "RequiresTarget" "0"
+            "AutoUse" "1"
+            "WindupActivity" "ACT_MELEE_ATTACK1"
+            "ActiveActivity" "ACT_RUN"
+        }
+        "ground_slam"
+        {
+            "Name" "Ground Slam"
+            "Range" "180"
+            "Cooldown" "8"
+            "Windup" "0.6"
+            "Duration" "0.15"
+            "RequiresTarget" "0"
+            "LockMovement" "1"
+            "CancelOnDamage" "1"
+            "AutoUse" "1"
+            "WindupActivity" "ACT_MELEE_ATTACK1"
+            "ActiveActivity" "ACT_MELEE_ATTACK1"
+        }
+        "seize"
+        {
+            "Name" "Seize"
+            "Range" "85"
+            "Cooldown" "18"
+            "Windup" "0.8"
+            "Duration" "3.5"
+            "Capture" "drag"
+            "CaptureCamera" "1"
+            "CaptureDamage" "4"
+            "CaptureInterval" "0.8"
+            "CaptureSpeed" "75"
+            "CaptureBreakDamage" "100"
+            "WindupActivity" "ACT_MELEE_ATTACK1"
+            "ActiveActivity" "ACT_MELEE_ATTACK1"
+            "VictimActivity" "ACT_CROUCHIDLE"
+            "AutoUse" "1"
+        }
+    }
+}

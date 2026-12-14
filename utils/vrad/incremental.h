@@ -20,7 +20,7 @@
 #include "vrad.h"
 
 
-#define INCREMENTALFILE_VERSION	31241
+#define INCREMENTALFILE_VERSION	31242
 
 
 class CIncLight;
@@ -36,8 +36,8 @@ public:
 class CLightFace
 {
 public:
-	unsigned short				m_FaceIndex;		// global face index
-	unsigned short				m_LightFacesIndex;	// index into CIncLight::m_LightFaces.
+	int				m_FaceIndex;		// global face index
+	int				m_LightFacesIndex;	// index into CIncLight::m_LightFaces.
 
 	// The lightmap grid for this face. Only used while building lighting data for a face.
 	// Compressed into m_CompressedData immediately afterwards.
@@ -67,7 +67,7 @@ public:
 	CLightFace		*m_pCachedFaces[MAX_TOOL_THREADS+1];
 
 	// The list of faces that this light contributes to.
-	CUtlLinkedList<CLightFace*, unsigned short>	m_LightFaces;
+	CUtlLinkedList<CLightFace*, int>	m_LightFaces;
 
 	// Largest value in intensity of light. Used to scale dot products up into a
 	// range where their values make sense.
@@ -133,8 +133,8 @@ public:
 private:
 
 	// Read/write the header from the file.
-	bool				ReadIncrementalHeader( long fp, CIncrementalHeader *pHeader );
-	bool				WriteIncrementalHeader( long fp );
+	bool				ReadIncrementalHeader( FileHandle_t fp, CIncrementalHeader *pHeader );
+	bool				WriteIncrementalHeader( FileHandle_t fp );
 
 	// Returns true if the incremental file is valid and we can use InitUpdate.
 	bool				IsIncrementalFileValid();

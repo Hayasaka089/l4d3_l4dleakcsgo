@@ -107,11 +107,21 @@ BEGIN_VS_SHADER( WorldVertexTransition_DX9, "Help for WorldVertexTransition" )
 		SHADER_PARAM( LAYEREDGESTRENGTH, SHADER_PARAM_TYPE_FLOAT, "0.5", "Layer edge normal strength" )
 		SHADER_PARAM( LAYEREDGESOFTNESS, SHADER_PARAM_TYPE_FLOAT, "0.5", "Layer edge normal blend softness" )
 		SHADER_PARAM( LAYEREDGEOFFSET, SHADER_PARAM_TYPE_FLOAT, "0.0", "Layer edge normal blend offset" )
+#ifdef TERROR
+		SHADER_PARAM( RAINEXPOSURE, SHADER_PARAM_TYPE_FLOAT, "0", "Rain exposure from 0 (sheltered) to 1 (outdoors)" )
+		SHADER_PARAM( PUDDLERETENTION, SHADER_PARAM_TYPE_FLOAT, "0", "Water retention in flat depressions, from 0 to 1" )
+			SHADER_PARAM( DYNAMICTERRAIN, SHADER_PARAM_TYPE_FLOAT, "0", "Dynamic terrain height and compaction strength (0 disables)" )
+#endif
 	END_SHADER_PARAMS
 
 	void SetupVars( LightmappedGeneric_DX9_Vars_t& info )
 	{
 		info.m_nBaseTexture = BASETEXTURE;
+#ifdef TERROR
+		info.m_nRainExposure = RAINEXPOSURE;
+		info.m_nPuddleRetention = PUDDLERETENTION;
+		info.m_nTerrainRelief = DYNAMICTERRAIN;
+#endif
 		info.m_nBaseTextureFrame = FRAME;
 		info.m_nBaseTextureTransform = BASETEXTURETRANSFORM;
 		info.m_nSelfIllumTint = SELFILLUMTINT;

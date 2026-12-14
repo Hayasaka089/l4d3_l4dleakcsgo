@@ -214,7 +214,7 @@ void CZombieIntroPanel::ShowPanel( bool bShow )
 		return;
 
 	SetVisible( bShow );
-	SetMouseInputEnabled( true );
+	SetMouseInputEnabled( bShow );
 	SetKeyBoardInputEnabled( false );
 
 	if ( bShow )

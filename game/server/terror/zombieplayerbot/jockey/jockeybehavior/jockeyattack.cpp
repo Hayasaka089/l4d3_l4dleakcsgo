@@ -304,7 +304,7 @@ EventDesiredResult< Jockey > JockeyAttack::OnInjured( Jockey *me, const CTakeDam
 EventDesiredResult< Jockey > JockeyAttack::OnContact( Jockey *me, CBaseEntity *other, CGameTrace *result )
 {
 	CTerrorPlayer *player = ToTerrorPlayer( other );
-	if ( player && player->GetTeamNumber() == TEAM_SURVIVOR && !player->IsIncapacitated() )
+	if ( player && IsInfectedTargetTeam( player->GetTeamNumber() ) && !player->IsIncapacitated() )
 	{
 		// don't change targets if our victim is "IT"
 		if ( m_victim.Get() == NULL || !m_victim->IsPlayer() || !ToTerrorPlayer( m_victim )->IsIT() )

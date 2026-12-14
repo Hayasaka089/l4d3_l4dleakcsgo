@@ -303,7 +303,7 @@ private:
 
 	// Methods associated with unserializing static props
 	void UnserializeModelDict( CUtlBuffer& buf );
-	void UnserializeModels( CUtlBuffer& buf );
+	void UnserializeModels( CUtlBuffer& buf, bool wide );
 	void UnserializeStaticProps();
 
 	// Creates a collision model
@@ -1370,15 +1370,22 @@ void CVradStaticPropMgr::UnserializeModelDict( CUtlBuffer& buf )
 
 }
 
-void CVradStaticPropMgr::UnserializeModels( CUtlBuffer& buf )
+void CVradStaticPropMgr::UnserializeModels( CUtlBuffer& buf, bool wide )
 {
 	int count = buf.GetInt();
+	const int recordSize = sizeof(StaticPropLump_t) + (wide ? sizeof(StaticPropLeafRange32_t) : 0);
+	if ( !buf.IsValid() || count < 0 || count > (buf.TellPut() - buf.TellGet()) / recordSize )
+		Error( "Invalid static prop instance count" );
 
 	m_StaticProps.AddMultipleToTail(count);
 	for ( int i = 0; i < count; ++i )				  
 	{
 		StaticPropLump_t lump;
 		buf.Get( &lump, sizeof(StaticPropLump_t) );
+		if ( wide )
+			buf.SeekGet( CUtlBuffer::SEEK_CURRENT, sizeof(StaticPropLeafRange32_t) );
+		if ( !m_StaticPropDict.IsValidIndex( lump.m_PropType ) )
+			Error( "Invalid static prop model index" );
 		
 		VectorCopy( lump.m_Origin, m_StaticProps[i].m_Origin );
 		VectorCopy( lump.m_Angles, m_StaticProps[i].m_Angles );
@@ -1407,7 +1414,9 @@ void CVradStaticPropMgr::UnserializeStaticProps()
 	if (!size)
 		return;
 
-	if ( g_GameLumps.GetGameLumpVersion( handle ) != GAMELUMP_STATIC_PROPS_VERSION )
+	const int version = g_GameLumps.GetGameLumpVersion( handle );
+	const bool wide = version == GAMELUMP_STATIC_PROPS_REFS32_VERSION;
+	if ( version != GAMELUMP_STATIC_PROPS_VERSION && !wide )
 	{
 		Error( "Cannot load the static props... encountered a stale map version. Re-vbsp the map." );
 	}
@@ -1419,9 +1428,11 @@ void CVradStaticPropMgr::UnserializeStaticProps()
 
 		// Skip the leaf list data
 		int count = buf.GetInt();
+		if ( count < 0 || count > (buf.TellPut() - buf.TellGet()) / (int)sizeof(StaticPropLeafLump_t) )
+			Error( "Invalid static prop leaf list" );
 		buf.SeekGet( CUtlBuffer::SEEK_CURRENT, count * sizeof(StaticPropLeafLump_t) );
 
-		UnserializeModels( buf );
+		UnserializeModels( buf, wide );
 	}
 }
 

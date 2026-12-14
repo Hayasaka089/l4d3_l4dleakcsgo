@@ -28,6 +28,9 @@ enum { MAX_BLOCKED_AREAS = 256 };
 static unsigned int blockedID[ MAX_BLOCKED_AREAS ];
 static int blockedIDCount = 0;
 static float lastMsgTime = 0.0f;
+static double s_lastNavProgressTime = -1.0;
+static const char *s_lastNavProgressMessage = NULL;
+static double s_navPhaseStartTime = 0.0;
 
 bool TraceAdjacentNode( int depth, const Vector& start, const Vector& end, trace_t *trace, float zLimit = DeathDrop );
 bool StayOnFloor( trace_t *trace, float zLimit = DeathDrop );
@@ -2061,12 +2064,39 @@ void CNavMesh::MergeGeneratedAreas( void )
 	Msg( "Merging navigation areas...\n" );
 
 	bool merged;
+	int resumeIndex = 0;
+	int mergeCount = 0;
+	const double mergeStart = Plat_FloatTime();
+	const float maxSize = GenerationStepSize * MAX( 1, nav_area_max_size.GetInt() );
+
+	// Re-evaluate the affected areas in the original global order. Incremental
+	// generation retains the complete restart for previously loaded meshes.
+	auto getResumeIndex = [this]( CNavArea *area, CNavArea *adjArea ) -> int
+	{
+		if ( m_generationMode != GENERATE_FULL )
+			return 0;
+		int earliest = MIN( area->GetIndex(), adjArea->GetIndex() );
+		CNavArea *changed[2] = { area, adjArea };
+		for ( int c = 0; c < 2; ++c )
+		{
+			for ( int dir = 0; dir < NUM_DIRECTIONS; ++dir )
+			{
+				const NavConnectVector *outgoing = changed[c]->GetAdjacentAreas( (NavDirType)dir );
+				const NavConnectVector *incoming = changed[c]->GetIncomingConnections( (NavDirType)dir );
+				FOR_EACH_VEC( *outgoing, n )
+					earliest = MIN( earliest, (*outgoing)[n].area->GetIndex() );
+				FOR_EACH_VEC( *incoming, n )
+					earliest = MIN( earliest, (*incoming)[n].area->GetIndex() );
+			}
+		}
+		return earliest;
+	};
 
 	do
 	{
 		merged = false;
 
-		FOR_EACH_VEC( TheNavAreas, it )
+		for ( int it = resumeIndex; it < TheNavAreas.Count(); ++it )
 		{
 			CNavArea *area = TheNavAreas[ it ];
 			if ( !area->HasNodes() || ( area->GetAttributes() & NAV_MESH_NO_MERGE ) ) 
@@ -2079,7 +2109,7 @@ void CNavMesh::MergeGeneratedAreas( void )
 				if ( !area->IsAbleToMergeWith( adjArea ) ) // pre-existing areas in incremental generates won't have nodes
 					continue;
 
-				if ( area->GetSizeY() + adjArea->GetSizeY() > GenerationStepSize * nav_area_max_size.GetInt() )
+				if ( area->GetSizeY() + adjArea->GetSizeY() > maxSize )
 					continue;
 
 				if (area->m_node[ NORTH_WEST ] == adjArea->m_node[ SOUTH_WEST ] &&
@@ -2094,7 +2124,9 @@ void CNavMesh::MergeGeneratedAreas( void )
 					merged = true;
 					//CONSOLE_ECHO( "  Merged (north) areas #%d and #%d\n", area->m_id, adjArea->m_id );
 
+					resumeIndex = getResumeIndex( area, adjArea );
 					area->FinishMerge( adjArea );
+					++mergeCount;
 
 					// restart scan - iterator is invalidated
 					break;
@@ -2111,7 +2143,7 @@ void CNavMesh::MergeGeneratedAreas( void )
 				if ( !area->IsAbleToMergeWith( adjArea ) ) // pre-existing areas in incremental generates won't have nodes
 					continue;
 
-				if ( area->GetSizeY() + adjArea->GetSizeY() > GenerationStepSize * nav_area_max_size.GetInt() )
+				if ( area->GetSizeY() + adjArea->GetSizeY() > maxSize )
 					continue;
 
 				if (adjArea->m_node[ NORTH_WEST ] == area->m_node[ SOUTH_WEST ] &&
@@ -2126,7 +2158,9 @@ void CNavMesh::MergeGeneratedAreas( void )
 					merged = true;
 					//CONSOLE_ECHO( "  Merged (south) areas #%d and #%d\n", area->m_id, adjArea->m_id );
 
+					resumeIndex = getResumeIndex( area, adjArea );
 					area->FinishMerge( adjArea );
+					++mergeCount;
 
 					// restart scan - iterator is invalidated
 					break;
@@ -2145,7 +2179,7 @@ void CNavMesh::MergeGeneratedAreas( void )
 				if ( !area->IsAbleToMergeWith( adjArea ) ) // pre-existing areas in incremental generates won't have nodes
 					continue;
 
-				if ( area->GetSizeX() + adjArea->GetSizeX() > GenerationStepSize * nav_area_max_size.GetInt() )
+				if ( area->GetSizeX() + adjArea->GetSizeX() > maxSize )
 					continue;
 
 				if (area->m_node[ NORTH_WEST ] == adjArea->m_node[ NORTH_EAST ] &&
@@ -2160,7 +2194,9 @@ void CNavMesh::MergeGeneratedAreas( void )
 					merged = true;
 					//CONSOLE_ECHO( "  Merged (west) areas #%d and #%d\n", area->m_id, adjArea->m_id );
 
+					resumeIndex = getResumeIndex( area, adjArea );
 					area->FinishMerge( adjArea );
+					++mergeCount;
 
 					// restart scan - iterator is invalidated
 					break;
@@ -2178,7 +2214,7 @@ void CNavMesh::MergeGeneratedAreas( void )
 				if ( !area->IsAbleToMergeWith( adjArea ) ) // pre-existing areas in incremental generates won't have nodes
 					continue;
 
-				if ( area->GetSizeX() + adjArea->GetSizeX() > GenerationStepSize * nav_area_max_size.GetInt() )
+				if ( area->GetSizeX() + adjArea->GetSizeX() > maxSize )
 					continue;
 
 				if (adjArea->m_node[ NORTH_WEST ] == area->m_node[ NORTH_EAST ] &&
@@ -2193,7 +2229,9 @@ void CNavMesh::MergeGeneratedAreas( void )
 					merged = true;
 					//CONSOLE_ECHO( "  Merged (east) areas #%d and #%d\n", area->m_id, adjArea->m_id );
 
+					resumeIndex = getResumeIndex( area, adjArea );
 					area->FinishMerge( adjArea );
+					++mergeCount;
 
 					// restart scan - iterator is invalidated
 					break;
@@ -2203,8 +2241,15 @@ void CNavMesh::MergeGeneratedAreas( void )
 			if (merged)
 				break;
 		}
+		// Verify the prefix once more before declaring the mesh fully merged.
+		if ( !merged && resumeIndex > 0 )
+		{
+			resumeIndex = 0;
+			merged = true;
+		}
 	}
 	while( merged );
+	Msg( "[NAV] Merged %d areas in %.3f s\n", mergeCount, Plat_FloatTime() - mergeStart );
 }
 
 //--------------------------------------------------------------------------------------------------------------
@@ -3072,9 +3117,12 @@ bool CNavMesh::TestArea( CNavNode *node, int width, int height )
 
 			// Now that we've done the quick checks, test for a valid crouch area.
 			// This finds pillars etc in the middle of 4 nodes, that weren't found initially.
-			if ( nodeCrouch && !TestForValidCrouchArea( horizNode ) )
+			if ( nodeCrouch )
 			{
-				return false;
+				if ( !IsGenerating() || horizNode->m_crouchCellValidity == 0 )
+					horizNode->m_crouchCellValidity = TestForValidCrouchArea( horizNode ) ? 1 : 2;
+				if ( horizNode->m_crouchCellValidity == 2 )
+					return false;
 			}
 
 			horizNode = horizNode->GetConnectedNode( EAST );
@@ -3250,11 +3298,19 @@ void CNavMesh::CreateNavAreasFromNodes( void )
 	int tryWidth = nav_area_max_size.GetInt();
 	int tryHeight = tryWidth;
 	int uncoveredNodes = CNavNode::GetListLength();
-
-	while( uncoveredNodes > 0 )
+	CUtlVector<CNavNode *> candidates;
+	candidates.EnsureCapacity( uncoveredNodes );
+	for ( CNavNode *node = CNavNode::GetFirst(); node; node = node->GetNext() )
 	{
-		for( CNavNode *node = CNavNode::GetFirst(); node; node = node->GetNext() )
+		if ( !node->IsCovered() )
+			candidates.AddToTail( node );
+	}
+
+	while( uncoveredNodes > 0 && candidates.Count() > 0 )
+	{
+		FOR_EACH_VEC( candidates, it )
 		{
+			CNavNode *node = candidates[it];
 			if (node->IsCovered())
 				continue;
 
@@ -3270,6 +3326,14 @@ void CNavMesh::CreateNavAreasFromNodes( void )
 				uncoveredNodes -= covered;
 			}
 		}
+
+		int remaining = 0;
+		FOR_EACH_VEC( candidates, it )
+		{
+			if ( !candidates[it]->IsCovered() )
+				candidates[remaining++] = candidates[it];
+		}
+		candidates.SetCountNonDestructively( remaining );
 
 		if (tryWidth >= tryHeight)
 			--tryWidth;
@@ -3401,6 +3465,8 @@ void CNavMesh::BeginGeneration( bool incremental )
 	m_sampleTick = 0;
 	m_generationMode = (incremental) ? GENERATE_INCREMENTAL : GENERATE_FULL;
 	lastMsgTime = 0.0f;
+	s_lastNavProgressTime = -1.0;
+	s_lastNavProgressMessage = NULL;
 
 	// clear any previous mesh
 	DestroyNavigationMesh( incremental );
@@ -3438,6 +3504,7 @@ void CNavMesh::BeginGeneration( bool incremental )
 
 	Msg( "Generating Navigation Mesh...\n" );
 	m_generationStartTime = Plat_FloatTime();
+	s_navPhaseStartTime = Plat_FloatTime();
 }
 
 
@@ -3488,7 +3555,10 @@ void CNavMesh::BeginAnalysis( bool quitWhenFinished )
 	m_generationMode = GENERATE_ANALYSIS_ONLY;
 	m_bQuitWhenFinished = quitWhenFinished;
 	lastMsgTime = 0.0f;
+	s_lastNavProgressTime = -1.0;
+	s_lastNavProgressMessage = NULL;
 	m_generationStartTime = Plat_FloatTime();
+	s_navPhaseStartTime = Plat_FloatTime();
 }
 
 
@@ -3548,6 +3618,12 @@ static void AnalysisProgress( const char *msg, int ticks, int current, bool show
 		lastMsgTime = now;
 	}
 
+	// Do not allocate and send a reliable progress message on every generation frame.
+	if ( s_lastNavProgressMessage == msg && now - s_lastNavProgressTime < 0.25 )
+		return;
+	s_lastNavProgressTime = now;
+	s_lastNavProgressMessage = msg;
+
 	KeyValues *data = new KeyValues("data");
 	data->SetString( "msg",	msg );
 	data->SetInt( "total", ticks );
@@ -3579,6 +3655,7 @@ bool CNavMesh::UpdateGeneration( float maxTime )
 	static CountdownTimer s_playerSettleTimer;		// Settle time after moving the player for lighting calcs
 	static CUtlVector<CNavArea *> s_unlitAreas;
 	static CUtlVector<CNavArea *> s_unlitSeedAreas;
+	static CUtlVector<unsigned char> s_litArea;
 
 	static ConVarRef host_thread_mode( "host_thread_mode" );
 
@@ -3599,6 +3676,8 @@ bool CNavMesh::UpdateGeneration( float maxTime )
 			}
 
 			// sampling is complete, now build nav areas
+			Msg( "[NAV] Sampling: %.3f s\n", Plat_FloatTime() - s_navPhaseStartTime );
+			s_navPhaseStartTime = Plat_FloatTime();
 			m_generationState = CREATE_AREAS_FROM_SAMPLES;
 
 			return true;
@@ -3631,6 +3710,8 @@ bool CNavMesh::UpdateGeneration( float maxTime )
 
 			DestroyHidingSpots();
 
+			Msg( "[NAV] Area construction: %.3f s\n", Plat_FloatTime() - s_navPhaseStartTime );
+			s_navPhaseStartTime = Plat_FloatTime();
 			m_generationState = FIND_HIDING_SPOTS;
 			m_generationIndex = 0;
 			return true;
@@ -3656,6 +3737,8 @@ bool CNavMesh::UpdateGeneration( float maxTime )
 
 			Msg( "Finding hiding spots...DONE\n" );
 
+			Msg( "[NAV] Hiding spots: %.3f s\n", Plat_FloatTime() - s_navPhaseStartTime );
+			s_navPhaseStartTime = Plat_FloatTime();
 			m_generationState = FIND_ENCOUNTER_SPOTS;
 			m_generationIndex = 0;
 			return true;
@@ -3681,6 +3764,8 @@ bool CNavMesh::UpdateGeneration( float maxTime )
 
 			Msg( "Finding encounter spots...DONE\n" );
 
+			Msg( "[NAV] Encounter spots: %.3f s\n", Plat_FloatTime() - s_navPhaseStartTime );
+			s_navPhaseStartTime = Plat_FloatTime();
 			m_generationState = FIND_SNIPER_SPOTS;
 			m_generationIndex = 0;
 			return true;
@@ -3706,6 +3791,8 @@ bool CNavMesh::UpdateGeneration( float maxTime )
 
 			Msg( "Finding sniper spots...DONE\n" );
 
+			Msg( "[NAV] Sniper spots: %.3f s\n", Plat_FloatTime() - s_navPhaseStartTime );
+			s_navPhaseStartTime = Plat_FloatTime();
 			m_generationState = FIND_EARLIEST_OCCUPY_TIMES;
 			m_generationIndex = 0;
 			return true;
@@ -3730,6 +3817,8 @@ bool CNavMesh::UpdateGeneration( float maxTime )
 			}
 
 			Msg( "Finding earliest occupy times...DONE\n" );
+			Msg( "[NAV] Earliest occupy times: %.3f s\n", Plat_FloatTime() - s_navPhaseStartTime );
+			s_navPhaseStartTime = Plat_FloatTime();
 
 			if ( m_generationMode == GENERATE_INCREMENTAL || engine->IsDedicatedServer() )
 			{
@@ -3741,6 +3830,10 @@ bool CNavMesh::UpdateGeneration( float maxTime )
 				s_playerSettleTimer.Invalidate();
 				CNavArea::MakeNewMarker();
 				s_unlitAreas.RemoveAll();
+				s_unlitSeedAreas.RemoveAll();
+				s_litArea.SetCount( TheNavAreas.Count() );
+				if ( s_litArea.Count() )
+					memset( s_litArea.Base(), 0, s_litArea.Count() );
 				FOR_EACH_VEC( TheNavAreas, nit )
 				{
 					s_unlitAreas.AddToTail( TheNavAreas[nit] );
@@ -3762,6 +3855,8 @@ bool CNavMesh::UpdateGeneration( float maxTime )
 			{
 				Msg( "Finding light intensity...DONE\n" );
 
+				Msg( "[NAV] Lighting: %.3f s\n", Plat_FloatTime() - s_navPhaseStartTime );
+				s_navPhaseStartTime = Plat_FloatTime();
 				m_generationState = CUSTOM;
 				m_generationIndex = 0;
 				return true;
@@ -3771,22 +3866,24 @@ bool CNavMesh::UpdateGeneration( float maxTime )
 				return true; // wait for eyePos to settle
 
 			// Now try to compute lighting for remaining areas
-			int sit = 0;
-			while( sit < s_unlitAreas.Count() )
+			int unlitCount = 0;
+			FOR_EACH_VEC( s_unlitAreas, sit )
 			{
 				CNavArea *area = s_unlitAreas[sit];
 				if ( area->ComputeLighting() )
-				{
-					s_unlitSeedAreas.FindAndRemove( area );
-					s_unlitAreas.Remove( sit );
-
-					continue;
-				}
+					s_litArea[area->GetIndex()] = 1;
 				else
-				{
-					++sit;
-				}
+					s_unlitAreas[unlitCount++] = area;
 			}
+			s_unlitAreas.SetCountNonDestructively( unlitCount );
+			int seedCount = 0;
+			FOR_EACH_VEC( s_unlitSeedAreas, sit )
+			{
+				CNavArea *area = s_unlitSeedAreas[sit];
+				if ( !s_litArea[area->GetIndex()] )
+					s_unlitSeedAreas[seedCount++] = area;
+			}
+			s_unlitSeedAreas.SetCountNonDestructively( seedCount );
 
 			if ( s_unlitAreas.Count() )
 			{
@@ -3826,12 +3923,12 @@ bool CNavMesh::UpdateGeneration( float maxTime )
 						}
 					}
 
-					m_generationState = CUSTOM;
-					m_generationIndex = 0;
 				}
 			}
 
 			Msg( "Finding light intensity...DONE\n" );
+			Msg( "[NAV] Lighting: %.3f s\n", Plat_FloatTime() - s_navPhaseStartTime );
+			s_navPhaseStartTime = Plat_FloatTime();
 
 			m_generationState = CUSTOM;
 			m_generationIndex = 0;
@@ -3867,6 +3964,8 @@ bool CNavMesh::UpdateGeneration( float maxTime )
 			EndCustomAnalysis();
 			Msg( "Custom game-specific analysis...DONE\n" );
 
+			Msg( "[NAV] Game-specific analysis: %.3f s\n", Plat_FloatTime() - s_navPhaseStartTime );
+			s_navPhaseStartTime = Plat_FloatTime();
 			m_generationState = SAVE_NAV_MESH;
 			m_generationIndex = 0;
 			ConVarRef mat_queue_mode( "mat_queue_mode" );
@@ -3894,6 +3993,7 @@ bool CNavMesh::UpdateGeneration( float maxTime )
 			HideAnalysisProgress();
 
 			// save the mesh
+			const double saveStart = Plat_FloatTime();
 			if (Save())
 			{
 				Msg( "Navigation map '%s' saved.\n", GetFilename() );
@@ -3903,6 +4003,8 @@ bool CNavMesh::UpdateGeneration( float maxTime )
 				const char *filename = GetFilename();
 				Msg( "ERROR: Cannot save navigation map '%s'.\n", (filename) ? filename : "(null)" );
 			}
+
+			Msg( "[NAV] Save: %.3f s; %u areas, %u sampled nodes\n", Plat_FloatTime() - saveStart, static_cast<unsigned>( TheNavAreas.Count() ), CNavNode::GetListLength() );
 
 			if ( m_bQuitWhenFinished )
 			{
@@ -3920,16 +4022,7 @@ bool CNavMesh::UpdateGeneration( float maxTime )
 				}
 
 #if !(DEBUG_NAV_NODES)
-				// destroy navigation nodes created during map generation
-				CNavNode *node, *next;
-				for( node = CNavNode::m_list; node; node = next )
-				{
-					next = node->m_next;
-					delete node;
-				}
-				CNavNode::m_list = NULL;
-				CNavNode::m_listLength = 0;
-				CNavNode::m_nextID = 1;
+				CNavNode::CleanupGeneration();
 #endif // !(DEBUG_NAV_NODES)
 			}
 
@@ -4012,6 +4105,15 @@ CNavNode *CNavMesh::AddNode( const Vector &destPos, const Vector &normal, NavDir
 		m_currentNode = node;
 	}
 
+	AnalyzeSampleNode( node );
+	return node;
+}
+
+void CNavMesh::AnalyzeSampleNode( CNavNode *node )
+{
+	if ( node->m_generationGeometryChecked )
+		return;
+	node->m_generationGeometryChecked = true;
 	node->CheckCrouch();
 
 	// determine if there's a cliff nearby and set an attribute on this node
@@ -4025,7 +4127,6 @@ CNavNode *CNavMesh::AddNode( const Vector &destPos, const Vector &normal, NavDir
 		}
 	}
 
-	return node;
 }
 
 //--------------------------------------------------------------------------------------------------------------
@@ -4282,6 +4383,8 @@ bool CNavMesh::SampleStep( void )
 					return false;
 				}
 			}
+			OnNodeAdded( m_currentNode );
+			AnalyzeSampleNode( m_currentNode );
 		}
 
 		//
@@ -4544,18 +4647,13 @@ void CNavMesh::AddWalkableSeed( const Vector &pos, const Vector &normal )
  */
 CNavNode *CNavMesh::GetNextWalkableSeedNode( void )
 {	
-	if ( m_seedIdx >= m_walkableSeeds.Count() )
-		return NULL;
-
-	WalkableSeedSpot spot = m_walkableSeeds[ m_seedIdx ];
-	++m_seedIdx;
-
-	// check if a node exists at this location
-	CNavNode *node = CNavNode::GetNode( spot.pos );
-	if ( node )
-		return NULL;
-
-	return new CNavNode( spot.pos, spot.normal, NULL, false );
+	while ( m_seedIdx < m_walkableSeeds.Count() )
+	{
+		const WalkableSeedSpot &spot = m_walkableSeeds[ m_seedIdx++ ];
+		if ( !CNavNode::GetNode( spot.pos ) )
+			return new CNavNode( spot.pos, spot.normal, NULL, false );
+	}
+	return NULL;
 }
 
 

@@ -11,6 +11,9 @@
 #include "particles_simple.h"
 #include "filesystem.h"
 #include "bspfile.h"
+#ifdef TERROR
+#include "terror_bsp_header.h"
+#endif
 #include "bspflags.h"
 #include "igamesystem.h"
 #include "tier0/fasttimer.h"
@@ -43,7 +46,7 @@ class CDestructionSurfaceCache : public CAutoGameSystem
 	std::vector<texinfo_t> textures;
 	std::vector<dtexdata_t> textureData;
 	std::vector<dvertex_t> vertices;
-	std::vector<dedge_t> edges;
+	std::vector<bspedge_t> edges;
 	std::vector<int> surfedges, names;
 	std::vector<char> strings;
 	std::vector<ColorRGBExp32> lighting;
@@ -177,6 +180,41 @@ class CDestructionSurfaceCache : public CAutoGameSystem
 		out.resize( decoded / sizeof(T) );
 		return decoder.Uncompress(compressed.data(),reinterpret_cast<unsigned char *>(out.data())) == decoded;
 	}
+	bool LoadEdges( FileHandle_t file, const BSPHeader_t &header )
+	{
+#ifdef TERROR
+		if ( header.lumps[LUMP_EDGES].version == LUMP_EDGES_VERTEX32_VERSION )
+			return Lump( file, header, LUMP_EDGES, edges );
+		if ( header.lumps[LUMP_EDGES].version != 0 )
+			return false;
+		std::vector<dedge_t> legacy;
+		if ( !Lump( file, header, LUMP_EDGES, legacy ) ) return false;
+		edges.resize( legacy.size() );
+		for ( size_t i = 0; i < legacy.size(); ++i )
+		{
+			edges[i].v[0] = legacy[i].v[0];
+			edges[i].v[1] = legacy[i].v[1];
+		}
+		return true;
+#else
+		return Lump( file, header, LUMP_EDGES, edges );
+#endif
+	}
+	bool LoadFaces( FileHandle_t file, const BSPHeader_t &header, int lump )
+	{
+#ifdef TERROR
+		if ( header.lumps[lump].version == LUMP_FACES_PLANE32_VERSION )
+			return Lump( file, header, lump, faces );
+		std::vector<dface_legacy_t> legacy;
+		if ( !Lump( file, header, lump, legacy ) ) return false;
+		faces.resize( legacy.size() );
+		for ( size_t i = 0; i < legacy.size(); ++i )
+			BSPConvertFace( faces[i], legacy[i] );
+		return true;
+#else
+		return Lump( file, header, lump, faces );
+#endif
+	}
 	void Load()
 	{
 		loaded = true;
@@ -185,6 +223,9 @@ class CDestructionSurfaceCache : public CAutoGameSystem
 		BSPHeader_t header;
 		bool valid = filesystem->Read( &header, sizeof( header ), file ) == sizeof( header ) &&
 		             header.ident == IDBSPHEADER && header.m_nVersion >= MINBSPVERSION && header.m_nVersion <= BSPVERSION;
+#ifdef TERROR
+		if ( valid ) valid = TerrorDecodeBSPHeader( header, filesystem->Size( file ) );
+#endif
 		const bool hdr = valid && g_pMaterialSystemHardwareConfig &&
 		                 g_pMaterialSystemHardwareConfig->GetHDRType() != HDR_TYPE_NONE &&
 		                 header.lumps[LUMP_LIGHTING_HDR].filelen > 0;
@@ -192,9 +233,9 @@ class CDestructionSurfaceCache : public CAutoGameSystem
 		                     ( hdr || !header.lumps[LUMP_FACES].filelen ) ? LUMP_FACES_HDR : LUMP_FACES;
 		if ( valid )
 			valid = Lump( file, header, LUMP_MODELS, models ) &&
-			        Lump( file, header, faceLump, faces ) &&
+			        LoadFaces( file, header, faceLump ) &&
 			        Lump( file, header, LUMP_TEXINFO, textures ) && Lump( file, header, LUMP_TEXDATA, textureData ) &&
-			        Lump( file, header, LUMP_VERTEXES, vertices ) && Lump( file, header, LUMP_EDGES, edges ) &&
+			        Lump( file, header, LUMP_VERTEXES, vertices ) && LoadEdges( file, header ) &&
 			        Lump( file, header, LUMP_SURFEDGES, surfedges ) &&
 			        Lump( file, header, LUMP_TEXDATA_STRING_TABLE, names ) &&
 			        Lump( file, header, LUMP_TEXDATA_STRING_DATA, strings );
@@ -245,8 +286,8 @@ class CDestructionSurfaceCache : public CAutoGameSystem
 			{
 				int signedEdge = surfedges[edge];
 				if ( signedEdge == INT_MIN || abs( signedEdge ) >= int( edges.size() ) ) break;
-				int vertex = edges[abs( signedEdge )].v[signedEdge < 0 ? 1 : 0];
-				if ( vertex >= int( vertices.size() ) ) break;
+				unsigned int vertex = edges[abs( signedEdge )].v[signedEdge < 0 ? 1 : 0];
+				if ( vertex >= vertices.size() ) break;
 				surface.polygon.vertices.push_back( DestructionEngineGeometry::Convert( vertices[vertex].point ) );
 			}
 			if ( int( surface.polygon.vertices.size() ) == face.numedges ) result.push_back( surface );

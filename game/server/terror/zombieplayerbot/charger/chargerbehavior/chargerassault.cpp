@@ -215,7 +215,7 @@ EventDesiredResult< Charger > ChargerAssault::OnInjured( Charger *me, const CTak
 EventDesiredResult< Charger > ChargerAssault::OnContact( Charger *me, CBaseEntity *other, CGameTrace *result )
 {
 	CTerrorPlayer *player = ToTerrorPlayer( other );
-	if ( player && player->GetTeamNumber() == TEAM_SURVIVOR && !player->IsIncapacitated() )
+	if ( player && IsInfectedTargetTeam( player->GetTeamNumber() ) && !player->IsIncapacitated() )
 	{
 		// if this survivor lands on our head, run off. Otherwise, we just stand under them
 		// doing small circles, looking idiotic (sjb)

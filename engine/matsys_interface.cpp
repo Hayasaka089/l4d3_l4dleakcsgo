@@ -370,6 +370,54 @@ static void OverrideMaterialSystemConfigFromCommandLine( MaterialSystem_Config_t
 		return;
 	}
 
+#if defined(TERROR) && !defined(DEDICATED) && !defined(_GAMECONSOLE)
+	// Opt-in low-end profile. Explicit width/height and window mode below
+	// remain available, and the adapter's actual DX capability is preserved.
+	if ( CommandLine()->FindParm( "-potatopc" ) )
+	{
+		config.m_VideoMode.m_Width = 640;
+		config.m_VideoMode.m_Height = 480;
+		config.m_VideoMode.m_RefreshRate = 0;
+		config.SetFlag( MATSYS_VIDCFG_FLAGS_WINDOWED, true );
+		config.SetFlag( MATSYS_VIDCFG_FLAGS_NO_WAIT_FOR_VSYNC, true );
+		config.SetFlag( MATSYS_VIDCFG_FLAGS_DISABLE_SPECULAR, true );
+		config.SetFlag( MATSYS_VIDCFG_FLAGS_DISABLE_BUMPMAP, true );
+		config.SetFlag( MATSYS_VIDCFG_FLAGS_DISABLE_PHONG, true );
+		config.SetFlag( MATSYS_VIDCFG_FLAGS_DISABLE_DETAIL, true );
+		config.SetFlag( MATSYS_VIDCFG_FLAGS_ENABLE_PARALLAX_MAPPING, false );
+		config.SetFlag( MATSYS_VIDCFG_FLAGS_ENABLE_HDR, false );
+		config.m_nAASamples = 0;
+		config.m_nAAQuality = 0;
+		config.m_nForceAnisotropicLevel = 0;
+		config.skipMipLevels = 2;
+		config.bCompressedTextures = true;
+		config.m_bWantTripleBuffered = false;
+		config.m_bMotionBlur = false;
+		config.m_bShadowDepthTexture = false;
+		config.m_nCSMQuality = CSMQUALITY_VERY_LOW;
+		// ReadConfigFromConVars can overwrite these values later.
+		const struct { const char *name; int value; } options[] =
+		{
+			{ "mat_hdr_level", 0 }, { "mat_antialias", 0 }, { "mat_aaquality", 0 },
+			{ "mat_vsync", 0 }, { "mat_forceaniso", 0 }, { "mat_trilinear", 0 },
+			{ "mat_picmip", 2 }, { "mat_specular", 0 }, { "mat_bumpmap", 0 },
+			{ "mat_phong", 0 }, { "mat_detail_tex", 0 }, { "mat_parallaxmap", 0 },
+			{ "mat_triplebuffered", 0 }, { "mat_motion_blur_enabled", 0 },
+			{ "r_flashlightdepthtexture", 0 }, { "csm_quality_level", 0 },
+			{ "r_shadowrendertotexture", 0 }, { "mat_compressedtextures", 1 }
+		};
+		for ( int i = 0; i < ARRAYSIZE( options ); ++i )
+		{
+			ConVarRef var( options[i].name, true );
+			if ( var.IsValid() )
+				var.SetValue( options[i].value );
+		}
+		if ( !CommandLine()->FindParm( "-nomenuvid" ) )
+			CommandLine()->AppendParm( "-nomenuvid", NULL );
+		Msg( "TERROR Potato PC graphics profile requested (640x480 default).\n" );
+	}
+#endif
+
 	// Check for windowed mode command line override
 	if ( CommandLine()->FindParm( "-sw" ) || 
 		CommandLine()->FindParm( "-startwindowed" ) ||

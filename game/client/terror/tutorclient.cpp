@@ -6,6 +6,7 @@
 
 #include "tutorclient.h"
 #include "clientterrorplayer.h"
+#include "terrorgamerules.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -193,6 +194,7 @@ void TutorClient::Update( void )
 //------------------------------------------------------------------------------
 void TutorClient::StartLesson( TutorLessonType lesson, CBaseEntity *subject )
 {
+	if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() ) return;
 	if ( m_currentLesson != NO_LESSON )
 	{
 		// already playing a lesson somehow

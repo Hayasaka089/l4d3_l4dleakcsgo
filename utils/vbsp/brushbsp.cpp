@@ -514,8 +514,8 @@ int	QuickTestBrushToPlanenum (bspbrush_t *brush, int planenum, int *numsplits)
 	for (i=0 ; i<brush->numsides ; i++)
 	{
 		num = brush->sides[i].planenum;
-		if (num >= 0x10000)
-			Error ("bad planenum");
+		if ( num < 0 || num >= g_MainMap->nummapplanes )
+			Error( "Invalid brush plane %d (plane count %d)", num, g_MainMap->nummapplanes );
 		if (num == planenum)
 			return PSIDE_BACK|PSIDE_FACING;
 		if (num == (planenum ^ 1) )
@@ -559,8 +559,8 @@ int	TestBrushToPlanenum (bspbrush_t *brush, int planenum,
 	for (i=0 ; i<brush->numsides ; i++)
 	{
 		num = brush->sides[i].planenum;
-		if (num >= 0x10000)
-			Error ("bad planenum");
+		if ( num < 0 || num >= g_MainMap->nummapplanes )
+			Error( "Invalid brush plane %d (plane count %d)", num, g_MainMap->nummapplanes );
 		if (num == planenum)
 			return PSIDE_BACK|PSIDE_FACING;
 		if (num == (planenum ^ 1) )

@@ -42,6 +42,7 @@ public:
 	virtual bool			IsLocalPlayerResolvable();
 
 	CClientState			&GetLocalPlayer( int nSlot = -1 );
+	CClientState			*TryGetBasePlayer();
 
 	struct SplitSlot_t
 	{
@@ -149,6 +150,7 @@ bool CSplitScreen::Init()
 void CSplitScreen::Shutdown()
 {
 	Assert( ThreadInMainThread() );
+	m_bInitialized = false;
 #ifdef _PS4
 	PS4_SetNumGameUsers( 0 );
 #endif
@@ -439,6 +441,16 @@ bool CSplitScreen::IsLocalPlayerResolvable()
 }
 
 // Singleton client state
+CClientState *CSplitScreen::TryGetBasePlayer()
+{
+	return m_bInitialized && m_SplitScreenPlayers[0] ? &m_SplitScreenPlayers[0]->m_Client : NULL;
+}
+
+CClientState *TryGetBaseLocalClient()
+{
+	return g_SplitScreenMgr.TryGetBasePlayer();
+}
+
 CClientState &GetLocalClient( int nSlot /*= -1*/ )
 {
 	return g_SplitScreenMgr.GetLocalPlayer( nSlot );

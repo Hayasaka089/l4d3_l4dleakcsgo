@@ -216,6 +216,11 @@ public:
 	float					m_flTimeClientBecameFullyConnected;
 	double					m_flLastClientCommandQuotaStart;
 	int						m_numClientCommandsInQuota;
+#ifdef TERROR
+	double m_flClientCommandTokens;
+	double m_flClientCommandFloodTokens;
+	double m_flLastClientCommandQuotaWarning;
+#endif
 
 	int					m_nHltvReplayDelay;
 	CHLTVServer			*m_pHltvReplayServer;

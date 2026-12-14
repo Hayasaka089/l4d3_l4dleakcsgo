@@ -378,8 +378,8 @@ void CTankRock::BounceTouch( CBaseEntity *other )
 	// Hitting a survivor's minigun is the same as hitting him
 	if ( other->ClassMatches( "prop_minigun*" ) )
 	{
-		PlayerCollector survivors( TEAM_SURVIVOR );
-		ForEachTerrorPlayer( survivors );
+		PlayerCollector survivors( TEAM_ANY );
+		ForEachInfectedTarget( survivors );
 
 		for ( int i=0; i<survivors.m_playerVector.Count(); ++i )
 		{
@@ -514,7 +514,7 @@ void CTankRock::BounceTouch( CBaseEntity *other )
 				{
 					damage = 250.0f; // always kill PZs outright.
 				}
-				else if ( player && player->GetTeamNumber() == TEAM_SURVIVOR )
+				else if ( player && IsInfectedTargetTeam( player->GetTeamNumber() ) )
 				{
 					knockdown = true;
 				}

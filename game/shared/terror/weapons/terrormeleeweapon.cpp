@@ -15,6 +15,7 @@
 #include "debugoverlay_shared.h"
 #include "terrorfunctorutils.h"
 #include "te_effect_dispatch.h"
+#include "dynamic_water.h"
 #include "effect_dispatch_data.h"
 #include "ipredictionsystem.h"
 #include "zombiebot/infected/infected.h"
@@ -717,16 +718,26 @@ void CTerrorMeleeWeapon::TestMeleeWaterSplash( CTerrorPlayer *pAttacker, const V
 
 	// Find the real air/water boundary on the unobstructed portion of the
 	// melee ray, including an upward swing exiting the surface.
-	const bool bStartWet = (UTIL_PointContents( start, MASK_WATER ) & CONTENTS_WATER) != 0;
-	const bool bEndWet = (UTIL_PointContents( end, MASK_WATER ) & CONTENTS_WATER) != 0;
+	const bool bStartWet = (UTIL_PointContents( start, MASK_WATER ) & CONTENTS_WATER) != 0 || DynamicWaterContents( start, gpGlobals->curtime );
+	const bool bEndWet = (UTIL_PointContents( end, MASK_WATER ) & CONTENTS_WATER) != 0 || DynamicWaterContents( end, gpGlobals->curtime );
 	if ( bStartWet && bEndWet )
 		return;
 
 	trace_t waterTrace;
 	UTIL_TraceLine( bStartWet ? end : start, bStartWet ? start : end,
 		CONTENTS_WATER, pAttacker, COLLISION_GROUP_NONE, &waterTrace );
-	if ( !waterTrace.DidHit() || waterTrace.startsolid || waterTrace.allsolid ||
-		waterTrace.plane.normal.z < 0.5f )
+	Vector dynamicHit, dynamicNormal;
+	const Vector &dry = bStartWet ? end : start;
+	const Vector &wet = bStartWet ? start : end;
+	const bool nativeHit = waterTrace.DidHit() && !waterTrace.startsolid && !waterTrace.allsolid && waterTrace.plane.normal.z >= 0.5f;
+	const bool dynamicHitFound = DynamicWaterTraceSurface( dry, wet, dynamicHit, dynamicNormal );
+	const bool dynamicSurface = dynamicHitFound && (!nativeHit || dry.DistToSqr(dynamicHit) < dry.DistToSqr(waterTrace.endpos));
+	if ( dynamicSurface )
+	{
+		waterTrace.endpos = dynamicHit;
+		waterTrace.plane.normal = dynamicNormal;
+	}
+	else if ( !nativeHit )
 		return;
 
 	// A real surface can be hit by several subdivisions of the same swing.
@@ -757,6 +768,8 @@ void CTerrorMeleeWeapon::TestMeleeWaterSplash( CTerrorPlayer *pAttacker, const V
 	// Server owns the effect, including the attacking client's view.
 	CDisablePredictionFiltering sendToAttacker;
 	DispatchEffect( "melee_water_splash", data );
+	if ( dynamicSurface )
+		DynamicWaterEnvironmentImpact( waterTrace.endpos, 3.0f, 32.0f );
 
 	m_vecLastWaterSplash = waterTrace.endpos;
 	++m_nWaterSplashesThisSwing;

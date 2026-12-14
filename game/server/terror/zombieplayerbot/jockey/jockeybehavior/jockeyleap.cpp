@@ -13,6 +13,7 @@
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
+
 ConVar JockeyLeapLoftRate( "jockey_pounce_loft_rate", ".035", FCVAR_CHEAT, "Jockey adds this angle/distance when pouncing" );
 ConVar JockeyLeapMaxLoftAngle( "jockey_pounce_max_loft_angle", "45", FCVAR_CHEAT, "Maximum loft angle for Jockey Pounce angle adjustment" );
 ConVar JockeyLeapAirSpeed( "jockey_pounce_air_speed", "700", FCVAR_CHEAT );
@@ -39,7 +40,7 @@ ActionResult< Jockey > JockeyLeap::OnStart( Jockey *me, Action< Jockey > *priorA
 	}
 
 	// reaction time can be super-human, because PZ's can see through walls and anticipate
-	switch ( GetDifficulty() )
+	switch ( GetSelectedDifficulty() )
 	{
 	case DIFFICULTY_EASY:
 		m_leapTimer.Start( RandomFloat( 0.2f, 0.66f ) );
@@ -52,6 +53,9 @@ ActionResult< Jockey > JockeyLeap::OnStart( Jockey *me, Action< Jockey > *priorA
 	case DIFFICULTY_HARD:
 	case DIFFICULTY_IMPOSSIBLE:
 		m_leapTimer.Start( 0.1f );
+		break;
+	case DIFFICULTY_APOCALYPSE:
+		m_leapTimer.Start( 0.03f );
 		break;
 	}
 

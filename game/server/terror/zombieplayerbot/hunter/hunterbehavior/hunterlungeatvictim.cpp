@@ -11,6 +11,7 @@
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
+
 ConVar HunterPounceLoftRate( "hunter_pounce_loft_rate", ".035", FCVAR_CHEAT, "Hunter adds this angle/distance when pouncing" );
 ConVar HunterPounceMaxLoftAngle( "hunter_pounce_max_loft_angle", "45", FCVAR_CHEAT, "Maximum loft angle for Hunter Pounce angle adjustment" );
 ConVar HunterPounceAirSpeed( "hunter_pounce_air_speed", "700", FCVAR_CHEAT );
@@ -32,7 +33,7 @@ ActionResult< Hunter > HunterLungeAtVictim::OnStart( Hunter *me, Action< Hunter 
 	}
 
 	// reaction time can be super-human, because PZ's can see through walls and anticipate
-	switch ( GetDifficulty() )
+	switch ( GetSelectedDifficulty() )
 	{
 	case DIFFICULTY_EASY:
 		m_lungeTimer.Start( RandomFloat( 0.2f, 0.66f ) );
@@ -45,6 +46,9 @@ ActionResult< Hunter > HunterLungeAtVictim::OnStart( Hunter *me, Action< Hunter 
 	case DIFFICULTY_HARD:
 	case DIFFICULTY_IMPOSSIBLE:
 		m_lungeTimer.Start( 0.1f );
+		break;
+	case DIFFICULTY_APOCALYPSE:
+		m_lungeTimer.Start( 0.03f );
 		break;
 	}
 

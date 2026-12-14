@@ -130,20 +130,20 @@ void Audio::Activate()
 		switch ( snd_surround_speakers.GetInt() )
 		{
 		case 2:
-			m_drpSpeakerConfiguration->SetCurrentSelection( "#GameUI_2Speakers" );
+			m_drpSpeakerConfiguration->SetCurrentSelection( "#GameUI_2Speakers", false );
 			break;
 		case 4:
-			m_drpSpeakerConfiguration->SetCurrentSelection( "#GameUI_4Speakers" );
+			m_drpSpeakerConfiguration->SetCurrentSelection( "#GameUI_4Speakers", false );
 			break;
 		case 5:
-			m_drpSpeakerConfiguration->SetCurrentSelection( "#GameUI_5Speakers" );
+			m_drpSpeakerConfiguration->SetCurrentSelection( "#GameUI_5Speakers", false );
 			break;
 		case 7:
-			m_drpSpeakerConfiguration->SetCurrentSelection( "#GameUI_7Speakers" );
+			m_drpSpeakerConfiguration->SetCurrentSelection( "#GameUI_7Speakers", false );
 			break;
 		case 0:
 		default:
-			m_drpSpeakerConfiguration->SetCurrentSelection( "#GameUI_Headphones" );
+			m_drpSpeakerConfiguration->SetCurrentSelection( "#GameUI_Headphones", false );
 			break;
 		}
 
@@ -172,14 +172,14 @@ void Audio::Activate()
 		switch ( quality )
 		{
 		case 1:
-			m_drpSoundQuality->SetCurrentSelection( "#GameUI_Medium" );
+			m_drpSoundQuality->SetCurrentSelection( "#GameUI_Medium", false );
 			break;
 		case 2:
-			m_drpSoundQuality->SetCurrentSelection( "#GameUI_High" );
+			m_drpSoundQuality->SetCurrentSelection( "#GameUI_High", false );
 			break;
 		case 0:
 		default:
-			m_drpSoundQuality->SetCurrentSelection( "#GameUI_Low" );
+			m_drpSoundQuality->SetCurrentSelection( "#GameUI_Low", false );
 			break;
 		}
 
@@ -197,17 +197,17 @@ void Audio::Activate()
 
 		if ( !closecaption.GetBool() )
 		{
-			m_drpCaptioning->SetCurrentSelection( "#L4D360UI_AudioOptions_CaptionOff" );
+			m_drpCaptioning->SetCurrentSelection( "#L4D360UI_AudioOptions_CaptionOff", false );
 		}
 		else
 		{
 			if ( cc_subtitles.GetBool() )
 			{
-				m_drpCaptioning->SetCurrentSelection( "#L4D360UI_AudioOptions_CaptionSubtitles" );
+				m_drpCaptioning->SetCurrentSelection( "#L4D360UI_AudioOptions_CaptionSubtitles", false );
 			}
 			else
 			{
-				m_drpCaptioning->SetCurrentSelection( "#L4D360UI_AudioOptions_CaptionOn" );
+				m_drpCaptioning->SetCurrentSelection( "#L4D360UI_AudioOptions_CaptionOn", false );
 			}
 		}
 
@@ -288,7 +288,7 @@ void Audio::Activate()
 			// Set the current selection
 			szCurrentButton[ iCommandNumberPosition ] = iSelectedLanguage + '0';
 
-			m_drpLanguage->SetCurrentSelection( szCurrentButton );
+			m_drpLanguage->SetCurrentSelection( szCurrentButton, false );
 
 			m_nSelectedAudioLanguage = m_nAudioLanguages[ iSelectedLanguage ].languageCode;
 		}
@@ -314,11 +314,11 @@ void Audio::Activate()
 		{
 			if ( voice_modenable.GetBool() )
 			{
-				m_drpVoiceCommunication->SetCurrentSelection( "#L4D360UI_Enabled" );
+				m_drpVoiceCommunication->SetCurrentSelection( "VoiceCommunicationEnabled", false );
 			}
 			else
 			{
-				m_drpVoiceCommunication->SetCurrentSelection( "#L4D360UI_Disabled" );
+				m_drpVoiceCommunication->SetCurrentSelection( "VoiceCommunicationDisabled", false );
 			}
 
 			FlyoutMenu *pFlyout = m_drpVoiceCommunication->GetCurrentFlyout();
@@ -336,12 +336,12 @@ void Audio::Activate()
 
 			if ( voice_vox.GetBool() )
 			{
-				m_drpVoiceCommunicationStyle->SetCurrentSelection( "#L4D360UI_OpenMic" );
+				m_drpVoiceCommunicationStyle->SetCurrentSelection( "VoiceCommunicationOpenMic", false );
 				SetControlEnabled( "SldVoiceVoxThreshold", voice_modenable.GetBool() );
 			}
 			else
 			{
-				m_drpVoiceCommunicationStyle->SetCurrentSelection( "#L4D360UI_PushToTalk" );
+				m_drpVoiceCommunicationStyle->SetCurrentSelection( "VoiceCommunicationPushToTalk", false );
 				SetControlEnabled( "SldVoiceVoxThreshold", false );
 			}
 
@@ -354,7 +354,7 @@ void Audio::Activate()
 
 		if ( m_sldTransmitVolume )
 		{
-			bool bMicVolumeFound = m_pVoiceTweak->IsControlFound( MicrophoneVolume );
+			bool bMicVolumeFound = m_pVoiceTweak && m_pVoiceTweak->IsControlFound( MicrophoneVolume );
 			float micVolume = m_pVoiceTweak->GetControlFloat( MicrophoneVolume );
 			m_sldTransmitVolume->SetCurrentValue( (int)( 100.0f * micVolume ), true );
 			m_sldTransmitVolume->ResetSliderPosAndDefaultMarkers();
@@ -373,11 +373,11 @@ void Audio::Activate()
 
 			if ( fMicBoost != 0.0f )
 			{
-				m_drpBoostMicrophoneGain->SetCurrentSelection( "#L4D360UI_Enabled" );
+				m_drpBoostMicrophoneGain->SetCurrentSelection( "BoostMicrophoneEnabled", false );
 			}
 			else
 			{
-				m_drpBoostMicrophoneGain->SetCurrentSelection( "#L4D360UI_Disabled" );
+				m_drpBoostMicrophoneGain->SetCurrentSelection( "BoostMicrophoneDisabled", false );
 			}
 
 			m_drpBoostMicrophoneGain->SetEnabled( voice_modenable.GetBool() );
@@ -425,109 +425,109 @@ void Audio::OnThink()
 	if( !m_sldGameVolume )
 	{
 		m_sldGameVolume = dynamic_cast< SliderControl* >( FindChildByName( "SldGameVolume" ) );
-		needsActivate = true;
+		needsActivate |= (m_sldGameVolume != NULL);
 	}
 
 	if( !m_sldMusicVolume )
 	{
 		m_sldMusicVolume = dynamic_cast< SliderControl* >( FindChildByName( "SldMusicVolume" ) );
-		needsActivate = true;
+		needsActivate |= (m_sldMusicVolume != NULL);
 	}
 
 	if( !m_sldVoiceThreshold )
 	{
 		m_sldVoiceThreshold = dynamic_cast< SliderControl* >( FindChildByName( "SldVoiceVoxThreshold" ) );
-		needsActivate = true;
+		needsActivate |= (m_sldVoiceThreshold != NULL);
 	}
 
 	if( !m_drpSpeakerConfiguration )
 	{
 		m_drpSpeakerConfiguration = dynamic_cast< DropDownMenu* >( FindChildByName( "DrpSpeakerConfiguration" ) );
-		needsActivate = true;
+		needsActivate |= (m_drpSpeakerConfiguration != NULL);
 	}
 
 	if( !m_drpSoundQuality )
 	{
 		m_drpSoundQuality = dynamic_cast< DropDownMenu* >( FindChildByName( "DrpSoundQuality" ) );
-		needsActivate = true;
+		needsActivate |= (m_drpSoundQuality != NULL);
 	}
 
 	if( !m_drpLanguage )
 	{
 		m_drpLanguage = dynamic_cast< DropDownMenu* >( FindChildByName( "DrpLanguage" ) );
-		needsActivate = true;
+		needsActivate |= (m_drpLanguage != NULL);
 	}
 
 	if( !m_drpCaptioning )
 	{
 		m_drpCaptioning = dynamic_cast< DropDownMenu* >( FindChildByName( "DrpCaptioning" ) );
-		needsActivate = true;
+		needsActivate |= (m_drpCaptioning != NULL);
 	}
 
 	if( !m_drpVoiceCommunication )
 	{
 		m_drpVoiceCommunication = dynamic_cast< DropDownMenu* >( FindChildByName( "DrpVoiceCommunication" ) );
-		needsActivate = true;
+		needsActivate |= (m_drpVoiceCommunication != NULL);
 	}
 
 	if( !m_drpVoiceCommunicationStyle )
 	{
 		m_drpVoiceCommunicationStyle = dynamic_cast< DropDownMenu* >( FindChildByName( "DrpVoiceCommunicationStyle" ) );
-		needsActivate = true;
+		needsActivate |= (m_drpVoiceCommunicationStyle != NULL);
 	}
 
 	if( !m_sldTransmitVolume )
 	{
 		m_sldTransmitVolume = dynamic_cast< SliderControl* >( FindChildByName( "SldVoiceTransmitVolume" ) );
-		needsActivate = true;
+		needsActivate |= (m_sldTransmitVolume != NULL);
 	}
 
 	if( !m_sldRecieveVolume )
 	{
 		m_sldRecieveVolume = dynamic_cast< SliderControl* >( FindChildByName( "SldVoiceReceiveVolume" ) );
-		needsActivate = true;
+		needsActivate |= (m_sldRecieveVolume != NULL);
 	}
 
 	if( !m_drpBoostMicrophoneGain )
 	{
 		m_drpBoostMicrophoneGain = dynamic_cast< DropDownMenu* >( FindChildByName( "DrpBoostMicrophone" ) );
-		needsActivate = true;
+		needsActivate |= (m_drpBoostMicrophoneGain != NULL);
 	}
 
 	if( !m_btnTestMicrophone )
 	{
 		m_btnTestMicrophone = dynamic_cast< L4D360HybridButton* >( FindChildByName( "BtnTestMicrophone" ) );
-		needsActivate = true;
+		needsActivate |= (m_btnTestMicrophone != NULL);
 	}
 
 	if( !m_pMicMeter )
 	{
 		m_pMicMeter = dynamic_cast< ImagePanel* >( FindChildByName( "MicMeter" ) );
-		needsActivate = true;
+		needsActivate |= (m_pMicMeter != NULL);
 	}
 
 	if( !m_pMicMeter2 )
 	{
 		m_pMicMeter2 = dynamic_cast< ImagePanel* >( FindChildByName( "MicMeter2" ) );
-		needsActivate = true;
+		needsActivate |= (m_pMicMeter2 != NULL);
 	}
 
 	if( !m_pMicMeterIndicator )
 	{
 		m_pMicMeterIndicator = dynamic_cast< ImagePanel* >( FindChildByName( "MicMeterIndicator" ) );
-		needsActivate = true;
+		needsActivate |= (m_pMicMeterIndicator != NULL);
 	}
 
 	if( !m_btnCancel )
 	{
 		m_btnCancel = dynamic_cast< L4D360HybridButton* >( FindChildByName( "BtnCancel" ) );
-		needsActivate = true;
+		needsActivate |= (m_btnCancel != NULL);
 	}
 
 	if( !m_btn3rdPartyCredits )
 	{
 		m_btn3rdPartyCredits = dynamic_cast< L4D360HybridButton* >( FindChildByName( "Btn3rdPartyCredits" ) );
-		needsActivate = true;
+		needsActivate |= (m_btn3rdPartyCredits != NULL);
 	}
 
 	if( needsActivate )
@@ -726,7 +726,9 @@ void Audio::OnCommand(const char *command)
 	else if ( StringHasPrefix( command, VIDEO_LANGUAGE_COMMAND_PREFIX ) )
 	{
 		int iCommandNumberPosition = Q_strlen( VIDEO_LANGUAGE_COMMAND_PREFIX );
-		int iSelectedLanguage = clamp( command[ iCommandNumberPosition ] - '0', 0, m_nNumAudioLanguages - 1 );
+		int iSelectedLanguage = command[ iCommandNumberPosition ] - '0';
+		if ( iSelectedLanguage < 0 || iSelectedLanguage >= m_nNumAudioLanguages )
+			return;
 
 		m_nSelectedAudioLanguage = m_nAudioLanguages[ iSelectedLanguage ].languageCode;
 	}
@@ -736,7 +738,7 @@ void Audio::OnCommand(const char *command)
 		CGameUIConVarRef voice_vox("voice_vox");
 		voice_modenable.SetValue( 1 );
 
-		bool bMicVolumeFound = m_pVoiceTweak->IsControlFound( MicrophoneVolume );
+		bool bMicVolumeFound = m_pVoiceTweak && m_pVoiceTweak->IsControlFound( MicrophoneVolume );
 
 		SetControlEnabled( "SldVoiceTransmitVolume", bMicVolumeFound );
 		SetControlEnabled( "SldVoiceReceiveVolume", true );
@@ -972,7 +974,7 @@ void Audio::EndTestMicrophone()
 		m_pMicMeterIndicator->SetVisible( false );
 	}
 
-	bool bMicVolumeFound = m_pVoiceTweak->IsControlFound( MicrophoneVolume );
+	bool bMicVolumeFound = m_pVoiceTweak && m_pVoiceTweak->IsControlFound( MicrophoneVolume );
 
 	SetControlEnabled( "DrpVoiceCommunication", true );
 	SetControlEnabled( "SldVoiceTransmitVolume", bMicVolumeFound );

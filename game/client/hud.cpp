@@ -118,6 +118,14 @@ static void LoadStyledHudTextures( CUtlDict< CHudTexture *, int > &list )
 	const char *root = CUiStyleManager::Get().GetStyleRootName();
 	if ( root )
 	{
+		V_snprintf( path, sizeof( path ), "resource/hudstyles/%s/scripts/mod_textures", root );
+		V_snprintf( file, sizeof( file ), "%s.txt", path );
+		if ( filesystem->FileExists( file, "GAME" ) )
+			LoadHudTextures( styled, path, NULL );
+		V_snprintf( path, sizeof( path ), "resource/hudstyles/%s/weapon_icons_extra", root );
+		V_snprintf( file, sizeof( file ), "%s.txt", path );
+		if ( filesystem->FileExists( file, "GAME" ) )
+			LoadHudTextures( styled, path, NULL );
 		V_snprintf( path, sizeof( path ), "resource/hudstyles/%s/weapon_icons", root );
 		V_snprintf( file, sizeof( file ), "%s.txt", path );
 		if ( filesystem->FileExists( file, "GAME" ) )
@@ -1160,10 +1168,10 @@ void CHudIcons::Init()
 
 	// check to see if we have sprites for this res; if not, step down
 	LoadHudTextures( textureList, "scripts/hud_textures", NULL );
+LoadHudTextures( textureList, "scripts/mod_textures", NULL );
 #ifdef TERROR
 	LoadStyledHudTextures( textureList );
 #endif
-	LoadHudTextures( textureList, "scripts/mod_textures", NULL );
 
 	int c = textureList.Count();
 	for ( int index = 0; index < c; index++ )
@@ -1298,10 +1306,10 @@ void CHudIcons::RefreshHudTextures()
 
 	// check to see if we have sprites for this res; if not, step down
 	LoadHudTextures( textureList, "scripts/hud_textures", NULL );
+LoadHudTextures( textureList, "scripts/mod_textures", NULL );
 #ifdef TERROR
 	LoadStyledHudTextures( textureList );
 #endif
-	LoadHudTextures( textureList, "scripts/mod_textures", NULL );
 
 	// fix up all the texture icons first
 	int c = textureList.Count();

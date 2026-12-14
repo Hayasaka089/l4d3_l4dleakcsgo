@@ -82,13 +82,13 @@ public:
 	void SetMesh( int mesh );
 
 	// For faster setup in the decal code
-	void SetBodyModelMesh( int body, int model, int mesh );
+	bool SetBodyModelMesh( int body, int model, int mesh, const mstudiomesh_t *pMesh, int vertex );
 
 	// Used to set up a flex computation
 	bool IsFlexComputationDone( ) const;
 
 	// Used to set up a computation (for world or flex data)
-	void SetupComputation( mstudiomesh_t *pMesh, bool flexComputation = false );
+	bool SetupComputation( mstudiomesh_t *pMesh, bool flexComputation = false );
 
 	// Is a particular vertex flexed?
 	bool IsVertexFlexed( int vertex ) const;
@@ -135,7 +135,7 @@ private:
 	struct CacheDict_t
 	{
 		unsigned short	m_FirstIndex;
-		unsigned short	m_IndexCount;
+		int				m_IndexCount;
 		unsigned short	m_Tag;
 		unsigned short	m_FlexTag;
 
@@ -245,27 +245,32 @@ inline CachedPosNorm_t* CCachedRenderData::GetWorldVertex( int vertex )
 // For faster setup in the decal code
 //-----------------------------------------------------------------------------
 
-inline void CCachedRenderData::SetBodyModelMesh( int body, int model, int mesh)
+inline bool CCachedRenderData::SetBodyModelMesh( int body, int model, int mesh, const mstudiomesh_t *pMesh, int vertex )
 {
+	// Decals can reference a valid mesh skipped by the current bodygroup/LOD.
+	// Build the same dictionary path as the normal draw before reading its tag.
+	m_pFirstFlexIndex = NULL;
+	m_pFirstThinFlexIndex = NULL;
+	m_pFirstWorldIndex = NULL;
+	if ( !pMesh || body < 0 || model < 0 || mesh < 0 || vertex < 0 ||
+		 vertex >= pMesh->numvertices || pMesh->numvertices > MAXSTUDIOVERTS )
+		return false;
+
+	if ( !m_CacheDict.IsValidIndex( body ) || !m_CacheDict[body].IsValidIndex( model ) ||
+		 !m_CacheDict[body][model].IsValidIndex( mesh ) )
+	{
+		SetBodyPart( body );
+		SetModel( model );
+	}
 	m_Body = body;
 	m_Model = model;
-	m_Mesh = mesh;
+	SetMesh( mesh );
+	const CacheDict_t &dict = m_CacheDict[body][model][mesh];
+	if ( dict.m_Tag != m_CurrentTag )
+		return pMesh->numvertices <= MAXSTUDIOVERTS - m_IndexCount;
 
-	// At this point, we should have all 3 defined.
-	CacheDict_t& dict = m_CacheDict[m_Body][m_Model][m_Mesh];
-
-	if (dict.m_Tag == m_CurrentTag)
-	{
-		m_pFirstFlexIndex = &m_pFlexIndex[dict.m_FirstIndex];
-		m_pFirstThinFlexIndex = &m_pThinFlexIndex[dict.m_FirstIndex];
-		m_pFirstWorldIndex = &m_pWorldIndex[dict.m_FirstIndex];
-	}
-	else
-	{
-		m_pFirstFlexIndex = 0;
-		m_pFirstThinFlexIndex = 0;
-		m_pFirstWorldIndex = 0;
-	}
+	return dict.m_IndexCount == pMesh->numvertices &&
+		dict.m_FirstIndex <= m_IndexCount - dict.m_IndexCount;
 }
 
 

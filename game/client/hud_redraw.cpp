@@ -15,6 +15,10 @@
 #include "vgui_basepanel.h"
 #include "hud_crosshair.h"
 #include <vgui/isurface.h>
+#ifdef TERROR
+#include "terror/clientterrorplayer.h"
+#include "terrorgamerules.h"
+#endif
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -59,6 +63,12 @@ void CHud::Think(void)
 
 		// Visible?
 		bool visible = element->ShouldDraw();
+#ifdef TERROR
+		// The SvS death overlay is the sole HUD allowed for dead faction members.
+		C_TerrorPlayer *local = C_TerrorPlayer::GetLocalTerrorPlayer();
+		if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() && local && local->IsOnASurvivorTeam() && !local->IsAlive() )
+			visible = visible && FStrEq( element->GetName(), "CHudSvSLives" );
+#endif
 		element->SetActive( visible );
 		
 		if (pPanel->IsVisible() != visible )

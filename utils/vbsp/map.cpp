@@ -145,6 +145,42 @@ char CMapFile::m_InstancePath[ MAX_PATH ] = "";
 int	CMapFile::m_InstanceCount = 0;
 int	CMapFile::c_areaportals = 0;
 
+#ifdef TERROR
+template <class T>
+static void EnsureMapArrayStorage( CMemoryStack &memory, int count, int capacity )
+{
+	if ( count < 0 || count > capacity )
+		Error( "VMF geometry capacity exceeded (%d / %d)", count, capacity );
+	const int allocated = memory.GetUsed() / sizeof(T);
+	if ( count <= allocated )
+		return;
+	// Commit small chunks, but never relocate an already published side pointer.
+	const int target = MIN( capacity, (count + 1023) & ~1023 );
+	T *p = (T *)memory.Alloc( (target - allocated) * sizeof(T), true );
+	if ( !p )
+		Error( "Out of memory committing VMF geometry" );
+	for ( int i = 0; i < target - allocated; ++i )
+		Construct( p + i );
+}
+
+void CMapFile::EnsureBrushStorage( int brushCount, int sideCount )
+{
+	EnsureMapArrayStorage<mapbrush_t>( m_BrushStorage, brushCount, MAX_MAP_BRUSHES );
+	EnsureMapArrayStorage<side_t>( m_SideStorage, sideCount, MAX_MAP_BRUSHSIDES );
+	EnsureMapArrayStorage<brush_texture_t>( m_SideTextureStorage, sideCount, MAX_MAP_BRUSHSIDES );
+}
+
+CMapFile::~CMapFile()
+{
+	for ( int i = 0; i < m_BrushStorage.GetUsed() / sizeof(mapbrush_t); ++i )
+		Destruct( mapbrushes + i );
+	for ( int i = 0; i < m_SideStorage.GetUsed() / sizeof(side_t); ++i )
+		Destruct( brushsides + i );
+	for ( int i = 0; i < m_SideTextureStorage.GetUsed() / sizeof(brush_texture_t); ++i )
+		Destruct( side_brushtextures + i );
+}
+#endif
+
 void CMapFile::Init( void )
 {
 	entity_num = 0;
@@ -154,12 +190,20 @@ void CMapFile::Init( void )
 	memset( mapplanes, 0, sizeof( mapplanes ) );
 
 	nummapbrushes = 0;
-	memset( mapbrushes, 0, sizeof( mapbrushes ) );
-
 	nummapbrushsides = 0;
+#ifdef TERROR
+	if ( !m_BrushStorage.Init( "VBSP VMF brushes", MAX_MAP_BRUSHES * sizeof(mapbrush_t), 65536, 0, 4 ) ||
+		!m_SideStorage.Init( "VBSP VMF sides", MAX_MAP_BRUSHSIDES * sizeof(side_t), 65536, 0, 4 ) ||
+		!m_SideTextureStorage.Init( "VBSP VMF side textures", MAX_MAP_BRUSHSIDES * sizeof(brush_texture_t), 65536, 0, 4 ) )
+		Error( "Could not reserve VMF geometry storage" );
+	mapbrushes = (mapbrush_t *)m_BrushStorage.GetBase();
+	brushsides = (side_t *)m_SideStorage.GetBase();
+	side_brushtextures = (brush_texture_t *)m_SideTextureStorage.GetBase();
+#else
+	memset( mapbrushes, 0, sizeof( mapbrushes ) );
 	memset( brushsides, 0, sizeof( brushsides ) );
-
 	memset( side_brushtextures, 0, sizeof( side_brushtextures ) );
+#endif
 
 	memset( planehash, 0, sizeof( planehash ) );
 
@@ -604,6 +648,9 @@ void CMapFile::AddBrushBevels (mapbrush_t *b)
 			{	// add a new side
 				if (nummapbrushsides == MAX_MAP_BRUSHSIDES)
 					g_MapError.ReportError ("MAX_MAP_BRUSHSIDES");
+#ifdef TERROR
+				EnsureBrushStorage( nummapbrushes + 1, nummapbrushsides + 1 );
+#endif
 				nummapbrushsides++;
 				b->numsides++;
 				VectorClear (normal);
@@ -700,6 +747,9 @@ void CMapFile::AddBrushBevels (mapbrush_t *b)
 					// add this plane
 					if (nummapbrushsides == MAX_MAP_BRUSHSIDES)
 						g_MapError.ReportError ("MAX_MAP_BRUSHSIDES");
+#ifdef TERROR
+					EnsureBrushStorage( nummapbrushes + 1, nummapbrushsides + 1 );
+#endif
 					nummapbrushsides++;
 					s2 = &b->original_sides[b->numsides];
 					s2->planenum = FindFloatPlane (normal, dist);
@@ -2495,6 +2545,12 @@ void CMapFile::MergePlanes( entity_t *pInstanceEntity, CMapFile *Instance, Vecto
 //-----------------------------------------------------------------------------
 void CMapFile::MergeBrushes( entity_t *pInstanceEntity, CMapFile *Instance, Vector &InstanceOrigin, QAngle &InstanceAngle, matrix3x4_t &InstanceMatrix )
 {
+	if ( Instance->nummapbrushes > MAX_MAP_BRUSHES - nummapbrushes ||
+		Instance->nummapbrushsides > MAX_MAP_BRUSHSIDES - nummapbrushsides )
+		Error( "VMF instance exceeds map brush or brushside capacity" );
+#ifdef TERROR
+	EnsureBrushStorage( nummapbrushes + Instance->nummapbrushes, nummapbrushsides + Instance->nummapbrushsides );
+#endif
 	int		max_brush_id = 0;
 
 	for( int i = 0; i < nummapbrushes; i++ )
@@ -2545,6 +2601,11 @@ void CMapFile::MergeBrushes( entity_t *pInstanceEntity, CMapFile *Instance, Vect
 //-----------------------------------------------------------------------------
 void CMapFile::MergeBrushSides( entity_t *pInstanceEntity, CMapFile *Instance, Vector &InstanceOrigin, QAngle &InstanceAngle, matrix3x4_t &InstanceMatrix )
 {
+	if ( Instance->nummapbrushsides > MAX_MAP_BRUSHSIDES - nummapbrushsides )
+		Error( "VMF instance exceeds map brushside capacity" );
+#ifdef TERROR
+	EnsureBrushStorage( nummapbrushes, nummapbrushsides + Instance->nummapbrushsides );
+#endif
 	int		max_side_id = 0;
 
 	for( int i = 0; i < nummapbrushsides; i++ )
@@ -3369,6 +3430,54 @@ bool LoadMapFile( const char *pszFileName )
 		if ( g_LoadingMap == g_MainMap )
 		{
 			g_LoadingMap->PostLoadInstances();
+#ifdef TERROR
+            // Preserve Hammer Face Edit mapping even when the trigger surface is
+            // omitted from render geometry. Only one UV projection per water body.
+            if ( !onlyents )
+            for ( int e = 1; e < g_MainMap->num_entities; ++e )
+            {
+                entity_t *ent = &g_MainMap->entities[e];
+                if ( Q_stricmp(ValueForKey(ent,"classname"),"func_water_dynamic") ) continue;
+                const side_t *top = NULL;
+                float height = -FLT_MAX;
+                for ( int b = 0; b < ent->numbrushes; ++b )
+                {
+                    const mapbrush_t &brush = g_MainMap->mapbrushes[ent->firstbrush+b];
+                    for ( int s = 0; s < brush.numsides; ++s )
+                    {
+                        const side_t &side = brush.original_sides[s];
+                        const plane_t &plane = g_MainMap->mapplanes[side.planenum];
+                        if (!side.bevel && plane.normal.z > .99f && side.texinfo >= 0 &&
+                            side.texinfo < texinfo.Count() && plane.dist > height)
+                        { top = &side; height = plane.dist; }
+                    }
+                }
+                if (!top) continue;
+                const texinfo_t &ti = texinfo[top->texinfo];
+                // The trigger face supplies texel/world axes, not the texture dimensions.
+                bool found = false;
+                MaterialSystemMaterial_t water = FindMaterial( "lighthouse/water/water_estuary", &found, false );
+                int mappingWidth = 0, mappingHeight = 0;
+                if ( found && water ) GetMaterialDimensions( water, &mappingWidth, &mappingHeight );
+                if ( mappingWidth <= 0 || mappingHeight <= 0 )
+                {
+                    const dtexdata_t *td = GetTexData( ti.texdata );
+                    if ( !td || td->width <= 0 || td->height <= 0 ) continue;
+                    mappingWidth = td->width; mappingHeight = td->height;
+                }
+                for ( int axis = 0; axis < 2; ++axis )
+                {
+                    const float scale = 1.f / (axis ? mappingHeight : mappingWidth);
+                    const float *v = ti.textureVecsTexelsPerWorldUnits[axis];
+                    char buf[128];
+                    Q_snprintf(buf,sizeof(buf),"%.9g %.9g %.9g",v[0]*scale,v[1]*scale,v[2]*scale);
+                    SetKeyValue(ent,axis ? "t3_water_vaxis" : "t3_water_uaxis",buf);
+                    float shift = v[3] - (v[0]*ent->origin.x+v[1]*ent->origin.y+v[2]*ent->origin.z);
+                    Q_snprintf(buf,sizeof(buf),"%.9g",shift*scale);
+                    SetKeyValue(ent,axis ? "t3_water_vshift" : "t3_water_ushift",buf);
+                }
+            }
+#endif
 		}
 
 
@@ -3435,6 +3544,9 @@ ChunkFileResult_t CMapFile::LoadSideCallback(CChunkFile *pFile, LoadSide_t *pSid
 		g_MapError.ReportError ("MAX_MAP_BRUSHSIDES");
 	}
 
+#ifdef TERROR
+	EnsureBrushStorage( nummapbrushes + 1, nummapbrushsides + 1 );
+#endif
 	pSideInfo->pSide = &brushsides[nummapbrushsides];
 
 	side_t *side = pSideInfo->pSide;
@@ -3463,7 +3575,12 @@ ChunkFileResult_t CMapFile::LoadSideCallback(CChunkFile *pFile, LoadSide_t *pSid
 		side->surf |= pSideInfo->nBaseFlags;
 		pSideInfo->td.flags |= pSideInfo->nBaseFlags;
 
-		if (side->contents & (CONTENTS_PLAYERCLIP|CONTENTS_MONSTERCLIP|CONTENTS_GRENADECLIP) )
+		const int clipContents = CONTENTS_PLAYERCLIP | CONTENTS_MONSTERCLIP
+#ifndef TERROR
+			| CONTENTS_GRENADECLIP
+#endif
+			;
+		if (side->contents & clipContents )
 		{
 			side->contents |= CONTENTS_DETAIL;
 		}
@@ -3479,7 +3596,7 @@ ChunkFileResult_t CMapFile::LoadSideCallback(CChunkFile *pFile, LoadSide_t *pSid
  			side->contents |= CONTENTS_DETAIL;
  		}
 		
-		if (!(side->contents & (ALL_VISIBLE_CONTENTS | CONTENTS_PLAYERCLIP|CONTENTS_MONSTERCLIP|CONTENTS_BLOCKLOS|CONTENTS_OPAQUE|CONTENTS_GRENADECLIP)  ) )
+		if (!(side->contents & (ALL_VISIBLE_CONTENTS | clipContents | CONTENTS_BLOCKLOS | CONTENTS_OPAQUE)  ) )
 		{
 			side->contents |= CONTENTS_SOLID;
 		}
@@ -3532,6 +3649,9 @@ ChunkFileResult_t CMapFile::LoadSideCallback(CChunkFile *pFile, LoadSide_t *pSid
 				if (nummapbrushsides == MAX_MAP_BRUSHSIDES)
 					g_MapError.ReportError ("MAX_MAP_BRUSHSIDES");
 				side_brushtextures[nummapbrushsides] = pSideInfo->td;
+#ifdef TERROR
+				EnsureBrushStorage( nummapbrushes + 1, nummapbrushsides + 1 );
+#endif
 				nummapbrushsides++;
 				b->numsides++;
 
@@ -3726,6 +3846,9 @@ ChunkFileResult_t CMapFile::LoadSolidCallback(CChunkFile *pFile, LoadEntity_t *p
 		g_MapError.ReportError ("nummapbrushes == MAX_MAP_BRUSHES");
 	}
 
+#ifdef TERROR
+	EnsureBrushStorage( nummapbrushes + 1, nummapbrushsides );
+#endif
 	mapbrush_t *b = &mapbrushes[nummapbrushes];
 	b->original_sides = &brushsides[nummapbrushsides];
 	b->entitynum = num_entities-1;

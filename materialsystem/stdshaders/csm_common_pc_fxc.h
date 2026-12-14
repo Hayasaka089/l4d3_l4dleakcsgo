@@ -178,13 +178,13 @@ float4 CSMTransformLightToTexture( float4 pos, float4x4 mat )
 }
 
 #if ( CASCADE_SIZE == 0 )
-	float CSMComputeShadowing( float3 vPositionWs ) 
+	float CSMComputeGeometryShadowing( float3 vPositionWs )
 	{
 		return 1.0f;
 	}
 #elif ( CSM_MODE == CSM_MODE_HIGH )
 	// Each cascade is 1024x1024, sample from up to 2 cascades, 9 tap filtering for each sample, smoothly lerp between each, 3 total cascades
-	float CSMComputeShadowing( float3 vPositionWs ) 
+	float CSMComputeGeometryShadowing( float3 vPositionWs )
 	{
 		float flShadowScalar = 1.0f;
 			
@@ -243,7 +243,7 @@ float4 CSMTransformLightToTexture( float4 pos, float4x4 mat )
 #elif ( ( CSM_MODE == CSM_MODE_VERY_LOW_OR_LOW ) || ( CSM_MODE == CSM_MODE_ATI_FETCH4 ) )
 	// VERY_LOW = Each cascade is 640x640, sample from 1 cascade only, 2 total cascades
 	// LOW = Each cascade is 768x768, sample from 1 cascade only, 2 total cascades
-	float CSMComputeShadowing( float3 vPositionWs ) 
+	float CSMComputeGeometryShadowing( float3 vPositionWs )
 	{
 		float4 vPosition4Ws = float4( vPositionWs.xyz, 1.0f );
 	
@@ -269,7 +269,7 @@ float4 CSMTransformLightToTexture( float4 pos, float4x4 mat )
 	}
 #elif ( CSM_MODE == CSM_MODE_MEDIUM )
 	// MEDIUM = Each cascade is 1024x1024, sample from 1 cascade only, 9 tap filtering, 3 cascades on vertexlit/phong, 2 cascades on lightmappedgeneric, 3 total cascades
-	float CSMComputeShadowing( float3 vPositionWs ) 
+	float CSMComputeGeometryShadowing( float3 vPositionWs )
 	{
 		float flShadowScalar = 1.0f;
 
@@ -315,3 +315,34 @@ float4 CSMTransformLightToTexture( float4 pos, float4x4 mat )
 	#error Invalid CSM_MODE
 	
 #endif
+
+float CSMCloudTransmittance( float3 position )
+{
+	// The legacy camera W is positive. A negative W signals a Terror cloud layer.
+	float coverage = -g_vCamPosition.w;
+	[branch]
+	if ( coverage <= 0.0 || g_vCSMLightDir.z <= 0.025 )
+		return 1.0;
+
+	float travel = min( 32000.0, max( 0.0, g_vCSMLightDir.w - position.z ) / max( 0.08, g_vCSMLightDir.z ) );
+	float2 weather = ( position.xy + g_vCSMLightDir.xy * travel ) * 0.000168 + g_vCSMTexParams3.zw;
+	float2 aligned = float2( dot( weather, float2( 0.82, 0.57 ) ),
+		dot( weather, float2( -0.57, 0.82 ) ) );
+	float2 phase = aligned * 2.4;
+	float bank = sin( phase.x + sin( phase.y * 0.72 ) ) * sin( phase.y - cos( phase.x * 0.63 ) );
+	bank = bank * 0.35 + sin( phase.x * 0.52 + phase.y * 0.61 ) * 0.15 + 0.5;
+	float opticalDepth = smoothstep( 0.82 - coverage * 0.66, 1.0 - coverage * 0.65, bank );
+	float horizonFade = smoothstep( 0.025, 0.16, g_vCSMLightDir.z );
+	return lerp( 1.0, exp2( -2.0 * opticalDepth ), horizonFade * saturate( coverage * 2.5 ) );
+}
+
+float CSMComputeShadowing( float3 position )
+{
+	// Keep model/Phong permutations on the original CSM path. World-only
+	// cloud projection must never sample stale CSM state in a non-CSM pass.
+#if defined( TERROR_WORLD_CLOUD_SHADOWS ) && ( CASCADE_SIZE > 0 )
+	return CSMComputeGeometryShadowing( position ) * CSMCloudTransmittance( position );
+#else
+	return CSMComputeGeometryShadowing( position );
+#endif
+}

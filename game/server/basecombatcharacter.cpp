@@ -5,6 +5,9 @@
 //=============================================================================//
 
 #include "cbase.h"
+#ifdef TERROR
+#include "dynamic_water.h"
+#endif
 #include "basecombatcharacter.h"
 #include "basecombatweapon.h"
 #include "animation.h"
@@ -57,6 +60,7 @@
 
 #ifdef TERROR
 #include "weapons/terrorweapon.h"
+extern void DynamicSurface_QueueBlast( const CTakeDamageInfo &info, const Vector &origin, float radius );
 #endif
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -3155,6 +3159,10 @@ void RadiusDamage( const CTakeDamageInfo &info, const Vector &vecSrc, float flRa
 	// Let the world know if this was an explosion.
 	if( info.GetDamageType() & DMG_BLAST )
 	{
+#ifdef TERROR
+		DynamicSurface_QueueBlast( info, vecSrc, flRadius );
+		DynamicWaterEnvironmentImpact( vecSrc, clamp(info.GetDamage()*.12f,4.f,32.f), MAX(32.f,flRadius) );
+#endif
 		// Even the tiniest explosion gets attention. Don't let the radius
 		// be less than 128 units.
 		float soundRadius = MAX( 128.0f, flRadius * 1.5 );

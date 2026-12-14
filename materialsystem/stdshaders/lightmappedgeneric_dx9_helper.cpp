@@ -11,6 +11,7 @@
 #include "shaderlib/commandbuilder.h"
 #include "convar.h"
 #include "renderparm.h"
+#include "texture_group_names.h"
 #include "lightmappedgeneric_ps20.inc"
 #include "lightmappedgeneric_vs20.inc"
 #include "lightmappedgeneric_ps20b.inc"
@@ -466,10 +467,48 @@ static void SetLightmappedSurfaceControls( IMaterialVar **params, const Lightmap
 		const int steps = GetIntParam( info.m_nParallaxSteps, params, 0 );
 		controls[9] = steps > 0 ? float( clamp( steps, 8, 24 ) ) : 0.0f;
 	}
+	static ConVarRef weather( "r_surface_weather_level", true );
+	const float exposure = clamp( GetFloatParam( info.m_nRainExposure, params, 0.0f ), 0.0f, 1.0f );
+	controls[7] = weather.IsValid() ? exposure * clamp( weather.GetFloat(), 0.0f, 1.0f ) : 0.0f;
+	controls[10] = clamp( GetFloatParam( info.m_nPuddleRetention, params, 0.0f ), 0.0f, 1.0f );
 	controls[11] = clamp( GetFloatParam( info.m_nDetailContrast, params, 1.0f ), 0.0f, 4.0f );
 #endif
 	api->SetPixelShaderConstant( 121, controls, 3 );
 }
+
+
+#ifdef TERROR
+// The atlas is created/updated once per main view by the client. Use existing
+// rendering parameter slots (no engine ABI changes) and avoid mask sampler collisions.
+static void SetDynamicTerrainControls( CBaseVSShader *pShader, IMaterialVar **params,
+	const LightmappedGeneric_DX9_Vars_t &info, IShaderDynamicAPI *api )
+{
+	if ( !api || !IsPC() || !g_pHardwareConfig->SupportsPixelShaders_3_0() )
+		return;
+	float atlas[4] = { 0, 0, 0, 0 };
+	float controls[4] = { 0, 1.0f / 1024.0f, 0, 0 };
+	const float strength = clamp( GetFloatParam( info.m_nTerrainRelief, params, 0.0f ), 0.0f, 2.0f );
+	const bool compatible = info.m_nBumpMask < 0 || !params[info.m_nBumpMask]->IsTexture();
+	const float invSpan = api->GetFloatRenderingParameter( FLOAT_RENDERPARM_TERROR_TERRAIN_INVSPAN );
+	if ( strength > 0 && compatible && invSpan > 0 && g_pMaterialSystem->IsTextureLoaded( "_terror_dynamic_terrain_height" ) )
+	{
+		ITexture *texture = g_pMaterialSystem->FindTexture( "_terror_dynamic_terrain_height", TEXTURE_GROUP_OTHER, false );
+		if ( texture && !texture->IsError() )
+		{
+			const Vector origin = api->GetVectorRenderingParameter( VECTOR_RENDERPARM_TERROR_TERRAIN_ORIGIN );
+			atlas[0] = origin.x; atlas[1] = origin.y; atlas[2] = origin.z; atlas[3] = invSpan;
+			controls[0] = strength;
+			controls[1] = 1.0f / MAX( texture->GetActualWidth(), 1 );
+			pShader->BindTexture( SHADER_SAMPLER11, TEXTURE_BINDFLAGS_NONE, texture, 0 );
+		}
+	}
+	if ( compatible && controls[0] <= 0 )
+		api->BindStandardTexture( SHADER_SAMPLER11, TEXTURE_BINDFLAGS_NONE, TEXTURE_BLACK_ALPHA_ZERO );
+	api->SetPixelShaderConstant( 124, atlas );
+	api->SetPixelShaderConstant( 125, controls );
+}
+#endif
+
 
 void DrawLightmappedGeneric_DX9( CBaseVSShader *pShader, IMaterialVar** params, IShaderDynamicAPI *pShaderAPI, IShaderShadow* pShaderShadow, 
 								 LightmappedGeneric_DX9_Vars_t &info, CBasePerMaterialContextData **pContextDataPtr )
@@ -673,6 +712,14 @@ void DrawLightmappedGeneric_DX9( CBaseVSShader *pShader, IMaterialVar** params, 
 				}
 
 				pShader->SetDefaultBlendingShadowState( nAlphaChannelTextureVar, hasBaseTexture );
+#ifdef TERROR
+					if ( IsPC() && g_pHardwareConfig->SupportsPixelShaders_3_0() &&
+					     !hasBumpMask && ( info.m_nBumpMask < 0 || !params[info.m_nBumpMask]->IsTexture() ) )
+					{
+						pShaderShadow->EnableTexture( SHADER_SAMPLER11, true );
+						pShaderShadow->EnableSRGBRead( SHADER_SAMPLER11, false );
+					}
+#endif
 
 				unsigned int flags = VERTEX_POSITION;
 #ifdef TERROR
@@ -1552,6 +1599,9 @@ void DrawLightmappedGeneric_DX9( CBaseVSShader *pShader, IMaterialVar** params, 
 #endif
 	if ( pShaderAPI ) pShaderAPI->SetPixelShaderConstant( 120, pixelStyle );
 	SetLightmappedSurfaceControls( params, info, pShaderAPI );
+#ifdef TERROR
+	SetDynamicTerrainControls( pShader, params, info, pShaderAPI );
+#endif
 	pShader->Draw();
 
 	if( IsPC() && (IS_FLAG_SET( MATERIAL_VAR_ALPHATEST ) != 0) && pContextData->m_bFullyOpaqueWithoutAlphaTest )
@@ -1603,6 +1653,9 @@ void DrawLightmappedGeneric_DX9_FastPath( int *dynVSIdx, int *dynPSIdx, CBaseVSS
 #endif
 	pShaderAPI->SetPixelShaderConstant( 120, pixelStyle );
 	SetLightmappedSurfaceControls( params, info, pShaderAPI );
+#ifdef TERROR
+	SetDynamicTerrainControls( pShader, params, info, pShaderAPI );
+#endif
 
 #ifdef TERROR
 	float bakedLight[4];

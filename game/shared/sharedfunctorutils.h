@@ -47,7 +47,7 @@ public:
 		VPROF( "TargetScan()" );
 		if ( them != m_me && 
 			 them->IsAlive() && 
-			 (m_team == TEAM_ANY || them->GetTeamNumber() == m_team) &&
+			 (m_team == TEAM_ANY || them->GetTeamNumber() == m_team || ( m_team == TEAM_SURVIVOR && m_me->GetTeamNumber() == TEAM_ZOMBIE && IsInfectedTargetTeam( them->GetTeamNumber() ) )) &&
 			 IsPotentialTarget( them ) )
 		{
 			// move the start point out for determining closestPos, to help with close-in checks (healing, etc)

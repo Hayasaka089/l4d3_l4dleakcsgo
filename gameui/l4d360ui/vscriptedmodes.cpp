@@ -804,16 +804,18 @@ void ScriptedModes::OnThink()
 bool ScriptedModes::StartAsyncWorkshopPreviewImageLoad( PublishedFileId_t unWorkshopID )
 {
 	// If this is a Workshop file, we need to first verify that it's down on disk
-	if ( workshop && unWorkshopID != 0 )
+	if ( workshop && workshop->WorkshopManager() && unWorkshopID != 0 )
 	{
 		const PublishedFileInfo_t *pFileInfo = workshop->GetPublishedFileInfoByID( unWorkshopID );
-		Assert( pFileInfo );
-		if ( pFileInfo  )
+		if ( pFileInfo )
 		{
 			UGCFileRequestStatus_t status = workshop->WorkshopManager()->GetUGCFileRequestStatus( pFileInfo->m_hPreviewFile );
 			if ( status == UGCFILEREQUEST_ERROR )
 			{
-				return false;
+				m_PendingPreviewImageID = 0;
+				ClearPreviewImage();
+				m_flTransitionStartTime = Plat_FloatTime();
+				return true;
 			}
 			else if ( status != UGCFILEREQUEST_FINISHED )
 			{
@@ -829,14 +831,20 @@ bool ScriptedModes::StartAsyncWorkshopPreviewImageLoad( PublishedFileId_t unWork
 				// The file is downloaded, so do a normal async load from disk
 				char szPreviewImageFilename[MAX_PATH];
 				workshop->WorkshopManager()->GetUGCFullPath( pFileInfo->m_hPreviewFile, szPreviewImageFilename, sizeof(szPreviewImageFilename) );
-				StartAsyncPreviewImageLoad( szPreviewImageFilename );
+				if ( !StartAsyncPreviewImageLoad( szPreviewImageFilename ) )
+				{
+					m_PendingPreviewImageID = unWorkshopID;
+					return false;
+				}
 				m_PendingPreviewImageID = 0;
+				return true;
 			}
 		}
 	}
 
-	// Done
-	
+	m_PendingPreviewImageID = 0;
+	ClearPreviewImage();
+	m_flTransitionStartTime = Plat_FloatTime();
 	return true;
 }
 
@@ -952,7 +960,7 @@ void ScriptedModes::LoadPreviewImageFromDisk( const char *lpszPreviewImageFilena
 		request.pszFilename = lpszPreviewImageFilename;
 		request.pfnCallback = ::ModePreviewImageLoaded;
 		request.pContext = NULL;
-		request.flags = FSASYNC_FLAGS_FREEDATAPTR;
+		request.flags = FSASYNC_FLAGS_FREEDATAPTR | FSASYNC_FLAGS_SYNC; // Texture uploads must run on the UI thread.
 
 		// Schedule the async operation
 		g_pFullFileSystem->AsyncRead( request, &m_hAsyncControl );	
@@ -980,9 +988,9 @@ void ScriptedModes::LoadPreviewImageFromDisk( const char *lpszPreviewImageFilena
 // On completion of a file load, read the JPEG and setup our dynamic texture ID
 void ScriptedModes::PreviewImageLoaded( const FileAsyncRequest_t &asyncRequest, int nNumReadBytes, FSAsyncStatus_t err )
 {
-	if ( err == FSASYNC_OK )
+	if ( err == FSASYNC_OK && asyncRequest.pData && nNumReadBytes > 0 && nNumReadBytes <= 8 * 1024 * 1024 )
 	{
-		int nWidth, nHeight;
+		int nWidth = 0, nHeight = 0;
 		CUtlBuffer srcBuf;
 		srcBuf.SetExternalBuffer( asyncRequest.pData, nNumReadBytes, 0, CUtlBuffer::READ_ONLY );
 		CUtlBuffer dstBuf;

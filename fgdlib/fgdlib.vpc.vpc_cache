@@ -12,11 +12,11 @@
 	}
 	"win64"
 	{
-		"CRCFile"		"fgdlib_win64__maptools_terror.vcxproj.vpc_crc"
+		"CRCFile"		"fgdlib_win64_terror_maptools.vcxproj.vpc_crc"
 		"OutputFiles"
 		{
-			"0"		"fgdlib_win64__maptools_terror.vcxproj"
-			"1"		"fgdlib_win64__maptools_terror.vcxproj.filters"
+			"0"		"fgdlib_win64_terror_maptools.vcxproj"
+			"1"		"fgdlib_win64_terror_maptools.vcxproj.filters"
 		}
 	}
 }

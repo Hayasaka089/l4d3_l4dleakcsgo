@@ -84,11 +84,16 @@ public:
 			return;
 		m_firstIndex[index] = m_dispList.Count();
 		m_leafCount[index] = 0;
+#ifdef TERROR
+		CUtlVectorFixedGrowable<int, 64> pending;
+		pending.AddToTail( m_pBSPData->map_cmodels[0].headnode );
+#else
 		const int MAX_NODES = 1024;
 		int nodeList[MAX_NODES];
 		int listRead = 0;
 		int listWrite = 1;
 		nodeList[0] = m_pBSPData->map_cmodels[0].headnode;
+#endif
 		Vector mins, maxs;
 		pDispTree->GetBounds( mins, maxs );
 
@@ -96,10 +101,17 @@ public:
 //		mins -= Vector( 0.5, 0.5, 0.5 );
 //		maxs += Vector( 0.5, 0.5, 0.5 );
 
+#ifdef TERROR
+		while ( pending.Count() )
+		{
+			const int nodeIndex = pending.Tail();
+			pending.RemoveMultipleFromTail( 1 );
+#else
 		while( listRead != listWrite )
 		{
 			int nodeIndex = nodeList[listRead];
 			listRead = (listRead+1)%MAX_NODES;
+#endif
 
 			// if this is a leaf, add it to the array
 			if( nodeIndex < 0 )
@@ -118,6 +130,10 @@ public:
 
 				int sideResult = BOX_ON_PLANE_SIDE( mins, maxs, pPlane );
 
+#ifdef TERROR
+				if ( sideResult & 2 ) pending.AddToTail( pNode->children[1] );
+				if ( sideResult & 1 ) pending.AddToTail( pNode->children[0] );
+#else
 				// front side
 				if( sideResult & 1 )
 				{
@@ -132,6 +148,7 @@ public:
 					listWrite = (listWrite+1)%MAX_NODES;
 					Assert(listWrite != listRead);
 				}
+#endif
 			}
 		}
 	}
@@ -152,7 +169,11 @@ public:
 			pLeaf->dispCount++;
 		}
 		// point each leaf at the start of it's output range in the output array
+#ifdef TERROR
+		unsigned int firstDispIndex = 0;
+#else
 		unsigned short firstDispIndex = 0;
+#endif
 		for ( int i = 0; i < m_pBSPData->numleafs; i++ )
 		{
 			cleaf_t *pLeaf = &m_pBSPData->map_leafs[i];
@@ -172,8 +193,12 @@ public:
 				int leafIndex = m_dispList[listIndex];					// this reference is for one leaf
 				cleaf_t *pLeaf = &m_pBSPData->map_leafs[leafIndex];
 				int outListIndex = pLeaf->dispListStart + pLeaf->dispCount;	// output position for this leaf
+				Assert(outListIndex >= 0 && outListIndex < GetDispListCount());
+#ifdef TERROR
+				if ( outListIndex < 0 || outListIndex >= GetDispListCount() )
+					Error( "Displacement leaf reference outside allocated list" );
+#endif
 				pLeafList[outListIndex] = i;							// write the reference there
-				Assert(outListIndex < GetDispListCount());
 				pLeaf->dispCount++;										// move this leaf's output pointer
 			}
 		}
@@ -186,7 +211,11 @@ private:
 	// this is the first entry into dispList for each displacement
 	CUtlVector<int> m_firstIndex;
 	// this is the # of leaf entries for each displacement
+#ifdef TERROR
+	CUtlVector<int> m_leafCount;
+#else
 	CUtlVector<unsigned short> m_leafCount;
+#endif
 };
 
 //-----------------------------------------------------------------------------

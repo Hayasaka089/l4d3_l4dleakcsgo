@@ -185,7 +185,7 @@ void ControllerOptions::ResetControlValues( void )
 		CGameUIConVarRef joy_inverty("joy_inverty");
 
 		int iInvert = ( joy_inverty.GetInt() > 0 ) ? CONTROLLER_LOOK_TYPE_INVERTED : CONTROLLER_LOOK_TYPE_NORMAL;
-		m_pLookType->SetCurrentSelection( pszLookTypes[iInvert] );
+		m_pLookType->SetCurrentSelection( pszLookTypes[iInvert], false );
 
 		FlyoutMenu *pFlyout = m_pLookType->GetCurrentFlyout();
 		if ( pFlyout )
@@ -201,7 +201,7 @@ void ControllerOptions::ResetControlValues( void )
 		CGameUIConVarRef option_duck_method("option_duck_method");
 
 		int iDuckMode = ( option_duck_method.GetInt() > 0 ) ? DUCK_MODE_TOGGLE : DUCK_MODE_HOLD;
-		m_pDuckMode->SetCurrentSelection( pszDuckModes[iDuckMode] );
+		m_pDuckMode->SetCurrentSelection( pszDuckModes[iDuckMode], false );
 
 		FlyoutMenu *pFlyout = m_pDuckMode->GetCurrentFlyout();
 		if ( pFlyout )
@@ -220,25 +220,25 @@ void ControllerOptions::OnThink()
 	if( !m_pVerticalSensitivity )
 	{
 		m_pVerticalSensitivity = dynamic_cast< SliderControl* >( FindChildByName( "SldVertSens" ) );
-		m_bNeedsActivate = true;
+		m_bNeedsActivate |= (m_pVerticalSensitivity != NULL);
 	}
 
 	if( !m_pHorizontalSensitivity )
 	{
 		m_pHorizontalSensitivity = dynamic_cast< SliderControl* >( FindChildByName( "SldHorizSens" ) );
-		m_bNeedsActivate = true;
+		m_bNeedsActivate |= (m_pHorizontalSensitivity != NULL);
 	}
 
 	if( !m_pLookType )
 	{
 		m_pLookType = dynamic_cast< DropDownMenu* >( FindChildByName( "DrpLookType" ) );
-		m_bNeedsActivate = true;
+		m_bNeedsActivate |= (m_pLookType != NULL);
 	}
 
 	if( !m_pDuckMode )
 	{
 		m_pDuckMode = dynamic_cast< DropDownMenu* >( FindChildByName( "DrpDuckMode" ) );
-		m_bNeedsActivate = true;
+		m_bNeedsActivate |= (m_pDuckMode != NULL);
 	}
 
 	if ( !m_pEditButtons  )

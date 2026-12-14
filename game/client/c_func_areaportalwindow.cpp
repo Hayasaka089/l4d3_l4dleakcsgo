@@ -28,6 +28,9 @@ public:
 	RenderableTranslucencyType_t ComputeTranslucencyType( void );
 	virtual int		DrawModel( int flags, const RenderableInstance_t &instance );
 	virtual bool	ShouldReceiveProjectedTextures( int flags );
+#ifdef TERROR
+	virtual void	GetRenderBounds( Vector &mins, Vector &maxs );
+#endif
 
 private:
 
@@ -76,6 +79,9 @@ int C_FuncAreaPortalWindow::DrawModel( int flags, const RenderableInstance_t &in
 	if ( flBlendAlpha == 0.0f )
 		return 0;
 
+#ifdef TERROR
+	const float flPreviousBlend = render->GetBlend();
+#endif
 	render->SetBlend( flBlendAlpha );
 	render->DrawBrushModel( 
 		this, 
@@ -101,8 +107,34 @@ int C_FuncAreaPortalWindow::DrawModel( int flags, const RenderableInstance_t &in
 		}
 	}
 
+#ifdef TERROR
+	// Do not leak the window's alpha into other translucent renderables.
+	render->SetBlend( flPreviousBlend );
+#endif
 	return 1;
 }
+
+#ifdef TERROR
+void C_FuncAreaPortalWindow::GetRenderBounds( Vector &mins, Vector &maxs )
+{
+	BaseClass::GetRenderBounds( mins, maxs );
+	// The cover may lie exactly on the portal plane. Register it on both
+	// sides so it remains visible when the far-side area is culled.
+	if ( m_iBackgroundModelIndex > 0 )
+	{
+		const model_t *pBackground = modelinfo->GetModel( m_iBackgroundModelIndex );
+		if ( pBackground && modelinfo->GetModelType( pBackground ) == mod_brush )
+		{
+			Vector bgMins, bgMaxs;
+			modelinfo->GetModelRenderBounds( pBackground, bgMins, bgMaxs );
+			VectorMin( mins, bgMins, mins );
+			VectorMax( maxs, bgMaxs, maxs );
+		}
+	}
+	mins -= Vector( VIEWER_PADDING, VIEWER_PADDING, VIEWER_PADDING );
+	maxs += Vector( VIEWER_PADDING, VIEWER_PADDING, VIEWER_PADDING );
+}
+#endif
 
 float C_FuncAreaPortalWindow::GetDistanceBlend()
 {

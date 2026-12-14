@@ -435,7 +435,8 @@ void CPetTool::Think( bool finalTick )
 //-----------------------------------------------------------------------------
 vgui::HScheme CPetTool::GetToolScheme() 
 { 
-	return vgui::scheme()->LoadSchemeFromFile( "Resource/BoxRocket.res", "BoxRocket" );
+	vgui::HScheme readable = vgui::scheme()->LoadSchemeFromFile( "resource/gameuieditor_scheme.res", "ParticleEditor" );
+	return readable ? readable : vgui::scheme()->LoadSchemeFromFile( "Resource/BoxRocket.res", "BoxRocket" );
 }
 
 

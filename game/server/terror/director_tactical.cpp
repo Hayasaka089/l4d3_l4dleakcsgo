@@ -5,6 +5,7 @@
 #include "cbase.h"
 
 #include "director_tactical.h"
+#include "terrorgamerules.h"
 #include "nextbotmanager.h"
 #include "zombiebot/infected/infected.h"
 #include "team.h"
@@ -517,3 +518,17 @@ TerrorNavArea *CDirectorTacticalServices::FindClosestVantagePoint( CBaseCombatCh
 	return scan.m_vantageArea;
 }
 
+
+bool CDirectorTacticalServices::IsVisibleToInfectedTargets( const Vector &target, int modifiers, float maxRange, TerrorNavArea *targetArea, const CBaseEntity *entityToIgnore ) const
+{
+	return IsVisibleToTeam( target, TEAM_SURVIVOR, modifiers, maxRange, targetArea, entityToIgnore ) ||
+		( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() &&
+		  IsVisibleToTeam( target, TEAM_SURVIVOR2, modifiers, maxRange, targetArea, entityToIgnore ) );
+}
+
+bool CDirectorTacticalServices::IsVisibleToInfectedTargets( const CBaseEntity *target, int modifiers, float maxRange, TerrorNavArea *targetArea ) const
+{
+	return IsVisibleToTeam( target, TEAM_SURVIVOR, modifiers, maxRange, targetArea ) ||
+		( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() &&
+		  IsVisibleToTeam( target, TEAM_SURVIVOR2, modifiers, maxRange, targetArea ) );
+}

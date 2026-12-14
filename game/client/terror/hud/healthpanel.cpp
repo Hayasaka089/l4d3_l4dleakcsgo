@@ -168,7 +168,7 @@ void HealthPanel::PaintHashedHealth( int x, int y, int wide, int tall, int healt
 	const float HealthPerBar = 100.0f / MaxBars;
 
 	const float BarPercent = 0.5f;	// bar to gap ratio
-	const int BarSize = BarInterval * BarPercent;
+	const int BarSize = MAX( 1, (int)( BarInterval * BarPercent ) );
 
 	float elapsedTime = gpGlobals->realtime - m_healthBufferDecayStartTime;
 	float decayRate = ( m_isIncapacitated ) ? 1.0f : PainPillsDecayRate.GetFloat();
@@ -287,7 +287,7 @@ void HealthPanel::PaintHealthBar( int iMaterial, float flMinPercent, float flMax
 //--------------------------------------------------------------------------------------------------------
 void HealthPanel::Paint( void )
 {
-	if ( m_health < 0 )
+	if ( m_health < 0 || m_maxHealth <= 0 )
 		return;
 
 	if ( m_bDrawMaterialHealthBars )

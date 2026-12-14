@@ -12,11 +12,13 @@
 #include "vgui/ilocalize.h"
 #include "terrorgamerules.h"
 #include "vgui/isurface.h"
+#include "vgui/ischeme.h"
 #include "vgui/ivgui.h"
 #include "vgui_controls/animationcontroller.h"
 #include "vgui_controls/label.h"
 #include "game_controls/iconpanel.h"
 #include "clientterrorplayerresource.h"
+#include "clientterrorplayer.h"
 #include "fmtstr.h"
 
 // NOTE: This has to be the last file included!
@@ -93,15 +95,45 @@ public:
 	CHudSvSLives( const char *name ) : BaseClass( NULL, "HudSvSLives" ), CHudElement( name )
 	{
 		SetParent( GetFullscreenClientMode()->GetViewport() );
+		SetMouseInputEnabled( false );
+		SetKeyBoardInputEnabled( false );
 		SetProportional( true );
 		SetPaintBackgroundEnabled( false );
-		SetHiddenBits( HIDEHUD_MISCSTATUS );
+		SetHiddenBits( HIDEHUD_ALL );
 		SetVisible( false );
 		vgui::ivgui()->AddTickSignal( GetVPanel(), 100 );
+		m_szKiller[0] = 0;
+		m_szWeapon[0] = 0;
+	}
+	void Init() OVERRIDE { ListenForGameEvent( "player_death" ); ListenForGameEvent( "player_spawn" ); }
+	void LevelInit() OVERRIDE { m_szKiller[0] = 0; m_szWeapon[0] = 0; }
+	void FireGameEvent( IGameEvent *event ) OVERRIDE
+	{
+		if ( !CTerrorGameRules::IsSurvivorsVsSurvivorsMode() ) return;
+		C_TerrorPlayer *local = C_TerrorPlayer::GetLocalTerrorPlayer();
+		if ( !local || engine->GetPlayerForUserID( event->GetInt( "userid" ) ) != local->entindex() ) return;
+		if ( FStrEq( event->GetName(), "player_spawn" ) )
+		{
+			m_szKiller[0] = 0; m_szWeapon[0] = 0;
+			return;
+		}
+		player_info_t info;
+		const int killer = engine->GetPlayerForUserID( event->GetInt( "attacker" ) );
+		if ( killer > 0 && killer != local->entindex() && engine->GetPlayerInfo( killer, &info ) )
+			V_strncpy( m_szKiller, info.name, sizeof(m_szKiller) );
+		else V_strncpy( m_szKiller, killer == local->entindex() ? "SELF" : "ENVIRONMENT", sizeof(m_szKiller) );
+		const char *weapon = event->GetString( "weapon", "" );
+		V_strncpy( m_szWeapon, FStrEq( weapon, "world" ) ? "" : weapon, sizeof(m_szWeapon) );
 	}
 	bool ShouldDraw() OVERRIDE
 	{
-		return TerrorGameRules() && CTerrorGameRules::IsSurvivorsVsSurvivorsMode() && CHudElement::ShouldDraw();
+		if ( !TerrorGameRules() || !CTerrorGameRules::IsSurvivorsVsSurvivorsMode() || !CHudElement::ShouldDraw() ) return false;
+		C_TerrorPlayer *local = C_TerrorPlayer::GetLocalTerrorPlayer();
+		if ( local && local->IsOnASurvivorTeam() && !local->IsAlive() )
+		{
+			if ( local->GetObserverMode() <= OBS_MODE_DEATHCAM || (local->GetDeathTime() > 0.0f && gpGlobals->curtime < local->GetDeathTime() + SVS_DEATH_HUD_TIME) ) return false;
+		}
+		return true;
 	}
 	void OnTick() OVERRIDE
 	{
@@ -111,6 +143,37 @@ public:
 		SetChildText( "RedLives", CFmtStr( "%d", rules->GetSvSLives( TEAM_SURVIVOR1 ) ) );
 		SetChildText( "BlueLives", CFmtStr( "%d", rules->GetSvSLives( TEAM_SURVIVOR2 ) ) );
 		const int winner = rules->GetSvSWinner();
+		C_TerrorPlayer *local = C_TerrorPlayer::GetLocalTerrorPlayer();
+		const int seconds = MAX( 0, (int)ceilf( rules->GetSvSRoundEndTime() - gpGlobals->curtime ) );
+		if ( winner == TEAM_SURVIVOR1 || winner == TEAM_SURVIVOR2 )
+			SetChildText( "RoundTime", "END" );
+		else if ( rules->GetSvSRoundEndTime() > 0.0f )
+			SetChildText( "RoundTime", CFmtStr( "%02d:%02d", seconds / 60, seconds % 60 ) );
+		else SetChildText( "RoundTime", "10:00" );
+		SetChildText( "RoundMode", winner == TEAM_SPECTATOR ? "DRAW - BOTH TEAMS LOSE" : rules->GetSvSRoundEndTime() <= 0.0f ? "WAITING FOR PLAYERS" : "SURVIVORS VS SURVIVORS" );
+		const bool faction = local && local->IsOnASurvivorTeam();
+		const bool showPoints = faction && local->IsAlive();
+		SetControlVisible( "PointsBackground", showPoints );
+		SetControlVisible( "PointsLabel", showPoints );
+		SetControlVisible( "PointsValue", showPoints );
+		if ( showPoints )
+			SetChildText( "PointsValue", CFmtStr( "%d", local->m_iSvSPoints.Get() ) );
+		const bool dead = faction && !local->IsAlive() && winner == TEAM_UNASSIGNED;
+		SetControlVisible( "DeathBackground", dead );
+		SetControlVisible( "KilledByLabel", dead );
+		SetControlVisible( "KillerName", dead );
+		SetControlVisible( "KillerWeapon", dead );
+		SetControlVisible( "RespawnLabel", dead );
+		SetControlVisible( "RespawnTime", dead );
+		if ( dead )
+		{
+			SetChildText( "KillerName", m_szKiller[0] ? m_szKiller : "-" );
+			SetChildText( "KillerWeapon", m_szWeapon );
+			const float respawn = local->m_flSvSRespawnTime.Get();
+			SetChildText( "RespawnLabel", respawn > 0.0f ? "RESPAWNING IN" : "NO RESPAWNS" );
+			if ( respawn > 0.0f ) SetChildText( "RespawnTime", CFmtStr( "%d", MAX(0,(int)ceilf(respawn - gpGlobals->curtime)) ) );
+			else SetChildText( "RespawnTime", "-" );
+		}
 		vgui::Panel *red = FindChildByName( "RedWinner" );
 		vgui::Panel *blue = FindChildByName( "BlueWinner" );
 		if ( red )
@@ -125,8 +188,32 @@ protected:
 		if ( !LoadTerrorControlResource( this, "Resource/UI/HUD/HudSvSLives.res" ) )
 			LoadControlSettings( "Resource/UI/HUD/HudSvSLives.res" );
 		SetPaintBackgroundEnabled( false );
+		// Use clean, resolution-scaled fonts independent of the active HUD style.
+		vgui::HScheme h = vgui::scheme()->LoadSchemeFromFile( "Resource/SvSHudScheme.res", "SvSHudScheme" );
+		vgui::IScheme *svsScheme = vgui::scheme()->GetIScheme( h );
+		if ( svsScheme )
+		{
+			const char *small[] = { "RoundMode", "RedTeam", "BlueTeam", "PointsLabel", "KilledByLabel", "RespawnLabel", "KillerWeapon" };
+			const char *large[] = { "RoundTime", "RedLives", "BlueLives", "RespawnTime" };
+			const char *medium[] = { "PointsValue", "KillerName", "RedWinner", "BlueWinner" };
+			ApplySvSFont( svsScheme, "DefaultSmall", small, ARRAYSIZE(small) );
+			ApplySvSFont( svsScheme, "SurvivalNumbers", large, ARRAYSIZE(large) );
+			ApplySvSFont( svsScheme, "HudNumbers", medium, ARRAYSIZE(medium) );
+		}
 	}
 private:
+	void ApplySvSFont( vgui::IScheme *scheme, const char *fontName, const char **names, int count )
+	{
+		vgui::HFont font = scheme->GetFont( fontName, true );
+		if ( !font ) return;
+		for ( int i = 0; i < count; ++i )
+		{
+			vgui::Label *label = dynamic_cast<vgui::Label *>( FindChildByName(names[i]) );
+			if ( label ) { label->SetScheme( vgui::scheme()->GetScheme("SvSHudScheme") ); label->InvalidateLayout( false, true ); label->SetFont(font); label->SetTextInset(0,0); }
+		}
+	}
+	char m_szKiller[128];
+	char m_szWeapon[64];
 	void SetChildText( const char *name, const char *value )
 	{
 		vgui::Label *label = dynamic_cast<vgui::Label *>( FindChildByName( name ) );

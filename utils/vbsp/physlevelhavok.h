@@ -36,13 +36,13 @@ public:
 
 	int             m_numModels;
 	dmodel_t       *m_pModels;
-	dnode_t        *m_pNodes;
-	dleaf_t        *m_pLeafs;
+	bspnode_t        *m_pNodes;
+	bspleaf_t        *m_pLeafs;
 	dbrush_t       *m_pBrushes;
 	dbrushside_t   *m_pBrushSides;
 	int             m_numBrushes;
 	dplane_t       *m_pPlanes;
-	unsigned short *m_pLeafBrushes;
+	bspbrushindex_t *m_pLeafBrushes;
 
 	IPhysics2 *m_physics;
 	IPhysics2Cook *m_cook;

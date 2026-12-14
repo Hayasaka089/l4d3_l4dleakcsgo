@@ -8,6 +8,11 @@
 #include "nav_pathfind.h"
 #include "terrornav.h"
 #include "terrorgamerules.h"
+#ifdef TERROR
+#include "filesystem.h"
+#include "tier1/KeyValues.h"
+#include "engine/IEngineTrace.h"
+#endif
 
 extern ConVar NavMaxViewDistance;
 extern ConVar ZombiePopulation;
@@ -128,9 +133,21 @@ public:
 		for( int i=0; i<count; ++i )
 		{
 			len = fileBuffer.GetUnsignedShort();
+			if ( !len || len > sizeof(placeName) )
+			{
+				Warning("Invalid NAV fog directory name length %u\n", unsigned(len));
+				fileBuffer.SeekGet( CUtlBuffer::SEEK_HEAD, fileBuffer.TellMaxPut() + 1 );
+				return;
+			}
 			fileBuffer.Get( placeName, len );
+			if ( !fileBuffer.IsValid() || placeName[len-1] != '\0' )
+			{
+				fileBuffer.SeekGet( CUtlBuffer::SEEK_HEAD, fileBuffer.TellMaxPut() + 1 );
+				return;
+			}
 
-			AddPlace( TheTerrorNavMesh()->NameToFogPlace( placeName ) );
+			// Preserve disk index even when an imported fog name is absent.
+			m_directory.AddToTail( TheTerrorNavMesh()->NameToFogPlace( placeName ) );
 		}
 	}
 
@@ -187,7 +204,9 @@ NavErrorType TerrorNavArea::Load( CUtlBuffer &fileBuffer, unsigned int version, 
 	m_potentiallyVisibleAreas.RemoveAll();
 
 	// load base class data
-	CNavArea::Load( fileBuffer, version, subVersion );
+	const NavErrorType baseResult = CNavArea::Load( fileBuffer, version, subVersion );
+	if ( baseResult != NAV_OK )
+		return baseResult;
 
 	if ( subVersion > TheNavMesh->GetSubVersionNumber() )
 	{
@@ -274,6 +293,10 @@ NavErrorType TerrorNavArea::Load( CUtlBuffer &fileBuffer, unsigned int version, 
 	{
 		// read visible area set
 		unsigned int visibleAreaCount = fileBuffer.GetUnsignedInt();
+		const unsigned int recordBytes = subVersion >= 9 ? 5 : 4;
+		if ( !fileBuffer.IsValid() || fileBuffer.GetBytesRemaining() < 0 ||
+			visibleAreaCount > 250000U || visibleAreaCount > unsigned(fileBuffer.GetBytesRemaining()) / recordBytes )
+			return NAV_INVALID_FILE;
 		if ( !IsX360() )
 		{
 			m_potentiallyVisibleAreas.EnsureCapacity( visibleAreaCount );
@@ -303,6 +326,8 @@ NavErrorType TerrorNavArea::Load( CUtlBuffer &fileBuffer, unsigned int version, 
 			
 			if ( subVersion >= 14 )
 			{
+				if ( attributes > (POTENTIALLY_VISIBLE | COMPLETELY_VISIBLE) || id < -1 )
+					return NAV_INVALID_FILE;
 				m_potentiallyVisibleAreas.AddToTail( AreaBindInfo( id, (TerrorNavArea::VisibilityType)attributes ) );
 			}
 			else
@@ -323,7 +348,7 @@ NavErrorType TerrorNavArea::Load( CUtlBuffer &fileBuffer, unsigned int version, 
 		m_idInheritVisibilityFrom = 0;
 	}
 
-	return NAV_OK;
+	return fileBuffer.IsValid() ? NAV_OK : NAV_INVALID_FILE;
 }
 #include "memdbgon.h"
 
@@ -334,7 +359,9 @@ NavErrorType TerrorNavArea::Load( CUtlBuffer &fileBuffer, unsigned int version, 
  */
 NavErrorType TerrorNavArea::PostLoad( void )
 {
-	CNavArea::PostLoad();
+	const NavErrorType baseResult = CNavArea::PostLoad();
+	if ( baseResult != NAV_OK )
+		return baseResult;
 	
 	// convert visible ID's to pointers to actual areas
 	for ( int it=0; it<m_potentiallyVisibleAreas.Count(); ++it )
@@ -344,11 +371,18 @@ NavErrorType TerrorNavArea::PostLoad( void )
 	}
 
 	m_pInheritVisibilityFrom = (TerrorNavArea *)TheNavMesh->GetNavAreaByID( m_idInheritVisibilityFrom );
-	Assert( m_pInheritVisibilityFrom != this );
+	if ( m_pInheritVisibilityFrom == this )
+	{
+		m_pInheritVisibilityFrom = NULL;
+		TheTerrorNavMesh()->SetRequiresReanalyze();
+	}
 
 	// remove any invalid areas from the list
-	AreaBindInfo bad( NULL, TerrorNavArea::NOT_VISIBLE );
-	while( m_potentiallyVisibleAreas.FindAndRemove( bad ) );
+	for ( int i = m_potentiallyVisibleAreas.Count() - 1; i >= 0; --i )
+	{
+		if ( !m_potentiallyVisibleAreas[i].GetArea() )
+			m_potentiallyVisibleAreas.FastRemove( i );
+	}
 
 	if ( !TheDirector->AllowSurvivorRescue() )
 	{
@@ -391,10 +425,139 @@ NavErrorType TerrorNavMesh::Load( void )
 /**
  * Invoked after all areas have been loaded - for pointer binding, etc
  */
+#ifdef TERROR
+namespace
+{
+	// Sidecar is optional and generated from the same merged NAV. Ordinary
+	// campaigns have no sidecar and keep the original loading behavior.
+	bool ReadSeamCenter( KeyValues *kv, const char *key, Vector &center )
+	{
+		return sscanf( kv->GetString( key, "" ), "%f %f %f", &center.x, &center.y, &center.z ) == 3 && center.IsValid();
+	}
+
+	bool CheckSeamPortal( CNavArea *a, CNavArea *b, NavDirType dir )
+	{
+		if ( a == b || a->IsDegenerate() || b->IsDegenerate() )
+			return false;
+		Vector from, to;
+		float w1, w2;
+		a->ComputePortal( b, dir, &from, &w1 );
+		b->ComputePortal( a, OppositeDirection( dir ), &to, &w2 );
+		if ( w1 < 6.0f || w2 < 6.0f || (from-to).Length2D() > 32.1f || fabsf(from.z-to.z) > 18.0f )
+			return false;
+
+		// Move slightly inside each area so even coincident edges require a
+		// real traversable opening. World and static props are stable during
+		// map load; don't let a player or moving physics prop veto the seam.
+		Vector inwardA = a->GetCenter() - from;
+		Vector inwardB = b->GetCenter() - to;
+		inwardA.z = inwardB.z = 0.0f;
+		if ( inwardA.Length2D() > 4.0f ) { VectorNormalize(inwardA); inwardA *= 4.0f; }
+		if ( inwardB.Length2D() > 4.0f ) { VectorNormalize(inwardB); inwardB *= 4.0f; }
+		from += inwardA;
+		to += inwardB;
+		from.z = a->GetZ( from.x, from.y );
+		to.z = b->GetZ( to.x, to.y );
+
+		// Include solid doors and dynamic props, but ignore actors occupying the passage.
+		CTraceFilterNoNPCsOrPlayer filter( NULL, COLLISION_GROUP_PLAYER_MOVEMENT );
+		trace_t tr;
+		// Sample the floor across the short join; reject voids, steep ground,
+		// and surfaces whose height no longer agrees with the imported NAV.
+		for ( int sample = 0; sample <= 4; ++sample )
+		{
+			Vector p = from + (to-from) * ( sample * 0.25f );
+			UTIL_TraceLine( p + Vector(0,0,24), p - Vector(0,0,24), MASK_PLAYERSOLID, &filter, &tr );
+			if ( tr.startsolid || tr.allsolid || tr.fraction >= 1.0f || tr.plane.normal.z < 0.7f ||
+				 fabsf(tr.endpos.z-p.z) > 18.0f )
+				return false;
+		}
+		// Step-height sweep, plus standing clearance at both endpoints.
+		const Vector mins(-16,-16,0), maxs(16,16,70);
+		for ( int endpoint = 0; endpoint < 2; ++endpoint )
+		{
+			Vector p = ( endpoint ? to : from ) + Vector(0,0,2);
+			UTIL_TraceHull( p, p, mins, maxs, MASK_PLAYERSOLID, &filter, &tr );
+			if ( tr.startsolid || tr.allsolid )
+				return false;
+		}
+		UTIL_TraceHull( from + Vector(0,0,18), to + Vector(0,0,18), mins, maxs, MASK_PLAYERSOLID, &filter, &tr );
+		return !tr.startsolid && !tr.allsolid && tr.fraction >= 1.0f;
+	}
+
+	void ConnectContinuousNavSeams( TerrorNavMesh *mesh )
+	{
+		char path[MAX_PATH];
+		V_snprintf( path, sizeof(path), "maps/%s.seams.txt", STRING(gpGlobals->mapname) );
+		if ( !filesystem->FileExists( path, "GAME" ) )
+			return;
+		KeyValues *root = new KeyValues( "ContinuousNavSeams" );
+		if ( !root->LoadFromFile( filesystem, path, "GAME" ) ||
+			 root->GetInt("area_count", -1) != TheNavAreas.Count() )
+		{
+			Warning("[NAV] Ignoring mismatched seam file %s\n", path);
+			root->deleteThis();
+			return;
+		}
+		int accepted = 0, added = 0, groups = 0, disconnected = 0, checked = 0;
+		for ( KeyValues *group = root->GetFirstTrueSubKey(); group; group = group->GetNextTrueSubKey() )
+		{
+			int linked = 0;
+			++groups;
+			for ( KeyValues *entry = group->GetFirstTrueSubKey(); entry; entry = entry->GetNextTrueSubKey() )
+			{
+				if ( ++checked > 4096 )
+					break;
+				const int rawDir = entry->GetInt("dir", -1);
+				if ( rawDir < 0 || rawDir >= NUM_DIRECTIONS )
+					continue;
+				CNavArea *a = mesh->GetNavAreaByID( entry->GetInt("a", 0) );
+				CNavArea *b = mesh->GetNavAreaByID( entry->GetInt("b", 0) );
+				Vector ac, bc;
+				if ( !a || !b || !ReadSeamCenter(entry,"a_center",ac) || !ReadSeamCenter(entry,"b_center",bc) ||
+					(a->GetCenter()-ac).LengthSqr() > 0.25f || (b->GetCenter()-bc).LengthSqr() > 0.25f )
+					continue;
+				const NavDirType dir = (NavDirType)rawDir, back = OppositeDirection(dir);
+				if ( !CheckSeamPortal(a,b,dir) )
+					continue;
+				const bool hadForward = a->IsConnected(b,dir);
+				const bool hadBack = b->IsConnected(a,back);
+				if (!hadForward) a->ConnectTo(b,dir);
+				if (!hadBack) b->ConnectTo(a,back);
+				if ( a->IsConnected(b,dir) && b->IsConnected(a,back) )
+				{
+					++linked;
+					DevMsg( 2, "[NAV] %s accepted %d -> %d\n", group->GetName(), entry->GetInt("a"), entry->GetInt("b") );
+					if (!hadForward || !hadBack) ++added;
+				}
+				else
+				{
+					// Do not leave a newly created one-way join behind.
+					if (!hadForward && a->IsConnected(b,dir)) a->Disconnect(b);
+					if (!hadBack && b->IsConnected(a,back)) b->Disconnect(a);
+				}
+			}
+			accepted += linked;
+			if (!linked) ++disconnected;
+			Msg("[NAV] %s: %d collision-checked seam links\n", group->GetName(), linked);
+		}
+		root->deleteThis();
+		if (added)
+			mesh->SetRequiresReanalyze();
+		if ( disconnected || !groups )
+			Warning("[NAV] Continuous mesh: %d/%d seam groups disconnected; do not trust campaign flow\n", disconnected, groups);
+		else
+			Msg("[NAV] Continuous mesh: %d links across %d seams; run nav_analyze before final gameplay validation\n", accepted, groups);
+	}
+}
+#endif
+
 NavErrorType TerrorNavMesh::PostLoad( unsigned int version )
 {
 	// extend
 	NavErrorType result = CNavMesh::PostLoad( version );
+	if ( result != NAV_OK )
+		return result;
 
 	// Nav mesh gets loaded after entities are created - look up entities we care about
 	PostLoadEntityScan();
@@ -418,6 +581,9 @@ NavErrorType TerrorNavMesh::PostLoad( unsigned int version )
 		variant_t emptyVariant;
 		attributeRegionEntity->AcceptInput( "ApplyNavAttributes", NULL, NULL, emptyVariant, 0 );
 	}
+#ifdef TERROR
+	ConnectContinuousNavSeams( this );
+#endif
 
 	return result;
 }

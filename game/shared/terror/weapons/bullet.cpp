@@ -3,6 +3,7 @@
 // Copyright 2006 Turtle Rock Studios, Inc.
 
 #include "cbase.h"
+#include "dynamic_water.h"
 
 #include "fx_cs_shared.h"
 #include "weapon_csbase.h"
@@ -1371,6 +1372,24 @@ static void TraceBullet( const BulletGroupTraceInfo_t &groupInfo, const Vector &
 	{
 		info.m_bHitWaterPlane = false;
 	}
+	Vector dynamicHit, dynamicNormal;
+	bool dynamicWater = !groupInfo.m_bStartedUnderwater && DynamicWaterTraceSurface( start, end, dynamicHit, dynamicNormal );
+	if ( dynamicWater && (!info.m_bHitWaterPlane || start.DistToSqr(dynamicHit) < start.DistToSqr(info.m_vecWaterImpact)) )
+	{
+		// Reject a surface hidden behind world geometry before generating effects.
+		trace_t obstruction;
+		CTraceFilterWorldOnly worldFilter;
+		UTIL_TraceLine( start, dynamicHit, MASK_SOLID_BRUSHONLY, &worldFilter, &obstruction );
+		dynamicWater = !obstruction.startsolid && !obstruction.allsolid && obstruction.fraction >= 0.999f;
+		if ( dynamicWater )
+		{
+			info.m_bHitWaterPlane = true;
+			info.m_vecWaterImpact = dynamicHit;
+			info.m_WaterPlane.normal = dynamicNormal;
+			info.m_WaterPlane.dist = DotProduct( dynamicNormal, dynamicHit );
+		}
+	}
+	else dynamicWater = false;
 
 	info.m_vecShootDirection			= vecShootDirection;
 	info.m_vecEndPosition				= end;
@@ -1466,8 +1485,16 @@ static void TraceBullet( const BulletGroupTraceInfo_t &groupInfo, const Vector &
 	ClientEntityList().QueueDeletes( false );
 	#endif
 
+// Penetration mutates start; compare against the original firing origin.
+	const Vector &shotOrigin = groupInfo.m_vecShootPosition;
+	if ( info.m_bHitWaterPlane && !info.m_bFirstImpact && shotOrigin.DistToSqr(info.m_vecWaterImpact) > shotOrigin.DistToSqr(lastImpact.endpos) + 1.f )
+		info.m_bHitWaterPlane = false;
 #ifdef GAME_DLL
-	ComputeInterveningImpacts( groupInfo, info, lastImpact ); 
+	ComputeInterveningImpacts( groupInfo, info, lastImpact );
+	if ( dynamicWater && info.m_bHitWaterPlane )
+		DynamicWaterEnvironmentImpact( dynamicHit, 5.f, 24.f );
+	else if ( !info.m_bFirstImpact && DynamicWaterContents( lastImpact.endpos, gpGlobals->curtime ) )
+		DynamicWaterEnvironmentImpact( lastImpact.endpos, 3.f, 96.f );
 #endif // GAME_DLL
 
 	CreateBulletTracer( groupInfo, info, firstImpact, lastImpact, info.m_bFirstImpact );
@@ -1595,10 +1622,10 @@ void CTerrorPlayer::FireBullet( const Vector origin,
 	// Knowing about underwaterness is only necessary for client-side effects
 	// Therefore use shoot position instead of ray origin
 #ifdef CLIENT_DLL
-	info.m_bLevelHasWater = engine->DoesLevelContainWater();
+	info.m_bLevelHasWater = engine->DoesLevelContainWater() || DynamicWaterCount()>0;
 	if ( info.m_bLevelHasWater )
 	{
-		info.m_bStartedUnderwater = ( enginetrace->GetPointContents( info.m_vecPredictedShootPosition, MASK_WATER ) & ( CONTENTS_WATER | CONTENTS_SLIME ) ) ? true : false;
+		info.m_bStartedUnderwater = DynamicWaterContents(info.m_vecPredictedShootPosition,gpGlobals->curtime) || ( enginetrace->GetPointContents( info.m_vecPredictedShootPosition, MASK_WATER ) & ( CONTENTS_WATER | CONTENTS_SLIME ) ) != 0;
 	}
 	else
 	{
@@ -1606,7 +1633,7 @@ void CTerrorPlayer::FireBullet( const Vector origin,
 	}
 #else
 	info.m_bLevelHasWater = false;
-	info.m_bStartedUnderwater = false;
+	info.m_bStartedUnderwater = DynamicWaterContents(info.m_vecShootPosition,gpGlobals->curtime);
 #endif
 
 	MDLCACHE_CRITICAL_SECTION();

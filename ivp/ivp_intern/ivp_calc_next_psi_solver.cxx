@@ -17,6 +17,7 @@
 #include <ivp_cache_object.hxx>
 #include <ivp_performancecounter.hxx>
 #include <ivp_constraint_car.hxx>
+#include <float.h>
 
 IVP_DOUBLE IVP_Calc_Next_PSI_Solver::get_longest_time_step_dependent_on_rot() {
     IVP_DOUBLE rot_speed_scalar = core->rot_speed.real_length() + P_DOUBLE_EPS;
@@ -275,6 +276,10 @@ void IVP_Calc_Next_PSI_Solver::set_transformation( const IVP_U_Quat *rotation, c
 	IVP_U_Point moved_distance;
 	moved_distance.subtract( position, &core->pos_world_f_core_last_psi);
 	moved_distance_val = moved_distance.real_length();
+	// A recovery teleport may replace a non-finite previous transform. Do not
+	// feed the old, invalid displacement back into the collision hull manager.
+	if ( !( moved_distance_val >= 0.0f && moved_distance_val <= FLT_MAX ) )
+		moved_distance_val = 0.0f;
 	core->pos_world_f_core_last_psi.set(position);
 	core->delta_world_f_core_psis.set_to_zero();
 	core->speed.set_to_zero();
@@ -299,6 +304,8 @@ void IVP_Calc_Next_PSI_Solver::set_transformation( const IVP_U_Quat *rotation, c
 	// do collision checking
 	// calc rotation axis in world space and rotation speed. using quaternions
 	IVP_DOUBLE diff = core->max_surface_deviation * core->max_surface_rot_speed * simulation_delta_time + moved_distance_val;
+	if ( !( diff >= 0.0 && diff <= FLT_MAX ) )
+		diff = moved_distance_val;
 	
 	for( int c = core->objects.len()-1; c>=0; c-- )
 	{

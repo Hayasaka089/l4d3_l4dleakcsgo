@@ -177,7 +177,7 @@ EventDesiredResult< Hunter > HunterAssault::OnInjured( Hunter *me, const CTakeDa
 EventDesiredResult< Hunter > HunterAssault::OnContact( Hunter *me, CBaseEntity *other, CGameTrace *result )
 {
 	CTerrorPlayer *player = ToTerrorPlayer( other );
-	if ( player && player->GetTeamNumber() == TEAM_SURVIVOR && !player->IsIncapacitated() )
+	if ( player && IsInfectedTargetTeam( player->GetTeamNumber() ) && !player->IsIncapacitated() )
 	{
 		// change targets
 		m_victim = player;

@@ -12,7 +12,12 @@
 #include "bsplib.h"
 
 
-#define	MAX_PORTALS	65536
+#if defined(TERROR) && defined(_WIN64)
+// Two directed portals per PRT record, including fast visibility builds.
+#define MAX_PORTALS 131072
+#else
+#define MAX_PORTALS 65536
+#endif
 
 #define	PORTALFILE	"PRT1"
 

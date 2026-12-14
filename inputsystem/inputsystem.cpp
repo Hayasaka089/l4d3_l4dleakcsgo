@@ -1692,10 +1692,13 @@ LRESULT CInputSystem::WindowProc( HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lP
 	case WM_ACTIVATEAPP:
 		if ( hwnd == m_hAttachedHWnd )
 		{
-			bool bActivated = ( wParam == 1 );
+			bool bActivated = ( wParam != 0 );
 			if ( !bActivated )
 			{
 				ResetInputState();
+#if defined( TERROR ) && defined( WIN32 ) && !defined( _X360 )
+				DisableMouseCapture();
+#endif
 			}
 		}
 		break;
@@ -1708,6 +1711,16 @@ LRESULT CInputSystem::WindowProc( HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lP
 		return 0;
 
 	case WM_SETCURSOR:
+#if defined( TERROR ) && defined( WIN32 ) && !defined( _X360 )
+		// DefWindowProc otherwise restores the class arrow when the mouse
+		// crosses the client area in windowed mode. Keep the OS cursor in
+		// sync with the top input context, but leave title bars/resizing alone.
+		if ( LOWORD( lParam ) == HTCLIENT && ::GetForegroundWindow() == hwnd )
+		{
+			ResetCursorIcon();
+			return TRUE;
+		}
+#endif
 		if ( ShouldGenerateUIEvents() )
 		{
 			PostEvent( IE_SetCursor, m_nLastSampleTick );
@@ -1960,10 +1973,14 @@ LRESULT CInputSystem::WindowProc( HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lP
 				UINT dwSize = sizeof( RAWINPUT );
 				static BYTE lpb[ sizeof( RAWINPUT ) ];
 
-				pfnGetRawInputData((HRAWINPUT)lParam, RID_INPUT, lpb, &dwSize, sizeof(RAWINPUTHEADER));
+					const UINT bytes = pfnGetRawInputData((HRAWINPUT)lParam, RID_INPUT, lpb, &dwSize, sizeof(RAWINPUTHEADER));
 
 				RAWINPUT* raw = (RAWINPUT*)lpb;
-				if (raw->header.dwType == RIM_TYPEMOUSE) 
+					if (bytes != (UINT)-1 && bytes >= sizeof(RAWINPUT) && raw->header.dwType == RIM_TYPEMOUSE
+#ifdef TERROR
+						&& GET_RAWINPUT_CODE_WPARAM( wParam ) == RIM_INPUT && !( raw->data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE )
+#endif
+						)
 				{
 					m_mouseRawAccumX += raw->data.mouse.lLastX;
 					m_mouseRawAccumY += raw->data.mouse.lLastY;
@@ -2257,6 +2274,19 @@ void CInputSystem::ResetCursorIcon()
 void CInputSystem::EnableMouseCapture( PlatWindow_t hWnd )
 {
 #ifdef PLATFORM_WINDOWS
+#if defined( TERROR ) && !defined( _GAMECONSOLE ) && !defined( USE_SDL )
+	// Windows can revoke capture on Alt-Tab or during a title-bar drag.
+	// Never treat the previously requested HWND as proof of actual capture.
+	HWND wanted = reinterpret_cast< HWND >( hWnd );
+	if ( wanted && ( ::GetForegroundWindow() != wanted || ::IsIconic( wanted ) ) )
+		wanted = NULL;
+	HWND captured = ::GetCapture();
+	if ( captured && captured == reinterpret_cast< HWND >( m_hAttachedHWnd ) && captured != wanted )
+		::ReleaseCapture();
+	if ( wanted && ::GetCapture() != wanted )
+		::SetCapture( wanted );
+	m_hCurrentCaptureWnd = ( wanted && ::GetCapture() == wanted ) ? hWnd : PLAT_WINDOW_INVALID;
+#else
 	if ( m_hCurrentCaptureWnd == hWnd )
 		return;
 
@@ -2285,6 +2315,7 @@ void CInputSystem::EnableMouseCapture( PlatWindow_t hWnd )
 	{
 		::SetCapture( hInputWnd );
 	}
+#endif
 #endif
 }
 

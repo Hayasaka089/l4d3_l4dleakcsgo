@@ -55,6 +55,10 @@ public:
 	bool IsVisibleToTeam( const Vector &target, int team, int modifiers = VMT_NO_MODIFIERS, float maxRange = 0.0f, TerrorNavArea *targetArea = NULL, const CBaseEntity *entityToIgnore = NULL ) const;	// return true if the given position is visible to anyone on the given team taking into account fog, smoke, etc
 	bool IsVisibleToTeam( const CBaseEntity *target, int team, int modifiers = VMT_NO_MODIFIERS, float maxRange = 0.0f, TerrorNavArea *targetArea = NULL ) const;	// return true if the given position is visible to anyone on the given team taking into account fog, smoke, etc
 
+	// Infected awareness checks both human factions in SvS, not spectators or infected.
+	bool IsVisibleToInfectedTargets( const Vector &target, int modifiers = VMT_NO_MODIFIERS, float maxRange = 0.0f, TerrorNavArea *targetArea = NULL, const CBaseEntity *entityToIgnore = NULL ) const;
+	bool IsVisibleToInfectedTargets( const CBaseEntity *target, int modifiers = VMT_NO_MODIFIERS, float maxRange = 0.0f, TerrorNavArea *targetArea = NULL ) const;
+
 	int GetCommonInfectedCount( CommonInfectedCountType type = CICT_ALL_COMMON_INFECTED ) const;	// return number of active common Infected exist in the environment
 	float GetRangeToClosestZombie( bool ignoreSpecials, CBaseEntity *entity ) const;
 	int GetZombiesInRange( float maxDist, CUtlVector< float > &distList, CUtlVector< Infected * > &CIList, CBaseEntity *entity, CommonInfectedCountType type) const;

@@ -12,11 +12,11 @@
 	}
 	"win64"
 	{
-		"CRCFile"		"shaderapiempty_win64__maptools_terror.vcxproj.vpc_crc"
+		"CRCFile"		"shaderapiempty_win64_terror_maptools.vcxproj.vpc_crc"
 		"OutputFiles"
 		{
-			"0"		"shaderapiempty_win64__maptools_terror.vcxproj"
-			"1"		"shaderapiempty_win64__maptools_terror.vcxproj.filters"
+			"0"		"shaderapiempty_win64_terror_maptools.vcxproj"
+			"1"		"shaderapiempty_win64_terror_maptools.vcxproj.filters"
 		}
 	}
 }

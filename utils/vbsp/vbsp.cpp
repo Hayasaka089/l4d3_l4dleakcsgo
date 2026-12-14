@@ -90,6 +90,18 @@ char		outbase[32];
 
 int g_nBlockSize = 1024;
 
+#ifdef TERROR
+// Use the occupied rectangular grid plus the outside flood-fill border.
+static int s_blockWidth, s_blockHeight, s_blockOriginX, s_blockOriginY;
+static bool s_explicitBlockRange = false;
+static size_t BlockNodeIndex( int x, int y )
+{
+	Assert( x >= s_blockOriginX && x - s_blockOriginX < s_blockWidth );
+	Assert( y >= s_blockOriginY && y - s_blockOriginY < s_blockHeight );
+	return size_t(y - s_blockOriginY) * s_blockWidth + (x - s_blockOriginX);
+}
+#endif
+
 #define BLOCKS_SPACE	(COORD_EXTENT/g_nBlockSize)
 #define BLOCKX_OFFSET	((BLOCKS_SPACE/2)+1)
 #define BLOCKY_OFFSET	((BLOCKS_SPACE/2)+1)
@@ -126,7 +138,11 @@ node_t	*BlockTree ( int xl, int yl, int xh, int yh )
 	
 	if ( xl == xh && yl == yh )
 	{
+		#ifdef TERROR
+		pNode = ppBlockNodes[ BlockNodeIndex( xl, yl ) ];
+#else
 		pNode = ppBlockNodes[ xl+BLOCKX_OFFSET + ( ( yl+BLOCKY_OFFSET ) * BLOCKS_ARRAY_WIDTH ) ];
+#endif
 		if ( !pNode )
 		{	// return an empty leaf
 			pNode = AllocNode ();
@@ -200,7 +216,11 @@ void ProcessBlock_Thread (int threadnum, int blocknum)
 		node = AllocNode ();
 		node->planenum = PLANENUM_LEAF;
 		node->contents = CONTENTS_SOLID;
+		#ifdef TERROR
+		ppBlockNodes[ BlockNodeIndex( xblock, yblock ) ] = node;
+#else
 		ppBlockNodes[ xblock+BLOCKX_OFFSET + ( ( yblock+BLOCKY_OFFSET ) * BLOCKS_ARRAY_WIDTH ) ] = node;
+#endif
 		return;
 	}    
 
@@ -210,7 +230,11 @@ void ProcessBlock_Thread (int threadnum, int blocknum)
 
 	tree = BrushBSP (brushes, mins, maxs);
 	
-	ppBlockNodes[ xblock+BLOCKX_OFFSET + ( ( yblock+BLOCKY_OFFSET ) * BLOCKS_ARRAY_WIDTH ) ] = tree->headnode;
+	#ifdef TERROR
+		ppBlockNodes[ BlockNodeIndex( xblock, yblock ) ] = tree->headnode;
+#else
+		ppBlockNodes[ xblock+BLOCKX_OFFSET + ( ( yblock+BLOCKY_OFFSET ) * BLOCKS_ARRAY_WIDTH ) ] = tree->headnode;
+#endif
 }
 
 
@@ -235,6 +259,44 @@ void ProcessWorldModel (void)
 	brush_end = brush_start + e->numbrushes;
 	leaked = false;
 
+#ifdef TERROR
+	if ( g_nBlockSize < 64 || g_nBlockSize > COORD_EXTENT )
+		Error( "Invalid VBSP block size %d\n", g_nBlockSize );
+	const int minBlock = int( floor( double(MIN_COORD_INTEGER) / g_nBlockSize ) );
+	const int maxBlock = int( ceil( double(MAX_COORD_INTEGER) / g_nBlockSize ) ) - 1;
+	for ( int axis = 0; axis < 3; ++axis )
+	{
+		if ( g_MainMap->map_mins[axis] < MIN_COORD_INTEGER || g_MainMap->map_maxs[axis] > MAX_COORD_INTEGER ||
+			g_MainMap->map_mins[axis] > g_MainMap->map_maxs[axis] )
+			Error( "World bounds exceed supported range on axis %d (%.1f to %.1f)\n",
+				axis, g_MainMap->map_mins[axis], g_MainMap->map_maxs[axis] );
+	}
+	if ( !s_explicitBlockRange )
+	{
+		block_xl = int( floor( double(g_MainMap->map_mins[0]) / g_nBlockSize ) );
+		block_yl = int( floor( double(g_MainMap->map_mins[1]) / g_nBlockSize ) );
+		block_xh = int( floor( double(g_MainMap->map_maxs[0]) / g_nBlockSize ) );
+		block_yh = int( floor( double(g_MainMap->map_maxs[1]) / g_nBlockSize ) );
+	}
+	else if ( block_xl < minBlock || block_yl < minBlock || block_xh > maxBlock || block_yh > maxBlock )
+		Error( "Explicit VBSP block range exceeds world bounds\n" );
+	block_xl = MAX( block_xl, minBlock );
+	block_yl = MAX( block_yl, minBlock );
+	block_xh = MIN( block_xh, maxBlock );
+	block_yh = MIN( block_yh, maxBlock );
+	if ( block_xl > block_xh || block_yl > block_yh )
+		Error( "Empty or reversed VBSP block range\n" );
+	s_blockOriginX = block_xl - 1;
+	s_blockOriginY = block_yl - 1;
+	s_blockWidth = block_xh - block_xl + 3;
+	s_blockHeight = block_yh - block_yl + 3;
+	const size_t blockCount = size_t(s_blockWidth) * s_blockHeight;
+	if ( blockCount > 4u * 1024u * 1024u )
+		Error( "VBSP block grid too large; use a larger -blocksize\n" );
+	delete [] ppBlockNodes;
+	ppBlockNodes = new node_t *[ blockCount ];
+	Q_memset( ppBlockNodes, 0, blockCount * sizeof(node_t *) );
+#else
 	if ( ppBlockNodes == NULL )
 	{
 		ppBlockNodes = new node_t *[ BLOCKS_ARRAY_WIDTH * BLOCKS_ARRAY_WIDTH ]; 
@@ -278,6 +340,7 @@ void ProcessWorldModel (void)
 	{
 		block_yh = BLOCKS_MAX;
 	}
+#endif
 
 	for (optimize = 0 ; optimize <= 1 ; optimize++)
 	{
@@ -466,6 +529,9 @@ bool InsertVisibilitySplittingHintBrush( Vector const &cut0, Vector const &cut1,
 		Error( "nummapbrushes == MAX_MAP_BRUSHES when inserting visibility split hint brushes" );
 	}
 
+#ifdef TERROR
+	g_MainMap->EnsureBrushStorage( g_MainMap->nummapbrushes + 1, g_MainMap->nummapbrushsides + 6 );
+#endif
 	mapbrush_t &mbr = g_MainMap->mapbrushes[g_MainMap->nummapbrushes];
 	V_memset( &mbr, 0, sizeof( mbr ) );
 	mbr.brushnum = g_MainMap->nummapbrushes;
@@ -1178,6 +1244,9 @@ int RunVBSP( int argc, char **argv )
 	LoadCmdLineFromFile( argc, argv, mapbase, "vbsp" );
 
 	Msg( "Valve Software - vbsp.exe (%s)\n", __DATE__ );
+#ifdef TERROR
+	Msg( "TERROR map tool: coordbits=%d bspmax=%d\n", TERROR_WORLD_COORD_BITS, BSPVERSION );
+#endif
 
 	for (i=1 ; i<argc ; i++)
 	{
@@ -1349,6 +1418,10 @@ int RunVBSP( int argc, char **argv )
 #endif
 		else if (!Q_stricmp(argv[i], "-block"))
 		{
+#ifdef TERROR
+			if ( i + 2 >= argc - 1 ) Error( "-block requires indices and a map name\n" );
+			s_explicitBlockRange = true;
+#endif
 			block_xl = block_xh = atoi(argv[i+1]);
 			block_yl = block_yh = atoi(argv[i+2]);
 			Msg ("block: %i,%i\n", block_xl, block_yl);
@@ -1356,6 +1429,10 @@ int RunVBSP( int argc, char **argv )
 		}
 		else if (!Q_stricmp(argv[i], "-blocks"))
 		{
+#ifdef TERROR
+			if ( i + 4 >= argc - 1 ) Error( "-blocks requires indices and a map name\n" );
+			s_explicitBlockRange = true;
+#endif
 			block_xl = atoi(argv[i+1]);
 			block_yl = atoi(argv[i+2]);
 			block_xh = atoi(argv[i+3]);
@@ -1375,7 +1452,13 @@ int RunVBSP( int argc, char **argv )
 		}
 		else if (!Q_stricmp(argv[i], "-blocksize"))
 		{
+#ifdef TERROR
+			if ( i + 1 >= argc - 1 ) Error( "-blocksize requires a size and a map name\n" );
+#endif
 			g_nBlockSize = atoi(argv[i+1]);
+#ifdef TERROR
+			if ( g_nBlockSize < 64 || g_nBlockSize > COORD_EXTENT ) Error( "Invalid VBSP block size %d\n", g_nBlockSize );
+#endif
 			i++;
 		}
 		else if ( !Q_stricmp( argv[i], "-dumpcollide" ) )

@@ -31,6 +31,9 @@ extern IVEngineClient *engineClient;
 #endif
 
 #include "steam/steam_api.h"
+#ifdef TERROR
+#include "engine/ienginelobbyvoice.h"
+#endif
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -47,6 +50,15 @@ void EngineTool_OverrideSampleRate( int& rate );
 
 // Special channel index passed to Voice_AddIncomingData when in tweak mode.
 #define TWEAKMODE_CHANNELINDEX				-100
+#ifdef TERROR
+// Synthetic voice channels must never be sent to the game entity/HUD API.
+static const int LOBBY_VOICE_ENTITY_BASE = -600;
+static const int LOBBY_VOICE_TALKERS = 8;
+static bool IsLobbyVoiceEntity( int entity )
+{
+	return entity <= LOBBY_VOICE_ENTITY_BASE && entity > LOBBY_VOICE_ENTITY_BASE - LOBBY_VOICE_TALKERS;
+}
+#endif
 
 
 // How long does the sign stay above someone's head when they talk?
@@ -967,7 +979,10 @@ void Voice_EndChannel(int iChannel)
 			VoiceSE_EndChannel( iChannel, pChannel->m_nViewEntityIndex );
 		}
 		
-		g_pSoundServices->OnChangeVoiceStatus( iEnt, -1, false );
+		#ifdef TERROR
+		if ( !IsLobbyVoiceEntity( iEnt ) )
+#endif
+			g_pSoundServices->OnChangeVoiceStatus( iEnt, -1, false );
 		VoiceSE_CloseMouth( iEnt );
 
 		pChannel->m_nViewEntityIndex = -1;
@@ -1196,7 +1211,7 @@ bool Voice_Idle(float frametime)
 					else
 					{
 #ifdef TERROR
-						if ( pChannel->m_iEntity != TWEAKMODE_ENTITYINDEX )
+						if ( pChannel->m_iEntity != TWEAKMODE_ENTITYINDEX && !IsLobbyVoiceEntity( pChannel->m_iEntity ) )
 #endif
 							g_pSoundServices->OnChangeVoiceStatus( pChannel->m_iEntity, -1, true );
 					
@@ -1662,6 +1677,49 @@ int Voice_GetChannel(int nEntity)
 	return VOICE_CHANNEL_ERROR;
 }
 
+
+#ifdef TERROR
+class CEngineLobbyVoice : public IEngineLobbyVoice
+{
+public:
+	bool BeginLobbyVoice() override
+	{
+		if ( !voice_system_enable.GetBool() || !voice_enable.GetBool() || g_bInTweakMode )
+			return false;
+		if ( !g_pEncodeCodec && !Voice_Init( sv_voicecodec.GetString(), VOICE_CURRENT_VERSION ) )
+			return false;
+		return steamapicontext && steamapicontext->SteamUser();
+	}
+	void PlayLobbyVoice( int talker, const void *data, unsigned int bytes ) override
+	{
+		if ( talker < 0 || talker >= LOBBY_VOICE_TALKERS || !data || !bytes || bytes > 16384 ||
+		     !voice_enable.GetBool() || !g_pEncodeCodec || g_bInTweakMode ||
+		     !steamapicontext || !steamapicontext->SteamUser() )
+			return;
+		const int entity = LOBBY_VOICE_ENTITY_BASE - talker;
+		int channel = Voice_GetChannel( entity );
+		if ( channel == VOICE_CHANNEL_ERROR )
+			channel = Voice_AssignChannel( entity, false, false, 0.1f );
+		if ( channel != VOICE_CHANNEL_ERROR )
+			Voice_AddIncomingData( channel, static_cast<const char *>( data ), bytes, 0, 0, 0, VoiceFormat_Steam );
+	}
+	void StopLobbyTalker( int talker ) override
+	{
+		if ( talker < 0 || talker >= LOBBY_VOICE_TALKERS )
+			return;
+		const int channel = Voice_GetChannel( LOBBY_VOICE_ENTITY_BASE - talker );
+		if ( channel != VOICE_CHANNEL_ERROR )
+			Voice_EndChannel( channel );
+	}
+	void EndLobbyVoice() override
+	{
+		for ( int i = 0; i < LOBBY_VOICE_TALKERS; ++i )
+			StopLobbyTalker( i );
+	}
+};
+static CEngineLobbyVoice s_EngineLobbyVoice;
+EXPOSE_SINGLE_INTERFACE_GLOBALVAR( CEngineLobbyVoice, IEngineLobbyVoice, ENGINE_LOBBY_VOICE_VERSION, s_EngineLobbyVoice );
+#endif
 
 static void UpsampleIntoBuffer(
 	const short *pSrc,

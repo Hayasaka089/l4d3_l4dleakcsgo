@@ -154,14 +154,25 @@ public:
 		for( int i=0; i<count; ++i )
 		{
 			len = fileBuffer.GetUnsignedShort();
-			fileBuffer.Get( placeName, MIN( sizeof( placeName ), len ) );
+			if ( !len || len > sizeof(placeName) )
+			{
+				fileBuffer.SeekGet( CUtlBuffer::SEEK_HEAD, fileBuffer.TellMaxPut() + 1 );
+				return;
+			}
+			fileBuffer.Get( placeName, len );
+			if ( !fileBuffer.IsValid() || placeName[len-1] != '\0' )
+			{
+				fileBuffer.SeekGet( CUtlBuffer::SEEK_HEAD, fileBuffer.TellMaxPut() + 1 );
+				return;
+			}
 
 			Place place = TheNavMesh->NameToPlace( placeName );
 			if (place == UNDEFINED_PLACE)
 			{
 				Warning( "Warning: NavMesh place %s is undefined?\n", placeName );
 			}
-			AddPlace( place );
+			// Do not collapse unknown names or aliases: disk references are positional.
+			m_directory.AddToTail( place );
 		}
 
 		if ( version > 11 )
@@ -428,6 +439,9 @@ NavErrorType CNavArea::Load( CUtlBuffer &fileBuffer, unsigned int version, unsig
 	// load heights of implicit corners
 	m_neZ = fileBuffer.GetFloat();
 	m_swZ = fileBuffer.GetFloat();
+	if ( !fileBuffer.IsValid() || !m_nwCorner.IsValid() || !m_seCorner.IsValid() ||
+		!IsFinite(m_neZ) || !IsFinite(m_swZ) || !m_id || m_id == 0xffffffffU )
+		return NAV_INVALID_FILE;
 
 	ComputeMinMaxCornerZ();
 
@@ -448,7 +462,9 @@ NavErrorType CNavArea::Load( CUtlBuffer &fileBuffer, unsigned int version, unsig
 	{
 		// load number of connections for this direction
 		unsigned int count = fileBuffer.GetUnsignedInt();
-		Assert( fileBuffer.IsValid() );
+		if ( !fileBuffer.IsValid() || fileBuffer.GetBytesRemaining() < 0 ||
+			count > 250000U || count > unsigned(fileBuffer.GetBytesRemaining()) / 4U )
+			return NAV_INVALID_FILE;
 
 		m_connect[d].EnsureCapacity( count );
 		for( unsigned int i=0; i<count; ++i )
@@ -524,6 +540,10 @@ NavErrorType CNavArea::Load( CUtlBuffer &fileBuffer, unsigned int version, unsig
 	// Load encounter paths for this area
 	//
 	unsigned int count = fileBuffer.GetUnsignedInt();
+	const unsigned int encounterBytes = version < 3 ? 33 : 11;
+	if ( !fileBuffer.IsValid() || fileBuffer.GetBytesRemaining() < 0 ||
+		count > 250000U || count > unsigned(fileBuffer.GetBytesRemaining()) / encounterBytes )
+		return NAV_INVALID_FILE;
 
 	if (version < 3)
 	{
@@ -565,6 +585,11 @@ NavErrorType CNavArea::Load( CUtlBuffer &fileBuffer, unsigned int version, unsig
 
 		dir = fileBuffer.GetUnsignedChar();
 		encounter->toDir = static_cast<NavDirType>( dir );
+		if ( encounter->fromDir >= NUM_DIRECTIONS || encounter->toDir >= NUM_DIRECTIONS )
+		{
+			delete encounter;
+			return NAV_INVALID_FILE;
+		}
 
 		// read list of spots along this path
 		unsigned char spotCount = fileBuffer.GetUnsignedChar();
@@ -602,6 +627,9 @@ NavErrorType CNavArea::Load( CUtlBuffer &fileBuffer, unsigned int version, unsig
 	for ( int dir=0; dir<CNavLadder::NUM_LADDER_DIRECTIONS; ++dir )
 	{
 		count = fileBuffer.GetUnsignedInt();
+		if ( !fileBuffer.IsValid() || fileBuffer.GetBytesRemaining() < 0 ||
+			count > 250000U || count > unsigned(fileBuffer.GetBytesRemaining()) / 4U )
+			return NAV_INVALID_FILE;
 		for( unsigned int i=0; i<count; ++i )
 		{
 			NavLadderConnect connect;
@@ -653,6 +681,29 @@ NavErrorType CNavArea::Load( CUtlBuffer &fileBuffer, unsigned int version, unsig
  * Convert loaded IDs to pointers
  * Make sure all IDs are converted, even if corrupt data is encountered.
  */
+#ifdef TERROR
+namespace
+{
+	// These tables exist only while disk IDs are being bound. Do not cache
+	// mutable editor IDs or reserve a sparse array indexed by arbitrary IDs.
+	struct NavLoadLookup
+	{
+		CUtlHashtable<unsigned int, CNavLadder *> ladders;
+		CUtlHashtable<unsigned int, HidingSpot *> hidingSpots;
+		bool bLadderIDs;
+		explicit NavLoadLookup( bool ids ) : bLadderIDs( ids ) {}
+	};
+	NavLoadLookup *g_pNavLoadLookup = NULL;
+
+	class ScopedNavLoadLookup
+	{
+	public:
+		explicit ScopedNavLoadLookup( NavLoadLookup &lookup ) { Assert( !g_pNavLoadLookup ); g_pNavLoadLookup = &lookup; }
+		~ScopedNavLoadLookup() { g_pNavLoadLookup = NULL; }
+	};
+}
+#endif
+
 NavErrorType CNavArea::PostLoad( void )
 {
 	if ( UTIL_PointContents( GetCenter() + Vector( 0, 0, HalfHumanHeight ), MASK_NPCWORLDSTATIC ) )
@@ -670,12 +721,20 @@ NavErrorType CNavArea::PostLoad( void )
 
 			unsigned int id = connect.id;
 
+#ifdef TERROR
+			if ( g_pNavLoadLookup && g_pNavLoadLookup->bLadderIDs )
+			{
+				const UtlHashHandle_t handle = g_pNavLoadLookup->ladders.Find( id );
+				connect.ladder = handle == g_pNavLoadLookup->ladders.InvalidHandle() ? NULL : g_pNavLoadLookup->ladders.Element( handle );
+			}
+			else
+#endif
 			if ( TheNavMesh->GetLadders().Find( connect.ladder ) == TheNavMesh->GetLadders().InvalidIndex() )
 			{
 				connect.ladder = TheNavMesh->GetLadderByID( id );
 			}
 
-			if (id && connect.ladder == NULL)
+			if (connect.ladder == NULL)
 			{
 				Msg( "CNavArea::PostLoad: Corrupt navigation ladder data. Cannot connect Navigation Areas.\n" );
 				error = NAV_CORRUPT_DATA;
@@ -693,10 +752,10 @@ NavErrorType CNavArea::PostLoad( void )
 			// convert connect ID into an actual area
 			unsigned int id = connect->id;
 			connect->area = TheNavMesh->GetNavAreaByID( id );
-			if (id && connect->area == NULL)
+			if ( !connect->area )
 			{
 				Msg( "CNavArea::PostLoad: Corrupt navigation data. Cannot connect Navigation Areas.\n" );
-				error = NAV_CORRUPT_DATA;
+				return NAV_CORRUPT_DATA;
 			}
 			connect->length = ( connect->area->GetCenter() - GetCenter() ).Length();
 		}
@@ -739,6 +798,14 @@ NavErrorType CNavArea::PostLoad( void )
 		{
 			SpotOrder *order = &e->spots[ sit ];
 
+#ifdef TERROR
+			if ( g_pNavLoadLookup )
+			{
+				const UtlHashHandle_t handle = g_pNavLoadLookup->hidingSpots.Find( order->id );
+				order->spot = handle == g_pNavLoadLookup->hidingSpots.InvalidHandle() ? NULL : g_pNavLoadLookup->hidingSpots.Element( handle );
+			}
+			else
+#endif
 			order->spot = GetHidingSpotByID( order->id );
 			if (order->spot == NULL)
 			{
@@ -1728,6 +1795,17 @@ NavErrorType CNavMesh::Load( void )
 	unsigned int count = fileBuffer.GetUnsignedInt();
 	unsigned int i;
 
+#ifdef TERROR
+	// Every supported area record has an ID and eight coordinate floats.
+	// Reject impossible counts before allocating the contiguous NAV pool.
+	if ( !fileBuffer.IsValid() || fileBuffer.GetBytesRemaining() < 0 ||
+		 count > 250000U || count > unsigned(fileBuffer.GetBytesRemaining()) / 36U )
+	{
+		Warning( "Invalid NAV area count %u\n", count );
+		ReleaseCachedNavData();
+		return NAV_INVALID_FILE;
+	}
+#endif
 	if ( count == 0 )
 	{
 		ReleaseCachedNavData();
@@ -1747,8 +1825,15 @@ NavErrorType CNavMesh::Load( void )
 	for( i=0; i<count; ++i )
 	{
 		CNavArea *area = TheNavMesh->CreateArea();
-		area->Load( fileBuffer, version, subVersion );
+		const NavErrorType areaResult = area->Load( fileBuffer, version, subVersion );
 		area->SetIndex( TheNavAreas.AddToTail( area ) );
+		if ( areaResult != NAV_OK || !fileBuffer.IsValid() )
+		{
+			Warning("Invalid NAV area record %u\n", i);
+			Reset();
+			ReleaseCachedNavData();
+			return areaResult == NAV_OK ? NAV_INVALID_FILE : areaResult;
+		}
 
 		area->GetExtent( &areaExtent );
 
@@ -1767,6 +1852,15 @@ NavErrorType CNavMesh::Load( void )
 
 	FOR_EACH_VEC( TheNavAreas, it )
 	{
+#ifdef TERROR
+		if ( GetNavAreaByID( TheNavAreas[it]->GetID() ) )
+		{
+			Warning("Duplicate NAV area ID %u\n", TheNavAreas[it]->GetID());
+			Reset();
+			ReleaseCachedNavData();
+			return NAV_CORRUPT_DATA;
+		}
+#endif
 		AddNavArea( TheNavAreas[ it ] );
 	}
 
@@ -1776,6 +1870,13 @@ NavErrorType CNavMesh::Load( void )
 	if (version >= 6)
 	{
 		count = fileBuffer.GetUnsignedInt();
+		if ( !fileBuffer.IsValid() || fileBuffer.GetBytesRemaining() < 0 ||
+			count > 250000U || count > unsigned(fileBuffer.GetBytesRemaining()) / 60U )
+		{
+			Reset();
+			ReleaseCachedNavData();
+			return NAV_INVALID_FILE;
+		}
 		m_ladders.EnsureCapacity( count );
 
 		// load the ladders
@@ -1784,6 +1885,12 @@ NavErrorType CNavMesh::Load( void )
 			CNavLadder *ladder = new CNavLadder;
 			ladder->Load( fileBuffer, version );
 			m_ladders.AddToTail( ladder );
+			if ( !fileBuffer.IsValid() )
+			{
+				Reset();
+				ReleaseCachedNavData();
+				return NAV_INVALID_FILE;
+			}
 		}
 	}
 	else
@@ -1802,7 +1909,13 @@ NavErrorType CNavMesh::Load( void )
 	//
 	// Bind pointers, etc
 	//
-	NavErrorType loadResult = PostLoad( version );
+	NavErrorType loadResult = fileBuffer.IsValid() ? PostLoad( version ) : NAV_INVALID_FILE;
+	if ( loadResult != NAV_OK )
+	{
+		Reset();
+		ReleaseCachedNavData();
+		return loadResult;
+	}
 
 	WarnIfMeshNeedsAnalysis();
 
@@ -1818,11 +1931,10 @@ struct OneWayLink_t
 
 	static int Compare(const OneWayLink_t *lhs, const OneWayLink_t *rhs )
 	{
-		int result = ( lhs->destArea - rhs->destArea );
-		if ( result != 0 )
-		{
-			return result;
-		}
+		const uintp left = reinterpret_cast<uintp>( lhs->destArea );
+		const uintp right = reinterpret_cast<uintp>( rhs->destArea );
+		if ( left != right )
+			return left < right ? -1 : 1;
 		return ( lhs->backD - rhs->backD );
 	}
 };
@@ -1836,10 +1948,34 @@ NavErrorType CNavMesh::PostLoad( unsigned int version )
 	ReleaseCachedNavData();
 
 	// allow areas to connect to each other, etc
-	FOR_EACH_VEC( TheNavAreas, pit )
 	{
-		CNavArea *area = TheNavAreas[ pit ];
-		area->PostLoad();
+#ifdef TERROR
+		NavLoadLookup lookup( version >= 7 );
+		ScopedNavLoadLookup bindScope( lookup );
+		FOR_EACH_VEC( m_ladders, li )
+		{
+			CNavLadder *ladder = m_ladders[li];
+			const unsigned int id = ladder->GetID();
+			if ( !id || id == 0xffffffffU || lookup.ladders.HasElement( id ) )
+				return NAV_CORRUPT_DATA;
+			lookup.ladders.Insert( id, ladder );
+		}
+		FOR_EACH_VEC( TheHidingSpots, si )
+		{
+			HidingSpot *spot = TheHidingSpots[si];
+			const unsigned int id = spot->GetID();
+			if ( lookup.hidingSpots.HasElement( id ) )
+				return NAV_CORRUPT_DATA;
+			lookup.hidingSpots.Insert( id, spot );
+		}
+#endif
+		FOR_EACH_VEC( TheNavAreas, pit )
+		{
+			CNavArea *area = TheNavAreas[ pit ];
+			const NavErrorType areaResult = area->PostLoad();
+			if ( areaResult != NAV_OK )
+				return areaResult;
+		}
 	}
 
 	// allow hiding spots to compute information

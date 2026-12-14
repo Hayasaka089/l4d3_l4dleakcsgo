@@ -49,8 +49,9 @@
 //--------------------------------------------------------------------------------------------------------
 CON_COMMAND( chooseteam, "Choose a new team" )
 {
-	if ( CTerrorGameRules::HasPlayerControlledZombies() )
+	if ( CTerrorGameRules::HasPlayerControlledZombies() || CTerrorGameRules::IsSurvivorsVsSurvivorsMode() )
 	{
+		if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() ) GetViewPortInterface()->RecreatePanel( PANEL_TEAM );
 		GetViewPortInterface()->ShowPanel( PANEL_TEAM, true );
 	}
 }

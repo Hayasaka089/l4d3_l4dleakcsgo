@@ -268,7 +268,7 @@ void CDirectorSessionManager::FillRemainingSurvivorTeamSlotsWithBots()
 
 	CTeam *survivors = GetGlobalTeam( TEAM_SURVIVOR );
 	ConVarRef limit( "survivor_limit" );
-	const int slots = clamp( limit.GetInt(), 1, (int)NUM_SURVIVOR_CHARACTERS );
+	const int slots = clamp( limit.GetInt(), 1, CTerrorGameRules::HasPlayerControlledZombies() ? 4 : 8 );
 	if ( survivors && survivors->GetNumPlayers() < slots )
 	{
 		// Preserve the native character slots and respect the configured team size.

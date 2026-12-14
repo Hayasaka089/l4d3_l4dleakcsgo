@@ -71,9 +71,9 @@ int main(int argc, char* argv[])
 		return 3;
 	}
 
-	pDLL->main( argc, argv );
+	const int result = pDLL->main( argc, argv );
 	Sys_UnloadModule( pModule );
 
-	return 0;
+	return result;
 }
 

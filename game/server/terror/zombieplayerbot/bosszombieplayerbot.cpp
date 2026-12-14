@@ -246,7 +246,7 @@ CTerrorPlayer *BossZombiePlayerBot::ChooseVictim( CTerrorPlayer *currentVictim, 
 	{
 		TerrorNavArea *area = currentVictim->GetLastKnownArea();
 		invalidCurrent = !currentVictim->IsAlive() || currentVictim == pIgnore ||
-			 currentVictim->GetTeamNumber() != TEAM_SURVIVOR ||
+			 !IsInfectedTargetTeam( currentVictim->GetTeamNumber() ) ||
 			 ( area && area->HasSpawnAttributes( TerrorNavArea::SPAWN_RESCUE_VEHICLE ) ) ||
 			 ( IsInCommentaryMode() && !currentVictim->IsBot() ) ||
 			 ( ( nChooseVictimFlags & CHOOSE_VICTIM_MUST_SEE_VICTIM ) &&
@@ -264,7 +264,7 @@ CTerrorPlayer *BossZombiePlayerBot::ChooseVictim( CTerrorPlayer *currentVictim, 
 	m_reconsiderAttackTargetTimer.Start( 0.3f );
 
 	AllHumanSurvivorsAreIncapacitatedScan allHumansAreIncap;
-	bool isOnlyBotsMobile = ForEachSurvivor( allHumansAreIncap );
+	bool isOnlyBotsMobile = ForEachInfectedTarget( allHumansAreIncap );
 
 	CTerrorPlayer *close;
 
@@ -274,7 +274,7 @@ CTerrorPlayer *BossZombiePlayerBot::ChooseVictim( CTerrorPlayer *currentVictim, 
 		if( IsInCommentaryMode() )
 			ForEachSurvivorBot( closeScan ); //ignore human controlled survivors in commentary mode
 		else
-			ForEachSurvivor( closeScan );
+			ForEachInfectedTarget( closeScan );
 
 		close = closeScan.GetPlayer();
 	}
@@ -286,7 +286,7 @@ CTerrorPlayer *BossZombiePlayerBot::ChooseVictim( CTerrorPlayer *currentVictim, 
 		if( IsInCommentaryMode() )
 			ForEachSurvivorBot( closeScan ); //ignore human controlled survivors in commentary mode
 		else
-			ForEachSurvivor( closeScan );
+			ForEachInfectedTarget( closeScan );
 
 		close = closeScan.GetPlayer();
 	}

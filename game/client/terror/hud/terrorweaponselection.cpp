@@ -9,6 +9,7 @@
 #include "history_resource.h"
 #include "iinput.h"
 #include "cs_gamerules.h"
+#include "terrorgamerules.h"
 
 #include "clientterrorplayer.h"
 #include "weapons/terrorweapon.h"
@@ -406,13 +407,29 @@ static const CHudTexture *GetStyledWeaponIcon( C_TerrorWeapon *weapon, const cha
 		return fallback;
 	char alias[64];
 	CTerrorMeleeWeapon *melee = dynamic_cast<CTerrorMeleeWeapon *>( weapon );
-	if ( melee && style == CUiStyleManager::UI_L4D2 && !Q_stricmp( suffix, "weapon" ) )
+	if ( melee && !Q_stricmp( suffix, "weapon" ) && melee->GetResponseRulesWeaponName() )
 		V_snprintf( alias, sizeof( alias ), "retail2_melee_%s", melee->GetResponseRulesWeaponName() );
 	else
 		V_snprintf( alias, sizeof( alias ), "retail%d_%s_%s", style == CUiStyleManager::UI_L4D1 ? 1 : 2,
 		            weapon->GetName(), suffix );
 	const CHudTexture *icon = HudIcons().GetIcon( alias );
-	return icon ? icon : fallback;
+	if ( style == CUiStyleManager::UI_L4D1 && !melee && ( !icon || icon->Width() <= 0 || icon->Height() <= 0 ) )
+	{
+		V_snprintf( alias, sizeof( alias ), "retail2_%s_%s", weapon->GetName(), suffix );
+		icon = HudIcons().GetIcon( alias );
+	}
+	return icon && icon->Width() > 0 && icon->Height() > 0 ? icon : fallback;
+}
+
+// VGUI draws font icons at native size regardless of the requested rectangle.
+// Fit sprite subrects without stretching and keep the native glyph inside the panel.
+static void DrawClassicSlot( const CHudTexture *tex, int x, int y, int w, int h, Color color )
+{
+	if ( !tex || w <= 0 || h <= 0 || tex->Width() <= 0 || tex->Height() <= 0 ) return;
+	const float scale = tex->bRenderUsingFont ? 1.0f : MIN( (float)w / tex->Width(), (float)h / tex->Height() );
+	const int iw = MAX( 1, (int)(tex->Width()*scale + .5f) );
+	const int ih = MAX( 1, (int)(tex->Height()*scale + .5f) );
+	tex->DrawSelf( MAX( 0, x+(w-iw)/2 ), MAX( 0, y+(h-ih)/2 ), iw, ih, color );
 }
 
 void CHudWeaponSelection::Paint( void )
@@ -494,7 +511,10 @@ void CHudWeaponSelection::Paint( void )
 		{
 			if ( pWeaponTexture )
 			{
-				pWeaponTexture->DrawSelf( xpos + m_iMeleeWeaponX, ypos + m_iMeleeWeaponY, m_iMeleeWeaponWide, m_iMeleeWeaponTall, slotColor );
+				if ( classic )
+					DrawClassicSlot( pWeaponTexture, xpos, ypos, panelWidth - m_flRightSideIndent - xpos, m_iPistolBoxTall, slotColor );
+				else
+					pWeaponTexture->DrawSelf( xpos + m_iMeleeWeaponX, ypos + m_iMeleeWeaponY, m_iMeleeWeaponWide, m_iMeleeWeaponTall, slotColor );
 			}
 		}
 		else
@@ -510,7 +530,16 @@ void CHudWeaponSelection::Paint( void )
 				}
 				int iWeaponPos = panelWidth - flWidth - m_flRightSideIndent;
 
-				pWeaponTexture->DrawSelf( iWeaponPos, ypos - flHeight/2, (int)flWidth, (int)flHeight, slotColor );
+				if ( classic )
+				{
+					const int right = panelWidth - m_flRightSideIndent;
+					const int cap = MIN( right, MAX( 1, m_iPrimaryWeaponWide ) );
+					const int iw = pWeaponTexture->bRenderUsingFont ? (int)flWidth : MIN( cap, (int)flWidth );
+					const int ih = (int)(flHeight * iw / MAX( 1.0f, flWidth ));
+					pWeaponTexture->DrawSelf( MAX( 0, right-iw ), MAX( 0, ypos-ih/2 ), iw, ih, slotColor );
+				}
+				else
+					pWeaponTexture->DrawSelf( iWeaponPos, ypos - flHeight/2, (int)flWidth, (int)flHeight, slotColor );
 			}
 
 			// Split the ammo count into regular and upgraded bullets.
@@ -546,6 +575,11 @@ void CHudWeaponSelection::Paint( void )
 				iAmmoX = xpos + m_iM60AmmoXPos - wide;
 			}
 
+						if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() )
+			{
+				iAmmoX = clamp( iAmmoX, 0, MAX(0,panelWidth-wide) );
+				iAmmoY = clamp( iAmmoY, 0, MAX(0,panelTall-tall) );
+			}
 			surface()->DrawSetTextPos( iAmmoX, iAmmoY );
 			surface()->DrawUnicodeString( wcAmmo );
 
@@ -567,7 +601,9 @@ void CHudWeaponSelection::Paint( void )
 					surface()->DrawSetTextPos( panelWidth - m_flRightSideIndent - m_iReserveAmmoXPos + XRES(13), iAmmoY );
 				}
 				else
-					surface()->DrawSetTextPos( xpos + m_iReserveAmmoXPos - wide, iAmmoY );
+										surface()->DrawSetTextPos( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() ?
+						clamp(xpos+m_iReserveAmmoXPos-wide,0,MAX(0,panelWidth-wide)) : xpos+m_iReserveAmmoXPos-wide,
+						CTerrorGameRules::IsSurvivorsVsSurvivorsMode() ? clamp(iAmmoY,0,MAX(0,panelTall-tall)) : iAmmoY );
 				surface()->DrawUnicodeString( wcAmmo );
 			}
 
@@ -643,11 +679,17 @@ void CHudWeaponSelection::Paint( void )
 
 			if ( bChainsaw )
 			{
-				pWeaponTexture->DrawSelf( xpos + m_iChainsawX, ypos + m_iChainsawY, m_iChainsawWide, m_iChainsawTall, slotColor );
+				if ( classic )
+					DrawClassicSlot( pWeaponTexture, xpos, ypos, m_iPistolBoxWide, m_iPistolBoxTall, slotColor );
+				else
+					pWeaponTexture->DrawSelf( xpos + m_iChainsawX, ypos + m_iChainsawY, m_iChainsawWide, m_iChainsawTall, slotColor );
 			}
 			else if ( !bUsesAmmo )
 			{
-				pWeaponTexture->DrawSelf( xpos + m_iMeleeWeaponX, ypos + m_iMeleeWeaponY, m_iMeleeWeaponWide, m_iMeleeWeaponTall, slotColor );
+				if ( classic )
+					DrawClassicSlot( pWeaponTexture, xpos, ypos, panelWidth - m_flRightSideIndent - xpos, m_iPistolBoxTall, slotColor );
+				else
+					pWeaponTexture->DrawSelf( xpos + m_iMeleeWeaponX, ypos + m_iMeleeWeaponY, m_iMeleeWeaponWide, m_iMeleeWeaponTall, slotColor );
 			}
 			else
 			{
@@ -700,7 +742,10 @@ void CHudWeaponSelection::Paint( void )
 			surface()->GetTextSize( m_hPistolAmmoFont, wcAmmo, wide, tall );
 			// xpos is left side of pistol icon
 			xpos -= XRES(2);
-			surface()->DrawSetTextPos( xpos - wide, ypos + ( flPistolBoxTall - tall ) / 2 );
+						const int pistolX = xpos - wide;
+			const int pistolY = ypos + ( flPistolBoxTall - tall ) / 2;
+			surface()->DrawSetTextPos( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() ? clamp(pistolX,0,MAX(0,panelWidth-wide)) : pistolX,
+				CTerrorGameRules::IsSurvivorsVsSurvivorsMode() ? clamp(pistolY,0,MAX(0,panelTall-tall)) : pistolY );
 			surface()->DrawUnicodeString( wcAmmo );
 		}	
 
@@ -821,6 +866,15 @@ void CHudWeaponSelection::DrawTextureForSlot( int iSlot, int x, int y, int w, in
 		}
 	}
 
+	if ( classic && !bHasWeapon )
+	{
+		const char *empty = iSlot == WEAPON_SLOT_FIRSTAID ? "retail1_weapon_first_aid_kit_weapon" :
+		                    iSlot == WEAPON_SLOT_GRENADES ? "retail1_weapon_molotov_weapon" :
+		                    iSlot == WEAPON_SLOT_PAINPILLS ? "retail1_weapon_pain_pills_weapon" : NULL;
+		if ( empty )
+			if ( const CHudTexture *placeholder = HudIcons().GetIcon( empty ) )
+				pTex = placeholder;
+	}
 	bool bSlotActive = ( iSlot == iActiveSlot );
 
 	if ( bSlotActive )
@@ -845,8 +899,8 @@ void CHudWeaponSelection::DrawTextureForSlot( int iSlot, int x, int y, int w, in
 
 	if ( pTex )
 	{
-		if ( classic && pTex->bRenderUsingFont )
-			pTex->DrawSelf( x + ( w - pTex->Width() ) / 2, y + ( h - pTex->Height() ) / 2, slotColor );
+		if ( classic )
+			DrawClassicSlot( pTex, x, y, w, h, slotColor );
 		else
 			pTex->DrawSelf( x, y, w, h, slotColor );
 	}

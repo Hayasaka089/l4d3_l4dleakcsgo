@@ -31,7 +31,9 @@
 #include "tier1/strtools.h"
 #include "tier1/netadr.h"
 #include "tier1/utlstring.h"
+#ifndef TERROR_MAPTOOLS_LOCAL
 #include "curl/curl.h"
+#endif
 #include "tier1/fmtstr.h"
 #include "tier1/utlbuffer.h"
 
@@ -2086,11 +2088,14 @@ bool VMPI_Init(
 	VMPI_CheckSDKMode( argc, argv );
 	VMPI_InitGlobals( argc, argv, runMode );
 
+#ifndef TERROR_MAPTOOLS_LOCAL
 	// Init libcurl
 	if ( curl_global_init( CURL_GLOBAL_DEFAULT ) != 0 )
 	{
 		Warning( "Failed to initialize curl library!\n" );
 	}
+
+#endif
 
 	// Were we launched by the vmpi service as a worker?
 	const char *pMasterIP = VMPI_FindArg( argc, argv, VMPI_GetParamString( mpi_Worker ), NULL );
@@ -2163,7 +2168,9 @@ void VMPI_Finalize()
 	
 	g_WorkerCommandLine.PurgeAndDeleteElements();
 
+#ifndef TERROR_MAPTOOLS_LOCAL
 	curl_global_cleanup();
+#endif
 
 	VMPI_HandleAutoRestart();
 }
@@ -3099,6 +3106,7 @@ bool VMPI_IsThisWorkerRunningOnMasterMachine()
 }
 
 
+#ifndef TERROR_MAPTOOLS_LOCAL
 static size_t CURLDataReceivedCallback( void *buffer, size_t size, size_t nmemb, void *userp )
 {
 	CUtlBuffer *pResponseBuf = reinterpret_cast<CUtlBuffer*>( userp );
@@ -3107,9 +3115,14 @@ static size_t CURLDataReceivedCallback( void *buffer, size_t size, size_t nmemb,
 }
 
 
+#endif
+
 void VMPI_QueryRegistryForWorkers( CUtlVector<VMPIWorkerInfo_t> &registeredWorkers )
 {
 	registeredWorkers.RemoveAll();
+#ifdef TERROR_MAPTOOLS_LOCAL
+	Warning( "Remote VMPI worker registry is disabled in local TERROR map tools.\n" );
+#else
 
 	CURL *hCurl = curl_easy_init();
 	if ( !hCurl )
@@ -3180,4 +3193,5 @@ void VMPI_QueryRegistryForWorkers( CUtlVector<VMPIWorkerInfo_t> &registeredWorke
 		registeredWorkers.AddToTail( wi );
 		strings.PurgeAndDeleteElements();
 	}
+#endif
 }

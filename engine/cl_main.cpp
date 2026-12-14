@@ -3852,19 +3852,36 @@ void Callback_InstanceBaselineChanged( void *object, INetworkStringTable *string
 
 void Callback_UserInfoChanged( void *object, INetworkStringTable *stringTable, int stringNumber, const char *newString, const void *newData )
 {
-	Assert( stringTable == GetBaseLocalClient().m_pUserInfoTable );
+	CClientState *pClient = TryGetBaseLocalClient();
+	if ( !pClient || !stringTable || stringTable != pClient->m_pUserInfoTable ||
+		 stringNumber < 0 || stringNumber >= stringTable->GetNumStrings() )
+		return;
 
 	// stringnumber == player slot
 
-	player_info_t *player = (player_info_t*)newData;
-
-	if ( !player )
+	if ( !newData )
 		return; // player left the game
+	int dataLength = 0;
+	const void *pData = stringTable->GetStringUserData( stringNumber, &dataLength );
+	if ( !pData || dataLength != sizeof( player_info_t ) )
+		return;
+
+	// Userinfo is stored in network byte order, including the custom-file CRCs.
+	player_info_t localInfo;
+	Q_memcpy( &localInfo, pData, sizeof( localInfo ) );
+	CByteswap byteswap;
+	byteswap.SetTargetBigEndian( true );
+	byteswap.SwapFieldsToTargetEndian( &localInfo );
+	if ( localInfo.version != CDLL_PLAYER_INFO_S_VERSION_CURRENT )
+		return;
+	localInfo.name[sizeof( localInfo.name ) - 1] = '\0';
+	localInfo.guid[sizeof( localInfo.guid ) - 1] = '\0';
+	player_info_t *player = &localInfo;
 
 	// request custom user files if necessary
 	for ( int i=0; i<MAX_CUSTOM_FILES; i++ )
 	{
-		GetBaseLocalClient().CheckOthersCustomFile( player->customFiles[i] );
+		pClient->CheckOthersCustomFile( player->customFiles[i] );
 	}
 
 	// fire local client event game event

@@ -133,7 +133,7 @@
  <PropertyGroup Condition="$([System.String]::Copy('$(MSBuildProjectName)').Contains('_terror'))">
   <PostBuildEventUseInBuild>false</PostBuildEventUseInBuild>
  </PropertyGroup>
- <PropertyGroup Condition="$([System.String]::Copy('$(MSBuildProjectName)').Contains('_terror')) And ('$(ConfigurationType)' == 'DynamicLibrary' Or '$(ConfigurationType)' == 'Application') And '$(Platform)' == 'x64' And '$(TerrorAuditMissingLibraries)' != 'true' And '$(TerrorNoDeploy)' != 'true'">
+ <PropertyGroup Condition="$([System.String]::Copy('$(MSBuildProjectName)').Contains('_terror')) And ('$(ConfigurationType)' == 'DynamicLibrary' Or '$(ConfigurationType)' == 'Application') And '$(Platform)' == 'x64' And '$(TerrorAuditMissingLibraries)' != 'true' And '$(TerrorNoDeploy)' != 'true' And '$(TerrorMapTools)' != 'true'">
   <TerrorDirectOutputDir>$(TerrorGameRoot)bin\</TerrorDirectOutputDir>
   <TerrorDirectOutputDir Condition="'$(Platform)' == 'x64'">$(TerrorGameRoot)bin\x64\</TerrorDirectOutputDir>
   <TerrorDirectOutputDir Condition="$([System.String]::Copy('$(MSBuildProjectName)').StartsWith('client_terror')) Or $([System.String]::Copy('$(MSBuildProjectName)').StartsWith('server_terror')) Or $([System.String]::Copy('$(MSBuildProjectName)').StartsWith('matchmaking_terror')) Or '$(MSBuildProjectName)' == 'gameui_terror'">$(TerrorGameRoot)left4dead3\bin\</TerrorDirectOutputDir>
@@ -211,4 +211,44 @@
   <BuildProjectReferences>false</BuildProjectReferences>
   <BuildPassReferences>false</BuildPassReferences>
  </PropertyGroup>
+ <ItemDefinitionGroup Condition="'$(MSBuildProjectName)' == 'client_terror'">
+  <ClCompile>
+   <AdditionalOptions>%(AdditionalOptions) /FS</AdditionalOptions>
+   <ProgramDataBaseFileName>$(IntDir)client_terror_compile.pdb</ProgramDataBaseFileName>
+  </ClCompile>
+ </ItemDefinitionGroup>
+ <!-- Native map tools always build in an isolated profile-specific directory. -->
+ <PropertyGroup Condition="'$(TerrorMapTools)' == 'true'">
+  <OutDir>$(TerrorSourceRoot)artifacts\parish\tools\profile$(TerrorWorldCoordBits)\$(Configuration)\</OutDir>
+  <IntDir>$(TerrorSourceRoot)artifacts\parish\obj\profile$(TerrorWorldCoordBits)\$(Configuration)\$(MSBuildProjectName)\</IntDir>
+  <PreBuildEventUseInBuild>false</PreBuildEventUseInBuild>
+  <PreLinkEventUseInBuild>false</PreLinkEventUseInBuild>
+  <PostBuildEventUseInBuild>false</PostBuildEventUseInBuild>
+ </PropertyGroup>
+ <ItemGroup Condition="'$(TerrorMapTools)' == 'true' And Exists('$(OutDir)tier1.lib') And '$(ConfigurationType)' != 'StaticLibrary'">
+  <Library Remove="$(TerrorSourceRoot)runtime\lib\x64\$(Configuration)\tier1.lib" />
+  <Library Include="$(OutDir)tier1.lib" />
+ </ItemGroup>
+ <ItemDefinitionGroup Condition="'$(TerrorMapTools)' == 'true'">
+  <ClCompile Condition="'$(TerrorRuntimeStage)' != 'true'"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
+  <Link>
+   <OutputFile>$(OutDir)$(TargetName)$(TargetExt)</OutputFile>
+   <ImportLibrary>$(OutDir)$(TargetName).lib</ImportLibrary>
+  </Link>
+  <Lib><OutputFile>$(OutDir)$(TargetName).lib</OutputFile></Lib>
+ </ItemDefinitionGroup>
+ <!-- Explicit large-world builds must carry their profile into artifact staging.
+      The marker records the MSBuild configuration and exact linked binary hash. -->
+ <Target Name="ValidateTerrorWorldProfile" BeforeTargets="PrepareForBuild"
+         Condition="'$(TerrorWorldCoordBits)' != ''">
+  <Error Condition="'$(TerrorWorldCoordBits)' != '14' And '$(TerrorWorldCoordBits)' != '15' And '$(TerrorWorldCoordBits)' != '16' And '$(TerrorWorldCoordBits)' != '17'"
+         Text="TerrorWorldCoordBits must be 14, 15, 16 or 17." />
+ </Target>
+ <Target Name="RecordTerrorWorldProfile" AfterTargets="Build"
+         Condition="'$(TerrorWorldCoordBits)' != '' And '$(Platform)' == 'x64' And $([System.String]::Copy('$(MSBuildProjectName)').Contains('_terror')) And ('$(ConfigurationType)' == 'DynamicLibrary' Or '$(ConfigurationType)' == 'Application') And Exists('$(TargetPath)')">
+  <GetFileHash Files="$(TargetPath)" Algorithm="SHA256">
+   <Output TaskParameter="Hash" PropertyName="_TerrorWorldBinaryHash" />
+  </GetFileHash>
+  <WriteLinesToFile File="$(TargetPath).worldprofile" Lines="$(TerrorWorldCoordBits);$(_TerrorWorldBinaryHash)" Overwrite="true" WriteOnlyWhenDifferent="true" Encoding="UTF-8" />
+ </Target>
 </Project>

@@ -515,6 +515,7 @@
     <ClCompile Include="sample4x4_blend.cpp" />
     <ClCompile Include="screenspace_general.cpp" />
     <ClCompile Include="terror_procedural_sky.cpp" />
+    <ClCompile Include="dynamic_water_underwater.cpp" />
     <ClCompile Include="sfm_blurfilterx.cpp" />
     <ClCompile Include="sfm_blurfiltery.cpp" />
     <ClCompile Include="sfm_shape.cpp" />

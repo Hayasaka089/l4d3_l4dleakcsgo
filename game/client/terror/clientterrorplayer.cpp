@@ -32,6 +32,7 @@
 #include "abilities/tongue.h"
 #include "c_func_elevator.h"
 #include "terrorclientmode.h"
+#include "vgui_int.h"
 #include "scenefilecache/iscenefilecache.h"
 #include "networkstringtable_clientdll.h"
 #include "choreoevent.h"
@@ -361,6 +362,8 @@ ConCommand FlyShowPath( "fly_show_path", CC_FlyShowPath );
 
 //--------------------------------------------------------------------------------------------------------
 BEGIN_RECV_TABLE_NOBASE( C_TerrorPlayer, DT_TerrorLocalPlayerExclusive )
+	RecvPropInt( RECVINFO( m_iSvSPoints ) ),
+	RecvPropTime( RECVINFO( m_flSvSRespawnTime ) ),
 	RecvPropVector( RECVINFO( m_shoveForce ) ),
 	RecvPropBool( RECVINFO( m_airMovementRestricted ) ),
 	RecvPropDataTable( RECVINFO_DT( m_stunTimer ), 0, &REFERENCE_RECV_TABLE(DT_CountdownTimer) ),
@@ -672,6 +675,10 @@ IMPLEMENT_CLIENTCLASS_DT( C_TerrorPlayer, DT_TerrorPlayer, CTerrorPlayer )
 
 	RecvPropEHandle( RECVINFO( m_pounceVictim ) ),
 	RecvPropEHandle( RECVINFO( m_pounceAttacker ) ),
+	RecvPropEHandle( RECVINFO( m_siwiCaptureVictim ) ),
+	RecvPropEHandle( RECVINFO( m_siwiCaptureAttacker ) ),
+	RecvPropBool( RECVINFO( m_siwiCaptureThirdPerson ) ),
+	RecvPropInt( RECVINFO( m_siwiCaptureGlow ) ),
 	RecvPropEHandle( RECVINFO( m_jockeyVictim ) ),
 	RecvPropEHandle( RECVINFO( m_jockeyAttacker ) ),
 	RecvPropVector( RECVINFO( m_jockeyDesiredMove ) ),
@@ -734,6 +741,8 @@ END_PREDICTION_DATA()
 //--------------------------------------------------------------------------------------------------------
 C_TerrorPlayer::C_TerrorPlayer() : m_music( this ), m_boneScaleList( 0, 4 ), m_bonePosScaleList( 0, 2 )
 {
+	m_iSvSPoints = 0;
+	m_flSvSRespawnTime = 0.0f;
 	m_flPoisonSmokeEndTime = 0.0f;
 	AddVar( &m_Local.m_vecPunchAngle, &m_Local.m_iv_vecPunchAngle, LATCH_SIMULATION_VAR );
 	AddVar( &m_Local.m_vecPunchAngleVel, &m_Local.m_iv_vecPunchAngleVel, LATCH_SIMULATION_VAR );
@@ -764,7 +773,11 @@ C_TerrorPlayer::C_TerrorPlayer() : m_music( this ), m_boneScaleList( 0, 4 ), m_b
 	m_viewBobLastTime = -1.0f;
 	m_nBobUpdateFrame = -1;
 	m_flShoulderClearance = 1.0f;
+	m_bSvSTacticalViewValid = false;
+	m_angSvSTacticalView.Init();
 	m_currentViewDistance = 0.0f;
+	m_siwiCaptureThirdPerson = false;
+	m_siwiCaptureGlow = 0;
 	m_currentHealViewOffset.Init();
 	m_vecSurvivorFallPoseOrigin.Init();
 	m_flSurvivorFallPoseTime = -1.0f;
@@ -2390,7 +2403,7 @@ bool C_TerrorPlayer::UsesAnimatedFirstPersonActionView()
 		( !rules || ( !rules->IsCinematicCameraActive() && !rules->IsInIntro() ) ) &&
 		m_TimeForceExternalView <= gpGlobals->curtime &&
 		( IsPerformingAction() || IsRevivingSomeone() || IsGettingUp() || IsStaggering() ||
-		  IsHangingFromLedge() || IsPounceVictim() || IsJockeyVictim() || IsPummelVictim() ||
+		  IsHangingFromLedge() || ( IsSIWICaptured() && !ShouldUseSIWICaptureCamera() ) || IsPounceVictim() || IsJockeyVictim() || IsPummelVictim() ||
 		  IsCarryVictim() || IsHangingFromTongue() || IsDraggingFromTongueParalyzed() ||
 		  GetSurvivorFallRecoveryBlend() < 1.0f );
 }
@@ -4519,6 +4532,7 @@ bool C_TerrorPlayer::GetSurvivorFallCamera( Vector &origin, QAngle &angles, bool
 
 void C_TerrorPlayer::CalcView( Vector &eyeOrigin, QAngle &eyeAngles, float &zNear, float &zFar, float &fov )
 {
+	if ( !IsAlive() || GetObserverMode() != OBS_MODE_NONE || IsUsingCinematicCamera() ) m_bSvSTacticalViewValid = false;
 	if ( IsAlive() || GetObserverMode() != OBS_MODE_IN_EYE )
 	{
 		Vector viewOffset = UpdateViewOffset( GetAbsOrigin(), EyeAngles() ); // Hayasaka890: output eyeAngles is not populated yet.
@@ -4630,14 +4644,30 @@ void C_TerrorPlayer::CalcViewModifications( Vector &eyeOrigin, QAngle &eyeAngles
 		GetViewEntity() == NULL && !GetMountedWeapon() &&
 		forcedShoulder.IsValid() && forcedShoulder.GetBool() &&
 		shoulderDistance.IsValid() && shoulderOffset.IsValid() && shoulderHeight.IsValid();
+	static ConVarRef tactical( "sv_thirdpersontacticalmode", true );
+	static ConVarRef tacticalResponse( "svs_tactical_camera_response", true );
 	if ( shoulderView )
 	{
 		idealOffset = -shoulderDistance.GetFloat();
 		eyeAngles.z = 0.0f;
+		if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() && tactical.IsValid() && tactical.GetBool() )
+		{
+			if ( !m_bSvSTacticalViewValid || gpGlobals->frametime > 0.25f ) m_angSvSTacticalView = eyeAngles;
+			const float alpha = 1.0f - expf( -MAX(0.0f,gpGlobals->frametime) * tacticalResponse.GetFloat() );
+			for ( int i = 0; i < 2; ++i )
+			{
+				const float diff = clamp( AngleDiff( m_angSvSTacticalView[i], eyeAngles[i] ), -12.0f, 12.0f );
+				m_angSvSTacticalView[i] = AngleNormalize( eyeAngles[i] + diff * (1.0f-alpha) );
+			}
+			eyeAngles = m_angSvSTacticalView;
+			m_bSvSTacticalViewValid = true;
+		}
+		else m_bSvSTacticalViewValid = false;
 		AngleVectors( eyeAngles, &forward );
 	}
 	else
 	{
+		m_bSvSTacticalViewValid = false;
 		m_flShoulderClearance = 1.0f;
 	}
 	float zoomInSpeed = 58.0f;
@@ -5269,7 +5299,7 @@ void C_TerrorPlayer::CalculateFearAndAngerLevels( float &flFear, float &flAnger 
 		if ( flFear > 1.0f )
 			flFear = 1.0f;
 	}
-	else if ( IsTongueVictim() || IsPounceVictim() || IsJockeyVictim() ||
+	else if ( IsTongueVictim() || IsSIWICaptured() || IsPounceVictim() || IsJockeyVictim() ||
 		IsHangingFromLedge() || IsFallingFromLedge() || IsPummelVictim() )
 	{
 		flAnger = 0.0f;
@@ -5583,7 +5613,7 @@ bool C_TerrorPlayer::IsSurvivorInPeril( SurvivorCharacterType survivor )
 	{
 		if ( survivorPlayer->IsIT()
 			|| survivorPlayer->IsTongueVictim()
-			|| survivorPlayer->IsPounceVictim()
+			|| survivorPlayer->IsSIWICaptured() || survivorPlayer->IsPounceVictim()
 			|| survivorPlayer->IsJockeyVictim()
 			|| survivorPlayer->IsIncapacitated()
 			|| survivorPlayer->IsHangingFromLedge()
@@ -5723,7 +5753,15 @@ void C_TerrorPlayer::GetGlowColor( float *r, float *g, float *b, float *a ) cons
 		{
 			// Do nothing!
 		}
-		else if ( IsIncapacitated() || IsPounceVictim() || IsPummelVictim() || IsTongueVictim() || IsJockeyVictim() || IsHangingFromLedge() || !IsAlive() )
+		else if ( IsSIWICaptured() && m_siwiCaptureGlow.Get() )
+		{
+			const int color = m_siwiCaptureGlow.Get();
+			*r = ( ( color >> 16 ) & 255 ) / 255.0f;
+			*g = ( ( color >> 8 ) & 255 ) / 255.0f;
+			*b = ( color & 255 ) / 255.0f;
+			*a = 1.0f;
+		}
+		else if ( IsIncapacitated() || IsSIWICaptured() || IsPounceVictim() || IsPummelVictim() || IsTongueVictim() || IsJockeyVictim() || IsHangingFromLedge() || !IsAlive() )
 		{
 			*r = SurvivorHurtGlowRed.GetFloat();
 			*g = SurvivorHurtGlowGreen.GetFloat();
@@ -5913,6 +5951,18 @@ void C_TerrorPlayer::UpdateGlow( void )
 		localPlayer = GetLocalOrSpectatedTerrorPlayer();
 	}
 
+	if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() )
+	{
+		C_TerrorPlayer *viewer = GetLocalTerrorPlayer();
+		const int team = viewer ? viewer->GetTeamNumber() : TEAM_SPECTATOR;
+		if ( ( team == TEAM_SURVIVOR1 || team == TEAM_SURVIVOR2 ) && GetTeamNumber() != team )
+		{
+			m_Glow[nSlot].m_glowAlpha = 0.0f;
+			m_Glow[nSlot].m_isAbilityTarget = false;
+			return;
+		}
+	}
+
 	float flLastGlowAlpha = m_Glow[ nSlot ].m_glowAlpha;
 
 	if ( !localPlayer || ( localPlayer == this ) )
@@ -6088,7 +6138,7 @@ void C_TerrorPlayer::UpdateGlow( void )
 			m_Glow[ nSlot ].m_fadeAwayTimer.Invalidate();
 		}
 
-		if ( IsTongueVictim() || IsPounceVictim() || IsIncapacitated() || IsPummelVictim() || IsJockeyVictim() )
+		if ( IsTongueVictim() || IsSIWICaptured() || IsPounceVictim() || IsIncapacitated() || IsPummelVictim() || IsJockeyVictim() )
 		{
 			m_Glow[ nSlot ].m_glowAlpha = 1.0f;
 		}
@@ -6764,7 +6814,7 @@ bool C_TerrorPlayer::CanPlayGestureEvent( void )
 		return false;
 	}
 
-	if ( player->IsPounceVictim() )
+	if ( player->IsSIWICaptured() || player->IsPounceVictim() )
 	{
 		return false;
 	}
@@ -7035,7 +7085,7 @@ void C_TerrorPlayer::UseDoor( C_BasePropDoor *door )
 //-----------------------------------------------------------------------------
 // Prevent too many decals per frame on the 360... it's too expensive
 //-----------------------------------------------------------------------------
-static ConVar cl_player_max_decal_count( "cl_player_max_decal_count", "2", FCVAR_RELEASE );
+static ConVar cl_player_max_decal_count( "cl_player_max_decal_count", IsX360() ? "2" : "4", FCVAR_RELEASE, "Maximum player decal additions per frame.", true, 0.0f, false, 0.0f );
 
 void C_TerrorPlayer::AddDecal( const Vector& rayStart, const Vector& rayEnd,
 	const Vector& decalCenter, int hitbox, int decalIndex, bool doTrace, trace_t& tr, int maxLODToDecal )
@@ -7049,8 +7099,9 @@ void C_TerrorPlayer::AddDecal( const Vector& rayStart, const Vector& rayEnd,
 		s_nLastDecalFrame = gpGlobals->framecount;
 	}
 
-	if ( ++s_nDecalCount >= cl_player_max_decal_count.GetInt() )
+	if ( s_nDecalCount >= cl_player_max_decal_count.GetInt() )
 		return;
+	++s_nDecalCount;
 
 	BaseClass::AddDecal( rayStart, rayEnd, decalCenter, hitbox, decalIndex, doTrace, tr, maxLODToDecal );
 }
@@ -7127,6 +7178,13 @@ void C_TerrorPlayer::PlayerUse( CBaseEntity *pUseEntity )
 	C_BasePropDoor *door = dynamic_cast< C_BasePropDoor * >(pUseEntity);
 	if ( door )
 	{
+		// Door toggles are impulse actions, not continuous use. ItemPreFrame
+		// runs for every usercmd, including prediction replays. Never enqueue
+		// another reliable choose_*door command for the same held button.
+		if ( !( m_afButtonPressed & IN_USE ) )
+			return;
+		if ( prediction->InPrediction() && !prediction->IsFirstTimePredicted() )
+			return;
 		UseDoor( door );
 	}
 }
@@ -7136,12 +7194,16 @@ void C_TerrorPlayer::ResetMaxSpeed( void )
 	SetMaxSpeed( GetRunTopSpeed() );
 }
 
-// Override the default fov so that the fov from the splitscreen_config.txt is the one used.
-// FIXME: Need to make other splitscreen-cabable games use this method.  
-// It doesn't currently support user-controllable FOV overrides though like TF2, so only using this for L4D at the moment.
+// Keep the authored split-screen layout; normal PC views use the archived user preference.
 int C_TerrorPlayer::GetDefaultFOV( void ) const
-{ 
-	return cl_fov.GetFloat();
+{
+	if ( IsPC() && !VGui_IsSplitScreen() )
+	{
+		static SplitScreenConVarRef desired( "fov_desired" );
+		if ( desired.IsValid() )
+			return clamp( desired.GetInt( GET_ACTIVE_SPLITSCREEN_SLOT() ), 75, 120 );
+	}
+	return cl_fov.GetInt();
 }
 
 //--------------------------------------------------------------------------------------------------------

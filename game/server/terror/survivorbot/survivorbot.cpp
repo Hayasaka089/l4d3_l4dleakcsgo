@@ -121,6 +121,7 @@ ConVar SurvivorBotPerfCrawlTime( "sb_perf_crawl_time", "1.0", FCVAR_CHEAT, "How 
 ConVar SurvivorBotFriendImmobilizedReactionTimeNormal( "sb_friend_immobilized_reaction_time_normal", "2.0", FCVAR_CHEAT, "How quickly a SurvivorBot realizes a friend has been Pounced or Tongued" );
 ConVar SurvivorBotFriendImmobilizedReactionTimeHard( "sb_friend_immobilized_reaction_time_hard", "1.0", FCVAR_CHEAT, "How quickly a SurvivorBot realizes a friend has been Pounced or Tongued" );
 ConVar SurvivorBotFriendImmobilizedReactionTimeExpert( "sb_friend_immobilized_reaction_time_expert", "0.5", FCVAR_CHEAT, "How quickly a SurvivorBot realizes a friend has been Pounced or Tongued" );
+ConVar SurvivorBotFriendImmobilizedReactionTimeApocalypse( "sb_friend_immobilized_reaction_time_apocalypse", "0.5", FCVAR_CHEAT, "Survivor bot rescue reaction time in Apocalypse", true, 0.0f, false, 0.0f );
 ConVar SurvivorBotFriendImmobilizedReactionTimeVS( "sb_friend_immobilized_reaction_time_vs", "0.5", FCVAR_CHEAT, "How quickly a SurvivorBot realizes a friend has been Pounced or Tongued" );
 
 ConVar survivorbot_escort( "sb_escort", "0", FCVAR_CHEAT );
@@ -3369,6 +3370,10 @@ SurvivorActionResult SurvivorBot::SaveFriendsInImmediateTrouble( SurvivorAction 
 	{
 		rescueReactionTime = SurvivorBotFriendImmobilizedReactionTimeVS.GetFloat();
 	}
+	else if ( IsApocalypseDifficulty() )
+	{
+		rescueReactionTime = SurvivorBotFriendImmobilizedReactionTimeApocalypse.GetFloat();
+	}
 	else if ( GetDifficulty() == DIFFICULTY_IMPOSSIBLE )
 	{
 		rescueReactionTime = SurvivorBotFriendImmobilizedReactionTimeExpert.GetFloat();
@@ -3399,6 +3404,15 @@ SurvivorActionResult SurvivorBot::SaveFriendsInImmediateTrouble( SurvivorAction 
 		}
 	}
 
+	// SIWI capture rescue: attack the independent captor.
+	for ( int i = 1; i <= gpGlobals->maxClients; ++i )
+	{
+		CTerrorPlayer *victim = ToTerrorPlayer( UTIL_PlayerByIndex( i ) );
+		if ( !victim || !victim->IsAlive() || !victim->IsOnASurvivorTeam() || IsSelf( victim ) ) continue;
+		CTerrorPlayer *captor = victim->GetSIWICaptureAttacker();
+		if ( captor && captor->IsAlive() && captor->GetSIWICaptureVictim() == victim )
+			return currentAction->SuspendFor( new SurvivorLiberateBesiegedFriend( victim, new SurvivorDispatchEnemy( captor ) ), "Rescuing friend from SIWI capture" );
+	}
 	// if a friend is being Pounced by a Hunter, save them
 	if ( team.GetPounceVictim() && !IsSelf( team.GetPounceVictim() ) && team.GetPounceVictim()->GetPounceDuration() > rescueReactionTime && IsReachable( team.GetPounceVictim() ) )
 	{

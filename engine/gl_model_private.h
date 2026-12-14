@@ -54,7 +54,7 @@ struct mvertex_t
 // !!! if this is changed, it must be changed in asm_draw.h too !!!
 struct medge_t
 {
-	unsigned short	v[2];
+	BSPVertexIndex_t	v[2];
 //	unsigned int	cachededgeoffset;
 };
 
@@ -104,8 +104,13 @@ struct mnode_t
 	cplane_t	*plane;
 	mnode_t		*children[2];	
 
+#ifdef TERROR
+	unsigned int		firstsurface;
+	unsigned int		numsurfaces;
+#else
 	unsigned short		firstsurface;
 	unsigned short		numsurfaces;
+#endif
 };
 
 
@@ -129,14 +134,25 @@ public:
 	short		cluster;
 	short		leafWaterDataID;
 
+#ifdef TERROR
+	unsigned int		firstmarksurface;
+	unsigned int		nummarksurfaces;
+	int		nummarknodesurfaces;
+#else
 	unsigned short		firstmarksurface;
 	unsigned short		nummarksurfaces;
 
 	short		nummarknodesurfaces;
 	short		unused;
+#endif
 
+	#ifdef TERROR
+	unsigned int	dispListStart;
+	unsigned int	dispCount;
+#else
 	unsigned short	dispListStart;			// index into displist of first displacement
 	unsigned short	dispCount;				// number of displacements in the list for this leaf
+#endif
 };
 
 
@@ -145,7 +161,11 @@ struct mleafwaterdata_t
 	float	surfaceZ;
 	float	minZ;
 	short	surfaceTexInfoID;
+#ifdef TERROR
+	int		firstLeafIndex;
+#else
 	short	firstLeafIndex;
+#endif
 };
 
 
@@ -185,11 +205,18 @@ struct mmodel_t
 
 struct mprimitive_t
 {
-	int	type;
-	unsigned short	firstIndex;
-	unsigned short	indexCount;
-	unsigned short	firstVert;
-	unsigned short	vertCount;
+	int type;
+#ifdef TERROR
+	unsigned int firstIndex;
+	unsigned int firstVert;
+	unsigned short indexCount;
+	unsigned short vertCount;
+#else
+	unsigned short firstIndex;
+	unsigned short indexCount;
+	unsigned short firstVert;
+	unsigned short vertCount;
+#endif
 };
 
 struct mprimvert_t
@@ -259,7 +286,7 @@ struct worldbrushdata_t
 	int			*occludervertindices;
 
 	int				numvertnormalindices;	// These index vertnormals.
-	unsigned short	*vertnormalindices;
+	bspnormalindex_t	*vertnormalindices;
 
 	int			numvertnormals;
 	Vector		*vertnormals;
@@ -287,11 +314,11 @@ struct worldbrushdata_t
 	msurface2_t	*surfaces2;
 	msurfacelighting_t *surfacelighting;
 	msurfacenormal_t *surfacenormals;
-	unsigned short *m_pSurfaceBrushes;
+	bspbrushindex_t *m_pSurfaceBrushes;
 	dfacebrushlist_t *m_pSurfaceBrushList;
 
 	int			numvertindices;
-	unsigned short *vertindices;
+	BSPVertexIndex_t *vertindices;
 
 	int nummarksurfaces;
 	SurfaceHandle_t *marksurfaces;
@@ -497,7 +524,11 @@ struct msurfacelighting_t
 	ColorRGBExp32 *AvgLightColor( int nLightStyleIndex ) { return m_pSamples - (nLightStyleIndex + 1); }
 
 	// Lightmap info
+#ifdef TERROR
+	int m_LightmapMins[2]; // BSP stores 32-bit luxel origins; never truncate large worlds.
+#else
 	short m_LightmapMins[2];
+#endif
 	short m_LightmapExtents[2];
 	short m_OffsetIntoLightmapPage[2];
 
@@ -536,8 +567,14 @@ struct msurface2_t
 	int						firstvertindex;	// look up in model->vertindices[] (only uses 17-18 bits?)
 	WorldDecalHandle_t		decals;
 	ShadowDecalHandle_t		m_ShadowDecals; // unsigned short
+#ifndef TERROR
 	OverlayFragmentHandle_t m_nFirstOverlayFragment;	// First overlay fragment on the surface (short)
+#endif
+#ifdef TERROR
+	int						materialSortID; // CPU sort ID; fits former alignment padding on x64
+#else
 	short					materialSortID;
+#endif
 	unsigned short			vertBufferIndex;
 
 	unsigned short			m_bDynamicShadowsEnabled : 1;	// Can this surface receive dynamic shadows?
@@ -545,6 +582,9 @@ struct msurface2_t
 
 	IDispInfo				*pDispInfo;         // displacement map information
 	int						visframe;		// should be drawn when node is crossed
+#ifdef TERROR
+	OverlayFragmentHandle_t m_nFirstOverlayFragment; // CPU link in x64 tail padding
+#endif
 };
 
 inline unsigned short MSurf_AreDynamicShadowsEnabled( SurfaceHandle_t surfID )
@@ -663,7 +703,12 @@ inline short *MSurf_TextureExtents( SurfaceHandle_t surfID, worldbrushdata_t *pD
 	return pData->surfaces1[surfaceIndex].textureExtents;
 }
 
-inline short *MSurf_LightmapMins( SurfaceHandle_t surfID, worldbrushdata_t *pData = host_state.worldbrush )
+#ifdef TERROR
+inline int *MSurf_LightmapMins(
+#else
+inline short *MSurf_LightmapMins(
+#endif
+ SurfaceHandle_t surfID, worldbrushdata_t *pData = host_state.worldbrush )
 {
 	int surfaceIndex = MSurf_Index(surfID,pData);
 //	ASSERT_SURF_VALID( surfID );
@@ -793,7 +838,11 @@ inline unsigned short &MSurf_VertBufferIndex( SurfaceHandle_t surfID )
 	return surfID->vertBufferIndex;
 }
 
+#ifdef TERROR
+inline int& MSurf_MaterialSortID( SurfaceHandle_t surfID, worldbrushdata_t *pData = host_state.worldbrush )
+#else
 inline short& MSurf_MaterialSortID( SurfaceHandle_t surfID, worldbrushdata_t *pData = host_state.worldbrush )
+#endif
 {
 	return surfID->materialSortID;
 }

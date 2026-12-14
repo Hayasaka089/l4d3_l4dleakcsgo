@@ -2,10 +2,10 @@
 #include "siwi_manager.h"
 #include "weapons/TerrorWeapon.h"
 #include "ammodef.h"
+#include "filesystem.h"
 #ifndef CLIENT_DLL
 #include "siwi_npc.h"
 #include "siwi_infected.h"
-#include "filesystem.h"
 #include "gamerules.h"
 #include "igamesystem.h"
 #include "util.h"
@@ -30,6 +30,26 @@ bool SIWI_IsValidName( const char *name )
         if ( !( *p >= 'a' && *p <= 'z' ) && !( *p >= '0' && *p <= '9' ) && *p != '_' )
             return false;
     return true;
+}
+
+bool SIWI_FindCustomWeaponScript( IFileSystem *fileSystem, const char *name, char *path, int pathSize )
+{
+    if ( !SIWI_IsValidName( name ) )
+        return false;
+
+    Q_snprintf( path, pathSize, "scripts/custom_weapons/%s.txt", name );
+    return fileSystem->FileExists( path, "GAME" );
+}
+
+bool SIWI_WeaponScriptExists( IFileSystem *fileSystem, const char *name )
+{
+    if ( !SIWI_IsValidName( name ) )
+        return false;
+
+    char path[MAX_PATH];
+    Q_snprintf( path, sizeof( path ), "scripts/%s.txt", name );
+    return fileSystem->FileExists( path, "GAME" ) ||
+        SIWI_FindCustomWeaponScript( fileSystem, name, path, sizeof( path ) );
 }
 
 #ifndef CLIENT_DLL

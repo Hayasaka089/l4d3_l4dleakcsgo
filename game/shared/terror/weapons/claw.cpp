@@ -443,7 +443,7 @@ bool CClaw::OnHit( trace_t &trace, const Vector &swingVector, bool firstTime )
 #endif
 
 #ifdef CLIENT_DLL
-	if ( struck->GetTeamNumber() == TEAM_SURVIVOR )
+	if ( IsInfectedTargetTeam( struck->GetTeamNumber() ) )
 	{
 		RumbleEffect( XBX_GetActiveUserId(), RUMBLE_L4D_SPECIAL_CLAW_HIT, 0, RUMBLE_FLAG_RESTART );
 	}

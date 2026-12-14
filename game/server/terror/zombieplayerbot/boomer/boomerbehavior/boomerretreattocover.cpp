@@ -58,7 +58,7 @@ ActionResult< Boomer > BoomerRetreatToCover::Update( Boomer *me, float interval 
 		return Done( "Stuck!" );
 	}
 
-	if ( !TheDirector->GetTacticalServices()->IsVisibleToTeam( me, TEAM_SURVIVOR, VMT_DISREGARD_FOV ) )
+	if ( !TheDirector->GetTacticalServices()->IsVisibleToInfectedTargets( me, VMT_DISREGARD_FOV ) )
 	{
 		me->SetAbsVelocity( vec3_origin );
 		return ChangeTo( new BoomerHide, "Reached opportunistic cover" );

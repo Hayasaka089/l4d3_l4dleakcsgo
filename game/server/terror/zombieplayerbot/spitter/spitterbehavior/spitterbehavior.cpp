@@ -87,7 +87,7 @@ EventDesiredResult< Spitter > SpitterBehavior::OnContact( Spitter *me, CBaseEnti
 				me->GetBodyInterface()->AimHeadTowards( other->WorldSpaceCenter(), IBody::CRITICAL, 1.0f, &pressAltFireButton, "Looking at door I'm trying to break" );
 			}
 		}
-		else if ( other->MyCombatCharacterPointer() != NULL && other->GetTeamNumber() == TEAM_SURVIVOR )
+		else if ( other->MyCombatCharacterPointer() != NULL && IsInfectedTargetTeam( other->GetTeamNumber() ) )
 		{
 			me->GetBodyInterface()->AimHeadTowards( other->WorldSpaceCenter(), IBody::IMPORTANT, 1.0f, &pressAltFireButton, "Looking at actor I'm trying to attack" );
 		}

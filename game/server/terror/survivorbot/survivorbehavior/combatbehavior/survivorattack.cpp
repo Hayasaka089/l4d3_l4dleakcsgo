@@ -170,7 +170,7 @@ public:
 					CTerrorPlayer *buddy = team.m_friend[i];
 					if ( !buddy || !buddy->IsAlive() )
 						continue;
-					if ( threat == buddy->GetPounceAttacker() || threat == buddy->GetTongueOwner() ||
+					if ( threat == buddy->GetSIWICaptureAttacker() || threat == buddy->GetPounceAttacker() || threat == buddy->GetTongueOwner() ||
 						 threat == buddy->GetPummelAttacker() || threat == buddy->GetJockeyAttacker() ||
 						 threat == buddy->GetCarryAttacker() )
 					{
@@ -754,7 +754,7 @@ bool SurvivorAttack::FireWeapon( SurvivorBot *me )
 						{
 							// if friend is down, pummeled, tongued, hanging or jockeyed, OK to fire.
 							CTerrorPlayer *survivor = (CTerrorPlayer *)trace.m_pEnt;
-							isFiringLineClear = survivor->IsIncapacitatedOnGround() || survivor->IsJockeyVictim() || survivor->IsPummelVictim() || survivor->IsPounceVictim() || survivor->IsTongueVictim() || survivor->IsHangingFromLedge();
+							isFiringLineClear = survivor->IsIncapacitatedOnGround() || survivor->IsJockeyVictim() || survivor->IsPummelVictim() || survivor->IsSIWICaptured() || survivor->IsPounceVictim() || survivor->IsTongueVictim() || survivor->IsHangingFromLedge();
 						}
 					}
 				}

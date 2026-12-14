@@ -188,18 +188,12 @@ ConVar DirectorThreatClearRadius( "director_threat_clear_radius", "500", FCVAR_C
 // Versus mode
 ConVar DirectorPrivate_ZombieCommonLimit( "z_common_limit", "30", FCVAR_CHEAT, "How many common infecteds we can have at once." );
 
-static ConVar z_apocalypse_common_damage( "z_apocalypse_common_damage", "24", FCVAR_RELEASE,
-	"Common infected damage per hit against survivors in Apocalypse.", true, 1.0f, true, 1000.0f );
-static ConVar z_apocalypse_special_respawn_scale( "z_apocalypse_special_respawn_scale", "0.75", FCVAR_RELEASE,
-	"Multiplier for the default special infected respawn interval in Apocalypse.", true, 0.1f, true, 3.0f );
-static ConVar director_apocalypse_pressure_health( "director_apocalypse_pressure_health", "45", FCVAR_RELEASE,
-	"Average survivor health percentage below which Apocalyptic pressure increases.", true, 1.0f, true, 100.0f );
-static ConVar director_apocalypse_pressure_min_interval_scale( "director_apocalypse_pressure_min_interval_scale", "0.60", FCVAR_RELEASE,
-	"Shortest mob and special intervals at critical team health, relative to the Apocalyptic baseline.",
-	true, 0.25f, true, 1.0f );
+static ConVar z_common_attack_damage_override( "z_common_attack_damage_override", "0", FCVAR_RELEASE, "Common damage against survivors override; 0 uses stock difficulty rules", true, 0.0f, true, 1000.0f );
+static ConVar director_pressure_health( "director_pressure_health", "45", FCVAR_RELEASE,
+	"Average survivor health percentage below which pressure increases.", true, 1.0f, true, 100.0f );
+static ConVar director_pressure_min_interval_scale( "director_pressure_min_interval_scale", "1", FCVAR_RELEASE, "Minimum spawn interval scale at critical survivor health", true, 0.25f, true, 1.0f );
 
-ConVar z_apocalypse_tank_instant_kill( "z_apocalypse_tank_instant_kill", "1", FCVAR_RELEASE,
-	"Direct Tank punches kill survivors in Apocalypse." );
+ConVar tank_punch_instant_kill( "tank_punch_instant_kill", "0", FCVAR_RELEASE, "Direct Tank punches kill survivors." );
 
 ConVar DirectorPrivate_DirectorSpecialRespawnInterval( "director_special_respawn_interval", "45", FCVAR_CHEAT );
 
@@ -219,11 +213,13 @@ ConVar DirectorPrivate_ZombieMobSpawnMinTimeEasy( "z_mob_spawn_min_interval_easy
 ConVar DirectorPrivate_ZombieMobSpawnMinTimeNormal( "z_mob_spawn_min_interval_normal", "90", FCVAR_CHEAT );	// 1.5 minutes
 ConVar DirectorPrivate_ZombieMobSpawnMinTimeHard( "z_mob_spawn_min_interval_hard", "90", FCVAR_CHEAT );		// 1.5 minutes
 ConVar DirectorPrivate_ZombieMobSpawnMinTimeExpert( "z_mob_spawn_min_interval_expert", "90", FCVAR_CHEAT );	// 1.5 minutes
+ConVar DirectorPrivate_ZombieMobSpawnMinTimeApocalypse( "z_mob_spawn_min_interval_apocalypse", "75", FCVAR_CHEAT, "Minimum mob interval in Apocalypse", true, 1.0f, false, 0.0f );
 
 ConVar DirectorPrivate_ZombieMobSpawnMaxTimeEasy( "z_mob_spawn_max_interval_easy", "240", FCVAR_CHEAT );		// 4 minutes
 ConVar DirectorPrivate_ZombieMobSpawnMaxTimeNormal( "z_mob_spawn_max_interval_normal", "180", FCVAR_CHEAT );	// 3 minutes
 ConVar DirectorPrivate_ZombieMobSpawnMaxTimeHard( "z_mob_spawn_max_interval_hard", "180", FCVAR_CHEAT );		// 3 minutes
 ConVar DirectorPrivate_ZombieMobSpawnMaxTimeExpert( "z_mob_spawn_max_interval_expert", "180", FCVAR_CHEAT );	// 3 minutes
+ConVar DirectorPrivate_ZombieMobSpawnMaxTimeApocalypse( "z_mob_spawn_max_interval_apocalypse", "150", FCVAR_CHEAT, "Maximum mob interval in Apocalypse", true, 1.0f, false, 0.0f );
 
 ConVar DirectorPrivate_DirectorSpecialInitialSpawnDelayMin( "director_special_initial_spawn_delay_min", "30", FCVAR_CHEAT );
 ConVar DirectorPrivate_DirectorSpecialInitialSpawnDelayMax( "director_special_initial_spawn_delay_max", "60", FCVAR_CHEAT );
@@ -246,6 +242,7 @@ ConVar DirectorPrivate_DirectorIntensityRelaxThreshold( "director_intensity_rela
 ConVar DirectorPrivate_DirectorIntensityRelaxAllowWanderersThreshold( "director_intensity_relax_allow_wanderers_threshold", "0.3", FCVAR_CHEAT, "All survivors must be below this intensity during RELAX for wandering zombies to be spawned" );
 ConVar DirectorPrivate_DirectorIntensityRelaxAllowWanderersThresholdHard( "director_intensity_relax_allow_wanderers_threshold_hard", "0.5", FCVAR_CHEAT, "All survivors must be below this intensity during RELAX for wandering zombies to be spawned" );
 ConVar DirectorPrivate_DirectorIntensityRelaxAllowWanderersThresholdExpert( "director_intensity_relax_allow_wanderers_threshold_expert", "0.8", FCVAR_CHEAT, "All survivors must be below this intensity during RELAX for wandering zombies to be spawned" );
+ConVar DirectorPrivate_DirectorIntensityRelaxAllowWanderersThresholdApocalypse( "director_intensity_relax_allow_wanderers_threshold_apocalypse", "0.9", FCVAR_CHEAT, "Survivor intensity threshold for wanderers during Apocalypse relax", true, 0.0f, true, 1.0f );
 
 ConVar DirectorPrivate_DirectorUseFogSpawning( "z_fog_spawn", "0", FCVAR_CHEAT, "Set to 1 to use fogged areas as valid spawn areas" );
 
@@ -663,8 +660,10 @@ bool CDirector::m_isTransitioning = false;
 //--------------------------------------------------------------------------------------------------------
 
 
-static float GetApocalypsePressureIntervalScale()
+static float GetPressureIntervalScale()
 {
+	if ( director_pressure_min_interval_scale.GetFloat() >= 1.0f )
+		return 1.0f;
 	float totalHealth = 0.0f;
 	int players = 0;
 	for ( int i = 1; i <= gpGlobals->maxClients; ++i )
@@ -683,8 +682,8 @@ static float GetApocalypsePressureIntervalScale()
 	if ( !players )
 		return 1.0f;
 
-	return RemapValClamped( totalHealth / players, 0.0f, director_apocalypse_pressure_health.GetFloat(),
-		director_apocalypse_pressure_min_interval_scale.GetFloat(), 1.0f );
+	return RemapValClamped( totalHealth / players, 0.0f, director_pressure_health.GetFloat(),
+		director_pressure_min_interval_scale.GetFloat(), 1.0f );
 }
 
 float CDirector::GetSpecialRespawnInterval()
@@ -711,8 +710,7 @@ float CDirector::GetSpecialRespawnInterval()
 		return respawnInterval;
 	}
 
-	if ( IsApocalypseDifficulty() )
-		respawnInterval *= z_apocalypse_special_respawn_scale.GetFloat() * GetApocalypsePressureIntervalScale();
+	respawnInterval *= GetPressureIntervalScale();
 	return GetScriptValue( "SpecialRespawnInterval", respawnInterval );
 }
 
@@ -788,7 +786,11 @@ float CDirector::GetIntensityRelaxAllowWanderersThreshold()
 	// only allow wanderers if the team has cooled down a bit
 	float threshold = DirectorPrivate_DirectorIntensityRelaxAllowWanderersThreshold.GetFloat();
 
-	if ( GetDifficulty() == DIFFICULTY_IMPOSSIBLE )
+	if ( IsApocalypseDifficulty() )
+	{
+		threshold = DirectorPrivate_DirectorIntensityRelaxAllowWanderersThresholdApocalypse.GetFloat();
+	}
+	else if ( GetDifficulty() == DIFFICULTY_IMPOSSIBLE )
 	{
 		threshold = DirectorPrivate_DirectorIntensityRelaxAllowWanderersThresholdExpert.GetFloat();
 	}
@@ -2531,6 +2533,10 @@ void CDirector::AddSurvivorBot( SurvivorCharacterType character ) const
 		{
 			character = characters[ RandomInt( 0, characters.Count() - 1 ) ];
 		}
+		else if ( ZombieSurvivorLimit.GetInt() > 4 && !CTerrorGameRules::HasPlayerControlledZombies() )
+		{
+			character = (SurvivorCharacterType)RandomInt( SURVIVOR1, SURVIVOR4 );
+		}
 	}
 
 	if ( character == INVALID_SURVIVOR_CHARACTER )
@@ -4032,6 +4038,8 @@ void CDirector::Update( void )
 					VProfCode( m_Scripts[i].Call( m_hScriptUpdateFuncs[i] ) );
 				}
 			}
+			if ( g_pScriptVM && m_Scripts[BASE_SCRIPT].IsInitialized() )
+				m_Scripts[BASE_SCRIPT].Call( "__L4D2RunEMSUpdates" );
 			m_ScriptUpdateTimer.Reset();
 		}
 	}
@@ -5886,10 +5894,11 @@ int CDirector::GetMaxPlayerZombies( void ) const
 		{ 1, 2, 2, 3, 3 },
 		{ 1, 2, 3, 3, 3 },
 		{ 3, 3, 3, 3, 3 },
+		{ 3, 4, 4, 4, 4 }, // Apocalypse
 	};
 
 	int mapNumber = GetMapArcValue();
-	gameModeMax = limits[GetDifficulty()][clamp( mapNumber, 0, mapCount-1 )];
+	gameModeMax = limits[clamp( static_cast<int>( GetSelectedDifficulty() ), 0, DIFFICULTY_MAX - 1 )][clamp( mapNumber, 0, mapCount-1 )];
 
 	// Let the script override
 	gameModeMax = GetScriptValue( "MaxSpecials", gameModeMax );
@@ -7586,7 +7595,7 @@ void CDirector::OnLastSurvivorLeftSafeArea( void )
 float CDirector::GetHunterAttackDamage( void ) const
 {
 	float damage = 1.0f;
-	switch ( GetDifficulty() )
+	switch ( GetSelectedDifficulty() )
 	{
 	case DIFFICULTY_EASY:
 		damage *= 10;
@@ -7600,6 +7609,9 @@ float CDirector::GetHunterAttackDamage( void ) const
 	case DIFFICULTY_IMPOSSIBLE:
 		damage *= 40;
 		break;
+	case DIFFICULTY_APOCALYPSE:
+		damage *= 45;
+		break;
 	}
 	return MAX( 1.0f, damage );	// at least 1 damage
 }
@@ -7610,9 +7622,6 @@ float CDirector::GetHunterAttackDamage( void ) const
 */
 float CDirector::GetZombieAttackDamage( CTerrorPlayer *target ) const
 {
-	if ( IsApocalypseDifficulty() && target && target->IsOnASurvivorTeam() )
-		return z_apocalypse_common_damage.GetFloat();
-
 	if ( target && target->IsIncapacitated() )
 	{
 		return z_attack_incapacitated_damage.GetFloat();
@@ -7623,8 +7632,11 @@ float CDirector::GetZombieAttackDamage( CTerrorPlayer *target ) const
 		return z_attack_pz_it_damage.GetFloat();
 	}
 
+	if ( target && target->IsOnASurvivorTeam() && z_common_attack_damage_override.GetFloat() > 0.0f )
+		return z_common_attack_damage_override.GetFloat();
+
 	float damage = GetBaseCommonAttackDamage();
-	switch ( GetDifficulty() )
+	switch ( GetSelectedDifficulty() )
 	{
 	case DIFFICULTY_EASY:
 		// 1 point per hit
@@ -7637,6 +7649,9 @@ float CDirector::GetZombieAttackDamage( CTerrorPlayer *target ) const
 		break;
 	case DIFFICULTY_IMPOSSIBLE:
 		damage *= 20;
+		break;
+	case DIFFICULTY_APOCALYPSE:
+		damage *= 25;
 		break;
 	}
 	return MAX( 1.0f, damage );	// at least 1 damage
@@ -7673,7 +7688,7 @@ float CDirector::GetTankDamage( CBaseEntity *entity ) const
 	CTerrorPlayer *struckPlayer = ToTerrorPlayer( entity );
 	if ( struckPlayer )
 	{
-		if ( struckPlayer->IsOnASurvivorTeam() && IsApocalypseDifficulty() && z_apocalypse_tank_instant_kill.GetBool() )
+		if ( struckPlayer->IsOnASurvivorTeam() && tank_punch_instant_kill.GetBool() )
 			return MAX( 1.0f, struckPlayer->GetHealth() + struckPlayer->GetHealthBuffer() + 1.0f );
 
 		if ( struckPlayer->IsOnASurvivorTeam() && CTerrorGameRules::HasPlayerControlledZombies() )
@@ -7741,7 +7756,7 @@ float CDirector::GetTankHealth( void ) const
 	// normal difficulty
 	float difficultyFactor = 1.0f;
 
-	switch ( GetDifficulty() )
+	switch ( GetSelectedDifficulty() )
 	{
 	case DIFFICULTY_EASY:
 		difficultyFactor = 0.75f;
@@ -7750,6 +7765,10 @@ float CDirector::GetTankHealth( void ) const
 	case DIFFICULTY_HARD:
 	case DIFFICULTY_IMPOSSIBLE:
 		difficultyFactor = 2.0f;
+		break;
+
+	case DIFFICULTY_APOCALYPSE:
+		difficultyFactor = 4.0f;
 		break;
 	}
 
@@ -8500,14 +8519,14 @@ float CDirector::GetMobSpawnMinInterval( void ) const
 	{
 	default:
 	case DIFFICULTY_EASY:		
-		return DirectorPrivate_ZombieMobSpawnMinTimeEasy.GetFloat();
+		return DirectorPrivate_ZombieMobSpawnMinTimeEasy.GetFloat() * GetPressureIntervalScale();
 	case DIFFICULTY_NORMAL:		
-		return DirectorPrivate_ZombieMobSpawnMinTimeNormal.GetFloat();
+		return DirectorPrivate_ZombieMobSpawnMinTimeNormal.GetFloat() * GetPressureIntervalScale();
 	case DIFFICULTY_HARD:		
-		return DirectorPrivate_ZombieMobSpawnMinTimeHard.GetFloat();
+		return DirectorPrivate_ZombieMobSpawnMinTimeHard.GetFloat() * GetPressureIntervalScale();
 	case DIFFICULTY_IMPOSSIBLE:	
-		return DirectorPrivate_ZombieMobSpawnMinTimeExpert.GetFloat()
-			* ( IsApocalypseDifficulty() ? GetApocalypsePressureIntervalScale() : 1.0f );
+		return IsApocalypseDifficulty() ? DirectorPrivate_ZombieMobSpawnMinTimeApocalypse.GetFloat() * GetPressureIntervalScale()
+			: DirectorPrivate_ZombieMobSpawnMinTimeExpert.GetFloat() * GetPressureIntervalScale();
 	}
 }
 
@@ -8527,14 +8546,14 @@ float CDirector::GetMobSpawnMaxInterval( void ) const
 	{
 	default:
 	case DIFFICULTY_EASY:		
-		return DirectorPrivate_ZombieMobSpawnMaxTimeEasy.GetFloat();
+		return DirectorPrivate_ZombieMobSpawnMaxTimeEasy.GetFloat() * GetPressureIntervalScale();
 	case DIFFICULTY_NORMAL:		
-		return DirectorPrivate_ZombieMobSpawnMaxTimeNormal.GetFloat();
+		return DirectorPrivate_ZombieMobSpawnMaxTimeNormal.GetFloat() * GetPressureIntervalScale();
 	case DIFFICULTY_HARD:		
-		return DirectorPrivate_ZombieMobSpawnMaxTimeHard.GetFloat();
+		return DirectorPrivate_ZombieMobSpawnMaxTimeHard.GetFloat() * GetPressureIntervalScale();
 	case DIFFICULTY_IMPOSSIBLE:	
-		return DirectorPrivate_ZombieMobSpawnMaxTimeExpert.GetFloat()
-			* ( IsApocalypseDifficulty() ? GetApocalypsePressureIntervalScale() : 1.0f );
+		return IsApocalypseDifficulty() ? DirectorPrivate_ZombieMobSpawnMaxTimeApocalypse.GetFloat() * GetPressureIntervalScale()
+			: DirectorPrivate_ZombieMobSpawnMaxTimeExpert.GetFloat() * GetPressureIntervalScale();
 	}
 }
 
@@ -9187,6 +9206,8 @@ void CDirector::TermScriptLevel( int scriptLevel )
 		GetChallengeMode()->TermScripts();
 	}
 
+	if ( g_pScriptVM && m_Scripts[scriptLevel].IsInitialized() )
+		m_Scripts[scriptLevel].Call( "__L4D2RemoveEMSUpdatesForScope", NULL, static_cast<HSCRIPT>( m_Scripts[scriptLevel] ) );
 	m_Scripts[scriptLevel].Term();
 	if ( g_pScriptVM && m_hScriptUpdateFuncs[scriptLevel] && m_hScriptUpdateFuncs[scriptLevel] != INVALID_HSCRIPT )
 	{

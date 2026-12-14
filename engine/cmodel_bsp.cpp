@@ -407,10 +407,9 @@ void CollisionBSPData_LoadLeafs_Version_0( CCollisionBSPData *pBSPData, CMapLoad
 		Sys_Error( "Map with no leafs");
 	}
 
-	// need to save space for box planes
-	if (count > MAX_MAP_PLANES)
+	if (count > MAX_MAP_DISK_LEAFS)
 	{
-		Sys_Error( "Map has too many planes");
+		Sys_Error( "Map has too many leaves");
 	}
 
 	// Need an extra one for the emptyleaf below
@@ -453,13 +452,14 @@ void CollisionBSPData_LoadLeafs_Version_0( CCollisionBSPData *pBSPData, CMapLoad
 
 //-----------------------------------------------------------------------------
 //-----------------------------------------------------------------------------
-void CollisionBSPData_LoadLeafs_Version_1( CCollisionBSPData *pBSPData, CMapLoadHelper &lh )
+template <class DiskLeaf>
+static void CollisionBSPData_LoadLeafs_Version_1( CCollisionBSPData *pBSPData, CMapLoadHelper &lh )
 {
 	int			i;
-	dleaf_t 	*in;
+	DiskLeaf 	*in;
 	int			count;
 	
-	in = (dleaf_t *)lh.LumpBase();
+	in = (DiskLeaf *)lh.LumpBase();
 	if (lh.LumpSize() % sizeof(*in))
 	{
 		Sys_Error( "CollisionBSPData_LoadLeafs: funny lump size");
@@ -472,10 +472,9 @@ void CollisionBSPData_LoadLeafs_Version_1( CCollisionBSPData *pBSPData, CMapLoad
 		Sys_Error( "Map with no leafs");
 	}
 
-	// need to save space for box planes
-	if (count > MAX_MAP_PLANES)
+	if (count > MAX_MAP_DISK_LEAFS)
 	{
-		Sys_Error( "Map has too many planes");
+		Sys_Error( "Map has too many leaves");
 	}
 
 	// Need an extra one for the emptyleaf below
@@ -526,8 +525,16 @@ void CollisionBSPData_LoadLeafs( CCollisionBSPData *pBSPData )
 		CollisionBSPData_LoadLeafs_Version_0( pBSPData, lh );
 		break;
 	case 1:
-		CollisionBSPData_LoadLeafs_Version_1( pBSPData, lh );
+		CollisionBSPData_LoadLeafs_Version_1<dleaf_t>( pBSPData, lh );
 		break;
+#ifdef TERROR
+	case LUMP_LEAFS_BOUNDS32_VERSION:
+		CollisionBSPData_LoadLeafs_Version_1<dleaf_bounds32_t>( pBSPData, lh );
+		break;
+	case LUMP_LEAFS_REFS32_VERSION:
+		CollisionBSPData_LoadLeafs_Version_1<dleaf_refs32_t>( pBSPData, lh );
+		break;
+#endif
 	default:
 		Assert( 0 );
 		Error( "Unknown LUMP_LEAFS version\n" );
@@ -543,33 +550,51 @@ void CollisionBSPData_LoadLeafBrushes( CCollisionBSPData *pBSPData )
 	CMapLoadHelper lh( LUMP_LEAFBRUSHES );
 
 	int			i;
-	unsigned short 	*in;
-	int			count;
-	
-	in = (unsigned short *)lh.LumpBase();
-	if (lh.LumpSize() % sizeof(*in))
+	int count;
+#ifdef TERROR
+	const bool wide = lh.LumpVersion() == LUMP_LEAFBRUSHES_BRUSH32_VERSION;
+	if ( lh.LumpVersion() != 0 && !wide )
+		Sys_Error( "Invalid leafbrush lump version" );
+	const int stride = wide ? sizeof(bspbrushindex_t) : sizeof(unsigned short);
+#else
+	const int stride = sizeof(unsigned short);
+#endif
+	if (lh.LumpSize() % stride)
 	{
 		Sys_Error( "CMod_LoadLeafBrushes: funny lump size");
 	}
 
-	count = lh.LumpSize() / sizeof(*in);
+	count = lh.LumpSize() / stride;
 	if (count < 1)
 	{
-		Sys_Error( "Map with no planes");
+		Sys_Error( "Map with no leafbrushes");
 	}
 
-	// need to save space for box planes
 	if (count > MAX_MAP_LEAFBRUSHES)
 	{
 		Sys_Error( "Map has too many leafbrushes");
 	}
 
-	pBSPData->map_leafbrushes.Attach( count, (unsigned short*)Hunk_AllocName( count * sizeof(unsigned short), va( "%s [%s]", lh.GetLoadName(), "LeafBrushes" ), false ) );
+	pBSPData->map_leafbrushes.Attach( count, (bspbrushindex_t*)Hunk_AllocName( count * sizeof(bspbrushindex_t), va( "%s [%s]", lh.GetLoadName(), "LeafBrushes" ), false ) );
 	pBSPData->numleafbrushes = count;
-
-	for ( i=0 ; i<count ; i++, in++)
+#ifdef TERROR
+	for ( int leafIndex = 0; leafIndex < pBSPData->numleafs; ++leafIndex )
 	{
-		pBSPData->map_leafbrushes[i] = *in;
+		const cleaf_t &leaf = pBSPData->map_leafs[leafIndex];
+		if ( leaf.firstleafbrush > (unsigned int)count ||
+			leaf.numleafbrushes > (unsigned int)count - leaf.firstleafbrush )
+			Sys_Error( "Invalid leafbrush range in leaf %d", leafIndex );
+	}
+#endif
+
+	for ( i=0 ; i<count ; i++ )
+	{
+#ifdef TERROR
+		if ( wide )
+			pBSPData->map_leafbrushes[i] = ((const bspbrushindex_t *)lh.LumpBase())[i];
+		else
+#endif
+			pBSPData->map_leafbrushes[i] = ((const unsigned short *)lh.LumpBase())[i];
 	}
 }
 
@@ -654,10 +679,19 @@ void CollisionBSPData_LoadBrushes( CCollisionBSPData *pBSPData )
 	pBSPData->map_brushes.Attach( count, (cbrush_t*)Hunk_AllocName( nSize, va( "%s [%s]", lh.GetLoadName(), "Brushes" ) ) );
 
 	pBSPData->numbrushes = count;
+#ifdef TERROR
+	for ( int leafBrush = 0; leafBrush < pBSPData->numleafbrushes; ++leafBrush )
+		if ( pBSPData->map_leafbrushes[leafBrush] >= count )
+			Sys_Error( "Invalid brush ID in leafbrush table" );
+#endif
 
 	for (i=0 ; i<count ; i++, in++)
 	{
 		cbrush_t *out = &pBSPData->map_brushes[i];
+#ifdef TERROR
+		if ( in->firstside < 0 || in->numsides < 0 || in->numsides >= NUMSIDES_BOXBRUSH )
+			Sys_Error( "Invalid brush side range" );
+#endif
 		out->firstbrushside = in->firstside;
 		out->numsides = in->numsides;
 		out->contents = in->contents;
@@ -723,13 +757,41 @@ void CollisionBSPData_LoadBrushSides( CCollisionBSPData *pBSPData, texinfo_t *pT
 	int				i, j;
 	dbrushside_t 	*in;
 
+#ifdef TERROR
+	CUtlVector<dbrushside_t> converted;
+	const bool wide = lh.LumpVersion() == LUMP_BRUSHSIDES_PLANE32_VERSION;
+	const int stride = wide ? sizeof(dbrushside_t) : sizeof(dbrushside_legacy_t);
+	if ( lh.LumpSize() % stride || lh.LumpSize() / stride > MAX_MAP_BRUSHSIDES )
+		Sys_Error( "CMod_LoadBrushSides: invalid lump size" );
+	int inputSideCount = lh.LumpSize() / stride;
+	if ( wide )
+		in = (dbrushside_t *)lh.LumpBase();
+	else
+	{
+		const dbrushside_legacy_t *legacy = (const dbrushside_legacy_t *)lh.LumpBase();
+		converted.SetCount( inputSideCount );
+		for ( int k = 0; k < inputSideCount; ++k )
+			BSPConvertBrushSide( converted[k], legacy[k] );
+		in = converted.Base();
+	}
+	for ( int k = 0; k < inputSideCount; ++k )
+		if ( in[k].planenum >= (unsigned int)pBSPData->numplanes )
+			Sys_Error( "CMod_LoadBrushSides: invalid plane reference" );
+	for ( int k = 0; k < pBSPData->numbrushes; ++k )
+	{
+		const cbrush_t &brush = pBSPData->map_brushes[k];
+		if ( brush.firstbrushside > (unsigned int)inputSideCount ||
+			brush.numsides > (unsigned int)inputSideCount - brush.firstbrushside )
+			Sys_Error( "CMod_LoadBrushSides: invalid brush range" );
+	}
+#else
 	in = (dbrushside_t *)lh.LumpBase();
 	if (lh.LumpSize() % sizeof(*in))
 	{
 		Sys_Error( "CMod_LoadBrushSides: funny lump size");
 	}
-
 	int inputSideCount = lh.LumpSize() / sizeof(*in);
+#endif
 
 	// need to save space for box planes
 	if (inputSideCount > MAX_MAP_BRUSHSIDES)
@@ -854,14 +916,14 @@ void CollisionBSPData_LoadSubmodels( CCollisionBSPData *pBSPData )
 
 //-----------------------------------------------------------------------------
 //-----------------------------------------------------------------------------
-void CollisionBSPData_LoadNodes( CCollisionBSPData *pBSPData )
+template <class DiskNode>
+static void CollisionBSPData_LoadNodesTyped( CCollisionBSPData *pBSPData, CMapLoadHelper &lh )
 {
-	CMapLoadHelper lh( LUMP_NODES );
 
-	dnode_t		*in;
+	DiskNode	*in;
 	int			i, j, count;
 	
-	in = (dnode_t *)lh.LumpBase();
+	in = (DiskNode *)lh.LumpBase();
 	if (lh.LumpSize() % sizeof(*in))
 		Sys_Error( "CollisionBSPData_LoadNodes: funny lump size");
 	count = lh.LumpSize() / sizeof(*in);
@@ -881,6 +943,10 @@ void CollisionBSPData_LoadNodes( CCollisionBSPData *pBSPData )
 	for (i=0; i<count; i++, in++)
 	{
 		cnode_t	*out = &pBSPData->map_nodes[i];
+#ifdef TERROR
+		if ( in->planenum < 0 || in->planenum >= pBSPData->numplanes )
+			Sys_Error( "CollisionBSPData_LoadNodes: invalid plane reference" );
+#endif
 		out->plane = &pBSPData->map_planes[ in->planenum ];
 		for (j=0; j<2; j++)
 		{
@@ -892,6 +958,26 @@ void CollisionBSPData_LoadNodes( CCollisionBSPData *pBSPData )
 
 //-----------------------------------------------------------------------------
 //-----------------------------------------------------------------------------
+void CollisionBSPData_LoadNodes( CCollisionBSPData *pBSPData )
+{
+	CMapLoadHelper lh( LUMP_NODES );
+#ifdef TERROR
+	if ( lh.LumpVersion() == LUMP_NODES_REFS32_VERSION )
+	{
+		CollisionBSPData_LoadNodesTyped<dnode_refs32_t>( pBSPData, lh );
+		return;
+	}
+	if ( lh.LumpVersion() == LUMP_NODES_BOUNDS32_VERSION )
+	{
+		CollisionBSPData_LoadNodesTyped<dnode_bounds32_t>( pBSPData, lh );
+		return;
+	}
+#endif
+	if ( lh.LumpVersion() != 0 )
+		Sys_Error( "Unknown LUMP_NODES version %d", lh.LumpVersion() );
+	CollisionBSPData_LoadNodesTyped<dnode_t>( pBSPData, lh );
+}
+
 void CollisionBSPData_LoadAreas( CCollisionBSPData *pBSPData )
 {
 	CMapLoadHelper lh( LUMP_AREAS );
@@ -1048,6 +1134,8 @@ void CollisionBSPData_LoadDispInfo( CCollisionBSPData *pBSPData, texinfo_t *pTex
 	// How many displacements in the map?
 	CMapLoadHelper lhDispInfo( LUMP_DISPINFO );
 	int coreDispCount = lhDispInfo.LumpSize() / sizeof( ddispinfo_t );
+	if ( lhDispInfo.LumpSize() % sizeof(ddispinfo_t) || coreDispCount > MAX_MAP_DISPINFO )
+		Sys_Error( "CMod_LoadDispInfo: invalid displacement table" );
 	if ( coreDispCount == 0 )
 		return;	
 
@@ -1063,9 +1151,18 @@ void CollisionBSPData_LoadDispInfo( CCollisionBSPData *pBSPData, texinfo_t *pTex
     // get the edge data
     //
  	CMapLoadHelper lhe( LUMP_EDGES );
-    dedge_t *pEdges = ( dedge_t* )lhe.LumpBase();
-    if ( lhe.LumpSize() % sizeof( dedge_t ) )
+    int edgeRecordSize = sizeof(dedge_t);
+#ifdef TERROR
+    if ( lhe.LumpVersion() == LUMP_EDGES_VERTEX32_VERSION )
+        edgeRecordSize = sizeof(dedge_vertex32_t);
+    else
+#endif
+    if ( lhe.LumpVersion() != 0 )
+        Sys_Error( "CMod_LoadDispInfo: bad edge lump version!" );
+    if ( lhe.LumpSize() % edgeRecordSize )
         Sys_Error( "CMod_LoadDispInfo: bad edge lump size!" );
+    const int edgeCount = lhe.LumpSize() / edgeRecordSize;
+    const int vertexCount = lhv.LumpSize() / sizeof(dvertex_t);
 
     //
     // get surf edges data
@@ -1085,10 +1182,28 @@ void CollisionBSPData_LoadDispInfo( CCollisionBSPData *pBSPData, texinfo_t *pTex
 		face_lump_to_load = LUMP_FACES_HDR;
 	}
 	CMapLoadHelper lhf( face_lump_to_load );
+#ifdef TERROR
+	CUtlVector<dface_t> convertedFaces;
+	const bool wideFaces = lhf.LumpVersion() == LUMP_FACES_PLANE32_VERSION;
+	const int faceStride = wideFaces ? sizeof(dface_t) : sizeof(dface_legacy_t);
+	if ( lhf.LumpSize() % faceStride || lhf.LumpSize() / faceStride > MAX_MAP_FACES )
+		Sys_Error( "CMod_LoadDispInfo: bad face lump size!" );
+	int faceCount = lhf.LumpSize() / faceStride;
+	dface_t *pFaces = (dface_t *)lhf.LumpBase();
+	if ( !wideFaces )
+	{
+		dface_legacy_t *legacy = (dface_legacy_t *)lhf.LumpBase();
+		convertedFaces.SetCount( faceCount );
+		for ( int k = 0; k < faceCount; ++k )
+			BSPConvertFace( convertedFaces[k], legacy[k] );
+		pFaces = convertedFaces.Base();
+	}
+#else
     dface_t *pFaces = ( dface_t* )lhf.LumpBase();
     if ( lhf.LumpSize() % sizeof( dface_t ) )
         Sys_Error( "CMod_LoadDispInfo: bad face lump size!" );
     int faceCount = lhf.LumpSize() / sizeof( dface_t );
+#endif
 
 	dface_t *pFaceList = pFaces;
 	if ( !pFaceList )
@@ -1100,9 +1215,10 @@ void CollisionBSPData_LoadDispInfo( CCollisionBSPData *pBSPData, texinfo_t *pTex
 	g_pDispBounds = (alignedbbox_t *)Hunk_AllocName( g_DispCollTreeCount * sizeof(alignedbbox_t), va( "%s [%s]", lhDispInfo.GetLoadName(), "DispInfo" ), false );
 
 	// Build the inverse mapping from disp index to face
-	int nMemSize = coreDispCount * sizeof(unsigned short);
-	unsigned short *pDispIndexToFaceIndex = (unsigned short*)stackalloc( nMemSize );
-	memset( pDispIndexToFaceIndex, 0xFF, nMemSize );
+	CUtlVector<int> pDispIndexToFaceIndex;
+	pDispIndexToFaceIndex.SetCount( coreDispCount );
+	for ( int d = 0; d < coreDispCount; ++d )
+		pDispIndexToFaceIndex[d] = -1;
 	
 	int i;
     for ( i = 0; i < faceCount; ++i, ++pFaces )
@@ -1112,15 +1228,14 @@ void CollisionBSPData_LoadDispInfo( CCollisionBSPData *pBSPData, texinfo_t *pTex
             continue;
 
         // get the current displacement build surface
-		if ( pFaces->dispinfo >= coreDispCount )
+		if ( pFaces->dispinfo < 0 || pFaces->dispinfo >= coreDispCount )
 			continue;
 
-		pDispIndexToFaceIndex[pFaces->dispinfo] = (unsigned short)i;
+		pDispIndexToFaceIndex[pFaces->dispinfo] = i;
     }
 
 	// Load one dispinfo from disk at a time and set it up.
-	int iCurVert = 0;
-	int iCurTri = 0;
+
 	int iCurMultiBlend = 0;
 	CDispVert tempVerts[MAX_DISPVERTS];
 	CDispTri  tempTris[MAX_DISPTRIS];
@@ -1138,31 +1253,35 @@ void CollisionBSPData_LoadDispInfo( CCollisionBSPData *pBSPData, texinfo_t *pTex
 	for ( i = 0; i < coreDispCount; ++i )
 	{
 		// Find the face associated with this dispinfo
-		unsigned short nFaceIndex = pDispIndexToFaceIndex[i];
-		if ( nFaceIndex == 0xFFFF )
-			continue;
-
-		// Load up the dispinfo and create the CCoreDispInfo from it.
+		const int nFaceIndex = pDispIndexToFaceIndex[i];
 		ddispinfo_t dispInfo;
 		lhDispInfo.LoadLumpElement( i, sizeof(ddispinfo_t), &dispInfo );
+		if ( dispInfo.power < MIN_MAP_DISP_POWER || dispInfo.power > MAX_MAP_DISP_POWER )
+			Sys_Error( "CMod_LoadDispInfo: invalid power at displacement %d", i );
+		const int nVerts = NUM_DISP_POWER_VERTS( dispInfo.power );
+		const int nTris = NUM_DISP_POWER_TRIS( dispInfo.power );
+		const int vertCount = lhDispVerts.LumpSize() / sizeof(CDispVert);
+		const int triCount = lhDispTris.LumpSize() / sizeof(CDispTri);
+		if ( dispInfo.m_iDispVertStart < 0 || dispInfo.m_iDispVertStart > vertCount - nVerts ||
+		     dispInfo.m_iDispTriStart < 0 || dispInfo.m_iDispTriStart > triCount - nTris )
+			Sys_Error( "CMod_LoadDispInfo: invalid geometry range at displacement %d", i );
 
-		// Read in the vertices.
-		int nVerts = NUM_DISP_POWER_VERTS( dispInfo.power );
-		lhDispVerts.LoadLumpData( iCurVert * sizeof(CDispVert), nVerts*sizeof(CDispVert), tempVerts );
-		iCurVert += nVerts;
-		
-		// Read in the tris.
-		int nTris = NUM_DISP_POWER_TRIS( dispInfo.power );
-		lhDispTris.LoadLumpData( iCurTri * sizeof( CDispTri ), nTris*sizeof( CDispTri), tempTris );
-		iCurTri += nTris;
-
+		// Multiblend is packed sequentially even if the selected face lump omits this displacement.
 		int nFlags = 0;
 		if ( ( dispInfo.minTess & DISP_INFO_FLAG_HAS_MULTIBLEND ) != 0 )
 		{
-			lhDispMultiBLend.LoadLumpData( iCurMultiBlend * sizeof( CDispMultiBlend ), nVerts * sizeof( CDispMultiBlend ), tempMultiBlend );
+			const int blendCount = lhDispMultiBLend.LumpSize() / sizeof(CDispMultiBlend);
+			if ( iCurMultiBlend > blendCount - nVerts )
+				Sys_Error( "CMod_LoadDispInfo: invalid multiblend range at displacement %d", i );
+			if ( nFaceIndex >= 0 )
+				lhDispMultiBLend.LoadLumpData( iCurMultiBlend * sizeof(CDispMultiBlend), nVerts * sizeof(CDispMultiBlend), tempMultiBlend );
 			iCurMultiBlend += nVerts;
 			nFlags = DISP_INFO_FLAG_HAS_MULTIBLEND;
 		}
+		if ( nFaceIndex < 0 )
+			continue;
+		lhDispVerts.LoadLumpData( dispInfo.m_iDispVertStart * sizeof(CDispVert), nVerts * sizeof(CDispVert), tempVerts );
+		lhDispTris.LoadLumpData( dispInfo.m_iDispTriStart * sizeof(CDispTri), nTris * sizeof(CDispTri), tempTris );
 
 		CCoreDispInfo coreDisp;
 		CCoreDispSurface *pDispSurf = coreDisp.GetSurface();
@@ -1176,8 +1295,9 @@ void CollisionBSPData_LoadDispInfo( CCollisionBSPData *pBSPData, texinfo_t *pTex
 		pDispSurf->SetHandle( nFaceIndex );
 
 		// get points
-		if ( pFaces->numedges > 4 )
-			continue;
+		if ( pFaces->numedges != 4 || pFaces->firstedge < 0 ||
+		     pFaces->firstedge > lhs.LumpSize() / (int)sizeof(int) - 4 )
+			Sys_Error( "CMod_LoadDispInfo: invalid displacement face %d", nFaceIndex );
 
 		Vector surfPoints[4];
 		pDispSurf->SetPointCount( pFaces->numedges );
@@ -1185,14 +1305,20 @@ void CollisionBSPData_LoadDispInfo( CCollisionBSPData *pBSPData, texinfo_t *pTex
 		for ( j = 0; j < pFaces->numedges; j++ )
 		{
 			int eIndex = pSurfEdges[pFaces->firstedge+j];
-			if ( eIndex < 0 )
-			{
-				VectorCopy( pVerts[pEdges[-eIndex].v[1]].point, surfPoints[j] );
-			}
+			if ( eIndex <= -edgeCount || eIndex >= edgeCount )
+				Sys_Error( "CMod_LoadDispInfo: invalid edge reference!" );
+			const int side = eIndex < 0 ? 1 : 0;
+			const int edge = eIndex < 0 ? -eIndex : eIndex;
+			unsigned int vertex;
+#ifdef TERROR
+			if ( edgeRecordSize == sizeof(dedge_vertex32_t) )
+				vertex = ((const dedge_vertex32_t *)lhe.LumpBase())[edge].v[side];
 			else
-			{
-				VectorCopy( pVerts[pEdges[eIndex].v[0]].point, surfPoints[j] );
-			}
+#endif
+				vertex = ((const dedge_t *)lhe.LumpBase())[edge].v[side];
+			if ( vertex >= (unsigned int)vertexCount )
+				Sys_Error( "CMod_LoadDispInfo: invalid vertex reference!" );
+			VectorCopy( pVerts[vertex].point, surfPoints[j] );
 		}
 
 		for ( j = 0; j < 4; j++ )

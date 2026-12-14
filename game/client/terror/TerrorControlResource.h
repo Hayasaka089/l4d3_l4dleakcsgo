@@ -123,9 +123,29 @@ inline bool ReadTerrorControlResource( const char *file, KeyValues *data )
 			{
 				for ( KeyValues *block = classic->GetFirstTrueSubKey(); block; block = block->GetNextTrueSubKey() )
 				{
-					if ( KeyValues *existing = data->FindKey( block->GetName() ) )
+					KeyValues *existing = data->FindKey( block->GetName() );
+					if ( !existing && style == CUiStyleManager::UI_L4D1 )
+					{
+						// Retail sometimes keys by class while the sequel keys by fieldName.
+						const char *field = block->GetString( "fieldName", block->GetName() );
+						for ( KeyValues *entry = data->GetFirstTrueSubKey(); entry; entry = entry->GetNextTrueSubKey() )
+							if ( !Q_stricmp( entry->GetString( "fieldName", entry->GetName() ), field ) )
+							{
+								existing = entry;
+								break;
+							}
+						if ( !existing )
+						{
+							// ApplyTerrorHudLayout only binds already registered panels.
+							data->AddSubKey( block->MakeCopy() );
+							continue;
+						}
+					}
+					if ( existing )
 					{
 						KeyValues *replacement = block->MakeCopy();
+						if ( style == CUiStyleManager::UI_L4D1 && Q_stricmp( existing->GetName(), block->GetName() ) )
+							replacement->SetName( existing->GetName() );
 						// Keep port-only parameters that the original owner never declared.
 							if ( style == CUiStyleManager::UI_L4D2 ||
 							     !Q_stricmp( block->GetName(), "HudWeaponSelection" ) )

@@ -1,12 +1,13 @@
 "vpc_cache"
 {
+	"CacheVersion"		"1"
 	"win64"
 	{
-		"CRCFile"		"vmpi_win64__maptools_terror.vcxproj.vpc_crc"
+		"CRCFile"		"vmpi_win64_terror_maptools.vcxproj.vpc_crc"
 		"OutputFiles"
 		{
-			"0"		"vmpi_win64__maptools_terror.vcxproj"
-			"1"		"vmpi_win64__maptools_terror.vcxproj.filters"
+			"0"		"vmpi_win64_terror_maptools.vcxproj"
+			"1"		"vmpi_win64_terror_maptools.vcxproj.filters"
 		}
 	}
 }

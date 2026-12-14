@@ -116,7 +116,7 @@ ActionResult< Charger > ChargerAttack::Update( Charger *me, float interval )
 	if( me->IsTryingToAmbush() && !me->ShouldRetreatToCover() )
 	{
 		// First, see if anything environmental is happening that should send us right into battle. Catch on fire, become exposed, finale starts, etc.
-		if( me->IsOnFire() || TheDirector->IsFinale() || TheDirector->GetScriptedEventManager()->IsBattlefieldPanicEventActive() || TheDirector->GetTacticalServices()->IsVisibleToTeam( me, TEAM_SURVIVOR ) || me->ShouldAdvanceOnSurvivors() )
+		if( me->IsOnFire() || TheDirector->IsFinale() || TheDirector->GetScriptedEventManager()->IsBattlefieldPanicEventActive() || TheDirector->GetTacticalServices()->IsVisibleToInfectedTargets( me ) || me->ShouldAdvanceOnSurvivors() )
 		{
 			// Get in there and fight!
 			me->TryToAmbush( false );
@@ -300,7 +300,7 @@ EventDesiredResult< Charger > ChargerAttack::OnInjured( Charger *me, const CTake
 EventDesiredResult< Charger > ChargerAttack::OnContact( Charger *me, CBaseEntity *other, CGameTrace *result )
 {
 	CTerrorPlayer *player = ToTerrorPlayer( other );
-	if ( player && player->GetTeamNumber() == TEAM_SURVIVOR && !player->IsIncapacitated() )
+	if ( player && IsInfectedTargetTeam( player->GetTeamNumber() ) && !player->IsIncapacitated() )
 	{
 		// if this survivor lands on our head, run off. Otherwise, we just stand under them
 		// doing small circles, looking idiotic (sjb)

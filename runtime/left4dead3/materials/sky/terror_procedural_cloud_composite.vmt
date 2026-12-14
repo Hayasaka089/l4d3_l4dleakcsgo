@@ -1,0 +1,7 @@
+"TerrorProceduralClouds"
+{
+    "$scenecloudmode" "2"
+    "$pixshader" "terror_procedural_cloud_composite_ps20"
+    "$scenedepth" "_rt_TerrorProceduralCloudDepth"
+    "$cloudbuffer" "_rt_TerrorProceduralSkyClouds"
+}

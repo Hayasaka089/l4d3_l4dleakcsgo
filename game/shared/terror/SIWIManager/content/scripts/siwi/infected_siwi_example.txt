@@ -21,6 +21,31 @@
             "CancelOnDamage" "1"
             "AutoUse" "1"
         }
+        "pin"
+        {
+            "Name" "Pin"
+            "Capture" "pin"
+            "Range" "95"
+            "Cooldown" "12"
+            "Windup" "0.2"
+            "Duration" "3"
+            "CaptureGlow" "255 205 55"
+            "CaptureCamera" "1"
+            "CaptureInterval" "0.75"
+            "CaptureDamage" "3"
+            "Animations"
+            {
+                "Windup" "ACT_TERROR_HUNTER_LUNGE_IDLE"
+                "Capture" "ACT_TERROR_HUNTER_POUNCE_IDLE"
+                "Victim" "ACT_IDLE_POUNCED"
+            }
+            "TargetCriteria"
+            {
+                "Standing" "1"
+                "Incapacitated" "0"
+                "LineOfSight" "1"
+            }
+        }
         "rush"
         {
             "Name" "Rush"

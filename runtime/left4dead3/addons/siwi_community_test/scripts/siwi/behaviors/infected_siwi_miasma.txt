@@ -1,0 +1,38 @@
+"BotBehavior"
+{
+    "Mode" "support"
+    "ThinkInterval" "0.25"
+    "Targeting"
+    {
+        "TargetMode" "reviver"
+        "AcquireRange" "4600"
+        "LoseRange" "6200"
+        "MemoryTime" "3"
+        "RetargetInterval" "0.65"
+        "SwitchThreshold" "0.2"
+        "AvoidCaptured" "1"
+        "PreferRevivers" "1"
+        "PreferIncapacitated" "1"
+    }
+    "Combat"
+    {
+        "UseAbilities" "1"
+        "UseMelee" "1"
+        "MeleeRange" "65"
+        "AttackCooldown" "0.9"
+        "KeepDistance" "200"
+    }
+    "Movement"
+    {
+        "RepathInterval" "0.45"
+        "IdleMode" "wander"
+        "WanderRadius" "500"
+        "WanderInterval" "3.5"
+        "GoalTolerance" "48"
+    }
+    "PowerPriority"
+    {
+        "0" "spore_bind"
+        "1" "spore_burst"
+    }
+}

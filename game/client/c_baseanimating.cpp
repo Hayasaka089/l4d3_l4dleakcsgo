@@ -3806,6 +3806,20 @@ int C_BaseAnimating::InternalDrawModel( int flags, const RenderableInstance_t &i
 			}
 		}
 
+#ifdef TERROR
+		// DrawModelSetup supplies a private render-data copy of the bone matrices.
+		// Offset only that copy: hitboxes, IK, attachments and physics stay intact.
+		if (bMarkAsDrawn && pBoneToWorld && (pInfo->flags & STUDIO_RENDER) && (IsPlayer() || IsRagdoll()))
+		{
+			extern float DynamicSurface_RenderSink(C_BaseAnimating *,bool);
+			const float sink=DynamicSurface_RenderSink(this,IsRagdoll());
+			if(sink>.01f)
+			{
+				CStudioHdr *hdr=GetModelPtr();
+				if(hdr) for(int i=0;i<hdr->numbones();++i) pBoneToWorld[i][2][3]-=sink;
+			}
+		}
+#endif
 		DoInternalDrawModel( pInfo, ( bMarkAsDrawn && ( pInfo->flags & STUDIO_RENDER ) ) ? &state : NULL, pBoneToWorld );
 	}
 

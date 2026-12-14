@@ -34,6 +34,9 @@ public:
 
 	virtual void	Spawn();
 	virtual void	Activate();
+#ifdef TERROR
+	virtual int		UpdateTransmitState();
+#endif
 
 
 // CFuncAreaPortalBase stuff.
@@ -56,6 +59,10 @@ public:
 
 	string_t 		m_iBackgroundBModelName;	// string name of background bmodel
 	CNetworkVar( int, m_iBackgroundModelIndex );
+#ifdef TERROR
+	// Only distance-close a named window if it has a drawable cover.
+	bool m_bHasFadeCover;
+#endif
 
 	//Input handlers
 	void InputSetFadeStartDistance( inputdata_t &inputdata );

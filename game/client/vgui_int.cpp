@@ -783,6 +783,13 @@ void VGui_OnScreenSizeChanged()
 }
 
 static int g_nNumSplits = 1;
+#if defined( TERROR )
+static float g_flSplitScreenSurvivorViewModelFOV = 50.0f;
+float VGui_GetSplitScreenSurvivorViewModelFOV()
+{
+	return g_flSplitScreenSurvivorViewModelFOV;
+}
+#endif
 
 
 bool VGui_IsSplitScreen()
@@ -841,21 +848,30 @@ void VGui_OnSplitScreenStateChanged()
 	cl_viewmodelfovboomer.SetValue( flViewModelFOVBoomer );
 	cl_viewmodelfovsmoker.SetValue( flViewModelFOVSmoker );
 
-	// Don't stomp survivor viewmodel fov for non-splitscreen customers (KWD)
+	// Layout values must not overwrite an archived user setting.
+#if defined( TERROR )
+	g_flSplitScreenSurvivorViewModelFOV = flViewModelFOVSurvivor;
+#else
 	if ( g_nNumSplits > 1 )
 	{
 		static ConVarRef cl_viewmodelfovsurvivor( "cl_viewmodelfovsurvivor" );
 		cl_viewmodelfovsurvivor.SetValue( flViewModelFOVSurvivor );
 	}
+#endif
 
+	#if !defined( TERROR )
 	static SplitScreenConVarRef fov_desired( "fov_desired" );
+	#endif
 
 	FOR_EACH_VALID_SPLITSCREEN_PLAYER( i )
 	{
+		// Terror reads its layout FOV from cl_fov; preserve the archived PC preference.
+#if !defined( TERROR )
 		if ( fov_desired.IsValid() )
 		{
 			fov_desired.SetValue( i, flFOV );
 		}
+#endif
 
 		// The actual viewport panels are all at the top left of the screen, but sized appropriately
 		int x, y, w, h;

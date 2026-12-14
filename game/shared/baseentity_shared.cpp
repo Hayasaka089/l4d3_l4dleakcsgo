@@ -13,6 +13,9 @@
 #include "gamestringpool.h"
 #include "ammodef.h"
 #include "takedamageinfo.h"
+#ifdef TERROR
+#include "terror/terrorshared.h"
+#endif
 #include "shot_manipulator.h"
 #include "ai_debug_shared.h"
 #include "mapentities_shared.h"
@@ -1159,6 +1162,9 @@ int	CBaseEntity::GetNextThinkTick( int nContextIndex ) const
 //-----------------------------------------------------------------------------
 void CBaseEntity::VPhysicsUpdate( IPhysicsObject *pPhysics )
 {
+	if ( !pPhysics )
+		return;
+
 	switch( GetMoveType() )
 	{
 	case MOVETYPE_VPHYSICS:
@@ -1177,10 +1183,44 @@ void CBaseEntity::VPhysicsUpdate( IPhysicsObject *pPhysics )
 
 			pPhysics->GetPosition( &origin, &angles );
 
-			if ( !IsFinite( angles.x ) || !IsFinite( angles.y ) || !IsFinite( angles.x ) )
+			// Validate the raw physics transform before angle normalization, network
+			// quantization or relinking. Never publish a corrupt IVP transform.
+			if ( !origin.IsValid() || !angles.IsValid() || !TEST_COORD( origin ) )
 			{
-				Msg( "Infinite angles from vphysics! (entity %s)\n", GetDebugName() );
-				angles = vec3_angle;
+				static double s_flNextWarning = 0.0;
+				const double flNow = Plat_FloatTime();
+				if ( flNow >= s_flNextWarning )
+				{
+					s_flNextWarning = flNow + 1.0;
+					Warning( "Invalid VPhysics transform on %s (%d); recovering at last valid entity transform.\n", GetDebugName(), entindex() );
+				}
+
+				const Vector safeOrigin = GetAbsOrigin();
+				QAngle safeAngles = GetAbsAngles();
+				if ( !safeAngles.IsValid() )
+					safeAngles.Init();
+
+				// The entity still has its previous transform. Repair the rigid body,
+				// not just the values read from it. Keep the entity and its pickup state.
+				if ( safeOrigin.IsValid() && TEST_COORD( safeOrigin ) )
+				{
+					pPhysics->SetPosition( safeOrigin, safeAngles, true );
+					if ( pPhysics->IsMoveable() )
+						pPhysics->SetVelocity( &vec3_origin, &vec3_origin );
+					pPhysics->GetPosition( &origin, &angles );
+					if ( origin.IsValid() && TEST_COORD( origin ) && angles.IsValid() )
+						return;
+				}
+
+				// If the backend cannot restore this body, isolate it rather than
+				// repeatedly simulating corrupt contacts or removing the entity.
+				pPhysics->EnableCollisions( false );
+				if ( pPhysics->IsMoveable() )
+				{
+					pPhysics->SetVelocity( &vec3_origin, &vec3_origin );
+					pPhysics->EnableMotion( false );
+				}
+				return;
 			}
 #ifndef CLIENT_DLL 
 			Vector prevOrigin = GetAbsOrigin();
@@ -1198,14 +1238,7 @@ void CBaseEntity::VPhysicsUpdate( IPhysicsObject *pPhysics )
 #endif
 #endif
 
-			if ( origin.IsValid() )
-			{
-				SetAbsOrigin( origin );
-			}
-			else
-			{
-				Msg( "Infinite origin from vphysics! (entity %s)\n", GetDebugName() );
-			}
+			SetAbsOrigin( origin );
 			SetAbsAngles( angles );
 
 			// Interactive debris converts back to debris when it comes to rest
@@ -2188,6 +2221,16 @@ void CBaseEntity::DispatchTraceAttack( const CTakeDamageInfo &info, const Vector
 	}
 #endif
 
+#if defined(TERROR) && defined(GAME_DLL)
+	// A force-bearing trace is a real surface contact, unlike SetDamageForce itself.
+	if ( ptr && ptr->DidHitWorld() && ptr->plane.normal.z >= .7f && !ptr->startsolid )
+	{
+		const Vector &force = info.GetDamageForce();
+		const bool bullet = (info.GetDamageType() & (DMG_BULLET | DMG_BUCKSHOT)) != 0;
+		DynamicSurface_QueueImpact( ptr->endpos, force, force.Length(), bullet ? 1.5f : 5.0f,
+			bullet ? DYNAMIC_TERRAIN_BULLET : DYNAMIC_TERRAIN_DAMAGE );
+	}
+#endif
 	TraceAttack( info, vecDir, ptr );
 }
 

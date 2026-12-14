@@ -1405,6 +1405,12 @@
       <AdditionalIncludeDirectories Condition="('$(Configuration)|$(Platform)'=='Release|x64') And ('$(Platform)'=='x64')">$(IntDir);..\common;..\public;..\public\tier0;..\public\tier1;.\languages\lua\lua-5.1.4\src</AdditionalIncludeDirectories>
     </ClCompile>
     <ClCompile Include="vscript.cpp" />
+    <ClCompile Include="languages\squirrel\vsquirrel\sqvector2d.cpp">
+      <AdditionalIncludeDirectories>.\languages\squirrel32\include;.\languages\squirrel\include;.\languages\squirrel\sqplus;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+    <ClCompile Include="languages\squirrel\vsquirrel\sqvector4d.cpp">
+      <AdditionalIncludeDirectories>.\languages\squirrel32\include;.\languages\squirrel\include;.\languages\squirrel\sqplus;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
     <ClCompile Include="languages\squirrel\vsquirrel\vsquirrel.cpp">
       <AdditionalIncludeDirectories Condition="('$(Configuration)|$(Platform)'=='Debug|Win32') And ('$(Platform)'=='Win32')">$(IntDir);..\common;..\public;..\public\tier0;..\public\tier1;.\languages\squirrel32\include;.\languages\squirrel\include;.\languages\squirrel\sqplus</AdditionalIncludeDirectories>
       <AdditionalIncludeDirectories Condition="('$(Configuration)|$(Platform)'=='Release|Win32') And ('$(Platform)'=='Win32')">$(IntDir);..\common;..\public;..\public\tier0;..\public\tier1;.\languages\squirrel32\include;.\languages\squirrel\include;.\languages\squirrel\sqplus</AdditionalIncludeDirectories>

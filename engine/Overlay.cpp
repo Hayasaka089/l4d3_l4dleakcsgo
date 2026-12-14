@@ -39,7 +39,7 @@ static ConVar r_overlayfademax( "r_overlayfademax", "2000" );
 //-----------------------------------------------------------------------------
 // Structures used to represent the overlay
 //-----------------------------------------------------------------------------
-typedef unsigned short OverlayFragmentList_t;
+typedef OverlayFragmentHandle_t OverlayFragmentList_t;
 
 enum
 {
@@ -74,13 +74,22 @@ struct overlayvert_t
 	}
 };
 
+#ifdef TERROR
+typedef int OverlaySortHandle_t;
+typedef int OverlayQueueCount_t;
+static const OverlaySortHandle_t OVERLAY_SORT_INVALID = -1;
+#else
+typedef unsigned short OverlaySortHandle_t;
+typedef unsigned short OverlayQueueCount_t;
+static const OverlaySortHandle_t OVERLAY_SORT_INVALID = 0xFFFF;
+#endif
 struct moverlayfragment_t
 {
 	int						m_nRenderFrameID;	// So we only render a fragment once a frame!
 	SurfaceHandle_t			m_SurfId;			// Surface Id
 	int						m_iOverlay;			// Overlay Id
 	OverlayFragmentHandle_t	m_hNextRender;
-	unsigned short			m_nMaterialSortID;
+	OverlaySortHandle_t		m_nMaterialSortID;
 	CUtlVector<overlayvert_t>	m_aPrimVerts;
 	float					decalOffset;
 	int						m_iMesh;			// Mesh Id
@@ -94,6 +103,9 @@ struct moverlayfragment_t
 struct moverlay_t
 {
 	int				m_nId;
+#ifdef TERROR
+	int m_nBspId; // Logical ID shared by split records
+#endif
 	short			m_nTexInfo;
 	short			m_nRenderOrder;	// 0 - MAX_OVERLAY_RENDER_ORDERS
 	OverlayFragmentList_t m_hFirstFragment;
@@ -204,7 +216,7 @@ private:
 
 	// Create, destroy material sort order ids...
 	int					GetMaterialSortID( IMaterial* pMaterial, int nLightmapPage );
-	void				CleanupMaterial( unsigned short nSortOrder );
+	void				CleanupMaterial( OverlaySortHandle_t nSortOrder );
 
 	moverlay_t			*GetOverlay( int iOverlay );
 	moverlayfragment_t	*GetOverlayFragment( OverlayFragmentHandle_t iFragment );
@@ -249,16 +261,16 @@ private:
 private:
 	enum
 	{
-		RENDER_QUEUE_INVALID = 0xFFFF
+		RENDER_QUEUE_INVALID = OVERLAY_SORT_INVALID
 	};
 	
 	// Structures used to assign sort order handles
 	struct RenderQueueInfo_t
 	{
 		OverlayFragmentHandle_t m_hFirstFragment;
-		unsigned short m_nNextRenderQueue;	// Index of next queue that has stuff to render
-		unsigned short m_nVertexCount;
-		unsigned short m_nIndexCount;
+		OverlaySortHandle_t m_nNextRenderQueue;	// Index of next queue that has stuff to render
+		OverlayQueueCount_t m_nVertexCount;
+		OverlayQueueCount_t m_nIndexCount;
 	};
 
 	struct RenderQueueHead_t
@@ -268,14 +280,14 @@ private:
 
 		RenderQueueInfo_t m_Queue[MAX_MAT_SORT_GROUPS];
 
-		unsigned short m_nRefCount;
+		OverlayQueueCount_t m_nRefCount;
 	};
 
 	struct RenderBatch_t
 	{
 		int				m_iMesh;
-		unsigned short	m_nFirstIndex;
-		unsigned short	m_nNumIndex;
+		OverlayQueueCount_t m_nFirstIndex;
+		OverlayQueueCount_t m_nNumIndex;
 		IMaterial *		m_pMaterial;
 		void *			m_pBindProxy;
 		int				m_nLightmapPage;
@@ -293,19 +305,19 @@ private:
 	};
 
 	// First render queue to render
-	unsigned short m_nFirstRenderQueue[MAX_MAT_SORT_GROUPS];
+	OverlaySortHandle_t m_nFirstRenderQueue[MAX_MAT_SORT_GROUPS];
 
 	// Used to assign sort order handles
-	CUtlLinkedList<RenderQueueHead_t, unsigned short> m_RenderQueue;
+	CUtlLinkedList<RenderQueueHead_t, OverlaySortHandle_t> m_RenderQueue;
 
 	// All overlays
 	CUtlVector<moverlay_t> m_aOverlays;
 
 	// List of all overlay fragments. prev/next links point to the next fragment on a *surface*
-	CUtlLinkedList< moverlayfragment_t, unsigned short, true > m_aFragments;
+	CUtlLinkedList< moverlayfragment_t, OverlayFragmentHandle_t, true > m_aFragments;
 
 	// Used to find all fragments associated with a particular overlay
-	CUtlLinkedList< OverlayFragmentHandle_t, unsigned short, true > m_OverlayFragments;
+	CUtlLinkedList< OverlayFragmentHandle_t, OverlayFragmentList_t, true > m_OverlayFragments;
 
 	// list of batches used to render overlays - static VB and dynamic IB
 	CUtlVector<RenderBatch_t> m_RenderBatchList;
@@ -423,7 +435,7 @@ void COverlayMgr::UnloadOverlays( )
 int COverlayMgr::GetMaterialSortID( IMaterial* pMaterial, int nLightmapPage )
 {
 	// Search the sort order handles for an enumeration id match (means materials + lightmaps match)
-	unsigned short i;
+	OverlaySortHandle_t i;
 	for ( i = m_RenderQueue.Head(); i != m_RenderQueue.InvalidIndex();
 		i = m_RenderQueue.Next(i) )
 	{
@@ -458,7 +470,7 @@ int COverlayMgr::GetMaterialSortID( IMaterial* pMaterial, int nLightmapPage )
 	return i;
 }
 
-void COverlayMgr::CleanupMaterial( unsigned short nSortOrder )
+void COverlayMgr::CleanupMaterial( OverlaySortHandle_t nSortOrder )
 {
 	RenderQueueHead_t &renderQueue = m_RenderQueue[nSortOrder];
 
@@ -649,7 +661,9 @@ void COverlayMgr::AddFragmentListToRenderList( int nSortGroup, OverlayFragmentHa
 		pFragment->m_hNextRender = info.m_hFirstFragment;
 		info.m_hFirstFragment = i;
 
+#ifndef TERROR
 		Assert( info.m_nVertexCount + nVertexCount < 65535 );
+#endif
 		info.m_nVertexCount += nVertexCount;
 		info.m_nIndexCount += 3 * (nVertexCount - 2);
 	}
@@ -1198,9 +1212,15 @@ void COverlayMgr::RenderAllUnlitOverlays( IMatRenderContext *pRenderContext, int
 
 void COverlayMgr::SetOverlayBindProxy( int iOverlayID, void *pBindProxy )
 {
+	#ifdef TERROR
+	for ( int i = 0; i < m_aOverlays.Count(); ++i )
+		if ( m_aOverlays[i].m_nBspId == iOverlayID )
+			m_aOverlays[i].m_pBindProxy = pBindProxy;
+#else
 	moverlay_t *pOverlay = GetOverlay( iOverlayID );
 	if ( pOverlay )
 		pOverlay->m_pBindProxy = pBindProxy;
+#endif
 }
 
 //-----------------------------------------------------------------------------
@@ -1817,17 +1837,48 @@ bool COverlayMgr::LoadOverlays( )
 		
 	// Fade distances are in a parallel lump
 	doverlayfade_t *pOverlayFadesIn = (doverlayfade_t *)lhOverlayFades.LumpBase();
+#ifdef TERROR
+	if ( !lhOverlayFades.LumpSize() ) pOverlayFadesIn = NULL;
+#endif
 	if ( lhOverlayFades.LumpSize() % sizeof( doverlayfade_t ) )
 		return false;
 
 	// System levels are in yet another parallel lump
 	doverlaysystemlevel_t *pOverlaySystemLevelIn = (doverlaysystemlevel_t *)lhOverlaySystemLevel.LumpBase();
+#ifdef TERROR
+	if ( !lhOverlaySystemLevel.LumpSize() ) pOverlaySystemLevelIn = NULL;
+#endif
 	if ( lhOverlaySystemLevel.LumpSize() % sizeof( doverlaysystemlevel_t ) )
 		return false;
 
 	int nOverlayCount = lh.LumpSize() / sizeof( doverlay_t );
 	int nWaterOverlayCount = lh2.LumpSize() / sizeof( dwateroverlay_t );
 
+#ifdef TERROR
+	// Validate before allocation so shutdown never sees uninitialized links.
+	if ( nOverlayCount > MAX_MAP_OVERLAYS || nWaterOverlayCount > MAX_MAP_WATEROVERLAYS ||
+		( lhOverlayFades.LumpSize() && lhOverlayFades.LumpSize() / sizeof(doverlayfade_t) != nOverlayCount ) ||
+		( lhOverlaySystemLevel.LumpSize() && lhOverlaySystemLevel.LumpSize() / sizeof(doverlaysystemlevel_t) != nOverlayCount ) )
+		return false;
+	for ( int i = 0; i < nOverlayCount; ++i )
+	{
+		const doverlay_t &o = pOverlayIn[i];
+		if ( o.GetFaceCount() > OVERLAY_BSP_FACE_COUNT || o.nTexInfo < 0 || o.nTexInfo >= lh.GetMap()->numtexinfo )
+			return false;
+		for ( int j = 0; j < o.GetFaceCount(); ++j )
+			if ( o.aFaces[j] < 0 || o.aFaces[j] >= lh.GetMap()->numsurfaces )
+				return false;
+	}
+	for ( int i = 0; i < nWaterOverlayCount; ++i )
+	{
+		const dwateroverlay_t &o = pWaterOverlayIn[i];
+		if ( o.GetFaceCount() > WATEROVERLAY_BSP_FACE_COUNT || o.nTexInfo < 0 || o.nTexInfo >= lh2.GetMap()->numtexinfo )
+			return false;
+		for ( int j = 0; j < o.GetFaceCount(); ++j )
+			if ( o.aFaces[j] < 0 || o.aFaces[j] >= lh2.GetMap()->numsurfaces )
+				return false;
+	}
+#endif
 	// Memory allocation!
 	m_aOverlays.SetSize( nOverlayCount + nWaterOverlayCount );
 
@@ -1846,6 +1897,12 @@ bool COverlayMgr::LoadOverlays( )
 		}
 
 		pOverlayOut->m_nId = iOverlay;
+#ifdef TERROR
+		pOverlayOut->m_nBspId = pOverlayIn->nId;
+		if ( !lhOverlaySystemLevel.LumpSize() )
+			pOverlayOut->m_nMinCPULevel = pOverlayOut->m_nMaxCPULevel =
+				pOverlayOut->m_nMinGPULevel = pOverlayOut->m_nMaxGPULevel = 0;
+#endif
 		pOverlayOut->m_nTexInfo = pOverlayIn->nTexInfo;
 		pOverlayOut->m_nRenderOrder = pOverlayIn->GetRenderOrder();
 		pOverlayOut->m_nFlags = 0;
@@ -1914,6 +1971,14 @@ bool COverlayMgr::LoadOverlays( )
 		moverlay_t *pOverlayOut = &m_aOverlays.Element( nOverlayCount + iWaterOverlay );
 
 		pOverlayOut->m_nId = nOverlayCount + iWaterOverlay;
+#ifdef TERROR
+		pOverlayOut->m_nBspId = pWaterOverlayIn->nId;
+		pOverlayOut->m_nMinCPULevel = pOverlayOut->m_nMaxCPULevel =
+			pOverlayOut->m_nMinGPULevel = pOverlayOut->m_nMaxGPULevel = 0;
+		pOverlayOut->m_flFadeDistMinSq = -1.0f;
+		pOverlayOut->m_flFadeDistMaxSq = 0.0f;
+		pOverlayOut->m_flInvFadeRangeSq = 1.0f;
+#endif
 		pOverlayOut->m_nTexInfo = pWaterOverlayIn->nTexInfo;
 		pOverlayOut->m_nRenderOrder = pWaterOverlayIn->GetRenderOrder();
 		pOverlayOut->m_nFlags = 0;
@@ -2391,7 +2456,7 @@ OverlayFragmentHandle_t COverlayMgr::AddFragmentToFragmentList( int nSize )
 	frag.m_SurfId = SURFACE_HANDLE_INVALID;
 	frag.m_iOverlay = -1;
 	frag.m_nRenderFrameID = -1;
-	frag.m_nMaterialSortID = 0xFFFF;
+	frag.m_nMaterialSortID = OVERLAY_SORT_INVALID;
 	frag.m_hNextRender = OVERLAY_FRAGMENT_INVALID;
 
 	if ( nSize > 0 )

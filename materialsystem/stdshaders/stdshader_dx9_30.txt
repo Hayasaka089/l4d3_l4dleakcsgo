@@ -95,8 +95,14 @@ vortwarp_vs20.fxc
 vortwarp_ps2x.fxc
 terror_procedural_sky_ps30.fxc
 terror_procedural_clouds_ps30.fxc
+terror_procedural_cloud_scene_ps30.fxc
+terror_procedural_cloud_composite_ps30.fxc
+terror_procedural_cloud_temporal_ps30.fxc
 worldtwotextureblend_ps2x.fxc
 engine_post_vs20.fxc
 Engine_Post_ps2x.fxc
 weapondecal_ps20b.fxc
 weapondecal_vs20.fxc
+
+dynamic_water_underwater_ps30.fxc
+dynamic_water_underwater_vs20.fxc

@@ -10,6 +10,10 @@
 #include "tier3/tier3.h"
 #include "mathlib/mathlib.h"
 #include "bsplib.h"
+#include "bsp_bounds.h"
+#ifdef TERROR
+#include "terror_bsp_header.h"
+#endif
 #include "zip_utils.h"
 #include "scriplib.h"
 #include "utllinkedlist.h"
@@ -95,14 +99,52 @@ BEGIN_BYTESWAP_DATADESC( dleaf_t )
 	DEFINE_FIELD( numleafbrushes, FIELD_SHORT ),
 	DEFINE_FIELD( leafWaterDataID, FIELD_SHORT ),
 END_BYTESWAP_DATADESC()
+#ifdef TERROR
+BEGIN_BYTESWAP_DATADESC( dleaf_bounds32_t )
+	DEFINE_FIELD( contents, FIELD_INTEGER ),
+	DEFINE_FIELD( cluster, FIELD_SHORT ),
+	DEFINE_BITFIELD( bf, FIELD_SHORT, 16 ),
+	DEFINE_ARRAY( mins, FIELD_INTEGER, 3 ),
+	DEFINE_ARRAY( maxs, FIELD_INTEGER, 3 ),
+	DEFINE_FIELD( firstleafface, FIELD_SHORT ),
+	DEFINE_FIELD( numleaffaces, FIELD_SHORT ),
+	DEFINE_FIELD( firstleafbrush, FIELD_SHORT ),
+	DEFINE_FIELD( numleafbrushes, FIELD_SHORT ),
+	DEFINE_FIELD( leafWaterDataID, FIELD_SHORT ),
+END_BYTESWAP_DATADESC()
+BEGIN_BYTESWAP_DATADESC( dleaf_refs32_t )
+	DEFINE_FIELD( contents, FIELD_INTEGER ),
+	DEFINE_FIELD( cluster, FIELD_SHORT ),
+	DEFINE_BITFIELD( bf, FIELD_SHORT, 16 ),
+	DEFINE_ARRAY( mins, FIELD_INTEGER, 3 ),
+	DEFINE_ARRAY( maxs, FIELD_INTEGER, 3 ),
+	DEFINE_FIELD( firstleafface, FIELD_INTEGER ),
+	DEFINE_FIELD( numleaffaces, FIELD_INTEGER ),
+	DEFINE_FIELD( firstleafbrush, FIELD_INTEGER ),
+	DEFINE_FIELD( numleafbrushes, FIELD_INTEGER ),
+	DEFINE_FIELD( leafWaterDataID, FIELD_SHORT ),
+END_BYTESWAP_DATADESC()
+#endif
+
 
 BEGIN_BYTESWAP_DATADESC( CompressedLightCube )	// array of 6 ColorRGBExp32 (3 bytes and 1 char)
 	DEFINE_ARRAY( m_Color, FIELD_CHARACTER, 6 * sizeof(ColorRGBExp32) ),
 END_BYTESWAP_DATADESC()
 
-BEGIN_BYTESWAP_DATADESC( dleafambientindex_t )
+#ifdef TERROR
+BEGIN_BYTESWAP_DATADESC( dleafambientindex_legacy_t )
 	DEFINE_FIELD( ambientSampleCount, FIELD_SHORT ),
 	DEFINE_FIELD( firstAmbientSample, FIELD_SHORT ),
+END_BYTESWAP_DATADESC()
+#endif
+BEGIN_BYTESWAP_DATADESC( dleafambientindex_t )
+#ifdef TERROR
+	DEFINE_FIELD( ambientSampleCount, FIELD_INTEGER ),
+	DEFINE_FIELD( firstAmbientSample, FIELD_INTEGER ),
+#else
+	DEFINE_FIELD( ambientSampleCount, FIELD_SHORT ),
+	DEFINE_FIELD( firstAmbientSample, FIELD_SHORT ),
+#endif
 END_BYTESWAP_DATADESC()
 
 BEGIN_BYTESWAP_DATADESC( dleafambientlighting_t )	// array of 6 ColorRGBExp32 (3 bytes and 1 char)
@@ -126,6 +168,27 @@ BEGIN_BYTESWAP_DATADESC( dnode_t )
 	DEFINE_FIELD( numfaces, FIELD_SHORT ),
 	DEFINE_FIELD( area, FIELD_SHORT ),
 END_BYTESWAP_DATADESC()
+#ifdef TERROR
+BEGIN_BYTESWAP_DATADESC( dnode_bounds32_t )
+	DEFINE_FIELD( planenum, FIELD_INTEGER ),
+	DEFINE_ARRAY( children, FIELD_INTEGER, 2 ),
+	DEFINE_ARRAY( mins, FIELD_INTEGER, 3 ),
+	DEFINE_ARRAY( maxs, FIELD_INTEGER, 3 ),
+	DEFINE_FIELD( firstface, FIELD_SHORT ),
+	DEFINE_FIELD( numfaces, FIELD_SHORT ),
+	DEFINE_FIELD( area, FIELD_SHORT ),
+END_BYTESWAP_DATADESC()
+BEGIN_BYTESWAP_DATADESC( dnode_refs32_t )
+	DEFINE_FIELD( planenum, FIELD_INTEGER ),
+	DEFINE_ARRAY( children, FIELD_INTEGER, 2 ),
+	DEFINE_ARRAY( mins, FIELD_INTEGER, 3 ),
+	DEFINE_ARRAY( maxs, FIELD_INTEGER, 3 ),
+	DEFINE_FIELD( firstface, FIELD_INTEGER ),
+	DEFINE_FIELD( numfaces, FIELD_INTEGER ),
+	DEFINE_FIELD( area, FIELD_SHORT ),
+END_BYTESWAP_DATADESC()
+#endif
+
 
 BEGIN_BYTESWAP_DATADESC( texinfo_t )
 	DEFINE_ARRAY( textureVecsTexelsPerWorldUnits, FIELD_FLOAT, 2 * 4 ),
@@ -152,6 +215,9 @@ BEGIN_BYTESWAP_DATADESC( ddispinfo_t )
 	DEFINE_FIELD( smoothingAngle, FIELD_FLOAT ),
 	DEFINE_FIELD( contents, FIELD_INTEGER ),
 	DEFINE_FIELD( m_iMapFace, FIELD_SHORT ),
+#ifdef TERROR
+	DEFINE_FIELD( m_iMapFaceHigh, FIELD_SHORT ),
+#endif
 	DEFINE_FIELD( m_iLightmapAlphaStart, FIELD_INTEGER ),
 	DEFINE_FIELD( m_iLightmapSamplePositionStart, FIELD_INTEGER ),
 	DEFINE_EMBEDDED_ARRAY( m_EdgeNeighbors, 4 ),
@@ -194,6 +260,22 @@ BEGIN_BYTESWAP_DATADESC( CFaceMacroTextureInfo )
 	DEFINE_FIELD( m_MacroTextureNameID, FIELD_SHORT ),
 END_BYTESWAP_DATADESC()
 
+#ifdef TERROR
+BEGIN_BYTESWAP_DATADESC( dprimitive_legacy_t )
+	DEFINE_FIELD( type, FIELD_CHARACTER ),
+	DEFINE_FIELD( firstIndex, FIELD_SHORT ),
+	DEFINE_FIELD( indexCount, FIELD_SHORT ),
+	DEFINE_FIELD( firstVert, FIELD_SHORT ),
+	DEFINE_FIELD( vertCount, FIELD_SHORT ),
+END_BYTESWAP_DATADESC()
+BEGIN_BYTESWAP_DATADESC( dprimitive_t )
+	DEFINE_FIELD( type, FIELD_CHARACTER ),
+	DEFINE_FIELD( firstIndex, FIELD_INTEGER ),
+	DEFINE_FIELD( indexCount, FIELD_SHORT ),
+	DEFINE_FIELD( firstVert, FIELD_INTEGER ),
+	DEFINE_FIELD( vertCount, FIELD_SHORT ),
+END_BYTESWAP_DATADESC()
+#else
 BEGIN_BYTESWAP_DATADESC( dprimitive_t )
 	DEFINE_FIELD( type, FIELD_CHARACTER ),
 	DEFINE_FIELD( firstIndex, FIELD_SHORT ),
@@ -201,11 +283,52 @@ BEGIN_BYTESWAP_DATADESC( dprimitive_t )
 	DEFINE_FIELD( firstVert, FIELD_SHORT ),
 	DEFINE_FIELD( vertCount, FIELD_SHORT ),
 END_BYTESWAP_DATADESC()
+#endif
 
 BEGIN_BYTESWAP_DATADESC( dprimvert_t )
 	DEFINE_FIELD( pos, FIELD_VECTOR ),
 END_BYTESWAP_DATADESC()
 
+#ifdef TERROR
+BEGIN_BYTESWAP_DATADESC( dface_legacy_t )
+	DEFINE_FIELD( planenum, FIELD_SHORT ),
+	DEFINE_FIELD( side, FIELD_CHARACTER ),
+	DEFINE_FIELD( onNode, FIELD_CHARACTER ),
+	DEFINE_FIELD( firstedge, FIELD_INTEGER ),
+	DEFINE_FIELD( numedges, FIELD_SHORT ),
+	DEFINE_FIELD( texinfo, FIELD_SHORT ),
+	DEFINE_FIELD( dispinfo, FIELD_SHORT ),
+	DEFINE_FIELD( surfaceFogVolumeID, FIELD_SHORT ),
+	DEFINE_ARRAY( styles, FIELD_CHARACTER, MAXLIGHTMAPS ),
+	DEFINE_FIELD( lightofs, FIELD_INTEGER ),
+	DEFINE_FIELD( area, FIELD_FLOAT ),
+	DEFINE_ARRAY( m_LightmapTextureMinsInLuxels, FIELD_INTEGER, 2 ),
+	DEFINE_ARRAY( m_LightmapTextureSizeInLuxels, FIELD_INTEGER, 2 ),
+	DEFINE_FIELD( origFace, FIELD_INTEGER ),
+	DEFINE_FIELD( m_NumPrims, FIELD_SHORT ),
+	DEFINE_FIELD( firstPrimID, FIELD_SHORT ),
+	DEFINE_FIELD( smoothingGroups, FIELD_INTEGER ),
+END_BYTESWAP_DATADESC()
+BEGIN_BYTESWAP_DATADESC( dface_t )
+	DEFINE_FIELD( planenum, FIELD_INTEGER ),
+	DEFINE_FIELD( side, FIELD_CHARACTER ),
+	DEFINE_FIELD( onNode, FIELD_CHARACTER ),
+	DEFINE_FIELD( firstedge, FIELD_INTEGER ),
+	DEFINE_FIELD( numedges, FIELD_SHORT ),
+	DEFINE_FIELD( texinfo, FIELD_SHORT ),
+	DEFINE_FIELD( dispinfo, FIELD_SHORT ),
+	DEFINE_FIELD( surfaceFogVolumeID, FIELD_SHORT ),
+	DEFINE_ARRAY( styles, FIELD_CHARACTER, MAXLIGHTMAPS ),
+	DEFINE_FIELD( lightofs, FIELD_INTEGER ),
+	DEFINE_FIELD( area, FIELD_FLOAT ),
+	DEFINE_ARRAY( m_LightmapTextureMinsInLuxels, FIELD_INTEGER, 2 ),
+	DEFINE_ARRAY( m_LightmapTextureSizeInLuxels, FIELD_INTEGER, 2 ),
+	DEFINE_FIELD( origFace, FIELD_INTEGER ),
+	DEFINE_FIELD( m_NumPrims, FIELD_SHORT ),
+	DEFINE_FIELD( firstPrimID, FIELD_SHORT ),
+	DEFINE_FIELD( smoothingGroups, FIELD_INTEGER ),
+END_BYTESWAP_DATADESC()
+#else
 BEGIN_BYTESWAP_DATADESC( dface_t )
 	DEFINE_FIELD( planenum, FIELD_SHORT ),
 	DEFINE_FIELD( side, FIELD_CHARACTER ),
@@ -225,14 +348,26 @@ BEGIN_BYTESWAP_DATADESC( dface_t )
 	DEFINE_FIELD( firstPrimID, FIELD_SHORT ),
 	DEFINE_FIELD( smoothingGroups, FIELD_INTEGER ),
 END_BYTESWAP_DATADESC()
+#endif
 
 BEGIN_BYTESWAP_DATADESC( dfaceid_t )
 	DEFINE_FIELD( hammerfaceid, FIELD_SHORT ),
 END_BYTESWAP_DATADESC()
 
-BEGIN_BYTESWAP_DATADESC( dfacebrushlist_t )
+#ifdef TERROR
+BEGIN_BYTESWAP_DATADESC( dfacebrushlist_legacy_t )
 	DEFINE_FIELD( m_nFaceBrushCount, FIELD_SHORT ),
 	DEFINE_FIELD( m_nFaceBrushStart, FIELD_SHORT ),
+END_BYTESWAP_DATADESC()
+#endif
+BEGIN_BYTESWAP_DATADESC( dfacebrushlist_t )
+#ifdef TERROR
+	DEFINE_FIELD( m_nFaceBrushCount, FIELD_INTEGER ),
+	DEFINE_FIELD( m_nFaceBrushStart, FIELD_INTEGER ),
+#else
+	DEFINE_FIELD( m_nFaceBrushCount, FIELD_SHORT ),
+	DEFINE_FIELD( m_nFaceBrushStart, FIELD_SHORT ),
+#endif
 END_BYTESWAP_DATADESC()
 
 BEGIN_BYTESWAP_DATADESC( dbrush_t )
@@ -241,6 +376,22 @@ BEGIN_BYTESWAP_DATADESC( dbrush_t )
 	DEFINE_FIELD( contents, FIELD_INTEGER ),
 END_BYTESWAP_DATADESC()
 
+#ifdef TERROR
+BEGIN_BYTESWAP_DATADESC( dbrushside_legacy_t )
+	DEFINE_FIELD( planenum, FIELD_SHORT ),
+	DEFINE_FIELD( texinfo, FIELD_SHORT ),
+	DEFINE_FIELD( dispinfo, FIELD_SHORT ),
+	DEFINE_FIELD( bevel, FIELD_CHARACTER ),
+	DEFINE_FIELD( thin, FIELD_CHARACTER ),
+END_BYTESWAP_DATADESC()
+BEGIN_BYTESWAP_DATADESC( dbrushside_t )
+	DEFINE_FIELD( planenum, FIELD_INTEGER ),
+	DEFINE_FIELD( texinfo, FIELD_SHORT ),
+	DEFINE_FIELD( dispinfo, FIELD_SHORT ),
+	DEFINE_FIELD( bevel, FIELD_CHARACTER ),
+	DEFINE_FIELD( thin, FIELD_CHARACTER ),
+END_BYTESWAP_DATADESC()
+#else
 BEGIN_BYTESWAP_DATADESC( dbrushside_t )
 	DEFINE_FIELD( planenum, FIELD_SHORT ),
 	DEFINE_FIELD( texinfo, FIELD_SHORT ),
@@ -248,10 +399,16 @@ BEGIN_BYTESWAP_DATADESC( dbrushside_t )
 	DEFINE_FIELD( bevel, FIELD_CHARACTER ),
 	DEFINE_FIELD( thin, FIELD_CHARACTER ),
 END_BYTESWAP_DATADESC()
+#endif
 
 BEGIN_BYTESWAP_DATADESC( dedge_t )
 	DEFINE_ARRAY( v, FIELD_SHORT, 2 ),
 END_BYTESWAP_DATADESC()
+#ifdef TERROR
+BEGIN_BYTESWAP_DATADESC( dedge_vertex32_t )
+	DEFINE_ARRAY( v, FIELD_INTEGER, 2 ),
+END_BYTESWAP_DATADESC()
+#endif
 
 BEGIN_BYTESWAP_DATADESC( dmodel_t )
 	DEFINE_FIELD( mins, FIELD_VECTOR ),
@@ -425,6 +582,11 @@ DEFINE_FIELD( m_nMinGPULevel, FIELD_CHARACTER ),
 DEFINE_FIELD( m_DiffuseModulation, FIELD_COLOR32 ),
 DEFINE_FIELD( m_bDisableX360, FIELD_BOOLEAN ),
 DEFINE_FIELD( m_FlagsEx, FIELD_INTEGER ),
+END_BYTESWAP_DATADESC()
+
+BEGIN_BYTESWAP_DATADESC( StaticPropLeafRange32_t )
+	DEFINE_FIELD( m_FirstLeaf, FIELD_INTEGER ),
+	DEFINE_FIELD( m_LeafCount, FIELD_INTEGER ),
 END_BYTESWAP_DATADESC()
 
 BEGIN_BYTESWAP_DATADESC( StaticPropLumpV4_t )
@@ -748,9 +910,9 @@ CUtlVector<char> dentdata;
 
 int			numleafs;
 #if !defined( BSP_USE_LESS_MEMORY )
-dleaf_t		dleafs[MAX_MAP_LEAFS];
+bspleaf_t		dleafs[MAX_MAP_LEAFS];
 #else
-dleaf_t		*dleafs;
+bspleaf_t		*dleafs;
 #endif
 
 CUtlVector<dleafambientindex_t> g_LeafAmbientIndexLDR;
@@ -769,13 +931,13 @@ int			numvertexes;
 dvertex_t	dvertexes[MAX_MAP_VERTS];
 
 int				g_numvertnormalindices;	// dfaces reference these. These index g_vertnormals.
-unsigned short	g_vertnormalindices[MAX_MAP_VERTNORMALS];
+bspnormalindex_t	g_vertnormalindices[MAX_MAP_VERTNORMALINDICES];
 
 int				g_numvertnormals;	
 Vector			g_vertnormals[MAX_MAP_VERTNORMALS];
 
 int			numnodes;
-dnode_t		dnodes[MAX_MAP_NODES];
+bspnode_t		dnodes[MAX_MAP_NODES];
 
 CUtlVector<texinfo_t> texinfo( MAX_MAP_TEXINFO );
 
@@ -809,20 +971,20 @@ dface_t		dfaces[MAX_MAP_FACES];
 int			numfaceids;
 CUtlVector<dfaceid_t>	dfaceids;
 
-CUtlVector<uint16>	dfacebrushes;
+CUtlVector<bspbrushindex_t>	dfacebrushes;
 CUtlVector<dfacebrushlist_t>	dfacebrushlists;
 
 int			numfaces_hdr;
 dface_t		dfaces_hdr[MAX_MAP_FACES];
 
 int			numedges;
-dedge_t		dedges[MAX_MAP_EDGES];
+bspedge_t		dedges[MAX_MAP_EDGES];
 
 int			numleaffaces;
-unsigned short		dleaffaces[MAX_MAP_LEAFFACES];
+bspfaceindex_t		dleaffaces[MAX_MAP_LEAFFACES];
 
 int			numleafbrushes;
-unsigned short		dleafbrushes[MAX_MAP_LEAFBRUSHES];
+bspbrushindex_t		dleafbrushes[MAX_MAP_LEAFBRUSHES];
 
 int			numsurfedges;
 int			dsurfedges[MAX_MAP_SURFEDGES];
@@ -1285,7 +1447,7 @@ void CGameLump::SwapGameLump( GameLumpId_t id, int version, byte *dest, byte *sr
 		}
 		else
 		{
-			if ( version != 10 )
+			if ( version != 10 && version != GAMELUMP_STATIC_PROPS_REFS32_VERSION )
 			{
 				Error( "Unknown Static Prop Lump version %d didn't get swapped!\n", version );
 			}
@@ -1298,6 +1460,15 @@ void CGameLump::SwapGameLump( GameLumpId_t id, int version, byte *dest, byte *sr
 				Q_memcpy( dest, &lump, sizeof(StaticPropLump_t) );
 				src += sizeof( StaticPropLump_t );
 				dest += sizeof( StaticPropLump_t );
+				if ( version == GAMELUMP_STATIC_PROPS_REFS32_VERSION )
+				{
+					StaticPropLeafRange32_t range;
+					Q_memcpy( &range, src, sizeof(range) );
+					g_Swap.SwapFieldsToTargetEndian( &range, &range );
+					Q_memcpy( dest, &range, sizeof(range) );
+					src += sizeof(range);
+					dest += sizeof(range);
+				}
 			}
 		}
 		break;
@@ -1655,37 +1826,33 @@ DecompressVis
 */
 void DecompressVis (byte *in, byte *decompressed)
 {
-	int		c;
-	byte	*out;
-	int		row;
-
-//	row = (r_numvisleafs+7)>>3;	
-	row = (dvis->numclusters+7)>>3;	
-	out = decompressed;
-
-	do
+	if ( (unsigned int)dvis->numclusters > MAX_MAP_CLUSTERS )
+		Error( "DecompressVis: invalid cluster count" );
+	int remaining = (dvis->numclusters + 7) >> 3;
+	if ( !remaining )
+		return;
+	// VVIS builds rows before visdatasize is finalized. VRAD reads a completed lump.
+	const byte *end = dvisdata + (visdatasize ? visdatasize : sizeof(dvisdata));
+	if ( in < dvisdata || in >= end )
+		Error( "DecompressVis: invalid row offset" );
+	while ( remaining )
 	{
-		if (*in)
+		if ( in >= end )
+			Error( "DecompressVis: truncated row" );
+		const byte value = *in++;
+		if ( value )
 		{
-			*out++ = *in++;
+			*decompressed++ = value;
+			--remaining;
 			continue;
 		}
-	
-		c = in[1];
-		if (!c)
-			Error ("DecompressVis: 0 repeat");
-		in += 2;
-		if ((out - decompressed) + c > row)
-		{
-			c = row - (out - decompressed);
-			Warning( "warning: Vis decompression overrun\n" );
-		}
-		while (c)
-		{
-			*out++ = 0;
-			c--;
-		}
-	} while (out - decompressed < row);
+		if ( in >= end || !*in || *in > remaining )
+			Error( "DecompressVis: invalid zero run" );
+		const int run = *in++;
+		memset( decompressed, 0, run );
+		decompressed += run;
+		remaining -= run;
+	}
 }
 
 //-----------------------------------------------------------------------------
@@ -2178,6 +2345,16 @@ void ValidateLump( int lump, int length, int size, int forceVersion )
 	}
 }
 
+// Fixed-array destinations must be checked before CopyLump writes to them.
+// Vector/allocated destinations retain their existing allocation paths.
+static void ValidateFixedLumpCapacity( int lump, size_t capacity )
+{
+	const size_t bytes = g_Lumps.bLumpFixed[lump] ? g_Lumps.size[lump] : g_pBSPHeader->lumps[lump].filelen;
+	if ( bytes > capacity )
+		Error( "BSP lump %d (%s) is too large for this compiler: %llu bytes, capacity %llu", lump, GetLumpName(lump),
+		       static_cast<unsigned long long>(bytes), static_cast<unsigned long long>(capacity) );
+}
+
 //-----------------------------------------------------------------------------
 //	Add Lumps of integral types without datadescs
 //-----------------------------------------------------------------------------
@@ -2392,10 +2569,82 @@ void Lumps_Write( void )
 	}
 }
 
+#ifdef TERROR
+static int LoadFaces32( int lump, dface_t *dest, int capacity, int legacyVersion )
+{
+	const int version = LumpVersion( lump );
+	if ( version == LUMP_FACES_PLANE32_VERSION )
+	{
+		ValidateFixedLumpCapacity( lump, capacity * sizeof(dface_t) );
+		return CopyLump( lump, dest, version );
+	}
+	ValidateFixedLumpCapacity( lump, capacity * sizeof(dface_legacy_t) );
+	CUtlVector<dface_legacy_t> legacy;
+	CopyLump( lump, legacy, legacyVersion );
+	for ( int i = 0; i < legacy.Count(); ++i )
+		BSPConvertFace( dest[i], legacy[i] );
+	return legacy.Count();
+}
+
+static int LoadBrushSides32()
+{
+	const int version = LumpVersion( LUMP_BRUSHSIDES );
+	if ( version == LUMP_BRUSHSIDES_PLANE32_VERSION )
+	{
+		ValidateFixedLumpCapacity( LUMP_BRUSHSIDES, sizeof(dbrushsides) );
+		return CopyLump( LUMP_BRUSHSIDES, dbrushsides, version );
+	}
+	ValidateFixedLumpCapacity( LUMP_BRUSHSIDES, MAX_MAP_BRUSHSIDES * sizeof(dbrushside_legacy_t) );
+	CUtlVector<dbrushside_legacy_t> legacy;
+	CopyLump( LUMP_BRUSHSIDES, legacy, 0 );
+	for ( int i = 0; i < legacy.Count(); ++i )
+		BSPConvertBrushSide( dbrushsides[i], legacy[i] );
+	return legacy.Count();
+}
+
+static int LoadNodes()
+{
+	const int version = LumpVersion( LUMP_NODES );
+	if ( version == LUMP_NODES_REFS32_VERSION )
+	{
+		ValidateFixedLumpCapacity( LUMP_NODES, sizeof(dnodes) );
+		return CopyLump( LUMP_NODES, dnodes, version );
+	}
+	if ( version == LUMP_NODES_BOUNDS32_VERSION )
+	{
+		ValidateFixedLumpCapacity( LUMP_NODES, MAX_MAP_NODES * sizeof(dnode_bounds32_t) );
+		CUtlVector<dnode_bounds32_t> bounds;
+		CopyLump( LUMP_NODES, bounds, version );
+		for ( int i = 0; i < bounds.Count(); ++i )
+			ConvertNode( dnodes[i], bounds[i] );
+		return bounds.Count();
+	}
+	if ( version != 0 )
+		Error( "Unknown LUMP_NODES version %d", version );
+	ValidateFixedLumpCapacity( LUMP_NODES, MAX_MAP_NODES * sizeof(dnode_t) );
+	CUtlVector<dnode_t> legacy;
+	CopyLump( LUMP_NODES, legacy, 0 );
+	for ( int i = 0; i < legacy.Count(); ++i )
+		ConvertNode( dnodes[i], legacy[i] );
+	return legacy.Count();
+}
+#endif
+
 int LoadLeafs( void )
 {
 #if defined( BSP_USE_LESS_MEMORY )
+#ifdef TERROR
+	const int leafVersion = LumpVersion( LUMP_LEAFS );
+	const size_t diskSize = leafVersion == 0 ? sizeof(dleaf_version_0_t) :
+		leafVersion == 1 ? sizeof(dleaf_t) : leafVersion == LUMP_LEAFS_BOUNDS32_VERSION ?
+			sizeof(dleaf_bounds32_t) : sizeof(dleaf_refs32_t);
+	const size_t leafBytes = g_pBSPHeader->lumps[LUMP_LEAFS].filelen;
+	if ( leafBytes % diskSize || leafBytes / diskSize > MAX_MAP_DISK_LEAFS )
+		Error( "Invalid leaf lump size" );
+	dleafs = (bspleaf_t*)malloc( (leafBytes / diskSize) * sizeof(bspleaf_t) );
+#else
 	dleafs = (dleaf_t*)malloc( g_pBSPHeader->lumps[LUMP_LEAFS].filelen );
+#endif
 #endif
 
 	switch ( LumpVersion( LUMP_LEAFS ) )
@@ -2410,10 +2659,12 @@ int LoadLeafs( void )
 				Error( "odd size for LUMP_LEAFS\n" );
 			}
 			int count = length / size;
+			if ( count > MAX_MAP_DISK_LEAFS )
+				Error( "Too many legacy BSP leaves: %d (limit %d)", count, MAX_MAP_DISK_LEAFS );
 
 			void *pSrcBase = ( ( byte * )g_pBSPHeader + g_pBSPHeader->lumps[LUMP_LEAFS].fileofs );
 			dleaf_version_0_t *pSrc = (dleaf_version_0_t *)pSrcBase;
-			dleaf_t *pDst = dleafs;
+			bspleaf_t *pDst = dleafs;
 
 			// version 0 predates HDR, build the LDR
 			g_LeafAmbientLightingLDR.SetCount( count );
@@ -2430,7 +2681,11 @@ int LoadLeafs( void )
 					g_Swap.SwapFieldsToTargetEndian( pSrc );
 				}
 				// pDst is a subset of pSrc;
+#ifdef TERROR
+				ConvertLeaf( *pDst, *pSrc );
+#else
 				*pDst = *( ( dleaf_t * )( void * )pSrc );
+#endif
 				pDstLeafAmbientLighting->cube = pSrc->m_AmbientLighting;
 				pDstLeafAmbientLighting->x = pDstLeafAmbientLighting->y = pDstLeafAmbientLighting->z = pDstLeafAmbientLighting->pad = 0;
 				pDst++;
@@ -2441,7 +2696,33 @@ int LoadLeafs( void )
 		}
 
 	case 1:
+#ifdef TERROR
+		{
+			ValidateFixedLumpCapacity( LUMP_LEAFS, MAX_MAP_LEAFS * sizeof(dleaf_t) );
+			CUtlVector<dleaf_t> legacy;
+			CopyLump( LUMP_LEAFS, legacy, 1 );
+			for ( int i = 0; i < legacy.Count(); ++i )
+				ConvertLeaf( dleafs[i], legacy[i] );
+			return legacy.Count();
+		}
+	case LUMP_LEAFS_BOUNDS32_VERSION:
+	{
+		ValidateFixedLumpCapacity( LUMP_LEAFS, MAX_MAP_LEAFS * sizeof(dleaf_bounds32_t) );
+		CUtlVector<dleaf_bounds32_t> bounds;
+		CopyLump( LUMP_LEAFS, bounds, LUMP_LEAFS_BOUNDS32_VERSION );
+		for ( int i = 0; i < bounds.Count(); ++i )
+			ConvertLeaf( dleafs[i], bounds[i] );
+		return bounds.Count();
+	}
+	case LUMP_LEAFS_REFS32_VERSION:
+		ValidateFixedLumpCapacity( LUMP_LEAFS, MAX_MAP_LEAFS * sizeof(dleaf_refs32_t) );
+		return CopyLump( LUMP_LEAFS, dleafs, LUMP_LEAFS_REFS32_VERSION );
+#else
+#if !defined( _X360 ) && !defined( BSP_USE_LESS_MEMORY )
+		ValidateFixedLumpCapacity( LUMP_LEAFS, sizeof(dleafs) );
+#endif
 		return CopyLump( LUMP_LEAFS, dleafs );
+#endif
 
 	default:
 		Assert( 0 );
@@ -2449,6 +2730,39 @@ int LoadLeafs( void )
 		return 0;
 	}
 }
+
+#ifdef TERROR
+static void LoadAmbientPair32( int indexLump, int sampleLump, int leaves,
+	CUtlVector<dleafambientindex_t> &indices, CUtlVector<dleafambientlighting_t> &samples )
+{
+	if ( !HasLump( indexLump ) )
+		return;
+	ValidateFixedLumpCapacity( sampleLump, MAX_MAP_LEAF_AMBIENT_SAMPLES * sizeof(dleafambientlighting_t) );
+	CopyOptionalLump( sampleLump, samples, LUMP_LEAF_AMBIENT_LIGHTING_VERSION );
+	if ( LumpVersion( indexLump ) == LUMP_LEAF_AMBIENT_INDEX_REFS32_VERSION )
+	{
+		ValidateFixedLumpCapacity( indexLump, MAX_MAP_LEAFS * sizeof(dleafambientindex_t) );
+		CopyLump( indexLump, indices, LUMP_LEAF_AMBIENT_INDEX_REFS32_VERSION );
+	}
+	else
+	{
+		ValidateFixedLumpCapacity( indexLump, MAX_MAP_LEAFS * sizeof(dleafambientindex_legacy_t) );
+		CUtlVector<dleafambientindex_legacy_t> legacy;
+		CopyLump( indexLump, legacy, 0 );
+		indices.SetCount( legacy.Count() );
+		for ( int i = 0; i < legacy.Count(); ++i )
+		{
+			indices[i].ambientSampleCount = legacy[i].ambientSampleCount;
+			indices[i].firstAmbientSample = legacy[i].firstAmbientSample;
+		}
+	}
+	if ( indices.Count() != leaves )
+		Error( "Invalid ambient index count in lump %d", indexLump );
+	for ( int i = 0; i < indices.Count(); ++i )
+		if ( !BSPAmbientRangeValid( indices[i], leaves, samples.Count() ) )
+			Error( "Invalid ambient sample range for leaf %d in lump %d", i, indexLump );
+}
+#endif
 
 void LoadLeafAmbientLighting( int numLeafs )
 {
@@ -2459,8 +2773,13 @@ void LoadLeafAmbientLighting( int numLeafs )
 	}
 
 	// old BSP with ambient, or new BSP with no lighting, convert ambient light to new format or create dummy ambient
+#ifdef TERROR
+	if ( !HasLump( LUMP_LEAF_AMBIENT_INDEX ) && !HasLump( LUMP_LEAF_AMBIENT_INDEX_HDR ) )
+#else
 	if ( !HasLump( LUMP_LEAF_AMBIENT_INDEX ) )
+#endif
 	{
+		#ifndef TERROR
 		// a bunch of legacy maps, have these lumps with garbage versions
 		// expect them to be NOT the current version
 		if ( HasLump(LUMP_LEAF_AMBIENT_LIGHTING) )
@@ -2472,9 +2791,15 @@ void LoadLeafAmbientLighting( int numLeafs )
 			Assert( LumpVersion( LUMP_LEAF_AMBIENT_LIGHTING_HDR ) != LUMP_LEAF_AMBIENT_LIGHTING_VERSION );
 		}
 
+#endif
 		void *pSrcBase = ( ( byte * )g_pBSPHeader + g_pBSPHeader->lumps[LUMP_LEAF_AMBIENT_LIGHTING].fileofs );
 		CompressedLightCube *pSrc = NULL;
-		if ( HasLump( LUMP_LEAF_AMBIENT_LIGHTING ) )
+		if ( HasLump( LUMP_LEAF_AMBIENT_LIGHTING )
+#ifdef TERROR
+			&& LumpVersion( LUMP_LEAF_AMBIENT_LIGHTING ) != LUMP_LEAF_AMBIENT_LIGHTING_VERSION
+			&& g_pBSPHeader->lumps[LUMP_LEAF_AMBIENT_LIGHTING].filelen == numLeafs * sizeof(CompressedLightCube)
+#endif
+			)
 		{
 			pSrc = (CompressedLightCube*)pSrcBase;
 		}
@@ -2483,7 +2808,12 @@ void LoadLeafAmbientLighting( int numLeafs )
 
 		void *pSrcBaseHDR = ( ( byte * )g_pBSPHeader + g_pBSPHeader->lumps[LUMP_LEAF_AMBIENT_LIGHTING_HDR].fileofs );
 		CompressedLightCube *pSrcHDR = NULL;
-		if ( HasLump( LUMP_LEAF_AMBIENT_LIGHTING_HDR ) )
+		if ( HasLump( LUMP_LEAF_AMBIENT_LIGHTING_HDR )
+#ifdef TERROR
+			&& LumpVersion( LUMP_LEAF_AMBIENT_LIGHTING_HDR ) != LUMP_LEAF_AMBIENT_LIGHTING_VERSION
+			&& g_pBSPHeader->lumps[LUMP_LEAF_AMBIENT_LIGHTING_HDR].filelen == numLeafs * sizeof(CompressedLightCube)
+#endif
+			)
 		{
 			pSrcHDR = (CompressedLightCube*)pSrcBaseHDR;
 		}
@@ -2525,10 +2855,15 @@ void LoadLeafAmbientLighting( int numLeafs )
 	}
 	else
 	{
+#ifdef TERROR
+		LoadAmbientPair32( LUMP_LEAF_AMBIENT_INDEX, LUMP_LEAF_AMBIENT_LIGHTING, numLeafs, g_LeafAmbientIndexLDR, g_LeafAmbientLightingLDR );
+		LoadAmbientPair32( LUMP_LEAF_AMBIENT_INDEX_HDR, LUMP_LEAF_AMBIENT_LIGHTING_HDR, numLeafs, g_LeafAmbientIndexHDR, g_LeafAmbientLightingHDR );
+#else
 		CopyOptionalLump( LUMP_LEAF_AMBIENT_LIGHTING, g_LeafAmbientLightingLDR );
 		CopyOptionalLump( LUMP_LEAF_AMBIENT_INDEX, g_LeafAmbientIndexLDR );
 		CopyOptionalLump( LUMP_LEAF_AMBIENT_LIGHTING_HDR, g_LeafAmbientLightingHDR );
 		CopyOptionalLump( LUMP_LEAF_AMBIENT_INDEX_HDR, g_LeafAmbientIndexHDR );
+#endif
 	}
 }
 
@@ -2608,7 +2943,13 @@ void OpenBSPFile( const char *filename )
 	Lumps_Init();
 
 	// load the file header
+#ifdef TERROR
+	const int fileBytes = LoadFile( filename, (void **)&g_pBSPHeader );
+	if ( fileBytes < static_cast<int>(sizeof(BSPHeader_t)) )
+		Error( "Truncated BSP header: %s", filename );
+#else
 	LoadFile( filename, (void **)&g_pBSPHeader );
+#endif
 
 	if ( g_bSwapOnLoad )
 	{
@@ -2616,6 +2957,10 @@ void OpenBSPFile( const char *filename )
 		g_Swap.SwapFieldsToTargetEndian( g_pBSPHeader );
 	}
 
+#ifdef TERROR
+	if ( !TerrorDecodeBSPHeader( *g_pBSPHeader, fileBytes ) )
+		Error( "Invalid BSP lump table: %s", filename );
+#endif
 	ValidateHeader( filename, g_pBSPHeader );
 
 	g_MapRevision = g_pBSPHeader->mapRevision;
@@ -2651,46 +2996,275 @@ void LoadBSPFile( const char *filename )
 {
 	OpenBSPFile( filename );
 
+	ValidateFixedLumpCapacity( LUMP_MODELS, sizeof(dmodels) );
 	nummodels = CopyLump( LUMP_MODELS, dmodels );
+	ValidateFixedLumpCapacity( LUMP_VERTEXES, sizeof(dvertexes) );
 	numvertexes = CopyLump( LUMP_VERTEXES, dvertexes );
+	ValidateFixedLumpCapacity( LUMP_PLANES, sizeof(dplanes) );
 	numplanes = CopyLump( LUMP_PLANES, dplanes );
 	numleafs = LoadLeafs();
-	numnodes = CopyLump( LUMP_NODES, dnodes );
+#ifdef TERROR
+	numnodes = LoadNodes();
+#else
+	ValidateFixedLumpCapacity( LUMP_NODES, sizeof(dnodes) );
+	numnodes = CopyLump( LUMP_NODES, dnodes, 0 );
+#endif
 	CopyLump( LUMP_TEXINFO, texinfo );
 	numtexdata = CopyLump( LUMP_TEXDATA, dtexdata );
     
+#ifdef TERROR
+	const int dispVersion = LumpVersion( LUMP_DISPINFO );
+	if ( dispVersion != 0 && dispVersion != LUMP_DISPINFO_FACE32_VERSION )
+		Error( "Unexpected displacement version %d", dispVersion );
+	ValidateFixedLumpCapacity( LUMP_DISPINFO, MAX_MAP_DISPINFO * sizeof(ddispinfo_t) );
+	CopyLump( LUMP_DISPINFO, g_dispinfo, dispVersion );
+	for ( int d = 0; d < g_dispinfo.Count(); ++d )
+		g_dispinfo[d].DecodeParentFace( dispVersion );
+#else
 	CopyLump( LUMP_DISPINFO, g_dispinfo );
+#endif
     CopyLump( LUMP_DISP_VERTS, g_DispVerts );
 	CopyLump( LUMP_DISP_TRIS, g_DispTris );
 	CopyLump( LUMP_DISP_MULTIBLEND, g_DispMultiBlend );
     CopyLump( FIELD_CHARACTER, LUMP_DISP_LIGHTMAP_SAMPLE_POSITIONS, g_DispLightmapSamplePositions );
 	CopyLump( LUMP_FACE_MACRO_TEXTURE_INFO, g_FaceMacroTextureInfos );
 	
+	ValidateFixedLumpCapacity( LUMP_FACES, sizeof(dfaces) );
+#ifdef TERROR
+	numfaces = LoadFaces32( LUMP_FACES, dfaces, MAX_MAP_FACES, LUMP_FACES_VERSION );
+#else
 	numfaces = CopyLump(LUMP_FACES, dfaces, LUMP_FACES_VERSION);
+#endif
 	if ( HasLump( LUMP_FACES_HDR ) )
+	{
+		ValidateFixedLumpCapacity( LUMP_FACES_HDR, sizeof(dfaces_hdr) );
+#ifdef TERROR
+		numfaces_hdr = LoadFaces32( LUMP_FACES_HDR, dfaces_hdr, MAX_MAP_FACES, LUMP_FACES_VERSION );
+#else
 		numfaces_hdr = CopyLump( LUMP_FACES_HDR, dfaces_hdr, LUMP_FACES_VERSION );
+#endif
+	}
 	else
 		numfaces_hdr = 0;
 
 	CopyOptionalLump( LUMP_FACEIDS, dfaceids );
 
+#ifdef TERROR
+	const bool localPrims = LumpVersion( LUMP_PRIMITIVES ) == LUMP_PRIMITIVES_OFFSET32_VERSION;
+	if ( localPrims )
+	{
+		ValidateFixedLumpCapacity( LUMP_PRIMITIVES, sizeof(g_primitives) );
+		g_numprimitives = CopyLump( LUMP_PRIMITIVES, g_primitives, LUMP_PRIMITIVES_OFFSET32_VERSION );
+	}
+	else
+	{
+		ValidateFixedLumpCapacity( LUMP_PRIMITIVES, MAX_MAP_PRIMITIVES * sizeof(dprimitive_legacy_t) );
+		CUtlVector<dprimitive_legacy_t> legacy;
+		CopyLump( LUMP_PRIMITIVES, legacy, 0 );
+		g_numprimitives = legacy.Count();
+		for ( int i = 0; i < g_numprimitives; ++i )
+			BSPConvertPrimitive( g_primitives[i], legacy[i] );
+	}
+#else
+	ValidateFixedLumpCapacity( LUMP_PRIMITIVES, sizeof(g_primitives) );
 	g_numprimitives = CopyLump( LUMP_PRIMITIVES, g_primitives );
+#endif
+	ValidateFixedLumpCapacity( LUMP_PRIMVERTS, sizeof(g_primverts) );
 	g_numprimverts = CopyLump( LUMP_PRIMVERTS, g_primverts );
+	ValidateFixedLumpCapacity( LUMP_PRIMINDICES, sizeof(g_primindices) );
 	g_numprimindices = CopyLump( FIELD_SHORT, LUMP_PRIMINDICES, g_primindices );
+#ifdef TERROR
+	unsigned int previousIndexEnd = 0;
+	for ( int i = 0; i < g_numprimitives; ++i )
+	{
+		const dprimitive_t &p = g_primitives[i];
+		if ( !BSPPrimitiveRangeValid( p, g_numprimindices, g_numprimverts ) || p.firstIndex < previousIndexEnd )
+			Error( "Invalid primitive range at %d", i );
+		previousIndexEnd = p.firstIndex + p.indexCount;
+		for ( unsigned int j = p.firstIndex; j < previousIndexEnd; ++j )
+			if ( !BSPPrimitiveDecodeIndex( p, localPrims, g_primindices[j], g_primindices[j] ) )
+				Error( "Invalid primitive vertex reference at %d", j );
+	}
+#endif
+#ifdef TERROR
+	numorigfaces = LoadFaces32( LUMP_ORIGINALFACES, dorigfaces, MAX_MAP_FACES, -1 );
+#else
     numorigfaces = CopyLump( LUMP_ORIGINALFACES, dorigfaces );   // original faces
+#endif
+#ifdef TERROR
+	if ( LumpVersion( LUMP_LEAFFACES ) == LUMP_LEAFFACES_FACE32_VERSION )
+	{
+		ValidateFixedLumpCapacity( LUMP_LEAFFACES, sizeof(dleaffaces) );
+		numleaffaces = CopyLump( FIELD_INTEGER, LUMP_LEAFFACES, dleaffaces, LUMP_LEAFFACES_FACE32_VERSION );
+	}
+	else
+	{
+		ValidateFixedLumpCapacity( LUMP_LEAFFACES, MAX_MAP_LEAFFACES * sizeof(unsigned short) );
+		CUtlVector<unsigned short> legacy;
+		CopyLump( FIELD_SHORT, LUMP_LEAFFACES, legacy, 0 );
+		numleaffaces = legacy.Count();
+		for ( int i = 0; i < numleaffaces; ++i )
+			dleaffaces[i] = legacy[i];
+	}
+#else
+	ValidateFixedLumpCapacity( LUMP_LEAFFACES, sizeof(dleaffaces) );
 	numleaffaces = CopyLump( FIELD_SHORT, LUMP_LEAFFACES, dleaffaces );
+#endif
+#ifdef TERROR
+	if ( LumpVersion( LUMP_LEAFBRUSHES ) == LUMP_LEAFBRUSHES_BRUSH32_VERSION )
+	{
+		ValidateFixedLumpCapacity( LUMP_LEAFBRUSHES, sizeof(dleafbrushes) );
+		numleafbrushes = CopyLump( FIELD_INTEGER, LUMP_LEAFBRUSHES, dleafbrushes, LUMP_LEAFBRUSHES_BRUSH32_VERSION );
+	}
+	else
+	{
+		ValidateFixedLumpCapacity( LUMP_LEAFBRUSHES, MAX_MAP_LEAFBRUSHES * sizeof(unsigned short) );
+		CUtlVector<unsigned short> legacy;
+		CopyLump( FIELD_SHORT, LUMP_LEAFBRUSHES, legacy, 0 );
+		numleafbrushes = legacy.Count();
+		for ( int i = 0; i < numleafbrushes; ++i )
+			dleafbrushes[i] = legacy[i];
+	}
+#else
+	ValidateFixedLumpCapacity( LUMP_LEAFBRUSHES, sizeof(dleafbrushes) );
 	numleafbrushes = CopyLump( FIELD_SHORT, LUMP_LEAFBRUSHES, dleafbrushes );
+#endif
+#ifdef TERROR
+	for ( int i = 0; i < numleafs; ++i )
+	{
+		const bspleaf_t &leaf = dleafs[i];
+		if ( leaf.firstleafface > (unsigned int)numleaffaces ||
+			leaf.numleaffaces > (unsigned int)numleaffaces - leaf.firstleafface ||
+			leaf.firstleafbrush > (unsigned int)numleafbrushes ||
+			leaf.numleafbrushes > (unsigned int)numleafbrushes - leaf.firstleafbrush )
+			Error( "Invalid BSP leaf reference range in leaf %d", i );
+	}
+	for ( int i = 0; i < numnodes; ++i )
+	{
+		const bspnode_t &node = dnodes[i];
+		if ( node.firstface > (unsigned int)numfaces ||
+			node.numfaces > (unsigned int)numfaces - node.firstface )
+			Error( "Invalid BSP node face range in node %d", i );
+	}
+	for ( int i = 0; i < numleaffaces; ++i )
+		if ( dleaffaces[i] >= numfaces )
+			Error( "Invalid BSP leaf face ID at %d", i );
+#endif
+#ifdef TERROR
+	if ( LumpVersion( LUMP_FACEBRUSHES ) == LUMP_FACEBRUSHES_BRUSH32_VERSION )
+	{
+		ValidateFixedLumpCapacity( LUMP_FACEBRUSHES, MAX_MAP_LEAFBRUSHES * sizeof(bspbrushindex_t) );
+		CopyLump( FIELD_INTEGER, LUMP_FACEBRUSHES, dfacebrushes, LUMP_FACEBRUSHES_BRUSH32_VERSION );
+	}
+	else
+	{
+		ValidateFixedLumpCapacity( LUMP_FACEBRUSHES, MAX_MAP_LEAFBRUSHES * sizeof(unsigned short) );
+		CUtlVector<unsigned short> legacy;
+		CopyLump( FIELD_SHORT, LUMP_FACEBRUSHES, legacy, 0 );
+		dfacebrushes.SetCount( legacy.Count() );
+		for ( int i = 0; i < legacy.Count(); ++i )
+			dfacebrushes[i] = legacy[i];
+	}
+	if ( LumpVersion( LUMP_FACEBRUSHLIST ) == LUMP_FACEBRUSHLIST_REFS32_VERSION )
+	{
+		ValidateFixedLumpCapacity( LUMP_FACEBRUSHLIST, MAX_MAP_FACES * sizeof(dfacebrushlist_t) );
+		CopyLump( LUMP_FACEBRUSHLIST, dfacebrushlists, LUMP_FACEBRUSHLIST_REFS32_VERSION );
+	}
+	else
+	{
+		ValidateFixedLumpCapacity( LUMP_FACEBRUSHLIST, MAX_MAP_FACES * sizeof(dfacebrushlist_legacy_t) );
+		CUtlVector<dfacebrushlist_legacy_t> legacy;
+		CopyLump( LUMP_FACEBRUSHLIST, legacy, 0 );
+		dfacebrushlists.SetCount( legacy.Count() );
+		for ( int i = 0; i < legacy.Count(); ++i )
+		{
+			dfacebrushlists[i].m_nFaceBrushCount = legacy[i].m_nFaceBrushCount;
+			dfacebrushlists[i].m_nFaceBrushStart = legacy[i].m_nFaceBrushStart;
+		}
+	}
+#else
 	CopyLump( FIELD_SHORT, LUMP_FACEBRUSHES, dfacebrushes );
 	CopyLump( LUMP_FACEBRUSHLIST, dfacebrushlists );
+#endif
 
+	ValidateFixedLumpCapacity( LUMP_SURFEDGES, sizeof(dsurfedges) );
 	numsurfedges = CopyLump( FIELD_INTEGER, LUMP_SURFEDGES, dsurfedges );
+#ifdef TERROR
+	if ( LumpVersion( LUMP_EDGES ) == LUMP_EDGES_VERTEX32_VERSION )
+	{
+		ValidateFixedLumpCapacity( LUMP_EDGES, sizeof(dedges) );
+		numedges = CopyLump( LUMP_EDGES, dedges, LUMP_EDGES_VERTEX32_VERSION );
+	}
+	else
+	{
+		ValidateFixedLumpCapacity( LUMP_EDGES, MAX_MAP_EDGES * sizeof(dedge_t) );
+		CUtlVector<dedge_t> legacy;
+		CopyLump( LUMP_EDGES, legacy, 0 );
+		numedges = legacy.Count();
+		for ( int i = 0; i < numedges; ++i )
+		{
+			dedges[i].v[0] = legacy[i].v[0];
+			dedges[i].v[1] = legacy[i].v[1];
+		}
+	}
+	for ( int i = 0; i < numedges; ++i )
+		if ( dedges[i].v[0] >= (unsigned int)numvertexes || dedges[i].v[1] >= (unsigned int)numvertexes )
+			Error( "Invalid vertex reference in edge %d", i );
+#else
+	ValidateFixedLumpCapacity( LUMP_EDGES, sizeof(dedges) );
 	numedges = CopyLump( LUMP_EDGES, dedges );
+#endif
+	ValidateFixedLumpCapacity( LUMP_BRUSHES, sizeof(dbrushes) );
 	numbrushes = CopyLump( LUMP_BRUSHES, dbrushes );
+#ifdef TERROR
+	for ( int i = 0; i < numleafbrushes; ++i )
+		if ( dleafbrushes[i] >= numbrushes )
+			Error( "Invalid BSP leaf brush ID at %d", i );
+	for ( int i = 0; i < dfacebrushes.Count(); ++i )
+		if ( dfacebrushes[i] >= (unsigned int)numbrushes && dfacebrushes[i] != 65535u )
+			Error( "Invalid BSP face brush ID at %d", i );
+	for ( int i = 0; i < dfacebrushlists.Count(); ++i )
+		if ( !BSPFaceBrushRangeValid( dfacebrushlists[i], dfacebrushes.Count(), numbrushes ) )
+			Error( "Invalid BSP face brush range at %d", i );
+#endif
+#ifdef TERROR
+	numbrushsides = LoadBrushSides32();
+	for ( int i = 0; i < numbrushsides; ++i )
+		if ( dbrushsides[i].planenum >= (unsigned int)numplanes )
+			Error( "Invalid BSP brush side plane at %d", i );
+	for ( int i = 0; i < numfaces; ++i )
+		if ( dfaces[i].planenum >= (unsigned int)numplanes )
+			Error( "Invalid BSP face plane at %d", i );
+	for ( int i = 0; i < numfaces_hdr; ++i )
+		if ( dfaces_hdr[i].planenum >= (unsigned int)numplanes )
+			Error( "Invalid BSP HDR face plane at %d", i );
+	for ( int i = 0; i < numorigfaces; ++i )
+		if ( dorigfaces[i].planenum >= (unsigned int)numplanes )
+			Error( "Invalid BSP original face plane at %d", i );
+#else
 	numbrushsides = CopyLump( LUMP_BRUSHSIDES, dbrushsides );
+#endif
 	numareas = CopyLump( LUMP_AREAS, dareas );
 	numareaportals = CopyLump( LUMP_AREAPORTALS, dareaportals );
 
+	ValidateFixedLumpCapacity( LUMP_VISIBILITY, sizeof(dvisdata) );
 	visdatasize = CopyLump ( FIELD_CHARACTER, LUMP_VISIBILITY, dvisdata );
+#ifdef TERROR
+	if ( visdatasize )
+	{
+		if ( visdatasize < (int)sizeof(int) || (unsigned int)dvis->numclusters > MAX_MAP_CLUSTERS ||
+		     dvis->numclusters > (visdatasize - (int)sizeof(int)) / (2 * (int)sizeof(int)) )
+			Error( "Invalid BSP visibility table size" );
+		const int tableBytes = (1 + 2 * dvis->numclusters) * sizeof(int);
+		for ( int pos = sizeof(int); pos < tableBytes; pos += sizeof(int) )
+		{
+			int offset;
+			memcpy( &offset, dvisdata + pos, sizeof(offset) );
+			if ( offset != -1 && (offset < tableBytes || offset >= visdatasize) )
+				Error( "Invalid BSP visibility offset %d", offset );
+		}
+	}
+#endif
 	CopyOptionalLump( FIELD_CHARACTER, LUMP_LIGHTING, dlightdataLDR, LUMP_LIGHTING_VERSION );
 	CopyOptionalLump( FIELD_CHARACTER, LUMP_LIGHTING_HDR, dlightdataHDR, LUMP_LIGHTING_VERSION );
 
@@ -2706,8 +3280,30 @@ void LoadBSPFile( const char *filename )
 	g_PhysLevelSize = CopyVariableLump<byte>( FIELD_CHARACTER, LUMP_PHYSLEVEL, (void**)&g_pPhysLevel );
 	g_PhysDispSize = CopyVariableLump<byte>( FIELD_CHARACTER, LUMP_PHYSDISP, (void**)&g_pPhysDisp );
 
+	ValidateFixedLumpCapacity( LUMP_VERTNORMALS, sizeof(g_vertnormals) );
 	g_numvertnormals = CopyLump( FIELD_VECTOR, LUMP_VERTNORMALS, (float*)g_vertnormals );
+#ifdef TERROR
+	if ( LumpVersion( LUMP_VERTNORMALINDICES ) == LUMP_VERTNORMALINDICES_NORMAL32_VERSION )
+	{
+		ValidateFixedLumpCapacity( LUMP_VERTNORMALINDICES, sizeof(g_vertnormalindices) );
+		g_numvertnormalindices = CopyLump( FIELD_INTEGER, LUMP_VERTNORMALINDICES, g_vertnormalindices, LUMP_VERTNORMALINDICES_NORMAL32_VERSION );
+	}
+	else
+	{
+		ValidateFixedLumpCapacity( LUMP_VERTNORMALINDICES, MAX_MAP_VERTNORMALINDICES * sizeof(unsigned short) );
+		CUtlVector<unsigned short> legacy;
+		CopyLump( FIELD_SHORT, LUMP_VERTNORMALINDICES, legacy, 0 );
+		g_numvertnormalindices = legacy.Count();
+		for ( int i = 0; i < g_numvertnormalindices; ++i )
+			g_vertnormalindices[i] = legacy[i];
+	}
+	for ( int i = 0; i < g_numvertnormalindices; ++i )
+		if ( g_vertnormalindices[i] >= (unsigned int)g_numvertnormals )
+			Error( "Invalid BSP vertex normal reference at %d", i );
+#else
+	ValidateFixedLumpCapacity( LUMP_VERTNORMALINDICES, sizeof(g_vertnormalindices) );
 	g_numvertnormalindices = CopyLump( FIELD_SHORT, LUMP_VERTNORMALINDICES, g_vertnormalindices );
+#endif
 
 	g_nClipPortalVerts = CopyLump( FIELD_VECTOR, LUMP_CLIPPORTALVERTS, (float*)g_ClipPortalVerts );
 	g_nCubemapSamples = CopyLump( LUMP_CUBEMAPS, g_CubemapSamples );	
@@ -2892,7 +3488,14 @@ void LoadBSPFile_FileSystemOnly( const char *filename )
 	//
 	// load the file header
 	//
+#ifdef TERROR
+	const int fileBytes = LoadFile( filename, (void **)&g_pBSPHeader );
+	if ( fileBytes < static_cast<int>(sizeof(BSPHeader_t)) ||
+		 !TerrorDecodeBSPHeader( *g_pBSPHeader, fileBytes ) )
+		Error( "Invalid BSP lump table: %s", filename );
+#else
 	LoadFile( filename, (void **)&g_pBSPHeader );
+#endif
 	ValidateHeader( filename, g_pBSPHeader );
 
 	// Load PAK file lump into appropriate data structure
@@ -2921,7 +3524,14 @@ void ExtractZipFileFromBSP( char *pBSPFileName, char *pZipFileName )
 	//
 	// load the file header
 	//
+#ifdef TERROR
+	const int fileBytes = LoadFile( pBSPFileName, (void **)&g_pBSPHeader );
+	if ( fileBytes < static_cast<int>(sizeof(BSPHeader_t)) ||
+		 !TerrorDecodeBSPHeader( *g_pBSPHeader, fileBytes ) )
+		Error( "Invalid BSP lump table: %s", pBSPFileName );
+#else
 	LoadFile( pBSPFileName, (void **)&g_pBSPHeader);
+#endif
 	ValidateHeader( pBSPFileName, g_pBSPHeader );
 
 	byte *pakbuffer = NULL;
@@ -3082,6 +3692,194 @@ WriteBSPFile
 Swaps the bsp file in place, so it should not be referenced again
 =============
 */
+#ifdef TERROR
+static void WriteFaces32( int lump, dface_t *faces, int count, int legacyVersion )
+{
+	bool wide = false;
+	for ( int i = 0; i < count; ++i )
+	{
+		if ( faces[i].planenum >= (unsigned int)numplanes )
+			Error( "Invalid plane reference in face %d of lump %d", i, lump );
+		wide |= faces[i].planenum > 65535u;
+	}
+	if ( wide )
+	{
+		if ( g_pBSPHeader->m_nVersion < BSPVERSION_PLANE32 )
+			g_pBSPHeader->m_nVersion = BSPVERSION_PLANE32;
+		AddLump( lump, faces, count, LUMP_FACES_PLANE32_VERSION );
+	}
+	else
+	{
+		CUtlVector<dface_legacy_t> legacy;
+		legacy.SetCount( count );
+		for ( int i = 0; i < count; ++i )
+			BSPConvertFace( legacy[i], faces[i] );
+		AddLump( lump, legacy, legacyVersion );
+	}
+}
+
+static void WriteBrushIndices32( int lump, bspbrushindex_t *indices, int count, int version )
+{
+	bool wide = numbrushes > 65536;
+	for ( int i = 0; i < count; ++i )
+	{
+		if ( indices[i] >= (unsigned int)numbrushes && !(lump == LUMP_FACEBRUSHES && indices[i] == 65535u) )
+			Error( "Invalid brush ID in lump %d at %d", lump, i );
+		wide |= indices[i] > 65535u;
+	}
+	if ( wide )
+	{
+		if ( g_pBSPHeader->m_nVersion < BSPVERSION_BRUSH32 )
+			g_pBSPHeader->m_nVersion = BSPVERSION_BRUSH32;
+		AddLump( lump, indices, count, version );
+	}
+	else
+	{
+		CUtlVector<unsigned short> legacy;
+		legacy.SetCount( count );
+		for ( int i = 0; i < count; ++i )
+			legacy[i] = indices[i];
+		AddLump( lump, legacy );
+	}
+}
+
+static void WriteFaceBrushLists32()
+{
+	bool wide = false;
+	for ( int i = 0; i < dfacebrushlists.Count(); ++i )
+	{
+		const dfacebrushlist_t &list = dfacebrushlists[i];
+		if ( !BSPFaceBrushRangeValid( list, dfacebrushes.Count(), numbrushes ) )
+			Error( "Invalid face brush range at %d", i );
+		wide |= list.m_nFaceBrushCount > 65535u || list.m_nFaceBrushStart > 65535u;
+	}
+	if ( wide )
+	{
+		if ( g_pBSPHeader->m_nVersion < BSPVERSION_BRUSH32 )
+			g_pBSPHeader->m_nVersion = BSPVERSION_BRUSH32;
+		AddLump( LUMP_FACEBRUSHLIST, dfacebrushlists, LUMP_FACEBRUSHLIST_REFS32_VERSION );
+	}
+	else
+	{
+		CUtlVector<dfacebrushlist_legacy_t> legacy;
+		legacy.SetCount( dfacebrushlists.Count() );
+		for ( int i = 0; i < legacy.Count(); ++i )
+		{
+			legacy[i].m_nFaceBrushCount = dfacebrushlists[i].m_nFaceBrushCount;
+			legacy[i].m_nFaceBrushStart = dfacebrushlists[i].m_nFaceBrushStart;
+		}
+		AddLump( LUMP_FACEBRUSHLIST, legacy );
+	}
+}
+
+static void WriteAmbientIndices32( int lump, CUtlVector<dleafambientindex_t> &indices,
+	int leaves, int samples, bool swap )
+{
+	if ( samples < 0 || samples > MAX_MAP_LEAF_AMBIENT_SAMPLES ||
+		((indices.Count() || samples) && indices.Count() != leaves) )
+		Error( "Invalid ambient table size in lump %d", lump );
+	bool wide = samples > 65536;
+	for ( int i = 0; i < indices.Count(); ++i )
+	{
+		const dleafambientindex_t &entry = indices[i];
+		if ( !BSPAmbientRangeValid( entry, leaves, samples ) )
+			Error( "Invalid ambient index for leaf %d in lump %d", i, lump );
+		wide |= entry.ambientSampleCount > 65535u || entry.firstAmbientSample > 65535u;
+	}
+	if ( wide )
+	{
+		if ( g_pBSPHeader->m_nVersion < BSPVERSION_AMBIENT32 )
+			g_pBSPHeader->m_nVersion = BSPVERSION_AMBIENT32;
+		if ( swap )
+			g_Swap.SwapFieldsToTargetEndian( indices.Base(), indices.Count() );
+		AddLump( lump, indices, LUMP_LEAF_AMBIENT_INDEX_REFS32_VERSION, LUMP_ALIGNMENT );
+	}
+	else
+	{
+		CUtlVector<dleafambientindex_legacy_t> legacy;
+		legacy.SetCount( indices.Count() );
+		for ( int i = 0; i < legacy.Count(); ++i )
+		{
+			legacy[i].ambientSampleCount = indices[i].ambientSampleCount;
+			legacy[i].firstAmbientSample = indices[i].firstAmbientSample;
+		}
+		if ( swap )
+			g_Swap.SwapFieldsToTargetEndian( legacy.Base(), legacy.Count() );
+		AddLump( lump, legacy, 0, LUMP_ALIGNMENT );
+	}
+}
+
+static void WritePrimitives32()
+{
+	bool wide = g_numprimverts > 65536 || g_numprimindices > 65536;
+	unsigned int previousIndexEnd = 0;
+	for ( int i = 0; i < g_numprimitives; ++i )
+	{
+		const dprimitive_t &p = g_primitives[i];
+		if ( !BSPPrimitiveRangeValid( p, g_numprimindices, g_numprimverts ) || p.firstIndex < previousIndexEnd )
+			Error( "Invalid primitive range at %d", i );
+		previousIndexEnd = p.firstIndex + p.indexCount;
+		wide |= p.firstIndex > 65535u || p.firstVert > 65535u;
+		for ( unsigned int j = p.firstIndex; j < previousIndexEnd; ++j )
+			if ( p.vertCount && g_primindices[j] >= p.vertCount )
+				Error( "Invalid local primitive vertex at %u", j );
+	}
+	if ( wide )
+	{
+		if ( g_pBSPHeader->m_nVersion < BSPVERSION_PRIMITIVE32 )
+			g_pBSPHeader->m_nVersion = BSPVERSION_PRIMITIVE32;
+		AddLump( LUMP_PRIMITIVES, g_primitives, g_numprimitives, LUMP_PRIMITIVES_OFFSET32_VERSION );
+		AddLump( LUMP_PRIMINDICES, g_primindices, g_numprimindices );
+	}
+	else
+	{
+		CUtlVector<dprimitive_legacy_t> legacy;
+		legacy.SetCount( g_numprimitives );
+		CUtlVector<unsigned short> indices;
+		indices.SetCount( g_numprimindices );
+		if ( g_numprimindices )
+			memcpy( indices.Base(), g_primindices, g_numprimindices * sizeof(unsigned short) );
+		for ( int i = 0; i < g_numprimitives; ++i )
+		{
+			const dprimitive_t &p = g_primitives[i];
+			BSPConvertPrimitive( legacy[i], p );
+			// Legacy water indices were global; only tessellation was local.
+			if ( p.vertCount )
+				for ( unsigned int j = p.firstIndex; j < p.firstIndex + p.indexCount; ++j )
+					indices[j] = (unsigned short)(p.firstVert + indices[j]);
+		}
+		AddLump( LUMP_PRIMITIVES, legacy );
+		AddLump( LUMP_PRIMINDICES, indices );
+	}
+	AddLump( LUMP_PRIMVERTS, g_primverts, g_numprimverts );
+}
+
+static void WriteBrushSides32()
+{
+	bool wide = numplanes > 65536;
+	for ( int i = 0; i < numbrushsides; ++i )
+	{
+		if ( dbrushsides[i].planenum >= (unsigned int)numplanes )
+			Error( "Invalid plane reference in brushside %d", i );
+		wide |= dbrushsides[i].planenum > 65535u;
+	}
+	if ( wide )
+	{
+		if ( g_pBSPHeader->m_nVersion < BSPVERSION_PLANE32 )
+			g_pBSPHeader->m_nVersion = BSPVERSION_PLANE32;
+		AddLump( LUMP_BRUSHSIDES, dbrushsides, numbrushsides, LUMP_BRUSHSIDES_PLANE32_VERSION );
+	}
+	else
+	{
+		CUtlVector<dbrushside_legacy_t> legacy;
+		legacy.SetCount( numbrushsides );
+		for ( int i = 0; i < numbrushsides; ++i )
+			BSPConvertBrushSide( legacy[i], dbrushsides[i] );
+		AddLump( LUMP_BRUSHSIDES, legacy );
+	}
+}
+#endif
+
 void WriteBSPFile( const char *filename, char *pUnused )
 {		
 	if ( texinfo.Count() > MAX_MAP_TEXINFO )
@@ -3095,7 +3893,7 @@ void WriteBSPFile( const char *filename, char *pUnused )
 	memset( g_pBSPHeader, 0, sizeof( BSPHeader_t ) );
 
 	g_pBSPHeader->ident = IDBSPHEADER;
-	g_pBSPHeader->m_nVersion = BSPVERSION;
+	g_pBSPHeader->m_nVersion = BSPVERSION_LEGACY;
 	g_pBSPHeader->mapRevision = g_MapRevision;
 
 	g_hBSPFile = SafeOpenWrite( filename );
@@ -3115,13 +3913,89 @@ void WriteBSPFile( const char *filename, char *pUnused )
 	AddLump( LUMP_TEXDATA_STRING_DATA, g_TexDataStringData );
 	AddLump( LUMP_TEXDATA_STRING_TABLE, g_TexDataStringTable );
 	// Now write collision data
+#ifdef TERROR
+	bool extendedLeafs = false;
+	bool extendedLeafRefs = numleaffaces > 65536 || numleafbrushes > 65536;
+	for ( int i = 0; i < numleafs; ++i )
+	{
+		extendedLeafs |= !FitsLegacyBounds( dleafs[i] );
+		extendedLeafRefs |= !FitsLegacyLeafRefs( dleafs[i] );
+	}
+	if ( extendedLeafRefs )
+	{
+		if ( g_pBSPHeader->m_nVersion < BSPVERSION_REFS32 )
+			g_pBSPHeader->m_nVersion = BSPVERSION_REFS32;
+		AddLump( LUMP_LEAFS, dleafs, numleafs, LUMP_LEAFS_REFS32_VERSION );
+	}
+	else if ( extendedLeafs )
+	{
+		if ( g_pBSPHeader->m_nVersion < BSPVERSION_BOUNDS32 )
+			g_pBSPHeader->m_nVersion = BSPVERSION_BOUNDS32;
+		CUtlVector<dleaf_bounds32_t> bounds;
+		bounds.SetCount( numleafs );
+		for ( int i = 0; i < numleafs; ++i )
+			ConvertLeaf( bounds[i], dleafs[i] );
+		AddLump( LUMP_LEAFS, bounds, LUMP_LEAFS_BOUNDS32_VERSION );
+	}
+	else
+	{
+		CUtlVector<dleaf_t> legacy;
+		legacy.SetCount( numleafs );
+		for ( int i = 0; i < numleafs; ++i )
+			ConvertLeaf( legacy[i], dleafs[i] );
+		AddLump( LUMP_LEAFS, legacy, LUMP_LEAFS_VERSION );
+	}
+#else
 	AddLump( LUMP_LEAFS, dleafs, numleafs, LUMP_LEAFS_VERSION );
+#endif
+#ifdef TERROR
+	WriteBrushIndices32( LUMP_LEAFBRUSHES, dleafbrushes, numleafbrushes, LUMP_LEAFBRUSHES_BRUSH32_VERSION );
+#else
 	AddLump( LUMP_LEAFBRUSHES, dleafbrushes, numleafbrushes );
+#endif
 	AddLump( LUMP_PLANES, dplanes, numplanes );
 	AddLump( LUMP_BRUSHES, dbrushes, numbrushes );
+#ifdef TERROR
+	WriteBrushSides32();
+#else
 	AddLump( LUMP_BRUSHSIDES, dbrushsides, numbrushsides );
+#endif
 	AddLump( LUMP_MODELS, dmodels, nummodels );
+#ifdef TERROR
+	bool extendedNodes = false;
+	bool extendedNodeRefs = false;
+	for ( int i = 0; i < numnodes; ++i )
+	{
+		extendedNodes |= !FitsLegacyBounds( dnodes[i] );
+		extendedNodeRefs |= !FitsLegacyNodeRefs( dnodes[i] );
+	}
+	if ( extendedNodeRefs )
+	{
+		if ( g_pBSPHeader->m_nVersion < BSPVERSION_REFS32 )
+			g_pBSPHeader->m_nVersion = BSPVERSION_REFS32;
+		AddLump( LUMP_NODES, dnodes, numnodes, LUMP_NODES_REFS32_VERSION );
+	}
+	else if ( extendedNodes )
+	{
+		if ( g_pBSPHeader->m_nVersion < BSPVERSION_BOUNDS32 )
+			g_pBSPHeader->m_nVersion = BSPVERSION_BOUNDS32;
+		CUtlVector<dnode_bounds32_t> bounds;
+		bounds.SetCount( numnodes );
+		for ( int i = 0; i < numnodes; ++i )
+			ConvertNode( bounds[i], dnodes[i] );
+		AddLump( LUMP_NODES, bounds, LUMP_NODES_BOUNDS32_VERSION );
+	}
+	else
+	{
+		CUtlVector<dnode_t> legacy;
+		legacy.SetCount( numnodes );
+		for ( int i = 0; i < numnodes; ++i )
+			ConvertNode( legacy[i], dnodes[i] );
+		AddLump( LUMP_NODES, legacy );
+	}
+#else
 	AddLump( LUMP_NODES, dnodes, numnodes );
+#endif
 	// visibility data
 	AddLump( LUMP_AREAS, dareas, numareas );
 	AddLump( LUMP_AREAPORTALS, dareaportals, numareaportals );
@@ -3139,14 +4013,66 @@ void WriteBSPFile( const char *filename, char *pUnused )
 		AddLump( LUMP_PHYSLEVEL, g_pPhysLevel, g_PhysLevelSize, LUMP_PHYSLEVEL_ALIGNMENT );
 	}
 
-    AddLump( LUMP_DISPINFO, g_dispinfo );
+#ifdef TERROR
+	{
+		int version = 0;
+		for ( int d = 0; d < g_dispinfo.Count(); ++d )
+		{
+			const unsigned int parent = g_dispinfo[d].ParentFace();
+			if ( parent >= (unsigned int)numfaces )
+				Error( "Displacement %d has invalid parent %u", d, parent );
+			if ( BSPFaceIndexNeeds32( parent ) )
+				version = LUMP_DISPINFO_FACE32_VERSION;
+		}
+		if ( version && g_pBSPHeader->m_nVersion < BSPVERSION_DISPFACE32 )
+			g_pBSPHeader->m_nVersion = BSPVERSION_DISPFACE32;
+		AddLump( LUMP_DISPINFO, g_dispinfo, version );
+	}
+#else
+	AddLump( LUMP_DISPINFO, g_dispinfo );
+#endif
 	AddLump( LUMP_VERTEXES, dvertexes, numvertexes );
+#ifdef TERROR
+	bool extendedEdges = false;
+	for ( int i = 0; i < numedges; ++i )
+	{
+		if ( dedges[i].v[0] >= (unsigned int)numvertexes || dedges[i].v[1] >= (unsigned int)numvertexes )
+			Error( "Invalid vertex reference in edge %d", i );
+		extendedEdges |= dedges[i].v[0] > 65535 || dedges[i].v[1] > 65535;
+	}
+	if ( extendedEdges )
+	{
+		if ( g_pBSPHeader->m_nVersion < BSPVERSION_VERTEX32 )
+			g_pBSPHeader->m_nVersion = BSPVERSION_VERTEX32;
+		AddLump( LUMP_EDGES, dedges, numedges, LUMP_EDGES_VERTEX32_VERSION );
+	}
+	else
+	{
+		CUtlVector<dedge_t> legacy;
+		legacy.SetCount( numedges );
+		for ( int i = 0; i < numedges; ++i )
+		{
+			legacy[i].v[0] = (unsigned short)dedges[i].v[0];
+			legacy[i].v[1] = (unsigned short)dedges[i].v[1];
+		}
+		AddLump( LUMP_EDGES, legacy );
+	}
+#else
 	AddLump( LUMP_EDGES, dedges, numedges );
+#endif
 	AddLump( LUMP_SURFEDGES, dsurfedges, numsurfedges );
+#ifdef TERROR
+	WriteFaces32( LUMP_FACES, dfaces, numfaces, LUMP_FACES_VERSION );
+#else
     AddLump( LUMP_FACES, dfaces, numfaces, LUMP_FACES_VERSION );
+#endif
     if ( numfaces_hdr )
 	{
+#ifdef TERROR
+		WriteFaces32( LUMP_FACES_HDR, dfaces_hdr, numfaces_hdr, LUMP_FACES_VERSION );
+#else
 		AddLump( LUMP_FACES_HDR, dfaces_hdr, numfaces_hdr, LUMP_FACES_VERSION );
+#endif
 	}
 
     AddLump( LUMP_DISP_VERTS, g_DispVerts );
@@ -3163,16 +4089,77 @@ void WriteBSPFile( const char *filename, char *pUnused )
 	AddLump( LUMP_LIGHTING, dlightdataLDR, LUMP_LIGHTING_VERSION );
 	AddLump( LUMP_LIGHTING_HDR, dlightdataHDR, LUMP_LIGHTING_VERSION );
 
+#ifdef TERROR
+	WritePrimitives32();
+#else
 	AddLump( LUMP_PRIMITIVES, g_primitives, g_numprimitives );
 	AddLump( LUMP_PRIMVERTS, g_primverts, g_numprimverts );
 	AddLump( LUMP_PRIMINDICES, g_primindices, g_numprimindices );
+#endif
 	AddLump( LUMP_VERTNORMALS, (float*)g_vertnormals, g_numvertnormals * 3 );
+#ifdef TERROR
+	bool wideNormals = g_numvertnormalindices > 256000;
+	for ( int i = 0; i < g_numvertnormalindices; ++i )
+	{
+		if ( g_vertnormalindices[i] >= (unsigned int)g_numvertnormals )
+			Error( "Invalid vertex normal reference at %d", i );
+		wideNormals |= g_vertnormalindices[i] > 65535u;
+	}
+	if ( wideNormals )
+	{
+		if ( g_pBSPHeader->m_nVersion < BSPVERSION_NORMAL32 )
+			g_pBSPHeader->m_nVersion = BSPVERSION_NORMAL32;
+		AddLump( LUMP_VERTNORMALINDICES, g_vertnormalindices, g_numvertnormalindices, LUMP_VERTNORMALINDICES_NORMAL32_VERSION );
+	}
+	else
+	{
+		CUtlVector<unsigned short> legacy;
+		legacy.SetCount( g_numvertnormalindices );
+		for ( int i = 0; i < g_numvertnormalindices; ++i )
+			legacy[i] = (unsigned short)g_vertnormalindices[i];
+		AddLump( LUMP_VERTNORMALINDICES, legacy );
+	}
+#else
 	AddLump( LUMP_VERTNORMALINDICES, g_vertnormalindices, g_numvertnormalindices );
+#endif
 	AddLump( LUMP_LEAF_AMBIENT_LIGHTING, g_LeafAmbientLightingLDR, LUMP_LEAF_AMBIENT_LIGHTING_VERSION );
+#ifdef TERROR
+	WriteAmbientIndices32( LUMP_LEAF_AMBIENT_INDEX, g_LeafAmbientIndexLDR, numleafs, g_LeafAmbientLightingLDR.Count(), false );
+	WriteAmbientIndices32( LUMP_LEAF_AMBIENT_INDEX_HDR, g_LeafAmbientIndexHDR, numleafs, g_LeafAmbientLightingHDR.Count(), false );
+#else
 	AddLump( LUMP_LEAF_AMBIENT_INDEX, g_LeafAmbientIndexLDR );
 	AddLump( LUMP_LEAF_AMBIENT_INDEX_HDR, g_LeafAmbientIndexHDR );
+#endif
 	AddLump( LUMP_LEAF_AMBIENT_LIGHTING_HDR, g_LeafAmbientLightingHDR, LUMP_LEAF_AMBIENT_LIGHTING_VERSION );
+#ifdef TERROR
+	{
+		if ( (unsigned int)numleaffaces > MAX_MAP_LEAFFACES )
+			Error( "Invalid leaf face count %d", numleaffaces );
+		bool wide = false;
+		for ( int i = 0; i < numleaffaces; ++i )
+		{
+			if ( dleaffaces[i] >= (unsigned int)numfaces )
+				Error( "Invalid leaf face ID at %d", i );
+			wide |= BSPFaceIndexNeeds32( dleaffaces[i] );
+		}
+		if ( wide )
+		{
+			if ( g_pBSPHeader->m_nVersion < BSPVERSION_FACE32 )
+				g_pBSPHeader->m_nVersion = BSPVERSION_FACE32;
+			AddLump( LUMP_LEAFFACES, dleaffaces, numleaffaces, LUMP_LEAFFACES_FACE32_VERSION );
+		}
+		else
+		{
+			CUtlVector<unsigned short> legacy;
+			legacy.SetCount( numleaffaces );
+			for ( int i = 0; i < numleaffaces; ++i )
+				legacy[i] = (unsigned short)dleaffaces[i];
+			AddLump( LUMP_LEAFFACES, legacy );
+		}
+	}
+#else
 	AddLump( LUMP_LEAFFACES, dleaffaces, numleaffaces );
+#endif
 	AddLump( LUMP_LEAFWATERDATA, dleafwaterdata, numleafwaterdata );
 
 	AddLump( LUMP_OVERLAYS, g_Overlays, g_nOverlayCount );
@@ -3192,10 +4179,19 @@ void WriteBSPFile( const char *filename, char *pUnused )
 	AddLump( LUMP_FACE_MACRO_TEXTURE_INFO, g_FaceMacroTextureInfos );
  
 	AddLump ( LUMP_FACEIDS, dfaceids, numfaceids );
+#ifdef TERROR
+	WriteBrushIndices32( LUMP_FACEBRUSHES, dfacebrushes.Base(), dfacebrushes.Count(), LUMP_FACEBRUSHES_BRUSH32_VERSION );
+	WriteFaceBrushLists32();
+#else
 	AddLump ( LUMP_FACEBRUSHES, dfacebrushes );
 	AddLump ( LUMP_FACEBRUSHLIST, dfacebrushlists );
+#endif
 
+#ifdef TERROR
+	WriteFaces32( LUMP_ORIGINALFACES, dorigfaces, numorigfaces, 0 );
+#else
 	AddLump( LUMP_ORIGINALFACES, dorigfaces, numorigfaces );     // original faces lump
+#endif
 
 	// NOTE: This is just for debugging, so it is disabled in release maps
 #if 0
@@ -3907,7 +4903,7 @@ bool CToolBSPTree::EnumerateLeavesAtPoint( const Vector& pt,
 	int node = 0;
 	while( node >= 0 )
 	{
-		dnode_t* pNode = &dnodes[node];
+		bspnode_t* pNode = &dnodes[node];
 		dplane_t* pPlane = &dplanes[pNode->planenum];
 
 		if (DotProduct( pPlane->normal, pt ) <= pPlane->dist)
@@ -3935,7 +4931,7 @@ static bool EnumerateLeavesInBox_R( int node, const Vector& mins,
 
 	while( node >= 0 )
 	{
-		dnode_t* pNode = &dnodes[node];
+		bspnode_t* pNode = &dnodes[node];
 		dplane_t* pPlane = &dplanes[pNode->planenum];
 
 		// Arbitrary split plane here
@@ -4020,7 +5016,7 @@ int CToolBSPTree::ListLeavesInSphereWithFlagSet( int *pLeafsInSphere, const Vect
 	const uint16 *pLeaf = pLeafs;
 	for ( int i = 0; i < nLeafCount; ++i, pLeaf = (const uint16*)( (const uint8*)pLeaf + nLeafStride ) )
 	{
-		dleaf_t &leaf = dleafs[ *pLeaf ];
+		bspleaf_t &leaf = dleafs[ *pLeaf ];
 		VECTOR_COPY( leaf.mins, vecMins );
 		VECTOR_COPY( leaf.maxs, vecMaxs );
 		if ( !IsBoxIntersectingSphere( vecMins, vecMaxs, vecCenter, flRadius ) )
@@ -4042,7 +5038,7 @@ static bool EnumerateLeavesInSphere_R( int node, const Vector& origin,
 {
 	while( node >= 0 )
 	{
-		dnode_t* pNode = &dnodes[node];
+		bspnode_t* pNode = &dnodes[node];
 		dplane_t* pPlane = &dplanes[pNode->planenum];
 
 		if (DotProduct( pPlane->normal, origin ) + radius - pPlane->dist <= -TEST_EPSILON )
@@ -4086,7 +5082,7 @@ static bool EnumerateLeavesAlongRay_R( int node, Ray_t const& ray,
 
 	while (node >= 0)
 	{
-		dnode_t* pNode = &dnodes[node];
+		bspnode_t* pNode = &dnodes[node];
 		dplane_t* pPlane = &dplanes[pNode->planenum];
 
 		if ( pPlane->type <= PLANE_Z )
@@ -4189,7 +5185,7 @@ static bool EnumerateNodesAlongRay_R( int node, Ray_t const& ray, float start, f
 
 	while (node >= 0)
 	{
-		dnode_t* pNode = &dnodes[node];
+		bspnode_t* pNode = &dnodes[node];
 		dplane_t* pPlane = &dplanes[pNode->planenum];
 
 		if ( pPlane->type <= PLANE_Z )
@@ -4266,29 +5262,36 @@ CUtlVector<clusterlist_t> g_ClusterLeaves;
 
 void BuildClusterTable( void )
 {
-	int i, j;
-	int leafCount;
-	int	leafList[MAX_MAP_LEAFS];
+	const int clusters = dvis->numclusters;
+	if ( (unsigned int)clusters > MAX_MAP_CLUSTERS || (unsigned int)numleafs > MAX_MAP_LEAFS )
+		Error( "BuildClusterTable: invalid cluster or leaf count" );
 
-	g_ClusterLeaves.SetCount( dvis->numclusters );
-	for ( i = 0; i < dvis->numclusters; i++ )
+	// Count, allocate once per cluster, then fill in original BSP leaf order.
+	g_ClusterLeaves.SetCount( clusters );
+	for ( int i = 0; i < clusters; ++i )
+		g_ClusterLeaves[i].leafCount = 0;
+	for ( int leaf = 0; leaf < numleafs; ++leaf )
 	{
-		leafCount = 0;
-		for ( j = 0; j < numleafs; j++ )
-		{
-			if ( dleafs[j].cluster == i )
-			{
-				leafList[ leafCount ] = j;
-				leafCount++;
-			}
-		}
-
-		g_ClusterLeaves[i].leafCount = leafCount;
-		if ( leafCount )
-		{
-			g_ClusterLeaves[i].leafs.SetCount( leafCount );
-			memcpy( g_ClusterLeaves[i].leafs.Base(), leafList, sizeof(int) * leafCount );
-		}
+		const int cluster = dleafs[leaf].cluster;
+		if ( cluster < 0 )
+			continue;
+		if ( cluster >= clusters )
+			Error( "BuildClusterTable: leaf %d references cluster %d of %d", leaf, cluster, clusters );
+		++g_ClusterLeaves[cluster].leafCount;
+	}
+	for ( int i = 0; i < clusters; ++i )
+	{
+		clusterlist_t &list = g_ClusterLeaves[i];
+		list.leafs.SetCount( list.leafCount );
+		list.leafCount = 0;
+	}
+	for ( int leaf = 0; leaf < numleafs; ++leaf )
+	{
+		const int cluster = dleafs[leaf].cluster;
+		if ( cluster < 0 )
+			continue;
+		clusterlist_t &list = g_ClusterLeaves[cluster];
+		list.leafs[list.leafCount++] = leaf;
 	}
 }
 
@@ -4808,6 +5811,25 @@ int SwapLumpToDisk( int lumpnum )
 	return g_pBSPHeader->lumps[lumpnum].filelen;
 }
 
+static int SwapFaceLumpToDisk( int lump )
+{
+#ifdef TERROR
+	if ( LumpVersion( lump ) != LUMP_FACES_PLANE32_VERSION )
+		return SwapLumpToDisk<dface_legacy_t>( lump );
+#endif
+	return SwapLumpToDisk<dface_t>( lump );
+}
+
+#ifdef TERROR
+static void SwapAmbientIndexLumpToDisk( int lump )
+{
+	if ( LumpVersion( lump ) == LUMP_LEAF_AMBIENT_INDEX_REFS32_VERSION )
+		SwapLumpToDisk<dleafambientindex_t>( lump );
+	else
+		SwapLumpToDisk<dleafambientindex_legacy_t>( lump );
+}
+#endif
+
 void SwapLeafAmbientLightingLumpToDisk()
 {
 	if ( HasLump( LUMP_LEAF_AMBIENT_INDEX ) || HasLump( LUMP_LEAF_AMBIENT_INDEX_HDR ) )
@@ -4817,7 +5839,11 @@ void SwapLeafAmbientLightingLumpToDisk()
 		{
 			// write HDR
 			SwapLumpToDisk< dleafambientlighting_t >( LUMP_LEAF_AMBIENT_LIGHTING_HDR );
+#ifdef TERROR
+			SwapAmbientIndexLumpToDisk( LUMP_LEAF_AMBIENT_INDEX_HDR );
+#else
 			SwapLumpToDisk< dleafambientindex_t >( LUMP_LEAF_AMBIENT_INDEX_HDR );
+#endif
 
 			// cull LDR			
 			g_pBSPHeader->lumps[LUMP_LEAF_AMBIENT_LIGHTING].filelen = 0;
@@ -4827,7 +5853,11 @@ void SwapLeafAmbientLightingLumpToDisk()
 		{
 			// no HDR, keep LDR version
 			SwapLumpToDisk< dleafambientlighting_t >( LUMP_LEAF_AMBIENT_LIGHTING );
+#ifdef TERROR
+			SwapAmbientIndexLumpToDisk( LUMP_LEAF_AMBIENT_INDEX );
+#else
 			SwapLumpToDisk< dleafambientindex_t >( LUMP_LEAF_AMBIENT_INDEX );
+#endif
 		}
 	}
 	else
@@ -4835,7 +5865,14 @@ void SwapLeafAmbientLightingLumpToDisk()
 		// older ambient lighting version (before index)
 		// load older ambient lighting into memory and build ambient/index
 		// an older leaf version would have already built the new LDR leaf ambient/index
+#ifdef TERROR
+		const int leafVersion = LumpVersion( LUMP_LEAFS );
+		const int diskSize = leafVersion == LUMP_LEAFS_REFS32_VERSION ? sizeof(dleaf_refs32_t) :
+			leafVersion == LUMP_LEAFS_BOUNDS32_VERSION ? sizeof(dleaf_bounds32_t) : sizeof(dleaf_t);
+		int numLeafs = g_pBSPHeader->lumps[LUMP_LEAFS].filelen / diskSize;
+#else
 		int numLeafs = g_pBSPHeader->lumps[LUMP_LEAFS].filelen / sizeof( dleaf_t );
+#endif
 		LoadLeafAmbientLighting( numLeafs );
 
 		if ( HasLump( LUMP_LEAF_AMBIENT_LIGHTING_HDR ) )
@@ -4847,7 +5884,9 @@ void SwapLeafAmbientLightingLumpToDisk()
 			if ( g_bSwapOnWrite )
 			{
 				g_Swap.SwapFieldsToTargetEndian( g_LeafAmbientLightingHDR.Base(), g_LeafAmbientLightingHDR.Count() );
+#ifndef TERROR
 				g_Swap.SwapFieldsToTargetEndian( g_LeafAmbientIndexHDR.Base(), g_LeafAmbientIndexHDR.Count() );
+#endif
 			}
 
 			SetAlignedLumpPosition( LUMP_LEAF_AMBIENT_LIGHTING_HDR );
@@ -4855,9 +5894,13 @@ void SwapLeafAmbientLightingLumpToDisk()
 			g_pBSPHeader->lumps[LUMP_LEAF_AMBIENT_LIGHTING_HDR].filelen = g_LeafAmbientLightingHDR.Count() * sizeof( dleafambientlighting_t );
 			SafeWrite( g_hBSPFile, g_LeafAmbientLightingHDR.Base(), g_pBSPHeader->lumps[LUMP_LEAF_AMBIENT_LIGHTING_HDR].filelen );
 
+#ifdef TERROR
+			WriteAmbientIndices32( LUMP_LEAF_AMBIENT_INDEX_HDR, g_LeafAmbientIndexHDR, g_LeafAmbientIndexHDR.Count(), g_LeafAmbientLightingHDR.Count(), g_bSwapOnWrite );
+#else
 			SetAlignedLumpPosition( LUMP_LEAF_AMBIENT_INDEX_HDR );
 			g_pBSPHeader->lumps[LUMP_LEAF_AMBIENT_INDEX_HDR].filelen = g_LeafAmbientIndexHDR.Count() * sizeof( dleafambientindex_t );
 			SafeWrite( g_hBSPFile, g_LeafAmbientIndexHDR.Base(), g_pBSPHeader->lumps[LUMP_LEAF_AMBIENT_INDEX_HDR].filelen );
+#endif
 
 			// mark as processed
 			g_Lumps.bLumpParsed[LUMP_LEAF_AMBIENT_LIGHTING_HDR] = true;
@@ -4876,7 +5919,9 @@ void SwapLeafAmbientLightingLumpToDisk()
 			if ( g_bSwapOnWrite )
 			{
 				g_Swap.SwapFieldsToTargetEndian( g_LeafAmbientLightingLDR.Base(), g_LeafAmbientLightingLDR.Count() );
+#ifndef TERROR
 				g_Swap.SwapFieldsToTargetEndian( g_LeafAmbientIndexLDR.Base(), g_LeafAmbientIndexLDR.Count() );
+#endif
 			}
 
 			SetAlignedLumpPosition( LUMP_LEAF_AMBIENT_LIGHTING );
@@ -4884,9 +5929,13 @@ void SwapLeafAmbientLightingLumpToDisk()
 			g_pBSPHeader->lumps[LUMP_LEAF_AMBIENT_LIGHTING].filelen = g_LeafAmbientLightingLDR.Count() * sizeof( dleafambientlighting_t );
 			SafeWrite( g_hBSPFile, g_LeafAmbientLightingLDR.Base(), g_pBSPHeader->lumps[LUMP_LEAF_AMBIENT_LIGHTING].filelen );
 
+#ifdef TERROR
+			WriteAmbientIndices32( LUMP_LEAF_AMBIENT_INDEX, g_LeafAmbientIndexLDR, g_LeafAmbientIndexLDR.Count(), g_LeafAmbientLightingLDR.Count(), g_bSwapOnWrite );
+#else
 			SetAlignedLumpPosition( LUMP_LEAF_AMBIENT_INDEX );
 			g_pBSPHeader->lumps[LUMP_LEAF_AMBIENT_INDEX].filelen = g_LeafAmbientIndexLDR.Count() * sizeof( dleafambientindex_t );
 			SafeWrite( g_hBSPFile, g_LeafAmbientIndexLDR.Base(), g_pBSPHeader->lumps[LUMP_LEAF_AMBIENT_INDEX].filelen );
+#endif
 
 			// mark as processed
 			g_Lumps.bLumpParsed[LUMP_LEAF_AMBIENT_LIGHTING] = true;
@@ -4906,6 +5955,42 @@ void SwapLeafLumpToDisk( void )
 
 	// load the leafs
 	int count = LoadLeafs();
+#ifdef TERROR
+	const int version = LumpVersion( LUMP_LEAFS );
+	SetAlignedLumpPosition( LUMP_LEAFS );
+	if ( version == LUMP_LEAFS_REFS32_VERSION )
+	{
+		if ( g_bSwapOnWrite )
+			g_Swap.SwapFieldsToTargetEndian( dleafs, count );
+		g_pBSPHeader->lumps[LUMP_LEAFS].filelen = count * sizeof(dleaf_refs32_t);
+		SafeWrite( g_hBSPFile, dleafs, g_pBSPHeader->lumps[LUMP_LEAFS].filelen );
+	}
+	else if ( version == LUMP_LEAFS_BOUNDS32_VERSION )
+	{
+		CUtlVector<dleaf_bounds32_t> bounds;
+		bounds.SetCount( count );
+		for ( int i = 0; i < count; ++i )
+			ConvertLeaf( bounds[i], dleafs[i] );
+		if ( g_bSwapOnWrite )
+			g_Swap.SwapFieldsToTargetEndian( bounds.Base(), count );
+		g_pBSPHeader->lumps[LUMP_LEAFS].filelen = count * sizeof(dleaf_bounds32_t);
+		SafeWrite( g_hBSPFile, bounds.Base(), g_pBSPHeader->lumps[LUMP_LEAFS].filelen );
+	}
+	else
+	{
+		CUtlVector<dleaf_t> legacy;
+		legacy.SetCount( count );
+		for ( int i = 0; i < count; ++i )
+			ConvertLeaf( legacy[i], dleafs[i] );
+		if ( g_bSwapOnWrite )
+			g_Swap.SwapFieldsToTargetEndian( legacy.Base(), count );
+		g_pBSPHeader->lumps[LUMP_LEAFS].filelen = count * sizeof(dleaf_t);
+		SafeWrite( g_hBSPFile, legacy.Base(), g_pBSPHeader->lumps[LUMP_LEAFS].filelen );
+	}
+	SwapLeafAmbientLightingLumpToDisk();
+	if ( version == 0 )
+		g_pBSPHeader->lumps[LUMP_LEAFS].version = 1;
+#else
 	if ( g_bSwapOnWrite )
 	{
 		g_Swap.SwapFieldsToTargetEndian( dleafs, count );
@@ -4930,6 +6015,7 @@ void SwapLeafLumpToDisk( void )
 		// can now safely change
 		g_pBSPHeader->lumps[LUMP_LEAFS].version = 1;
 	}
+#endif
 
 #if defined( BSP_USE_LESS_MEMORY )
 	if ( dleafs )
@@ -5076,7 +6162,8 @@ void BuildStaticPropNameTable()
 			return;
 		}
 
-		if ( nVersion < GAMELUMP_STATIC_PROPS_MIN_VERSION || nVersion > GAMELUMP_STATIC_PROPS_VERSION )
+		if ( nVersion != GAMELUMP_STATIC_PROPS_REFS32_VERSION &&
+			( nVersion < GAMELUMP_STATIC_PROPS_MIN_VERSION || nVersion > GAMELUMP_STATIC_PROPS_VERSION ) )
 		{
 			Error( "Unknown Static Prop Lump version %d!\n", nVersion );
 		}
@@ -5137,13 +6224,15 @@ void BuildStaticPropNameTable()
 				}
 				else
 				{
-					if ( nVersion != 10 )
+					if ( nVersion != 10 && nVersion != GAMELUMP_STATIC_PROPS_REFS32_VERSION )
 					{
 						Error( "BuildStaticPropNameTable: Unknown Static Prop Lump version %d!\n", nVersion );
 					}
 
 					propType = ((StaticPropLump_t *)pGameLumpData)->m_PropType;
 					pGameLumpData += sizeof( StaticPropLump_t );
+					if ( nVersion == GAMELUMP_STATIC_PROPS_REFS32_VERSION )
+						pGameLumpData += sizeof( StaticPropLeafRange32_t );
 				}
 				g_StaticPropInstances.AddToTail( propType );
 			}
@@ -5651,7 +6740,7 @@ bool SwapBSPFile( const char *pInFilename, const char *pOutFilename, bool bSwapO
 		g_pBSPHeader->lumps[LUMP_PHYSLEVEL].filelen = 0;
 	}
 
-	if ( SwapLumpToDisk<dface_t>( LUMP_FACES_HDR ) )
+	if ( SwapFaceLumpToDisk( LUMP_FACES_HDR ) )
 	{
 		// has HDR, strip obsolete LDR in favor of HDR
 		g_pBSPHeader->lumps[LUMP_FACES].filelen = 0;
@@ -5659,7 +6748,7 @@ bool SwapBSPFile( const char *pInFilename, const char *pOutFilename, bool bSwapO
 	else
 	{
 		// no HDR, keep LDR version
-		SwapLumpToDisk<dface_t>( LUMP_FACES );
+		SwapFaceLumpToDisk( LUMP_FACES );
 	}
 
 	SwapWorldLightsToDisk();
@@ -5672,7 +6761,14 @@ bool SwapBSPFile( const char *pInFilename, const char *pOutFilename, bool bSwapO
 	SwapLumpToDisk<dmodel_t>( LUMP_MODELS );
 	SwapLumpToDisk<dvertex_t>( LUMP_VERTEXES );
 	SwapLumpToDisk<dplane_t>( LUMP_PLANES );
-	SwapLumpToDisk<dnode_t>( LUMP_NODES );
+#ifdef TERROR
+	if ( LumpVersion( LUMP_NODES ) == LUMP_NODES_REFS32_VERSION )
+		SwapLumpToDisk<dnode_refs32_t>( LUMP_NODES );
+	else if ( LumpVersion( LUMP_NODES ) == LUMP_NODES_BOUNDS32_VERSION )
+		SwapLumpToDisk<dnode_bounds32_t>( LUMP_NODES );
+	else
+#endif
+		SwapLumpToDisk<dnode_t>( LUMP_NODES );
 	SwapLumpToDisk<texinfo_t>( LUMP_TEXINFO );
 	SwapLumpToDisk<dtexdata_t>( LUMP_TEXDATA );
 	SwapLumpToDisk<ddispinfo_t>( LUMP_DISPINFO );
@@ -5680,24 +6776,66 @@ bool SwapBSPFile( const char *pInFilename, const char *pOutFilename, bool bSwapO
 	SwapLumpToDisk<CDispTri>( LUMP_DISP_TRIS );
     SwapLumpToDisk<char>( FIELD_CHARACTER, LUMP_DISP_LIGHTMAP_SAMPLE_POSITIONS );
 	SwapLumpToDisk<CFaceMacroTextureInfo>( LUMP_FACE_MACRO_TEXTURE_INFO );
+#ifdef TERROR
+	if ( LumpVersion( LUMP_PRIMITIVES ) == LUMP_PRIMITIVES_OFFSET32_VERSION )
+		SwapLumpToDisk<dprimitive_t>( LUMP_PRIMITIVES );
+	else
+		SwapLumpToDisk<dprimitive_legacy_t>( LUMP_PRIMITIVES );
+#else
 	SwapLumpToDisk<dprimitive_t>( LUMP_PRIMITIVES );
+#endif
 	SwapLumpToDisk<dprimvert_t>( LUMP_PRIMVERTS );
 	SwapLumpToDisk<unsigned short>( FIELD_SHORT, LUMP_PRIMINDICES );
-    SwapLumpToDisk<dface_t>( LUMP_ORIGINALFACES );
-	SwapLumpToDisk<unsigned short>( FIELD_SHORT, LUMP_LEAFFACES );
+    SwapFaceLumpToDisk( LUMP_ORIGINALFACES );
+#ifdef TERROR
+	if ( LumpVersion( LUMP_LEAFFACES ) == LUMP_LEAFFACES_FACE32_VERSION )
+		SwapLumpToDisk<bspfaceindex_t>( FIELD_INTEGER, LUMP_LEAFFACES );
+	else
+#endif
+		SwapLumpToDisk<unsigned short>( FIELD_SHORT, LUMP_LEAFFACES );
+#ifdef TERROR
+	if ( LumpVersion( LUMP_LEAFBRUSHES ) == LUMP_LEAFBRUSHES_BRUSH32_VERSION )
+		SwapLumpToDisk<bspbrushindex_t>( FIELD_INTEGER, LUMP_LEAFBRUSHES );
+	else
+		SwapLumpToDisk<unsigned short>( FIELD_SHORT, LUMP_LEAFBRUSHES );
+	if ( LumpVersion( LUMP_FACEBRUSHES ) == LUMP_FACEBRUSHES_BRUSH32_VERSION )
+		SwapLumpToDisk<bspbrushindex_t>( FIELD_INTEGER, LUMP_FACEBRUSHES );
+	else
+		SwapLumpToDisk<unsigned short>( FIELD_SHORT, LUMP_FACEBRUSHES );
+	if ( LumpVersion( LUMP_FACEBRUSHLIST ) == LUMP_FACEBRUSHLIST_REFS32_VERSION )
+		SwapLumpToDisk<dfacebrushlist_t>( LUMP_FACEBRUSHLIST );
+	else
+		SwapLumpToDisk<dfacebrushlist_legacy_t>( LUMP_FACEBRUSHLIST );
+#else
 	SwapLumpToDisk<unsigned short>( FIELD_SHORT, LUMP_LEAFBRUSHES );
 	SwapLumpToDisk<unsigned short>( FIELD_SHORT, LUMP_FACEBRUSHES );
-	SwapLumpToDisk<dfacebrushlist_t>( LUMP_FACEBRUSHLIST );	
+	SwapLumpToDisk<dfacebrushlist_t>( LUMP_FACEBRUSHLIST );
+#endif
 	SwapLumpToDisk<int>( FIELD_INTEGER, LUMP_SURFEDGES );
-	SwapLumpToDisk<dedge_t>( LUMP_EDGES );
+#ifdef TERROR
+	if ( LumpVersion( LUMP_EDGES ) == LUMP_EDGES_VERTEX32_VERSION )
+		SwapLumpToDisk<dedge_vertex32_t>( LUMP_EDGES );
+	else
+#endif
+		SwapLumpToDisk<dedge_t>( LUMP_EDGES );
 	SwapLumpToDisk<dbrush_t>( LUMP_BRUSHES );
-	SwapLumpToDisk<dbrushside_t>( LUMP_BRUSHSIDES );
+#ifdef TERROR
+	if ( LumpVersion( LUMP_BRUSHSIDES ) != LUMP_BRUSHSIDES_PLANE32_VERSION )
+		SwapLumpToDisk<dbrushside_legacy_t>( LUMP_BRUSHSIDES );
+	else
+#endif
+		SwapLumpToDisk<dbrushside_t>( LUMP_BRUSHSIDES );
 	SwapLumpToDisk<darea_t>( LUMP_AREAS );
 	SwapLumpToDisk<dareaportal_t>( LUMP_AREAPORTALS );
 	SwapLumpToDisk<char>( FIELD_CHARACTER, LUMP_ENTITIES );
 	SwapLumpToDisk<dleafwaterdata_t>( LUMP_LEAFWATERDATA );
 	SwapLumpToDisk<float>( FIELD_VECTOR, LUMP_VERTNORMALS );
-	SwapLumpToDisk<short>( FIELD_SHORT, LUMP_VERTNORMALINDICES );
+#ifdef TERROR
+	if ( LumpVersion( LUMP_VERTNORMALINDICES ) == LUMP_VERTNORMALINDICES_NORMAL32_VERSION )
+		SwapLumpToDisk<unsigned int>( FIELD_INTEGER, LUMP_VERTNORMALINDICES );
+	else
+#endif
+		SwapLumpToDisk<short>( FIELD_SHORT, LUMP_VERTNORMALINDICES );
 	SwapLumpToDisk<float>( FIELD_VECTOR, LUMP_CLIPPORTALVERTS );
 	SwapLumpToDisk<dcubemapsample_t>( LUMP_CUBEMAPS );	
 	SwapLumpToDisk<char>( FIELD_CHARACTER, LUMP_TEXDATA_STRING_DATA );

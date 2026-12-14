@@ -147,7 +147,9 @@ BaseClass(parent, panelName)
 	SetLowerGarnishEnabled(true);
 
 	m_drpAllowLanGames = NULL;
+	m_nNumSpraypaintLogos = 0;
 	m_drpAllowCustomContent = NULL;
+	m_drpAllowPlayerSprays = NULL;
 	m_drpColorBlind = NULL;
 	m_drpGameInstructor = NULL;
 	m_drpAllowFreeLook = NULL;
@@ -210,6 +212,15 @@ void Multiplayer::Activate()
 		{
 			pFlyout->SetListener( this );
 		}
+	}
+
+	if ( m_drpAllowPlayerSprays )
+	{
+		CGameUIConVarRef disableSprays( "cl_playerspraydisable", true );
+		m_drpAllowPlayerSprays->SetEnabled( disableSprays.IsValid() );
+		m_drpAllowPlayerSprays->SetCurrentSelection( disableSprays.GetBool() ? "MpPlayerSpraysDisabled" : "MpPlayerSpraysEnabled", false );
+		if ( FlyoutMenu *pFlyout = m_drpAllowPlayerSprays->GetCurrentFlyout() )
+			pFlyout->SetListener( this );
 	}
 
 	if ( m_drpColorBlind )
@@ -303,6 +314,12 @@ void Multiplayer::Activate()
 		}
 	}
 
+	if ( SliderControl *fov = dynamic_cast<SliderControl *>( FindChildByName( "SldFOV" ) ) )
+	{
+		CGameUIConVarRef desired( "fov_desired", true );
+		fov->SetEnabled( desired.IsValid() );
+		fov->Reset();
+	}
 	UpdateFooter( true );
 }
 
@@ -332,61 +349,67 @@ void Multiplayer::OnThink()
 	if ( !m_drpAllowLanGames )
 	{
 		m_drpAllowLanGames = dynamic_cast< DropDownMenu* >( FindChildByName( "DrpLanGamesDiscovery" ) );
-		needsActivate = true;
+		needsActivate |= (m_drpAllowLanGames != NULL);
 	}
 
 	if ( !m_drpAllowCustomContent )
 	{
 		m_drpAllowCustomContent = dynamic_cast< DropDownMenu* >( FindChildByName( "DrpAllowCustomContent" ) );
-		needsActivate = true;
+		needsActivate |= (m_drpAllowCustomContent != NULL);
+	}
+
+	if ( !m_drpAllowPlayerSprays )
+	{
+		m_drpAllowPlayerSprays = dynamic_cast< DropDownMenu* >( FindChildByName( "DrpAllowPlayerSprays" ) );
+		needsActivate |= (m_drpAllowPlayerSprays != NULL);
 	}
 
 	if ( !m_drpColorBlind )
 	{
 		m_drpColorBlind = dynamic_cast< DropDownMenu* >( FindChildByName( "DrpColorBlind" ) );
-		needsActivate = true;
+		needsActivate |= (m_drpColorBlind != NULL);
 	}
 
 	if ( !m_drpGameInstructor )
 	{
 		m_drpGameInstructor = dynamic_cast< DropDownMenu* >( FindChildByName( "DrpGameInstructor" ) );
-		needsActivate = true;
+		needsActivate |= (m_drpGameInstructor != NULL);
 	}
 
 	if ( !m_drpAllowFreeLook )
 	{
 		m_drpAllowFreeLook = dynamic_cast< DropDownMenu* >( FindChildByName( "DrpAllowFreeLook" ) );
-		needsActivate = true;
+		needsActivate |= (m_drpAllowFreeLook != NULL);
 	}
 
 	if ( !m_drpSpraypaint )
 	{
 		m_drpSpraypaint = dynamic_cast< DropDownMenu* >( FindChildByName( "DrpSpraypaint" ) );
-		needsActivate = true;
+		needsActivate |= (m_drpSpraypaint != NULL);
 	}
 
 	if ( !m_btnBrowseSpraypaint )
 	{
 		m_btnBrowseSpraypaint = dynamic_cast< L4D360HybridButton* >( FindChildByName( "BtnBrowseSpraypaint" ) );
-		needsActivate = true;
+		needsActivate |= (m_btnBrowseSpraypaint != NULL);
 	}
 
 	if ( !m_pSprayLogo )
 	{
 		m_pSprayLogo = dynamic_cast< ImagePanel* >( FindChildByName( "LogoImage" ) );
-		needsActivate = true;
+		needsActivate |= (m_pSprayLogo != NULL);
 	}
 
 	if ( !m_btnCancel )
 	{
 		m_btnCancel = dynamic_cast< L4D360HybridButton* >( FindChildByName( "BtnCancel" ) );
-		needsActivate = true;
+		needsActivate |= (m_btnCancel != NULL);
 	}
 
 	if ( !m_drpGore )
 	{
 		m_drpGore = dynamic_cast< DropDownMenu* >( FindChildByName( "DrpGore" ) );
-		needsActivate = true;
+		needsActivate |= (m_drpGore != NULL);
 	}
 
 	if ( needsActivate )
@@ -437,6 +460,12 @@ void Multiplayer::OnCommand(const char *command)
 		CGameUIConVarRef  cl_downloadfilter( "cl_downloadfilter" );
 		cl_downloadfilter.SetValue( sz );
 	}
+	else if ( !Q_stricmp( command, "MpPlayerSpraysEnabled" ) || !Q_stricmp( command, "MpPlayerSpraysDisabled" ) )
+	{
+		CGameUIConVarRef disableSprays( "cl_playerspraydisable", true );
+		if ( disableSprays.IsValid() )
+			disableSprays.SetValue( !Q_stricmp( command, "MpPlayerSpraysDisabled" ) );
+	}
 	else if ( char const *sz = StringAfterPrefix( command, "ColorBlind" ) )
 	{
 		CGameUIConVarRef cl_colorblind( "cl_colorblind" );
@@ -461,9 +490,11 @@ void Multiplayer::OnCommand(const char *command)
 	else if ( StringHasPrefix( command, "_spraypaint" ) )
 	{
 		int iCommandNumberPosition = Q_strlen( MULTIPLAYER_SPRAYPAINT_COMMAND_PREFIX );
-		int iLogo = clamp( command[ iCommandNumberPosition ] - '0', 0, m_nNumSpraypaintLogos - 1 );
+		int iLogo = command[ iCommandNumberPosition ] - '0';
+		if ( iLogo < 0 || iLogo >= m_nNumSpraypaintLogos )
+			return;
 
-		if ( m_nSpraypaint[ iLogo ].m_bCustom && m_nSpraypaint[ iLogo ].m_szFilename[ 0 ] == '\0' )
+		if ( m_nSpraypaint[ iLogo ].m_bCustom )
 		{
 			// Select a file from the custom directory!
 			if ( m_hSelectSprayDialog )
@@ -517,14 +548,6 @@ void Multiplayer::OnCommand(const char *command)
 
 			RemapLogo( m_nSpraypaint[ iLogo ].m_szFilename, m_pSprayLogo, pchCustomPath );
 
-			// Clear out the custom image's filename so they will be forced to reselect
-			for ( int i = 0; i < MAX_SPRAYPAINT_LOGOS; ++i )
-			{
-				if ( m_nSpraypaint[ iLogo ].m_bCustom )
-				{
-					m_nSpraypaint[ iLogo ].m_szFilename[ 0 ] = '\0';
-				}
-			}
 		}
 	}
 	else if( Q_stricmp( "ImportSprayImage", command ) == 0 )
@@ -581,6 +604,8 @@ void Multiplayer::InitLogoList()
 	}
 
 	FlyoutMenu *pFlyout = m_drpSpraypaint->GetCurrentFlyout();
+	if ( !pFlyout )
+		return;
 
 	char szCurrentButton[ 32 ];
 	Q_strncpy( szCurrentButton, MULTIPLAYER_SPRAYPAINT_COMMAND_PREFIX, sizeof( szCurrentButton ) );
@@ -589,13 +614,15 @@ void Multiplayer::InitLogoList()
 	szCurrentButton[ iCommandNumberPosition + 1 ] = '\0';
 
 	// Find our logos
-	int initialItem = 0;
+	int initialItem = -1;
 
 	CGameUIConVarRef cl_logofile( "cl_logofile", true );
 	if ( !cl_logofile.IsValid() )
 		return;
 
-	const char *logofile = cl_logofile.GetString();
+	char logofile[MAX_PATH];
+	Q_strncpy( logofile, cl_logofile.GetString(), sizeof( logofile ) );
+	Q_FixSlashes( logofile, '/' );
 
 	m_nNumSpraypaintLogos = 0;
 
@@ -643,10 +670,10 @@ void Multiplayer::InitLogoList()
 	char directory[ MAX_PATH ];
 	Q_strncpy( directory, MULTIPLAYER_SPRAY_FOLDER MULTIPLAYER_CUSTOM_SPRAY_FOLDER "*.vtf", sizeof( directory ) );
 
-	FileFindHandle_t fh;
+	FileFindHandle_t fh = FILESYSTEM_INVALID_FIND_HANDLE;
 	const char *fn = g_pFullFileSystem->FindFirst( directory, &fh );
 
-	if ( fn )
+	for ( ; fn; fn = g_pFullFileSystem->FindNext( fh ) )
 	{
 		char filename[ MAX_PATH ];
 		Q_snprintf( filename, sizeof(filename), MULTIPLAYER_SPRAY_FOLDER MULTIPLAYER_CUSTOM_SPRAY_FOLDER "%s", fn );
@@ -686,10 +713,12 @@ void Multiplayer::InitLogoList()
 					}
 				}
 			}
+			break;
 		}
 	}
 
-	g_pFullFileSystem->FindClose( fh );
+	if ( fh != FILESYSTEM_INVALID_FIND_HANDLE )
+		g_pFullFileSystem->FindClose( fh );
 
 	// Change the height to fit the active items
 	pFlyout->SetBGTall( m_nNumSpraypaintLogos * 20 + 5 );
@@ -706,8 +735,26 @@ void Multiplayer::InitLogoList()
 		}
 	}
 
-	szCurrentButton[ iCommandNumberPosition ] = initialItem + '0';
-	m_drpSpraypaint->SetCurrentSelection( szCurrentButton );
+	m_drpSpraypaint->SetEnabled( m_nNumSpraypaintLogos > 0 );
+	if ( initialItem < 0 && m_nNumSpraypaintLogos > 0 )
+	{
+		initialItem = 0;
+		if ( !m_nSpraypaint[0].m_bCustom )
+		{
+			char defaultLogo[MAX_PATH];
+			Q_snprintf( defaultLogo, sizeof( defaultLogo ), MULTIPLAYER_SPRAY_FOLDER "%s.vtf", m_nSpraypaint[0].m_szFilename );
+			cl_logofile.SetValue( defaultLogo );
+		}
+	}
+	// Synchronize the label and preview without executing an input command.
+	if ( initialItem >= 0 )
+	{
+		szCurrentButton[ iCommandNumberPosition ] = initialItem + '0';
+		m_drpSpraypaint->SetCurrentSelection( szCurrentButton, false );
+		SprayPaintLogo_t &logo = m_nSpraypaint[initialItem];
+		if ( logo.m_szFilename[0] )
+			RemapLogo( logo.m_szFilename, m_pSprayLogo, logo.m_bCustom ? MULTIPLAYER_CUSTOM_SPRAY_FOLDER : "" );
+	}
 }
 
 // file selected.  This can only happen when someone selects an image to be imported as a spray logo.
@@ -717,6 +764,8 @@ void Multiplayer::OnFileSelected(const char *fullpath)
 
 	if ( bSuccess )
 	{
+		if ( m_pSprayLogo )
+			m_pSprayLogo->EvictImage();
 		CGameUIConVarRef cl_logofile( "cl_logofile", true );
 		if ( cl_logofile.IsValid() )
 		{
@@ -907,15 +956,22 @@ public:
 		m_nFilter = filter;
 		SetCommand( CFmtStr( "SelectFilter%d", filter ) );
 		const CFmtStr token( "#L4D360UI_VisualFilter_%d", filter );
-        const wchar_t *localized = g_pVGuiLocalize->Find( token );
-        if ( current && localized )
-        {
-            wchar_t label[128];
-            V_snwprintf( label, ARRAYSIZE( label ), L"> %ls", localized );
-            SetText( label );
-        }
-        else
-            SetText( token );
+		const wchar_t *localized = g_pVGuiLocalize->Find( token );
+		if ( !current )
+		{
+			SetText( token );
+			return;
+		}
+
+		wchar_t fallback[64];
+		if ( !localized )
+		{
+			g_pVGuiLocalize->ConvertANSIToUnicode( token, fallback, sizeof( fallback ) );
+			localized = fallback;
+		}
+		wchar_t text[128];
+		V_snwprintf( text, ARRAYSIZE( text ), L"> %ls", localized );
+		SetText( text );
 	}
 
 protected:
@@ -1107,7 +1163,7 @@ void VisualFilters::UpdateCards()
             frame->SetMouseInputEnabled( false );
             frame->SetKeyBoardInputEnabled( false );
             if ( IScheme *cardScheme = scheme()->GetIScheme( GetScheme() ) )
-                frame->SetBorder( cardScheme->GetBorder( filter == selected ? "DarkRedBorder" : "ButtonBorder" ) );
+                frame->SetBorder( filter == selected ? cardScheme->GetBorder( "DarkRedBorder" ) : NULL );
         }
         m_pPreviews[i]->SetVisible( visible );
         if ( visible ) m_pPreviews[i]->SetFilter( filter );
@@ -1211,38 +1267,3 @@ void Multiplayer::ApplySchemeSettings( vgui::IScheme *pScheme )
 	SetPaintBackgroundEnabled( true );
 	SetupAsDialogStyle();
 }
-
-// UI_RESTORE_PROBE_BEGIN
-CON_COMMAND( terror_ui_restore_probe, "Local UI smoke test." )
-{
-	if ( args.ArgC() < 2 )
-		return;
-	CL4DBasePanel &base = CL4DBasePanel::GetSingleton();
-	const char *option = args[1];
-	if ( !Q_strcmp( option, "advanced" ) )
-		base.OpenWindow( WT_ADVANCEDMULTIPLAYER, base.GetWindow( WT_MAINMENU ) );
-	else if ( !Q_strcmp( option, "addons" ) )
-		base.OpenWindow( WT_ADDONS, base.GetWindow( WT_MAINMENU ) );
-	else if ( CL4DFrame *frame = base.GetWindow( base.GetActiveWindowType() ) )
-	{
-		if ( !Q_strcmp( option, "filters" ) )
-		{
-			Button *button = dynamic_cast<Button *>( frame->FindChildByName( "BtnFilters" ) );
-			if ( button )
-				button->DoClick();
-		}
-		else if ( !Q_strcmp( option, "end" ) )
-		{
-			ScrollBar *scroll = dynamic_cast<ScrollBar *>( frame->FindChildByName( "FilterScroll" ) );
-			if ( scroll )
-				scroll->SetValue( 11 );
-		}
-		else if ( !Q_strcmp( option, "select" ) )
-		{
-			Button *button = dynamic_cast<Button *>( frame->FindChildByName( "FilterCard4" ) );
-			if ( button )
-				button->DoClick();
-		}
-	}
-}
-// UI_RESTORE_PROBE_END

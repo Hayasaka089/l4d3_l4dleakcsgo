@@ -20,7 +20,11 @@ struct Ray_t;
 class IHandleEntity;
 
 
-#define INTERFACEVERSION_SPATIALPARTITION	"SpatialPartition001"
+#ifdef TERROR
+#define INTERFACEVERSION_SPATIALPARTITION "SpatialPartition002"
+#else
+#define INTERFACEVERSION_SPATIALPARTITION "SpatialPartition001"
+#endif
 
 //-----------------------------------------------------------------------------
 // These are the various partition lists. Note some are server only, some
@@ -69,7 +73,11 @@ enum IterationRetval_t
 };
 
 
+#ifdef TERROR
+typedef unsigned int SpatialPartitionHandle_t;
+#else
 typedef unsigned short SpatialPartitionHandle_t;
+#endif
 
 // A combination of the PARTITION_ flags above.
 typedef int SpatialPartitionListMask_t;	

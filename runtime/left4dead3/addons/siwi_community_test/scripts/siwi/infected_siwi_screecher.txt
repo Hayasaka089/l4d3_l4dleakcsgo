@@ -1,0 +1,35 @@
+"InfectedData"
+{
+    "Name" "Screecher"
+    "Model" "models/infected/hunter.mdl"
+    "Health" "160"
+    "Speed" "240"
+    "Playable" "1"
+    "BotBehavior" "infected_siwi_screecher"
+    "Animations"
+    {
+        "Idle" "ACT_IDLE"
+        "Walk" "ACT_WALK"
+        "Run" "ACT_RUN"
+        "Capture" "ACT_MELEE_ATTACK1"
+    }
+    "Role" "support"
+    "Shoveable" "1"
+    "Abilities"
+    {
+        "alarm"
+        {
+            "Name" "Alarm"
+            "Range" "260"
+            "Cooldown" "30"
+            "Windup" "1.1"
+            "Duration" "0.2"
+            "RequiresTarget" "1"
+            "LockMovement" "1"
+            "CancelOnDamage" "1"
+            "WindupActivity" "ACT_IDLE"
+            "ActiveActivity" "ACT_MELEE_ATTACK1"
+            "AutoUse" "1"
+        }
+    }
+}

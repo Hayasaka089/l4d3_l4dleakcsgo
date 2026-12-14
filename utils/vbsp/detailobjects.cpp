@@ -416,7 +416,7 @@ static int ComputeDetailLeaf( const Vector& pt )
 	int node = 0;
 	while( node >= 0 )
 	{
-		dnode_t* pNode = &dnodes[node];
+		bspnode_t* pNode = &dnodes[node];
 		dplane_t* pPlane = &dplanes[pNode->planenum];
 
 		if (DotProduct(pt, pPlane->normal) < pPlane->dist)
@@ -666,7 +666,7 @@ static void EmitDetailObjectsOnFace( dface_t* pFace, DetailObject_t& detail )
 	for (int i = 1; i < pFace->numedges - 1; ++i )
 	{
 		int vertexIdx = (pSurfEdges[i] < 0);
-		dedge_t* pEdge = &dedges[abs(pSurfEdges[i])];
+		bspedge_t* pEdge = &dedges[abs(pSurfEdges[i])];
 
 		// Compute two triangle edges
 		Vector e1, e2;
@@ -733,7 +733,7 @@ static float ComputeDisplacementFaceArea( dface_t* pFace )
 	for (int i = 1; i <= 2; ++i )
 	{
 		int vertexIdx = (pSurfEdges[i] < 0);
-		dedge_t* pEdge = &dedges[abs(pSurfEdges[i])];
+		bspedge_t* pEdge = &dedges[abs(pSurfEdges[i])];
 
 		// Compute two triangle edges
 		Vector e1, e2;

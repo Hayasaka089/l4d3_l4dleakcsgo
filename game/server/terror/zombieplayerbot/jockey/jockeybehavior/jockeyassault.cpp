@@ -193,7 +193,7 @@ EventDesiredResult< Jockey > JockeyAssault::OnInjured( Jockey *me, const CTakeDa
 EventDesiredResult< Jockey > JockeyAssault::OnContact( Jockey *me, CBaseEntity *other, CGameTrace *result )
 {
 	CTerrorPlayer *player = ToTerrorPlayer( other );
-	if ( player && player->GetTeamNumber() == TEAM_SURVIVOR && !player->IsIncapacitated() )
+	if ( player && IsInfectedTargetTeam( player->GetTeamNumber() ) && !player->IsIncapacitated() )
 	{
 		// change targets
 		m_victim = player;

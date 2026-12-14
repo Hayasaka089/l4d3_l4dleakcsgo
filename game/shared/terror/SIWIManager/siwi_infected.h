@@ -13,11 +13,23 @@
 
 // Native player ability. This is not an NPC ability or an alias of a retail class.
 enum { SIWI_MAX_INFECTED_ABILITIES = 32 };
+enum SIWIInfectedRole { SIWI_ASSASSIN, SIWI_SUPPORT, SIWI_BOSS, SIWI_PASSIVE_ASSASSIN };
+enum SIWICaptureMode { SIWI_CAPTURE_NONE, SIWI_CAPTURE_PIN, SIWI_CAPTURE_PULL, SIWI_CAPTURE_DRAG };
+enum SIWIBotMode { SIWI_BOT_AGGRESSIVE, SIWI_BOT_SUPPORT, SIWI_BOT_AMBUSH, SIWI_BOT_GUARD, SIWI_BOT_COWARD, SIWI_BOT_PASSIVE };
+enum SIWIBotTargetMode { SIWI_TARGET_CLOSEST, SIWI_TARGET_WEAKEST, SIWI_TARGET_ISOLATED, SIWI_TARGET_REVIVER, SIWI_TARGET_IT, SIWI_TARGET_INCAPACITATED, SIWI_TARGET_RANDOM };
+enum SIWIBotIdleMode { SIWI_IDLE_STAY, SIWI_IDLE_WANDER, SIWI_IDLE_SCRIPT };
 struct SIWIInfectedPower
 {
     char id[32], name[64], icon[MAX_PATH], fill[MAX_PATH];
     float range, cooldown, windup, duration, tickInterval, activeSpeed, friction;
     bool requiresTarget, lockMovement, cancelOnDamage, cancelOnRelease, autoUse;
+    SIWICaptureMode captureMode;
+    bool captureThirdPersonCamera;
+    int captureGlow, targetMaxHealth;
+    bool allowStanding, allowIncapacitated, requireLineOfSight;
+    char captureActivity[64];
+    float captureDamage, captureInterval, captureSpeed, captureBreakDamage;
+    char windupActivity[64], activeActivity[64], victimActivity[64];
 };
 struct SIWIInfectedDefinition
 {
@@ -29,6 +41,22 @@ struct SIWIInfectedDefinition
     int health;
     float speed;
     bool playable;
+    bool shoveable;
+    SIWIInfectedRole role;
+    char idleActivity[64], walkActivity[64], runActivity[64];
+    char captureActivity[64];
+    char behaviorFile[64];
+    float botThinkInterval, botMeleeRange, botKeepDistance, botRepathInterval;
+    float botAcquireRange, botLoseRange, botTargetMemory, botRetargetInterval, botTargetSwitchThreshold;
+    float botAttackCooldown, botRetreatHealth, botRetreatDistance, botRetreatCooldown;
+    float botGuardRadius, botWanderRadius, botWanderInterval, botGoalTolerance;
+    SIWIBotMode botMode;
+    SIWIBotTargetMode botTargetMode;
+    SIWIBotIdleMode botIdleMode;
+    bool botAutoAbilities, botMelee, botAvoidCaptured, botRequireLOS, botIgnoreIncapacitated;
+    bool botPreferIncapacitated, botPreferRevivers, botPreferIT, botChaseLostTarget;
+    bool botUseAbilitiesWhileRetreating, botAttackIncapacitated;
+    int botPowerPriority[SIWI_MAX_INFECTED_ABILITIES];
     int powerCount;
     SIWIInfectedPower powers[SIWI_MAX_INFECTED_ABILITIES];
 };
@@ -46,8 +74,9 @@ public:
     void ActivateAbility() OVERRIDE;
     void UpdateAbility() OVERRIDE;
     bool HasAbilityTarget() const OVERRIDE;
-    float GetSpeedOverride() const OVERRIDE { return m_speed; }
-    float GetMaxSpeedOverride() const OVERRIDE { return IsActive() ? m_activeSpeed.Get() : -1.0f; }
+    float GetSpeedOverride() const OVERRIDE { return m_phase == 2 && !m_lockMovement.Get() ? m_activeSpeed.Get() : -1.0f; }
+    float GetMaxSpeedOverride() const OVERRIDE { return GetSpeedOverride() >= 0.0f ? GetSpeedOverride() : m_speed.Get(); }
+    float GetBaseSpeed() const { return m_speed.Get(); }
     float GetFrictionMultiplier() const OVERRIDE { return IsActive() ? m_friction.Get() : 1.0f; }
     bool CanPlayerMove() const OVERRIDE { return !IsActive() || !m_lockMovement.Get(); }
     const char *GetDefinitionName() const { return m_definition; }
@@ -69,6 +98,12 @@ public:
     bool SelectPower( const char *id );
     float PowerCooldown( const char *id ) const;
     bool TryActivate( CTerrorPlayer *target );
+    bool PrepareAutoActivate( CTerrorPlayer *target );
+    Activity GetPhaseActivity( bool victim ) const;
+    Activity GetMovementActivity() const;
+    SIWIInfectedRole GetRole() const { return m_role; }
+    float GetAutoUseRange() const;
+    bool ShouldHoldActivationButton() const { return IsActive() && m_powerCount > 0 && m_powers[m_selected].cancelOnRelease; }
     void CancelPower() { Cancel(); }
     bool IsAutoUseEnabled() const { return m_powerCount > 0 && m_powers[m_selected].autoUse; }
     int ObjectCaps() OVERRIDE { return (BaseClass::ObjectCaps() & ~FCAP_ACROSS_TRANSITION) | FCAP_DONT_SAVE; }
@@ -77,6 +112,11 @@ private:
     bool ValidTarget( CTerrorPlayer *target ) const;
     void EmitPhase( const char *event );
     void Cancel();
+    void ReleaseCapture();
+    bool UpdateCapture( const SIWIInfectedPower &power );
+    EHANDLE m_captured;
+    float m_captureDamageTaken, m_nextCaptureDamage;
+    SIWIInfectedRole m_role;
     EHANDLE m_target;
     void ApplyPower( int index );
     SIWIInfectedPower m_powers[SIWI_MAX_INFECTED_ABILITIES];
@@ -86,7 +126,6 @@ private:
 #endif
 public:
     void OnButtonReleased() OVERRIDE;
-private:
 private:
     CNetworkString( m_definition, 64 );
     CNetworkString( m_displayName, 128 );

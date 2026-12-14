@@ -93,7 +93,7 @@ const char *CUiStyleManager::GetSchemeName() const
 
 bool CUiStyleManager::IsClassicHudMaterialsActive() const
 {
-	return m_classicHudMaterialPath[0] != '\0';
+	return IsStyle( UI_L4D1 ) && m_classicHudMaterialPath[0] != '\0';
 }
 
 bool CUiStyleManager::HasStyleResources( int rawValue ) const
@@ -113,34 +113,30 @@ bool CUiStyleManager::HasStyleResources( int rawValue ) const
 
 bool CUiStyleManager::UpdateStyleResources( bool reloadMaterials )
 {
-	const bool wantsClassicMaterials = IsStyle( UI_L4D1 ) && !IsLegacyStyle();
-	if ( wantsClassicMaterials == IsClassicHudMaterialsActive() )
-		return true;
+	if ( !engine || !g_pFullFileSystem )
+		return false;
 
-	if ( IsClassicHudMaterialsActive() )
+	// Mount only the asset subtree. Layouts and scripts use explicit style resolution.
+	char next[MAX_PATH] = {};
+	const char *style = GetStyleRootName();
+	if ( style && !IsLegacyStyle() )
 	{
-		if ( g_pFullFileSystem )
+		char root[MAX_PATH];
+		V_snprintf( root, sizeof( root ), "resource/hudstyles/%s/content", style );
+		if ( g_pFullFileSystem->IsDirectory( root, "MOD" ) )
+			V_ComposeFileName( engine->GetGameDirectory(), root, next, sizeof( next ) );
+	}
+	if ( V_stricmp( next, m_classicHudMaterialPath ) )
+	{
+		if ( m_classicHudMaterialPath[0] )
 			g_pFullFileSystem->RemoveSearchPath( m_classicHudMaterialPath, "GAME" );
-		m_classicHudMaterialPath[0] = '\0';
+		V_strncpy( m_classicHudMaterialPath, next, sizeof( m_classicHudMaterialPath ) );
+		if ( next[0] )
+			g_pFullFileSystem->AddSearchPath( next, "GAME", PATH_ADD_TO_HEAD );
+		if ( reloadMaterials && materials )
+			materials->ReloadMaterials( "vgui/" );
 	}
-
-	if ( wantsClassicMaterials )
-	{
-		const char *root = "materials/vgui/hud/l4d1_source";
-		if ( !g_pFullFileSystem || !engine ||
-		     !g_pFullFileSystem->FileExists(
-		         "materials/vgui/hud/l4d1_source/materials/vgui/healthbar_green.vmt", "MOD" ) )
-			return false;
-
-		V_ComposeFileName( engine->GetGameDirectory(), root, m_classicHudMaterialPath,
-		                   sizeof( m_classicHudMaterialPath ) );
-		g_pFullFileSystem->AddSearchPath( m_classicHudMaterialPath, "GAME", PATH_ADD_TO_HEAD );
-	}
-
-	if ( reloadMaterials && materials )
-		materials->ReloadMaterials( "vgui/" );
-
-	return !wantsClassicMaterials || IsClassicHudMaterialsActive();
+	return !IsStyle( UI_L4D1 ) || IsLegacyStyle() || next[0] != 0;
 }
 
 bool CUiStyleManager::ResolveStyleResource( IFileSystem *fs, const char *file, const char *pathID,
@@ -355,7 +351,7 @@ const char *CUiStyleManager::GetHudTextFace() const
 
 void CUiStyleManager::RegisterHudFonts()
 {
-	if ( m_bHudFontsRegistered || !vgui::surface() || !filesystem )
+	if ( !vgui::surface() || !filesystem )
 		return;
 
 	struct FontFile
@@ -372,11 +368,18 @@ void CUiStyleManager::RegisterHudFonts()
 	    { "HalfLife2", "resource/halflife2.ttf" }
 	};
 
+	static int registeredStyle = -1;
+	if ( m_bHudFontsRegistered && registeredStyle == GetRawStyleValue() )
+		return;
+	registeredStyle = GetRawStyleValue();
 	m_bHudFontsRegistered = true;
 	for ( int i = 0; i < ARRAYSIZE( files ); ++i )
 	{
 		char path[MAX_PATH];
-		Q_strncpy( path, files[i].path, sizeof( path ) );
+		const char *style = GetStyleRootName();
+		V_snprintf( path, sizeof( path ), "resource/hudstyles/%s/%s", style ? style : "", files[i].path );
+		if ( !style || !filesystem->FileExists( path, "GAME" ) )
+			Q_strncpy( path, files[i].path, sizeof( path ) );
 		// Retail Steam installs ship VFONT1; the engine decodes it in memory.
 		if ( !filesystem->FileExists( path, "GAME" ) )
 			Q_SetExtension( path, ".vfont", sizeof( path ) );
@@ -444,7 +447,7 @@ void CUiStyleManager::ApplyHudFonts( vgui::IScheme *scheme )
 	};
 
 	// Symbol aliases must keep their authored family (comma is the health cross).
-	static const char *const icons[] = { "L4D_Icons", "L4D_Icons_medium", "L4D_Icons_large" };
+	static const char *const icons[] = { "L4D_Icons", "L4D_Icons_medium", "L4D_Icons_large", "L4D_Weapons", "L4D_WeaponsSmall" };
 	for ( int i = 0; i < ARRAYSIZE( icons ); ++i )
 	{
 		for ( int proportional = 0; proportional < 2; ++proportional )

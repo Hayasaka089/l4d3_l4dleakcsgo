@@ -49,6 +49,13 @@ SteamCloudConfirmation::~SteamCloudConfirmation()
 void SteamCloudConfirmation::OnThink()
 {
 	vgui::Label	*pLblOptionsAccess = dynamic_cast< vgui::Label * > ( FindChildByName( "LblOptionsAccess" ) );
+#ifdef TERROR
+	if ( m_pSteamCloudCheckBox && engine && engine->GetAppID() == 480 )
+	{
+		m_pSteamCloudCheckBox->SetSelected( false );
+		m_pSteamCloudCheckBox->SetEnabled( false );
+	}
+#endif
 	if ( m_pSteamCloudCheckBox && pLblOptionsAccess )
 	{
 		pLblOptionsAccess->SetVisible( !m_pSteamCloudCheckBox->IsSelected() );
@@ -72,7 +79,7 @@ void SteamCloudConfirmation::OnCommand(const char *command)
 				if ( engine && engine->GetAppID() == 480 )
 				{
 					// AppID 480 cannot safely import a config shared with unrelated test builds.
-					cl_cloud_settings.SetValue( STEAMREMOTESTORAGE_CLOUD_SPRAY );
+					cl_cloud_settings.SetValue( 0 );
 				}
 				else
 #endif

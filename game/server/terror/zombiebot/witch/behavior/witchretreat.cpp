@@ -53,7 +53,7 @@ public:
 		TerrorNavArea *fromArea = (TerrorNavArea *)baseArea->GetParent();
 
 		const float witchHeight = 40.0f;		
-		if ( TheDirector->GetTacticalServices()->IsVisibleToTeam( area->GetCenter() + Vector( 0, 0, witchHeight ), TEAM_SURVIVOR ) )
+		if ( TheDirector->GetTacticalServices()->IsVisibleToInfectedTargets( area->GetCenter() + Vector( 0, 0, witchHeight ) ) )
 		{
 			// visible to the survivors
 			return true;
@@ -61,7 +61,7 @@ public:
 
 		for( int c=0; c<NUM_CORNERS; ++c )
 		{
-			if ( TheDirector->GetTacticalServices()->IsVisibleToTeam( area->GetCorner( (NavCornerType)c ) + Vector( 0, 0, witchHeight ), TEAM_SURVIVOR ) )
+			if ( TheDirector->GetTacticalServices()->IsVisibleToInfectedTargets( area->GetCorner( (NavCornerType)c ) + Vector( 0, 0, witchHeight ) ) )
 			{
 				// visible to the survivors
 				return true;
@@ -158,7 +158,7 @@ ZombieActionResult WitchRetreat::Update( Infected *me, float interval )
 	// if we're out of sight and far enough away, our performance is over
 	if ( m_retreatTimer.IsGreaterThen( WitchRetreatMinDuration.GetFloat() ) )
 	{
-		if ( TheDirector->GetTacticalServices()->IsVisibleToTeam( me, TEAM_SURVIVOR ) )
+		if ( TheDirector->GetTacticalServices()->IsVisibleToInfectedTargets( me ) )
 		{
 			m_outOfSightTimer.Start();
 		}

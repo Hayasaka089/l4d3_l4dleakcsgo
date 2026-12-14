@@ -2246,6 +2246,9 @@
     <ClInclude Include="terror\effects\clientinferno.h">
       <Filter>Source Files\Left 4 Dead\Effects</Filter>
     </ClInclude>
+    <ClInclude Include="terror\effects\c_chicken.h">
+      <Filter>Source Files\Left 4 Dead\Effects</Filter>
+    </ClInclude>
     <ClInclude Include="terror\hud\abilitytimer.h">
       <Filter>Source Files\Left 4 Dead\HUD</Filter>
     </ClInclude>
@@ -2490,6 +2493,9 @@
       <Filter>Source Files\Left 4 Dead\Weapons</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\shared\terror\SIWIManager\siwi_manager.h">
+      <Filter>Source Files\Left 4 Dead\Weapons</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\shared\terror\SIWIManager\siwi_sounds.h">
       <Filter>Source Files\Left 4 Dead\Weapons</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\shared\terror\SIWIManager\siwi_weapons.h">
@@ -4303,6 +4309,9 @@
     <ClCompile Include="terror\effects\clientinferno.cpp">
       <Filter>Source Files\Left 4 Dead\Effects</Filter>
     </ClCompile>
+    <ClCompile Include="terror\effects\c_chicken.cpp">
+      <Filter>Source Files\Left 4 Dead\Effects</Filter>
+    </ClCompile>
     <ClCompile Include="terror\effects\proxybloodyhands.cpp">
       <Filter>Source Files\Left 4 Dead\Effects</Filter>
     </ClCompile>
@@ -4622,6 +4631,9 @@
       <Filter>Source Files\Left 4 Dead\Weapons</Filter>
     </ClCompile>
     <ClCompile Include="..\..\game\shared\terror\SIWIManager\siwi_manager.cpp">
+      <Filter>Source Files\Left 4 Dead\Weapons</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\shared\terror\SIWIManager\siwi_sounds.cpp">
       <Filter>Source Files\Left 4 Dead\Weapons</Filter>
     </ClCompile>
     <ClCompile Include="..\..\game\shared\terror\SIWIManager\siwi_infected.cpp">

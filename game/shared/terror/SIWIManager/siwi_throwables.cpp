@@ -81,9 +81,7 @@ void CSIWIThrowable::OnDataChanged( DataUpdateType_t type )
     if ( type == DATA_UPDATE_CREATED )
     {
         const char *name = m_szSIWIScriptName;
-        char path[128];
-        Q_snprintf( path, sizeof( path ), "scripts/%s.txt", name );
-        m_bMissingDefinition = !SIWI_IsValidName( name ) || !filesystem->FileExists( path, "GAME" ) || !LoadSIWIWeaponData( name );
+        m_bMissingDefinition = !SIWI_WeaponScriptExists( filesystem, name ) || !LoadSIWIWeaponData( name );
         if ( m_bMissingDefinition )
             LoadSIWIWeaponData( SIWI_GetNativeClassname( SIWI_THROWABLE ) );
         if ( m_bMissingDefinition )

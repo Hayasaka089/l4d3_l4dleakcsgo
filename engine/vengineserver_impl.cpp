@@ -2375,6 +2375,7 @@ void CVEngineServer::BuildEntityClusterList( edict_t *pEdict, PVSInfo_t *pPVSInf
 	CleanUpEntityClusterList( pPVSInfo );
 	pPVSInfo->m_pClusters = 0;
 	pPVSInfo->m_nClusterCount = 0;
+	pPVSInfo->m_nHeadNode = -1;
 	pPVSInfo->m_nAreaNum = 0;
 	pPVSInfo->m_nAreaNum2 = 0;
 	if ( !pEdict )

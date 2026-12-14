@@ -138,6 +138,7 @@ public:
 	virtual bool	LoadToolModule( char const *pToolModule, bool bSwitchToFirst );
 #ifdef TERROR
 	void OpenGameUIEditor();
+	void OpenParticleEditor();
 #endif
 
 	virtual void	PostMessage( KeyValues *msg );
@@ -1171,11 +1172,33 @@ void Tool_Load_f( const CCommand &args )
 static ConCommand ToolLoad( "toolload", Tool_Load_f, "Load a tool.", 0, g_ToolLoad_CompletionFunc );
 
 #ifdef TERROR
+void CToolFrameworkInternal::OpenParticleEditor()
+{
+	const bool previous = m_bInToolMode;
+	m_bInToolMode = true;
+	if ( !LoadToolModule( "pet", true ) )
+	{
+		m_bInToolMode = previous;
+		Warning( "Particle Editor requires tools/pet.dll. Build pet_terror for this platform.\n" );
+		return;
+	}
+	if ( !CommandLine()->FindParm( "-tools" ) )
+		CommandLine()->AppendParm( "-tools", NULL );
+	SwitchToTool( "Particle Editor" );
+}
+static void OpenParticleEditor_f( const CCommand &args )
+{
+	g_ToolFrameworkInternal.OpenParticleEditor();
+}
+static ConCommand ParticleEditorCommand( "particleeditor", OpenParticleEditor_f,
+	"Open the particle editor.", 0 );
+
 void CToolFrameworkInternal::OpenGameUIEditor()
 {
 	if ( !Find( "tools/gameuieditor.dll" ) &&
 	     !g_pFileSystem->FileExists( "tools/gameuieditor.dll", "EXECUTABLE_PATH" ) )
 	{
+		Warning( "GameUI Editor requires tools/gameuieditor.dll. Build gameuieditor_terror.\n" );
 		return;
 	}
 	const bool wasInToolMode = m_bInToolMode;

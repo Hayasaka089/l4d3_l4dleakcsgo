@@ -16,6 +16,9 @@ enum SIWIType_t
 
 const char *SIWI_GetNativeClassname( SIWIType_t type );
 bool SIWI_IsValidName( const char *name );
+class IFileSystem;
+bool SIWI_FindCustomWeaponScript( IFileSystem *fileSystem, const char *name, char *path, int pathSize );
+bool SIWI_WeaponScriptExists( IFileSystem *fileSystem, const char *name );
 
 #ifndef CLIENT_DLL
 class CBaseEntity;

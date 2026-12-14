@@ -6,6 +6,11 @@
 
 #include "cbase.h"
 #ifdef TERROR
+#include "dynamic_water.h"
+#include "filesystem.h"
+#include "tier1/KeyValues.h"
+#endif
+#ifdef TERROR
 #include "c_env_cascade_light.h"
 #include "terror/c_env_procedural_sky.h"
 extern ConVar cl_csm_disable_culling;
@@ -781,6 +786,151 @@ protected:
 	float m_flWaterFogFar;
 };
 
+#ifdef TERROR
+// Dynamic trigger volumes have no BSP water leaf. Build the standard Source
+// water render targets explicitly instead of sampling an untouched texture.
+static bool s_bDynamicWaterTargetsReady = false;
+
+static bool IsEyeInsideDynamicWaterBody( int body, const Vector &eye, bool eyeInWater )
+{
+    if ( !eyeInWater )
+        return false;
+
+    Vector lo, hi;
+    if ( !DynamicWaterBounds( body, lo, hi ) || eye.z < lo.z )
+        return false;
+
+    // Do not clamp the eye into a brush: standing on a low beach outside
+    // the water volume must not switch its optical passes to underwater.
+    return DynamicWaterBodyContents( body, eye, gpGlobals->curtime );
+}
+
+// The water brush has no native BSP fog volume. Use the actual wave surface
+// and the same optical medium in the main view and the underwater reflection.
+static bool GetDynamicUnderwaterOptics( const Vector &eye, Vector &tint, float &visibility )
+{
+    if ( !DynamicWaterContents( eye, gpGlobals->curtime ) )
+        return false;
+
+    float surface;
+    Vector velocity, normal;
+    if ( !DynamicWaterSample( eye, gpGlobals->curtime, surface, velocity, normal ) )
+        return false;
+
+    const float depth = MAX( 0.0f, surface - eye.z );
+    const float attenuation = expf( -depth / 520.0f );
+    const float disturbance = clamp( DynamicWaterDisturbance( eye, gpGlobals->curtime ), 0.0f, 1.0f );
+
+    // A depth-dependent approximation to absorption and in-scattering.
+    // Keep the near-surface medium luminous, without forcing daylight at night.
+    const Vector shallow( 0.12f, 0.68f, 0.84f );
+    const Vector deep( 0.018f, 0.14f, 0.29f );
+    const Vector sediment( 0.23f, 0.35f, 0.33f );
+    tint = deep + (shallow - deep) * attenuation;
+    tint += (sediment - tint) * (disturbance * 0.45f);
+
+    float day = 1.0f;
+    Vector forward;
+    AngleVectors( CurrentViewAngles(), &forward );
+    // The mirrored camera sees the opposite vertical direction.
+    if ( CurrentViewID() == VIEW_REFLECTION )
+        forward.z = -forward.z;
+    C_EnvProceduralSky *sky = C_EnvProceduralSky::GetActive();
+    if ( sky && sky->IsEnabled() )
+        day = clamp( sky->GetSunAlpha(), 0.0f, 1.0f );
+
+    const float upwards = clamp( forward.z * 0.5f + 0.5f, 0.0f, 1.0f );
+    tint *= 0.24f + 0.76f * day;
+    tint += Vector( 0.025f, 0.13f, 0.15f ) * (upwards * attenuation * day * (1.0f - disturbance * 0.6f));
+    for ( int c = 0; c < 3; ++c )
+        tint[c] = clamp( tint[c], 0.0f, 1.0f );
+
+    visibility = (300.0f + 1100.0f * attenuation) * (1.0f - 0.60f * disturbance);
+    return true;
+}
+
+static bool ApplyDynamicUnderwaterFog( IMatRenderContext *context, const Vector &eye, bool clearTarget )
+{
+    Vector tint;
+    float visibility;
+    if ( !GetDynamicUnderwaterOptics( eye, tint, visibility ) )
+        return false;
+    context->FogMode( MATERIAL_FOG_LINEAR );
+    context->FogColor3fv( tint.Base() );
+    context->FogStart( 12.0f );
+    context->FogEnd( visibility );
+    context->FogMaxDensity( 1.0f );
+    context->SetFloatRenderingParameter( FLOAT_RENDERPARM_TERROR_SKYBOX_FOG_FACTOR, 1.0f );
+    context->SetVectorRenderingParameter( VECTOR_RENDERPARM_TERROR_SKYBOX_FOG_COLOR, tint );
+    if ( clearTarget )
+    {
+        const float scale = g_pMaterialSystemHardwareConfig->GetHDRType() == HDR_TYPE_INTEGER ?
+            LinearToGammaFullRange( context->GetToneMappingScaleLinear().x ) : 1.0f;
+        context->ClearColor4ub( (unsigned char)clamp(255.0f * tint.x * scale,0.f,255.f),
+            (unsigned char)clamp(255.0f * tint.y * scale,0.f,255.f),
+            (unsigned char)clamp(255.0f * tint.z * scale,0.f,255.f), 255 );
+    }
+    return true;
+}
+class CDynamicWaterTargetView : public CBaseWorldView
+{
+public:
+    CDynamicWaterTargetView(CViewRender *mainView) : CBaseWorldView(mainView), m_height(0), m_reflect(false), m_underwater(false) {}
+    void Setup(const CViewSetup &setup,float height,bool reflect,bool underwater,bool entities)
+    {
+        CRendering3dView::Setup(setup);
+        m_height=height; m_reflect=reflect; m_underwater=underwater;
+        m_ClearFlags=VIEW_CLEAR_COLOR | VIEW_CLEAR_DEPTH;
+        m_DrawFlags = DF_CLIP_Z | DF_NO_WATER_PLANE_FUDGE;
+        // Reflection stays on the eye side; refraction looks across the surface.
+        const bool renderAbove = reflect != underwater;
+        m_DrawFlags |= renderAbove ? DF_RENDER_ABOVEWATER : ( DF_RENDER_ABOVEWATER | DF_RENDER_UNDERWATER );
+        m_DrawFlags |= reflect ? DF_RENDER_REFLECTION : DF_RENDER_REFRACTION;
+        if ( renderAbove )
+            m_DrawFlags |= DF_CLIP_BELOW | DF_DRAWSKYBOX;
+        if(entities) m_DrawFlags |= DF_DRAW_ENTITITES;
+    }
+    void Draw()
+    {
+        const Vector savedOrigin=CurrentViewOrigin();
+        const QAngle savedAngles=CurrentViewAngles();
+        const view_id_t savedID=CurrentViewID();
+        const view_id_t id=m_reflect ? VIEW_REFLECTION : VIEW_REFRACTION;
+        Vector actualOrigin=origin; QAngle actualAngles=angles;
+        if(m_reflect){actualOrigin.z=2.f*m_height-origin.z;actualAngles.x=-actualAngles.x;actualAngles.z=-actualAngles.z;}
+        g_CascadeLightManager.BeginReflectionView();
+        SetupCurrentView(actualOrigin,actualAngles,id);
+        { CMatRenderContextPtr ctx(materials); ctx->ClearColor4ub(18,48,65,255); }
+        DrawSetup(m_height,m_DrawFlags,0.f);
+        EnableWorldFog();
+        if ( !m_reflect && m_underwater )
+        {
+            // The ray exits into air. Fill uncovered pixels with daylight
+            // rather than black where the clipped sky geometry is absent.
+            float day = 1.0f;
+            C_EnvProceduralSky *sky = C_EnvProceduralSky::GetActive();
+            if ( sky && sky->IsEnabled() )
+                day = clamp( sky->GetSunAlpha(), 0.0f, 1.0f );
+            CMatRenderContextPtr ctx( materials );
+            ctx->ClearColor4ub( (unsigned char)(8 + 105 * day),
+                (unsigned char)(16 + 157 * day), (unsigned char)(32 + 185 * day), 255 );
+        }
+        if ( m_reflect && m_underwater )
+        {
+            // The reflected camera is above the surface, but the optical path
+            // is inside the water. Never reuse the previous above-water image.
+            CMatRenderContextPtr ctx( materials );
+            ApplyDynamicUnderwaterFog( ctx, savedOrigin, true );
+        }
+        DrawExecute(m_height,id,0.f,0.f);
+        SetupCurrentView(savedOrigin,savedAngles,savedID);
+        g_CascadeLightManager.EndReflectionView();
+        { CMatRenderContextPtr ctx(materials); ctx->ClearColor4ub(0,0,0,255); }
+    }
+private:
+    float m_height; bool m_reflect; bool m_underwater;
+};
+#endif
 
 
 //-----------------------------------------------------------------------------
@@ -2097,6 +2247,16 @@ void CViewRender::ViewDrawScene( bool bDrew3dSkybox, SkyboxVisibility_t nSkyboxV
 	// Invoke pre-render methods
 	IGameSystem::PreRenderAllSystems();
 
+#ifdef TERROR
+	// INTZ-only hardware needs a separate low-resolution opaque depth view.
+	// Do it before the main scene, then restore its view and visibility state.
+	if ( viewID == VIEW_MAIN && !building_cubemaps.GetBool() )
+	{
+		PrepareProceduralCloudDepth( *this, view );
+		SetupCurrentView( view.origin, view.angles, viewID, view.m_bDrawWorldNormal, view.m_bCullFrontFaces );
+	}
+#endif
+
 	// Start view
 	unsigned int visFlags;
 	SetupVis( view, visFlags, pCustomVisibility );
@@ -2118,6 +2278,12 @@ void CViewRender::ViewDrawScene( bool bDrew3dSkybox, SkyboxVisibility_t nSkyboxV
 	ParticleMgr()->IncrementFrameCode();
 
 	DrawWorldAndEntities( drawSkybox, view, nClearFlags, fogVolumeInfo, waterRenderInfo, pCustomVisibility );
+#ifdef TERROR
+	// Composite clouds against the completed scene depth, before overlays and viewmodels.
+	if ( viewID == VIEW_MAIN && !building_cubemaps.GetBool() &&
+         !DynamicWaterContents( view.origin, gpGlobals->curtime ) )
+		RenderProceduralCloudsForScene( view );
+#endif
 
 	// Disable fog for the rest of the stuff
 	DisableFog();
@@ -3016,6 +3182,10 @@ void CViewRender::RenderView( const CViewSetup &view, const CViewSetup &hudViewS
 	int slot = GET_ACTIVE_SPLITSCREEN_SLOT();
 
 	m_CurrentView = view;
+#ifdef TERROR
+	extern void PrepareDynamicTerrainForView( const Vector &viewOrigin );
+	PrepareDynamicTerrainForView( view.origin );
+#endif
 	C_BaseAnimating::AutoAllowBoneAccess boneaccess( true, true );
 	VPROF( "CViewRender::RenderView" );
     tmZone( TELEMETRY_LEVEL0, TMZF_NONE, "%s", __FUNCTION__ );
@@ -3733,13 +3903,71 @@ void CViewRender::DrawWorldAndEntities( bool bDrawSkybox, const CViewSetup &view
 	MDLCACHE_CRITICAL_SECTION();
     tmZone( TELEMETRY_LEVEL0, TMZF_NONE, "%s", __FUNCTION__ );
 
+#ifdef TERROR
+    // Reset even when native BSP water is selected or r_novis is enabled.
+    if ( CurrentViewID() == VIEW_MAIN )
+        s_bDynamicWaterTargetsReady = false;
+#endif
+
 	if ( ( waterRenderInfo.m_bCheapWater ) && ( !r_novis.GetBool() ) )
 	{
         tmZone( TELEMETRY_LEVEL0, TMZF_NONE, "bCheapWater" );
 		cplane_t glassReflectionPlane;
+#ifdef TERROR
+        if(!viewIn.m_bDrawWorldNormal && CurrentViewID()==VIEW_MAIN && DynamicWaterCount()>0)
+        {
+            float nearest=FLT_MAX,height=0.f;
+            bool underwater=false;
+            const bool eyeInWater = DynamicWaterContents( viewIn.origin, gpGlobals->curtime );
+            for(int i=0;i<DynamicWaterCount();++i)
+            {
+                Vector lo,hi;if(!DynamicWaterBounds(i,lo,hi))continue;
+                Vector renderLo, renderHi;
+                if ( !DynamicWaterRenderBounds( i, renderLo, renderHi ) )
+                    continue;
+                // No planar passes when the entire body is outside the main
+                // frustum. Keep them while immersed and for custom projections.
+                if ( !eyeInWater && !viewIn.m_bCustomViewMatrix && !viewIn.m_bCustomProjMatrix &&
+                    engine->CullBox( renderLo, renderHi ) )
+                    continue;
+                Vector p(clamp(viewIn.origin.x,lo.x,hi.x),clamp(viewIn.origin.y,lo.y,hi.y),viewIn.origin.z),v,n;
+                float h;
+                if(!DynamicWaterSampleBody(i,p,gpGlobals->curtime,h,v,n))continue;
+                p.z=h;
+                float dist=viewIn.origin.DistToSqr(p);
+                const bool inside = IsEyeInsideDynamicWaterBody( i, viewIn.origin, eyeInWater );
+                if ( (inside && !underwater) || (inside == underwater && dist < nearest) )
+                {
+                    nearest = dist;
+                    // Submerged views must follow the local tide and wave height,
+                    // not the original Hammer brush top.
+                    height = inside ? h : hi.z;
+                    underwater = inside;
+                }
+            }
+            if(nearest<FLT_MAX)
+            {
+                static ConVarRef quality("cl_dynamic_water_quality",true);
+                const bool entities=quality.IsValid()&&quality.GetInt()>1;
+                // The underside Water shader also has a reflection texture.
+                // Populate it every frame instead of sampling a stale exterior.
+                CRefPtr<CDynamicWaterTargetView> reflection=new CDynamicWaterTargetView(this);
+                reflection->Setup(viewIn,height,true,underwater,entities);
+                AddViewToScene(reflection);
+                CRefPtr<CDynamicWaterTargetView> refraction=new CDynamicWaterTargetView(this);
+                refraction->Setup(viewIn,height,false,underwater,true);
+                AddViewToScene(refraction);
+                s_bDynamicWaterTargetsReady=true;
+            }
+        }
+#endif
 
 		// Add glass views if glass is in view and we're not drawing world normals for SSAO algorithm
-		if ( IsReflectiveGlassInView( viewIn, glassReflectionPlane ) && !viewIn.m_bDrawWorldNormal )
+		if (
+#ifdef TERROR
+            !s_bDynamicWaterTargetsReady &&
+#endif
+            IsReflectiveGlassInView( viewIn, glassReflectionPlane ) && !viewIn.m_bDrawWorldNormal )
 		{								    
 			CRefPtr<CReflectiveGlassView> pGlassReflectionView = new CReflectiveGlassView( this );
 			pGlassReflectionView->Setup( viewIn, VIEW_CLEAR_DEPTH | VIEW_CLEAR_COLOR, bDrawSkybox, fogVolumeInfo, waterRenderInfo, glassReflectionPlane );
@@ -5814,6 +6042,10 @@ void CRendering3dView::EnableWorldFog( int nFogVolumeID )
 
 #ifdef TERROR
 	Set2DSkyboxFogRenderingParameters( pRenderContext, pFogParams );
+	// Use the camera, not the player hull (noclip, spectator, and split screen).
+	if ( CurrentViewID() != VIEW_REFLECTION && CurrentViewID() != VIEW_REFRACTION &&
+		ApplyDynamicUnderwaterFog( pRenderContext, origin, false ) )
+		return;
 #endif
 	if( GetFogEnable( pFogParams ) )
 	{
@@ -6766,7 +6998,12 @@ void CBaseWorldView::PushView( float waterHeight )
 		pRenderContext->SetFogZ( waterHeight );
 
 		bool bSoftwareUserClipPlane = g_pMaterialSystemHardwareConfig->UseFastClipping();
-		if( bSoftwareUserClipPlane && ( origin[2] > waterHeight - r_eyewaterepsilon.GetFloat() ) )
+		if( bSoftwareUserClipPlane &&
+#ifdef TERROR
+            // Dynamic underwater reflections clip the opposite half-space.
+            !( ( m_DrawFlags & DF_NO_WATER_PLANE_FUDGE ) && !( m_DrawFlags & DF_CLIP_BELOW ) ) &&
+#endif
+            ( origin[2] > waterHeight - r_eyewaterepsilon.GetFloat() ) )
 		{
 			waterHeight = origin[2] + r_eyewaterepsilon.GetFloat();
 		}
@@ -6947,6 +7184,335 @@ void CBaseWorldView::DrawWaterFogFarPlane( float flWaterFogEnd )
 	pMesh->Draw();
 }
 
+#ifdef TERROR
+// One warped lattice per view. Shared rows across detail bands avoid T junctions.
+static ConVar cl_dynamic_water_quality( "cl_dynamic_water_quality", "1", FCVAR_ARCHIVE,
+    "Dynamic water mesh: 0 low, 1 medium, 2 high. Does not affect movement.", true, 0, true, 2 );
+
+// Read old archived configs without exposing a second independent setting.
+CON_COMMAND_F( cl_t3_water_quality, "Legacy alias for cl_dynamic_water_quality.", FCVAR_HIDDEN )
+{
+    if ( args.ArgC() > 1 )
+        cl_dynamic_water_quality.SetValue( atoi( args.Arg(1) ) );
+    else
+        Msg( "cl_dynamic_water_quality = %d\n", cl_dynamic_water_quality.GetInt() );
+}
+
+namespace
+{
+struct WaterSurfaceVertex
+{
+    Vector p, n;
+    float u, v;
+    color32 rgba;
+    bool wet;
+};
+
+struct WaterBedCacheEntry
+{
+    int x, y;
+    float base, bed;
+    bool valid;
+};
+
+class CDynamicWaterRenderResources : public CAutoGameSystem
+{
+public:
+    CDynamicWaterRenderResources() : CAutoGameSystem( "DynamicWaterRenderResources" ) {}
+    CMaterialReference refract, beneath, foam, underwaterOptical;
+    WaterBedCacheEntry cache[65536];
+
+    void InitUnderwaterMaterial()
+    {
+        // Use the dedicated optical interface on PS 3.0 hardware. If shader
+        // loading fails, the original Water material below remains available.
+        if ( g_pMaterialSystemHardwareConfig->GetDXSupportLevel() >= 95 )
+        {
+            KeyValues *optics = new KeyValues( "DynamicWaterUnderwater" );
+            optics->SetString( "$normalmap", "nature/water_frame01_normal" );
+            optics->SetString( "$reflecttexture", "_rt_WaterReflection" );
+            optics->SetString( "$refracttexture", "_rt_WaterRefraction" );
+            underwaterOptical.Init( "__dynamic_water_optical_surface", optics );
+            if ( underwaterOptical.IsValid() && underwaterOptical->IsErrorMaterial() )
+                underwaterOptical.Shutdown();
+        }
+        // Clone the mounted retail VMT into a private runtime material.
+        // Do not edit the VPK or affect normal BSP water using the original.
+        KeyValues *kv = new KeyValues( "Water" );
+        if ( kv->LoadFromFile( g_pFullFileSystem,
+                "materials/lighthouse/water/water_estuary_beneath.vmt", "GAME" ) &&
+            !Q_stricmp( kv->GetName(), "Water" ) )
+        {
+            // These are normalized screen UV offsets, not world distances.
+            // Retail 1.0 is far too strong for our direct planar targets.
+            kv->SetFloat( "$refractamount", 0.035f );
+            kv->SetFloat( "$reflectamount", 0.025f );
+            kv->SetString( "$refracttint", "[0.53 0.88 0.99]" );
+            kv->SetString( "$reflecttint", "[0.34 0.65 0.82]" );
+            kv->SetInt( "$abovewater", 0 );
+            // Our pass supplies depth-dependent world fog independently.
+            // Keep the native material's texture scrolling and WaterLOD proxies.
+            beneath.Init( "__dynamic_water_underwater", kv );
+            if ( beneath.IsValid() && !beneath->IsErrorMaterial() )
+                return;
+            beneath.Shutdown();
+        }
+        else
+        {
+            kv->deleteThis();
+        }
+        beneath.Init( "lighthouse/water/water_estuary_beneath", TEXTURE_GROUP_WORLD );
+    }
+    void LevelShutdownPostEntity() override
+    {
+        refract.Shutdown();
+        beneath.Shutdown();
+        foam.Shutdown();
+        underwaterOptical.Shutdown();
+        Q_memset( cache, 0, sizeof( cache ) );
+    }
+    float Bed( const Vector &p, float base, int &budget )
+    {
+        const int ix = (int)floorf( p.x / 32.0f ), iy = (int)floorf( p.y / 32.0f );
+        WaterBedCacheEntry &e = cache[( (unsigned)ix * 73856093u ^ (unsigned)iy * 19349663u ) & 65535u];
+        if ( e.valid && e.x == ix && e.y == iy && e.base == base )
+            return e.bed;
+        if ( budget <= 0 )
+            return base - 512.0f;
+        --budget;
+        Vector start( ix * 32.0f + 16, iy * 32.0f + 16, base + 256 );
+        trace_t hit;
+        UTIL_TraceLine( start, start - Vector( 0, 0, 768 ), MASK_SOLID_BRUSHONLY, NULL, COLLISION_GROUP_NONE, &hit );
+        e.x = ix; e.y = iy; e.base = base; e.valid = true;
+        e.bed = hit.startsolid ? base + 256 : hit.endpos.z;
+        return e.bed;
+    }
+};
+CDynamicWaterRenderResources s_DynamicWaterRender;
+
+unsigned char WaterColorByte( float x )
+{
+    return (unsigned char)clamp( x, 0.0f, 255.0f );
+}
+
+void ShadeWaterSurfaceVertex( int body, WaterSurfaceVertex &v, const Vector &eye, const Vector &sun, float daylight, float base, int &budget, bool drawFoam )
+{
+    Vector velocity;
+    float height;
+    DynamicWaterTextureUV(body,v.p,v.u,v.v);
+    v.wet = DynamicWaterSampleRenderSurface( body, v.p, gpGlobals->curtime, height, velocity, v.n );
+    if ( v.wet ) v.p.z = height;
+    if ( !v.wet )
+    {
+        v.n.Init( 0,0,1 );
+        v.rgba.r = v.rgba.g = v.rgba.b = v.rgba.a = 0;
+        return;
+    }
+    // Foam is never drawn from below. Skip all seabed traces and mask work.
+    if ( !drawFoam )
+    {
+        v.rgba.r = v.rgba.g = v.rgba.b = 255;
+        v.rgba.a = 0;
+        return;
+    }
+    const float depth = v.p.z - s_DynamicWaterRender.Bed( v.p, base, budget );
+    // Native Water owns optical shading; this mask only places the retail foam.
+    float shore = depth >= -4.0f ? clamp( 1.0f - fabsf(depth) / 52.0f, 0.0f, 1.0f ) : 0.0f;
+    float crest = clamp( (1.0f-v.n.z)*2.0f - 0.38f, 0.0f, 0.38f );
+    float disturbed=DynamicWaterDisturbance(v.p,gpGlobals->curtime);
+    float foam = clamp( shore*0.85f + crest + disturbed*.8f, 0.0f, 0.95f );
+    float light = (0.38f + 0.62f * daylight) * (0.75f + 0.25f * MAX( 0.0f, DotProduct( sun, v.n ) ));
+    v.rgba.r = WaterColorByte( (245.0f-50.f*disturbed) * light );
+    v.rgba.g = WaterColorByte( (248.0f-65.f*disturbed) * light );
+    v.rgba.b = WaterColorByte( (255.0f-105.f*disturbed) * light );
+    v.rgba.a = WaterColorByte( 255.0f * foam );
+}
+
+void DrawWaterSurfacePass( IMatRenderContext *ctx, IMaterial *mat, const WaterSurfaceVertex *v, int count,
+    const unsigned short *indices, int nIndices, bool foam, bool beneath )
+{
+    ctx->Bind( mat );
+    // Generated geometry has no baked lightmap. Use the neutral page.
+    ctx->BindLightmapPage( MATERIAL_SYSTEM_LIGHTMAP_PAGE_WHITE );
+    const VertexFormat_t fmt = mat->GetVertexFormat();
+    IMesh *mesh = ctx->GetDynamicMesh( true );
+    CMeshBuilder mb;
+    mb.Begin( mesh, MATERIAL_TRIANGLES, count, nIndices );
+    for ( int i = 0; i < count; ++i )
+    {
+        Vector p = v[i].p;
+        if ( foam ) p.z += 0.2f;
+        mb.Position3fv( p.Base() );
+        Vector normal = beneath ? -v[i].n : v[i].n;
+        if ( fmt & VERTEX_NORMAL )
+            mb.Normal3fv( normal.Base() );
+        if ( fmt & ( VERTEX_TANGENT_S | VERTEX_TANGENT_T ) )
+        {
+            Vector s( v[i].n.z, 0, -v[i].n.x ), t;
+            VectorNormalize( s );
+            CrossProduct( normal, s, t );
+            if ( fmt & VERTEX_TANGENT_S ) mb.TangentS3fv( s.Base() );
+            if ( fmt & VERTEX_TANGENT_T ) mb.TangentT3fv( t.Base() );
+        }
+        if ( fmt & VERTEX_COLOR )
+        {
+            const color32 &c = v[i].rgba;
+            if ( foam ) mb.Color4ub( c.r, c.g, c.b, c.a );
+            else mb.Color4ub( 255, 255, 255, 255 );
+        }
+        // Foam is independent of the Hammer projection for the normal map.
+        if ( foam )
+            mb.TexCoord2f( 0, (p.x + p.y * .37f) / 240.f, (p.y - p.x * .37f) / 240.f );
+        else
+            mb.TexCoord2f( 0, v[i].u, v[i].v );
+        if ( TexCoordSize( 1, fmt ) >= 2 ) mb.TexCoord2f( 1, .5f, .5f );
+        if ( TexCoordSize( 2, fmt ) >= 2 ) mb.TexCoord2f( 2, 0.f, 0.f );
+        mb.AdvanceVertex();
+    }
+    for ( int i = 0; i < nIndices; i += 3 )
+    {
+        mb.FastIndex( indices[i] );
+        mb.FastIndex( indices[i+(beneath ? 2 : 1)] );
+        mb.FastIndex( indices[i+(beneath ? 1 : 2)] );
+    }
+    mb.End();
+    mesh->Draw();
+}
+}
+
+void DrawDynamicWater()
+{
+    int bodies = DynamicWaterCount();
+    if ( !bodies )
+        return;
+    VPROF( "DrawDynamicWater" );
+    const Vector eye = CurrentViewOrigin();
+    int quality = cl_dynamic_water_quality.GetInt();
+    // All material paths resolve directly from the mounted L4D2 VPKs.
+    if ( !s_DynamicWaterRender.refract.IsValid() )
+        s_DynamicWaterRender.refract.Init( "lighthouse/water/water_estuary", TEXTURE_GROUP_WORLD );
+    if ( !s_DynamicWaterRender.beneath.IsValid() )
+        s_DynamicWaterRender.InitUnderwaterMaterial();
+    if ( !s_DynamicWaterRender.foam.IsValid() )
+        s_DynamicWaterRender.foam.Init( "effects/splashwake1", TEXTURE_GROUP_WORLD );
+    // The targets are rendered directly by CDynamicWaterTargetView; no scaled
+    // StretchRect/MSAA resolve from the main framebuffer is needed.
+    if ( !s_bDynamicWaterTargetsReady || !s_DynamicWaterRender.refract.IsValid() ||
+        s_DynamicWaterRender.refract->IsErrorMaterial() || !s_DynamicWaterRender.beneath.IsValid() ||
+        s_DynamicWaterRender.beneath->IsErrorMaterial() )
+        return; // Never sample a stale planar target or the wrong side material.
+    const bool foam = s_DynamicWaterRender.foam.IsValid() && !s_DynamicWaterRender.foam->IsErrorMaterial() &&
+        (s_DynamicWaterRender.foam->GetVertexFormat() & VERTEX_COLOR);
+    Vector sun = C_CascadeLight::Get() ? -g_CascadeLightManager.GetShadowDirectionForSky() : Vector( 0.55f,0.25f,0.80f );
+    VectorNormalize( sun );
+    C_EnvProceduralSky *sky = C_EnvProceduralSky::GetActive();
+    float day = clamp( sun.z*3.0f, 0.0f, 1.0f );
+    if ( sky && sky->IsEnabled() )
+    {
+        if ( sky->GetSunPitch() >= 0 && sky->GetSunYaw() >= 0 )
+        {
+            AngleVectors( QAngle( sky->GetSunPitch(), sky->GetSunYaw(), 0 ), &sun );
+            sun = -sun;
+        }
+        day = clamp( sky->GetSunAlpha(), 0.0f, 1.0f );
+    }
+    CMatRenderContextPtr ctx( materials );
+    int budget = 32 + 32 * quality;
+    const bool eyeInWater = DynamicWaterContents( eye, gpGlobals->curtime );
+    bool opticalReady = false;
+    if ( eyeInWater && s_DynamicWaterRender.underwaterOptical.IsValid() )
+    {
+        Vector tint;
+        float visibility;
+        if ( GetDynamicUnderwaterOptics( eye, tint, visibility ) )
+        {
+            IMaterial *mat = s_DynamicWaterRender.underwaterOptical;
+            bool foundEye, foundMedium, foundSun;
+            IMaterialVar *eyeVar = mat->FindVar( "$eyetime", &foundEye, false );
+            IMaterialVar *mediumVar = mat->FindVar( "$mediumvisibility", &foundMedium, false );
+            IMaterialVar *sunVar = mat->FindVar( "$sunday", &foundSun, false );
+            if ( foundEye && foundMedium && foundSun )
+            {
+                eyeVar->SetVecValue( eye.x, eye.y, eye.z, gpGlobals->curtime );
+                // World fog is in display RGB; the new shader writes sRGB.
+                mediumVar->SetVecValue( SrgbGammaToLinear(tint.x), SrgbGammaToLinear(tint.y), SrgbGammaToLinear(tint.z), visibility );
+                sunVar->SetVecValue( sun.x, sun.y, sun.z, day );
+                opticalReady = true;
+            }
+        }
+    }
+    for ( int body = 0; body < bodies; ++body )
+    {
+        Vector lo, hi;
+        if ( !DynamicWaterBounds( body, lo, hi ) || hi.x <= lo.x || hi.y <= lo.y )
+            continue;
+        const bool beneath = IsEyeInsideDynamicWaterBody( body, eye, eyeInWater );
+        Vector renderLo, renderHi;
+        if ( !DynamicWaterRenderBounds( body, renderLo, renderHi ) ||
+            ( !beneath && engine->CullBox( renderLo, renderHi ) ) )
+            continue;
+        // Immutable body-space grid. Camera movement cannot change topology,
+        // texture coordinates or the apparent height of a triangle.
+        const float step=MAX(quality==0?128.f:(quality==1?80.f:64.f),MAX(hi.x-lo.x,hi.y-lo.y)/256.f);
+        int nx=MAX(2,(int)ceilf((hi.x-lo.x)/step)+1);
+        int ny=MAX(2,(int)ceilf((hi.y-lo.y)/step)+1);
+        DynamicWaterPrepareRenderSurface( body, nx * ny );
+        auto X=[&](int i){return MIN(hi.x,lo.x+i*step);};
+        auto Y=[&](int j){return MIN(hi.y,lo.y+j*step);};
+        for ( int j = 0; j < ny-1; j += 12 )
+        for ( int i = 0; i < nx-1; i += 12 )
+        {
+            int cols = MIN( 13, nx-i ), rows = MIN( 13, ny-j );
+            if ( engine->CullBox( Vector( X(i), Y(j), renderLo.z ), Vector( X(i+cols-1), Y(j+rows-1), renderHi.z ) ) )
+                continue;
+            WaterSurfaceVertex vertices[13*13];
+            unsigned short indices[12*12*6];
+            int nIndices = 0;
+            for ( int b = 0; b < rows; ++b )
+            for ( int a = 0; a < cols; ++a )
+            {
+                int k = b*cols + a;
+                WaterSurfaceVertex &v = vertices[k];
+                v.p.Init( X(i+a), Y(j+b), hi.z );
+                ShadeWaterSurfaceVertex( body, v, eye, sun, day, hi.z, budget, foam && !beneath );
+                if ( !a || !b || !v.wet || !vertices[k-cols-1].wet )
+                    continue;
+                if ( vertices[k-1].wet )
+                {
+                    indices[nIndices++] = k-cols-1; indices[nIndices++] = k-1; indices[nIndices++] = k;
+                }
+                if ( vertices[k-cols].wet )
+                {
+                    indices[nIndices++] = k-cols-1; indices[nIndices++] = k; indices[nIndices++] = k-cols;
+                }
+            }
+            if ( !nIndices )
+                continue;
+            IMaterial *water = beneath ? ( opticalReady ?
+                static_cast<IMaterial *>(s_DynamicWaterRender.underwaterOptical) :
+                static_cast<IMaterial *>(s_DynamicWaterRender.beneath) ) :
+                static_cast<IMaterial *>(s_DynamicWaterRender.refract);
+            DrawWaterSurfacePass( ctx, water, vertices, cols*rows, indices, nIndices, false, beneath );
+            if ( foam && !beneath )
+            {
+                unsigned short foamIndices[12*12*6]; int foamCount = 0;
+                for ( int k = 0; k < nIndices; k += 3 )
+                {
+                    if ( MAX( vertices[indices[k]].rgba.a, MAX( vertices[indices[k+1]].rgba.a, vertices[indices[k+2]].rgba.a ) ) > 20 )
+                    {
+                        foamIndices[foamCount++] = indices[k];
+                        foamIndices[foamCount++] = indices[k+1];
+                        foamIndices[foamCount++] = indices[k+2];
+                    }
+                }
+                if ( foamCount )
+                    DrawWaterSurfacePass( ctx, s_DynamicWaterRender.foam, vertices, cols*rows, foamIndices, foamCount, true, false );
+            }
+        }
+    }
+}
+#endif
+
 void CBaseWorldView::DrawExecute( float waterHeight, view_id_t viewID, float waterZAdjust, float flWaterFogEnd )
 {
 	EnsureWorldListReady();
@@ -6985,7 +7551,11 @@ void CBaseWorldView::DrawExecute( float waterHeight, view_id_t viewID, float wat
 
 	bool bUnderWaterView = ( ( m_DrawFlags & DF_CLIP_Z ) && !( m_DrawFlags & DF_CLIP_BELOW ) );
 
-	if ( bUnderWaterView )
+	if ( bUnderWaterView
+#ifdef TERROR
+        && ( !( m_DrawFlags & DF_NO_WATER_PLANE_FUDGE ) || flWaterFogEnd > 0.0f )
+#endif
+        )
 	{
 		DrawWaterFogFarPlane( flWaterFogEnd );
 	}
@@ -7033,6 +7603,11 @@ void CBaseWorldView::DrawExecute( float waterHeight, view_id_t viewID, float wat
 		shadowmgr->PopSinglePassFlashlightStateEnabled();
 		m_DrawFlags = nSaveDrawFlags;
 	}
+
+#ifdef TERROR
+    if ( viewID == VIEW_MAIN && !m_bDrawWorldNormal && ( m_DrawFlags & DF_DRAW_ENTITITES ) )
+        DrawDynamicWater();
+#endif
 
 	// Draw volumetrics for shadowed flashlights
 	if ( r_flashlightvolumetrics.GetBool() && !r_flashlightvolumetricsdrawnatend.GetBool() && ( viewID != VIEW_SHADOW_DEPTH_TEXTURE ) && !m_bDrawWorldNormal )
@@ -7138,11 +7713,28 @@ void CSimpleWorldView::Draw()
 
 	pRenderContext.SafeRelease();
 
+#ifdef TERROR
+    // The main submerged view must show the sea medium in empty pixels,
+    // not a second, un-refracted procedural sky or black background.
+    if ( CurrentViewID() == VIEW_MAIN && DynamicWaterContents( origin, gpGlobals->curtime ) )
+    {
+        m_DrawFlags &= ~DF_DRAWSKYBOX;
+        m_ClearFlags |= VIEW_CLEAR_COLOR;
+    }
+#endif
+
 	DrawSetup( 0, m_DrawFlags, 0 );
 
 	if ( !m_fogInfo.m_bEyeInFogVolume )
 	{
 		EnableWorldFog();
+#ifdef TERROR
+        if ( CurrentViewID() == VIEW_MAIN && DynamicWaterContents( origin, gpGlobals->curtime ) )
+        {
+            pRenderContext.GetFrom( materials );
+            ApplyDynamicUnderwaterFog( pRenderContext, origin, true );
+        }
+#endif
 	}
 	else
 	{

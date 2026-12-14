@@ -459,7 +459,7 @@ void CBaseHudChatLine::Expire( void )
 // Purpose: The prompt and text entry area for chat messages
 //-----------------------------------------------------------------------------
 CBaseHudChatInputLine::CBaseHudChatInputLine( CBaseHudChat *parent, char const *panelName ) : 
-	vgui::Panel( parent, panelName )
+	vgui::Panel( parent, panelName ), m_pPrompt( NULL ), m_pInput( NULL )
 {
 	SetMouseInputEnabled( false );
 
@@ -752,6 +752,11 @@ CBaseHudChat::CBaseHudChat( const char *pElementName )
 	CreateChatLines();
 	CreateChatInputLine();
 	GetChatFilterPanel();
+#ifdef TERROR
+	// Input state propagates to children; initialize the entry first.
+	SetMouseInputEnabled( false );
+	SetKeyBoardInputEnabled( false );
+#endif
 
 	m_iFilterFlags = cl_chatfilters.GetInt();
 }
@@ -1152,6 +1157,17 @@ int CBaseHudChat::GetChatInputOffset( void )
 //-----------------------------------------------------------------------------
 void CBaseHudChat::OnTick( void )
 {
+#ifdef TERROR
+	// A resource reload or Send() must not leave the passive chat HUD
+	// registered as an interactive popup after the text entry is closed.
+	if ( m_nMessageMode == MM_NONE && !IsGameConsole() &&
+		( IsMouseInputEnabled() || IsKeyBoardInputEnabled() ||
+		  ( m_pChatInput && m_pChatInput->IsVisible() ) ||
+		  ( m_pFilterPanel && m_pFilterPanel->IsVisible() ) ) )
+	{
+		StopMessageMode( false );
+	}
+#endif
 	CBaseHudChatLine *line = m_ChatLine;
 	if ( line )
 	{
@@ -1708,9 +1724,13 @@ void CBaseHudChat::Send( void )
 		engine->ClientCmd_Unrestricted(szbuf);
 	}
 	
+#ifdef TERROR
+	StopMessageMode();
+#else
 	m_pChatInput->ClearEntry();
 	m_nMessageMode = MM_NONE;	// TERROR
 	cl_chat_active.SetValue( m_nMessageMode );
+#endif
 }
 
 //-----------------------------------------------------------------------------

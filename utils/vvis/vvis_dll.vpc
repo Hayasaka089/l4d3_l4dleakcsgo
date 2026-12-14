@@ -14,7 +14,8 @@ $Configuration
 	$Compiler
 	{
 		$AdditionalIncludeDirectories		"$BASE,..\common,..\vmpi,..\vmpi\mysql\include"
-		$PreprocessorDefinitions			"$BASE;MPI;PROTECTED_THINGS_DISABLE"
+		$PreprocessorDefinitions			"$BASE;MPI;PROTECTED_THINGS_DISABLE" [!$TERROR]
+		$PreprocessorDefinitions			"$BASE;MPI;PROTECTED_THINGS_DISABLE;TERROR" [$TERROR]
 	}
 
 	$Linker

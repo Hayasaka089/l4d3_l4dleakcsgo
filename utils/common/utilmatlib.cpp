@@ -141,7 +141,31 @@ int GetMaterialShaderPropertyBool( MaterialSystemMaterial_t materialHandle, int 
 	switch( propID )
 	{
 	case UTILMATLIB_NEEDS_BUMPED_LIGHTMAPS:
+#ifdef TERROR
+		if ( material->GetPropertyFlag( MATERIAL_PROPERTY_NEEDS_BUMPED_LIGHTMAPS ) )
+			return true;
+		{
+			const char *shader = material->GetShaderName();
+			if ( shader && ( !Q_strnicmp( shader, "Lightmapped", 11 ) || !Q_stricmp( shader, "WorldVertexTransition" ) ) )
+			{
+				const char *params[] = { "$bumpmap", "$bumpmap2", "$normalmap" };
+				for ( int i = 0; i < ARRAYSIZE(params); ++i )
+				{
+					bool found = false;
+					IMaterialVar *var = material->FindVar( params[i], &found, false );
+					if ( found && var && var->IsDefined() )
+					{
+						const char *value = var->GetStringValue();
+						if ( value && *value && Q_stricmp( value, "0" ) && Q_stricmp( value, "undefined" ) )
+							return true;
+					}
+				}
+			}
+		}
+		return false;
+#else
 		return material->GetPropertyFlag( MATERIAL_PROPERTY_NEEDS_BUMPED_LIGHTMAPS );
+#endif
 
 	case UTILMATLIB_NEEDS_LIGHTMAP:
 		return material->GetPropertyFlag( MATERIAL_PROPERTY_NEEDS_LIGHTMAP );

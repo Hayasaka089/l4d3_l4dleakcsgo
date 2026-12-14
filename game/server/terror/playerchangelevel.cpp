@@ -1353,7 +1353,7 @@ void RestoreTransitionedSurvivorBots( void )
 	for ( int i=0; i<g_SavedSurvivorBots.Count(); ++i )
 	{
 		// If we somehow got too many players, the sb loses.
-		if ( survivors->GetNumPlayers() >= clamp( ConVarRef( "survivor_limit" ).GetInt(), 1, (int)NUM_SURVIVOR_CHARACTERS ) )
+		if ( survivors->GetNumPlayers() >= clamp( ConVarRef( "survivor_limit" ).GetInt(), 1, CTerrorGameRules::HasPlayerControlledZombies() ? 4 : 8 ) )
 			continue;
 
 		if ( TheDirector->NoSurvivorBots() )

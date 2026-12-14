@@ -10,6 +10,7 @@
 #include "toolframework/igameuieditor.h"
 #include "ienginevgui.h"
 #include "vgui/IVGui.h"
+#include "vgui/IPanel.h"
 #include "vgui/ISurface.h"
 #include "vgui/IInput.h"
 #include "vgui/IScheme.h"
@@ -24,6 +25,75 @@
 using namespace vgui;
 static IEngineTool *s_engine = NULL;
 static IEngineVGui *s_engineVGui = NULL;
+
+// Inspect panel bounds across DLL boundaries without casting foreign controls.
+class CLayoutMonitor : public Panel
+{
+public:
+    CLayoutMonitor( Panel *parent, Label *tree, Label *details )
+        : Panel( parent, "LayoutMonitor" ), m_tree( tree ), m_details( details ) {}
+    void OnThink() OVERRIDE
+    {
+        Panel::OnThink();
+        SetBounds( 0, 0, GetParent()->GetWide(), GetParent()->GetTall() );
+        m_tree->SetBounds( 6, 4, MAX( 1, m_tree->GetParent()->GetWide()-12 ), m_tree->GetParent()->GetTall() );
+        m_details->SetBounds( 8, 4, MAX( 1, m_details->GetParent()->GetWide()-16 ), 160 );
+        Repaint();
+    }
+    void Paint() OVERRIDE
+    {
+        int w, h;
+        surface()->GetScreenSize( w, h );
+        if ( w <= 0 || h <= 0 ) return;
+        surface()->DrawSetColor( 27, 32, 39, 255 );
+        surface()->DrawFilledRect( 0, 0, GetWide(), GetTall() );
+        scale = MIN( float(GetWide()) / w, float(GetTall()) / h );
+        input()->GetCursorPos( mx, my );
+        ScreenToLocal( mx, my );
+        count = 0;
+        names[0] = 0;
+        V_strncpy( info, "Hover a panel to inspect its bounds", sizeof(info) );
+        Visit( s_engineVGui->GetPanel( PANEL_GAMEUIDLL ), 0 );
+        if ( count <= 1 ) Visit( s_engineVGui->GetPanel( PANEL_CLIENTDLL ), 0 );
+        if ( V_strcmp( previous, names ) )
+        {
+            V_strncpy( previous, names, sizeof(previous) );
+            m_tree->SetText( names );
+        }
+        if ( V_strcmp( lastInfo, info ) )
+        {
+            V_strncpy( lastInfo, info, sizeof(lastInfo) );
+            m_details->SetText( info );
+        }
+    }
+private:
+    void Visit( VPANEL p, int depth )
+    {
+        if ( !p || depth > 24 || count >= 512 || ( depth && !ipanel()->IsVisible(p) ) ) return;
+        int x,y,w,h;
+        ipanel()->GetAbsPos(p,x,y);
+        ipanel()->GetSize(p,w,h);
+        const char *name = ipanel()->GetName(p);
+        if ( !name || !*name ) name = "(panel)";
+        if ( ++count <= 38 )
+        {
+            char row[128];
+            V_snprintf( row, sizeof(row), "%*s%s\n", depth*2, "", name );
+            V_strncat( names, row, sizeof(names) );
+        }
+        int l=int(x*scale), t=int(y*scale), r=int((x+w)*scale), b=int((y+h)*scale);
+        bool hit = mx>=l && mx<r && my>=t && my<b;
+        if ( hit ) V_snprintf( info, sizeof(info), "%s\nX %d    Y %d\n%d x %d px", name,x,y,w,h );
+        surface()->DrawSetColor( hit ? Color(255,166,62,255) : Color(113,152,178,150) );
+        surface()->DrawOutlinedRect(l,t,r,b);
+        for ( int i=0; i<ipanel()->GetChildCount(p) && count<512; ++i )
+            Visit( ipanel()->GetChild(p,i), depth+1 );
+    }
+    Label *m_tree, *m_details;
+    int mx,my,count;
+    float scale;
+    char names[4096], previous[4096] = {}, info[256], lastInfo[256] = {};
+};
 
 class CEditorWorkspace : public EditablePanel
 {
@@ -61,7 +131,30 @@ public:
         DefaultLayout();
         InvalidateLayout( true, true );
     }
-    void SetBridge( IGameUIEditor *bridge ) { m_bridge = bridge; }
+    void SetBridge( IGameUIEditor *bridge ) { m_bridge = bridge; SetMonitor( !bridge ); }
+    void SetMonitor( bool show )
+    {
+        if ( show && !m_monitor )
+        {
+            m_tree = new Label( m_hierarchy, "PanelTree", "" );
+            m_tree->SetContentAlignment( Label::a_northwest );
+            m_details = new Label( m_inspector, "PanelBounds", "" );
+            m_monitor = new CLayoutMonitor( m_preview, m_tree, m_details );
+            m_monitor->SetBounds( 0,0,100,100 );
+        }
+        if ( !m_monitor || ( m_monitor->IsVisible() == show && m_showing == show ) ) return;
+        m_showing = show;
+        m_toolbar->SetVisible( !show );
+        DefaultLayout();
+        m_tree->SetVisible( show );
+        m_details->SetVisible( show );
+        m_monitor->SetVisible( show );
+        m_title->SetText( show ? "Layout (read only)    F10: GameUI    F11: Hide" : "GameUI Editor" );
+        m_file->SetEnabled( !show );
+    }
+    bool m_showing = false;
+    CLayoutMonitor *m_monitor = NULL;
+    Label *m_tree = NULL, *m_details = NULL;
     VPANEL Hierarchy() { return m_hierarchy->GetVPanel(); }
     VPANEL Inspector() { return m_inspector->GetVPanel(); }
     VPANEL Preview() { return m_preview->GetVPanel(); }
@@ -72,9 +165,9 @@ public:
         vgui::surface()->GetScreenSize( wide, tall );
         SetBounds( 0, 0, wide, tall );
         m_lastSize[0] = wide; m_lastSize[1] = tall;
-        const int left = MAX( 190, wide / 5 );
-        const int right = MAX( 280, wide / 4 );
-        const int top = 100, height = MAX( 100, tall - top );
+        const int left = MIN( wide / 4, MAX( 190, wide / 5 ) );
+        const int right = MIN( wide / 3, MAX( 280, wide / 4 ) );
+        const int top = m_showing ? 32 : 100, height = MAX( 100, tall - top );
         for ( int i = 0; i < 3; ++i )
         {
             ToolWindow *window = static_cast<ToolWindow *>( m_windows[i].Get() );
@@ -100,6 +193,9 @@ public:
         m_tools->SetBounds( 130, 2, 70, 25 );
         m_title->SetBounds( 220, 2, MAX( 120, GetWide() - 220 ), 25 );
         m_toolbar->SetBounds( 0, 29, GetWide(), 68 );
+        m_title->SetFgColor( Color( 255, 181, 86, 255 ) );
+        SetPaintBackgroundEnabled( true );
+        SetBgColor( Color( 31, 36, 43, 255 ) );
     }
     void OnThink() OVERRIDE
     {
@@ -155,7 +251,7 @@ public:
     {
         m_bridge = factory ? static_cast<IGameUIEditor *>( factory( GAMEUI_EDITOR_INTERFACE_VERSION, NULL ) ) : NULL;
         if ( m_workspace ) m_workspace->SetBridge( m_bridge );
-        return m_bridge != NULL;
+        return true;
     }
     void ServerShutdown() OVERRIDE {}
     void ClientShutdown() OVERRIDE
@@ -179,11 +275,14 @@ public:
         if ( !m_attached )
             m_attached = m_bridge->Attach( m_workspace->Hierarchy(), m_workspace->Inspector(),
                                           m_workspace->Preview(), m_workspace->Toolbar() );
-        if ( m_attached ) { m_bridge->SetActive( m_visible ); m_bridge->Tick(); }
+        m_workspace->SetMonitor( !m_attached );
+        if ( m_attached ) { m_bridge->SetActive( m_visible && !m_gameInput ); m_bridge->Tick(); }
     }
     void OnToolActivate() OVERRIDE
     {
         m_active = true;
+        m_gameInput = false;
+        m_visible = true;
         // Console activation can happen after the main menu hid the game-DLL root.
         vgui::ipanel()->SetVisible( s_engineVGui->GetPanel( PANEL_GAMEDLL ), true );
         if ( m_workspace )
@@ -194,7 +293,7 @@ public:
             m_workspace->InvalidateLayout( true, true );
             m_workspace->MoveToFront();
         }
-        if ( m_bridge && m_attached ) m_bridge->SetActive( m_visible );
+        if ( m_bridge && m_attached ) m_bridge->SetActive( m_visible && !m_gameInput );
         ApplyInput();
     }
     void OnToolDeactivate() OVERRIDE
@@ -209,11 +308,20 @@ public:
     bool TrapKey( ButtonCode_t key, bool down ) OVERRIDE
     {
         if ( !m_active || !down ) return false;
-        if ( key == ::KEY_F10 ) { m_gameInput = !m_gameInput; ApplyInput(); return true; }
+        if ( key == ::KEY_F10 )
+        {
+            m_gameInput = !m_gameInput;
+            m_visible = true;
+            if ( m_gameInput ) s_engineVGui->ActivateGameUI();
+            m_workspace->SetVisible( !m_gameInput );
+            ApplyInput();
+            return true;
+        }
         if ( key == ::KEY_F11 )
         {
+            m_gameInput = false;
             m_visible = !m_visible;
-            if ( m_bridge && m_attached ) m_bridge->SetActive( m_visible );
+            if ( m_bridge && m_attached ) m_bridge->SetActive( m_visible && !m_gameInput );
             m_workspace->SetVisible( m_visible );
             ApplyInput();
             return true;
@@ -266,7 +374,7 @@ private:
     void ApplyInput()
     {
         if ( !m_workspace ) return;
-        if ( !m_visible ) { vgui::input()->ReleaseModalSubTree(); return; }
+        if ( !m_visible || m_gameInput ) { vgui::input()->ReleaseModalSubTree(); return; }
         vgui::input()->SetModalSubTree( s_engineVGui->GetPanel( PANEL_GAMEDLL ), m_workspace->GetVPanel(), m_gameInput );
         vgui::input()->SetModalSubTreeReceiveMessages( !m_gameInput );
     }

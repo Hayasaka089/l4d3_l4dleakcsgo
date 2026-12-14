@@ -30,8 +30,15 @@ ActionResult< Boomer > BoomerSelfDestruct::OnStart( Boomer *me, Action< Boomer >
 		break;
 
 	case DIFFICULTY_HARD:
-	case DIFFICULTY_IMPOSSIBLE:
 		m_delayTimer.Start( 1.0f );
+		break;
+
+	case DIFFICULTY_IMPOSSIBLE:
+		m_delayTimer.Start(0.7f);
+		break;
+
+	case DIFFICULTY_APOCALYPSE:
+		m_delayTimer.Start(0.5f);
 		break;
 	}
 

@@ -25,6 +25,12 @@
 #include "vgui/isurface.h"
 #include "vgui_controls/controls.h"
 #include "vgui/cursor.h"
+#ifdef TERROR
+#include "vgui/IInput.h"
+#include "vgui/IPanel.h"
+#include "ienginevgui.h"
+#include "igamesystem.h"
+#endif
 #include "cdll_client_int.h"
 #include "cdll_util.h"
 #include "tier1/convar_serverbounded.h"
@@ -126,6 +132,62 @@ ConVar cl_mouselook( "cl_mouselook", "1", FCVAR_ARCHIVE | FCVAR_NOT_CONNECTED | 
 
 ConVar cl_mouseenable( "cl_mouseenable", "1", FCVAR_RELEASE );
 
+#ifdef TERROR
+static double s_flMouseReportAt = 0.0;
+static const char *MouseReportPanelName( vgui::VPANEL panel )
+{
+	return panel ? vgui::ipanel()->GetName( panel ) : "none";
+}
+
+class CTerrorMouseReport : public CAutoGameSystemPerFrame
+{
+public:
+	CTerrorMouseReport() : CAutoGameSystemPerFrame( "TerrorMouseReport" ) {}
+	void Update( float dt ) override
+	{
+		if ( s_flMouseReportAt <= 0.0 || Plat_FloatTime() < s_flMouseReportAt )
+			return;
+		s_flMouseReportAt = 0.0;
+		if ( !vgui::surface() || !vgui::input() || !vgui::ipanel() )
+			return;
+		const InputContextHandle_t gameContext = engine->GetInputContext( ENGINE_INPUT_CONTEXT_GAME );
+		Msg( "[Mouse] ingame=%d app=%d gameui=%d cursorLocked=%d cursorVisible=%d gameContextTop=%d mouseenable=%d mouselook=%d raw=%d cameraIntercept=%d\n",
+			engine->IsInGame(), engine->IsActiveApp(), enginevgui->IsGameUIVisible(), vgui::surface()->IsCursorLocked(), vgui::surface()->IsCursorVisible(),
+			g_pInputStackSystem && gameContext != INPUT_CONTEXT_HANDLE_INVALID && g_pInputStackSystem->IsTopmostEnabledContext( gameContext ),
+			cl_mouseenable.GetBool(), cl_mouselook.GetBool(), m_rawinput.GetBool(), ::input->CAM_InterceptingMouse() );
+#if defined( WIN32 ) && !defined( USE_SDL ) && !defined( _X360 )
+		const HWND attached = (HWND)inputsystem->GetAttachedWindow();
+		const HWND foreground = ::GetForegroundWindow();
+		DWORD foregroundPID = 0;
+		if ( foreground ) ::GetWindowThreadProcessId( foreground, &foregroundPID );
+		Msg( "[Mouse] nativeForeground=%d sameProcess=%d minimized=%d attachedWindow=%d\n",
+			attached && foreground && ( attached == foreground || ::IsChild( attached, foreground ) ),
+			foregroundPID == ::GetCurrentProcessId(), attached && ::IsIconic( attached ), attached != NULL );
+#endif
+		Msg( "[Mouse] capture=%s modal=%s subtree=%s focus=%s\n", MouseReportPanelName( vgui::input()->GetMouseCapture() ),
+			MouseReportPanelName( vgui::input()->GetAppModalSurface() ), MouseReportPanelName( vgui::input()->GetModalSubTree() ),
+			MouseReportPanelName( vgui::input()->GetMouseFocus() ) );
+		for ( int i = 0; i < vgui::surface()->GetPopupCount(); ++i )
+		{
+			vgui::VPANEL panel = vgui::surface()->GetPopup( i );
+			if ( !panel || !vgui::ipanel()->IsMouseInputEnabled( panel ) ) continue;
+			bool visible = true;
+			for ( vgui::VPANEL p = panel; p; p = vgui::ipanel()->GetParent( p ) )
+				if ( !vgui::ipanel()->IsVisible( p ) ) { visible = false; break; }
+			if ( visible )
+				Msg( "[Mouse] input popup: %s parent=%s\n", MouseReportPanelName( panel ), MouseReportPanelName( vgui::ipanel()->GetParent( panel ) ) );
+		}
+	}
+};
+static CTerrorMouseReport s_TerrorMouseReport;
+
+CON_COMMAND_F( cl_mouse_report, "Print mouse ownership and visible input popups after 3 seconds (close console first).", FCVAR_CLIENTDLL )
+{
+	s_flMouseReportAt = Plat_FloatTime() + 3.0;
+	Msg( "[Mouse] report scheduled in 3 seconds; close console now.\n" );
+}
+#endif
+
 void cl_mouseenable_changed_callback( IConVar *var, const char *pOldValue, float flOldValue )
 {
 	if ( cl_mouseenable.GetBool() )
@@ -167,6 +229,9 @@ void CInput::ActivateMouse (void)
 		if ( g_pInputStackSystem && m_hInputContext != INPUT_CONTEXT_HANDLE_INVALID )
 		{
 			g_pInputStackSystem->SetCursorIcon( m_hInputContext, INPUT_CURSOR_HANDLE_INVALID );
+#if defined( TERROR ) && defined( WIN32 ) && !defined( USE_SDL ) && !defined( _X360 )
+			g_pInputStackSystem->SetMouseCapture( m_hInputContext, true );
+#endif
 		}
 #if defined( USE_SDL ) || defined( OSX )
 		int dx, dy;
@@ -204,6 +269,9 @@ void CInput::DeactivateMouse (void)
 			if ( g_pInputStackSystem && m_hInputContext != INPUT_CONTEXT_HANDLE_INVALID )
 			{
 				g_pInputStackSystem->SetCursorIcon( m_hInputContext, g_pInputSystem->GetStandardCursor( INPUT_CURSOR_ARROW ) );
+#if defined( TERROR ) && defined( WIN32 ) && !defined( USE_SDL ) && !defined( _X360 )
+				g_pInputStackSystem->SetMouseCapture( m_hInputContext, false );
+#endif
 			}
 #if defined( USE_SDL ) || defined( OSX )
 		// now put the mouse back in the middle of the screen
@@ -355,6 +423,17 @@ void CInput::GetWindowCenter( int&x, int& y )
 {
 	int w, h;
 	engine->GetScreenSize( w, h );
+#if defined( TERROR ) && defined( WIN32 ) && !defined( USE_SDL ) && !defined( _X360 )
+	// Inputsystem coordinates are in the actual client area, not the
+	// backbuffer (these differ with window borders, DPI and resizing).
+	RECT rect;
+	const HWND window = (HWND)inputsystem->GetAttachedWindow();
+	if ( window && ::GetClientRect( window, &rect ) && rect.right > rect.left && rect.bottom > rect.top )
+	{
+		w = rect.right - rect.left;
+		h = rect.bottom - rect.top;
+	}
+#endif
 
 	x = w >> 1;
 	y = h >> 1;
@@ -625,8 +704,8 @@ void CInput::AccumulateMouse( int nSlot )
 	engine->GetScreenSize( w, h );
 
 	// x,y = screen center
-	int x = w >> 1;
-	int y = h >> 1;
+	int x, y;
+	GetWindowCenter( x, y );
 
 	//only accumulate mouse if we are not moving the camera with the mouse
 	PerUserInput_t &user = GetPerUser( nSlot );
@@ -682,6 +761,11 @@ void CInput::GetMousePos(int &ox, int &oy)
 //-----------------------------------------------------------------------------
 void CInput::SetMousePos(int x, int y)
 {
+#if defined( TERROR ) && defined( WIN32 ) && !defined( USE_SDL ) && !defined( _X360 )
+	const HWND window = (HWND)inputsystem->GetAttachedWindow();
+	if ( !window || ::GetForegroundWindow() != window || ::IsIconic( window ) )
+		return;
+#endif
 	if ( g_pInputStackSystem && m_hInputContext != INPUT_CONTEXT_HANDLE_INVALID )
 	{
 		g_pInputStackSystem->SetCursorPosition( m_hInputContext, x, y );

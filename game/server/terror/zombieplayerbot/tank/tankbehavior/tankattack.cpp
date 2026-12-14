@@ -56,7 +56,7 @@ class TankAttackMusic
 public:
 	bool operator() ( CTerrorPlayer *survivor )
 	{
-		if( !CTerrorGameRules::HasPlayerControlledZombies() && survivor->GetTeamNumber() != TEAM_SURVIVOR )
+		if( !CTerrorGameRules::HasPlayerControlledZombies() && !IsInfectedTargetTeam( survivor->GetTeamNumber() ) )
 			return true;
 
 		if ( survivor->GetMusic() )
@@ -476,7 +476,7 @@ EventDesiredResult< Tank > TankAttack::OnContact( Tank *me, CBaseEntity *other, 
 	{
 		m_stuckTimer.Invalidate();
 		
-		if ( player->GetTeamNumber() == TEAM_SURVIVOR && !player->IsIncapacitated() )
+		if ( IsInfectedTargetTeam( player->GetTeamNumber() ) && !player->IsIncapacitated() )
 		{
 			// don't change targets if our victim is "IT"
 			if ( m_victim.Get() == NULL || !m_victim->IsPlayer() || !ToTerrorPlayer( m_victim )->IsIT() )

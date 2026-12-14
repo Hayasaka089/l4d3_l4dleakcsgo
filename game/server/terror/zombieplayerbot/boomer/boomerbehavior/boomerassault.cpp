@@ -137,7 +137,7 @@ EventDesiredResult< Boomer > BoomerAssault::OnInjured( Boomer *me, const CTakeDa
 EventDesiredResult< Boomer > BoomerAssault::OnContact( Boomer *me, CBaseEntity *other, CGameTrace *result )
 {
 	CTerrorPlayer *player = ToTerrorPlayer( other );
-	if ( player && player->GetTeamNumber() == TEAM_SURVIVOR && !player->IsIncapacitated() )
+	if ( player && IsInfectedTargetTeam( player->GetTeamNumber() ) && !player->IsIncapacitated() )
 	{
 		// change targets
 		m_victim = player;

@@ -15,6 +15,7 @@
 #include "weapon_basecsgrenade.h"
 #include "engine/ivdebugoverlay.h"
 #include "abilities/baseability.h"
+#include "SIWIManager/siwi_infected.h"
 #include "abilities/leap.h"
 #include "filesystem.h"
 #include "weapons/chainsaw.h"
@@ -291,7 +292,14 @@ void CTerrorPlayerAnimState::Update( float fEyeYaw, float fEyePitch )
 		}
 	}
 
-
+	if ( GetMainActivity() == ACT_TERROR_INCAP_CRAWL )
+	{
+		Vector velocity;
+		GetOuterAbsVelocity( velocity );
+		const float authoredSpeed = m_pPlayer->GetSequenceGroundSpeed( m_pPlayer->GetSequence() );
+		const float referenceSpeed = authoredSpeed > 1.0f ? authoredSpeed : MAX( 1.0f, m_pPlayer->GetCrawlTopSpeed() );
+		playbackRate = clamp( velocity.Length2D() / referenceSpeed, 0.1f, 3.0f );
+	}
 	m_pPlayer->SetPlaybackRate( playbackRate );
 
 	// Update pouncing poseparams
@@ -337,7 +345,7 @@ void CTerrorPlayerAnimState::Update( float fEyeYaw, float fEyePitch )
 	m_flAimSpeedMultiplier = ShouldAimQuickly() ? 5.0f : 1.0f;
 
 #ifdef CLIENT_DLL
-	if ( GetBasePlayer()->ShouldDrawLocalPlayer() )
+	if ( GetBasePlayer()->ShouldDrawLocalPlayer() && GetMainActivity() != ACT_TERROR_INCAP_CRAWL )
 	{
 		GetBasePlayer()->SetPlaybackRate( 1.0f );
 	}
@@ -506,7 +514,7 @@ void CTerrorPlayerAnimState::DoAnimationEvent( PlayerAnimEvent_t event, int nDat
 			StartGesture( GESTURE_SLOT_ATTACK_AND_RELOAD, iGestureActivity );
 			break;
 		}
-		
+
 		case PLAYERANIMEVENT_USE_UPGRADEPACK:
 		{
 			iGestureActivity = ( bIsCrouching ) ? ACT_TERROR_CROUCH_USE_UPGRADEPACK : ACT_TERROR_USE_UPGRADEPACK;
@@ -538,7 +546,6 @@ void CTerrorPlayerAnimState::DoAnimationEvent( PlayerAnimEvent_t event, int nDat
 			}
 			break;
 		}
-
 
 		case PLAYERANIMEVENT_USE_COLA_START:
 		{
@@ -745,7 +752,7 @@ void CTerrorPlayerAnimState::DoAnimationEvent( PlayerAnimEvent_t event, int nDat
 			m_bRiding = true;
 			break;
 		}
-	
+
 		case PLAYERANIMEVENT_RIDDEN:
 		{
 			m_pPlayer->CancelStagger();
@@ -1015,10 +1022,9 @@ void CTerrorPlayerAnimState::ResetMainActivity()
 {
 	if ( m_bCustomSequence )
 		return;
-		
+
 	BaseClass::ResetMainActivity();
 }
-
 
 void CTerrorPlayerAnimState::ComputeMainSequence()
 {
@@ -1080,7 +1086,6 @@ void CTerrorPlayerAnimState::ComputeMainSequence()
 #endif
 }
 
-
 ///////////////////////////////////////////////////////////////////////////////
 
 Activity CTerrorPlayerAnimState::CalcMainActivity()
@@ -1098,6 +1103,18 @@ Activity CTerrorPlayerAnimState::CalcMainActivity()
 	// Allow handlers, in turn, to decide what our main activity should be
 	if ( ( mainActivity = HandleActivity_Death() ) != ACT_INVALID )				return mainActivity;
 	if ( ( mainActivity = HandleActivity_Resurrection() ) != ACT_INVALID )		return mainActivity;
+	// SIWI activity overrides are selected on the authoritative server.
+	// Missing activities fall through to the normal player animation state.
+	CTerrorPlayer *siwiAttacker = m_pPlayer->GetSIWICaptureAttacker();
+	const bool siwiVictim = siwiAttacker && siwiAttacker->IsA( ZOMBIE_SIWI );
+	if ( m_pPlayer->IsA( ZOMBIE_SIWI ) || siwiVictim )
+	{
+		CTerrorPlayer *actor = siwiVictim ? siwiAttacker : m_pPlayer;
+		CSIWIInfectedAbility *ability = dynamic_cast<CSIWIInfectedAbility *>( actor->GetCustomAbility() );
+		if ( ability && ( mainActivity = ability->GetPhaseActivity( siwiVictim ) ) != ACT_INVALID )
+			return mainActivity;
+		if ( ability && !siwiVictim && ( mainActivity = ability->GetMovementActivity() ) != ACT_INVALID ) return mainActivity;
+	}
 	if ( ( mainActivity = HandleActivity_Spit() ) != ACT_INVALID )				return mainActivity;
 	if ( ( mainActivity = HandleActivity_Pummeling() ) != ACT_INVALID )			return mainActivity;
 	if ( ( mainActivity = HandleActivity_PummeledByCharger() ) != ACT_INVALID )	return mainActivity;
@@ -1224,7 +1241,7 @@ void CTerrorPlayerAnimState::UpdateChainsaw()
 	{
 		StopGesture( GESTURE_SLOT_ATTACK_AND_RELOAD );
 	}
-	
+
 	if ( pChainsaw->IsHitting() )
 	{
 		if ( GetGestureSlotActivity( GESTURE_SLOT_ATTACK_AND_RELOAD ) != ACT_SHOOT_CHAINSAW )
@@ -1418,7 +1435,6 @@ Activity CTerrorPlayerAnimState::HandleActivity_Pummeling()
 			case SURVIVOR_PRODUCER: poundDownActivity = ACT_TERROR_CHARGER_POUND_DOWN_PRODUCER; break;
 			default:                poundDownActivity = ACT_TERROR_CHARGER_POUND_DOWN; break;
 		}
-
 
 		if( mainActivity < ACT_TERROR_CHARGER_POUND_NORTH || mainActivity > ACT_TERROR_CHARGER_POUND_DOWN )
 		{
@@ -1691,7 +1707,6 @@ Activity CTerrorPlayerAnimState::HandleActivity_PummeledByCharger()
 	return ACT_INVALID;
 }
 
-
 ///////////////////////////////////////
 
 Activity CTerrorPlayerAnimState::HandleActivity_PunchedByTank()
@@ -1745,7 +1760,6 @@ Activity CTerrorPlayerAnimState::HandleActivity_PunchedByTank()
 			return ACT_INVALID;
 		}
 	}
-
 
 	// Continue with any tankpunched animations if we're playing one of them, otherwise start up the punched animation
 	switch ( GetMainActivity() )
@@ -2005,6 +2019,26 @@ Activity CTerrorPlayerAnimState::HandleActivity_Incapacitated()
 			return ( m_pPlayer->IsDucked() ? ACT_TERROR_INCAP_TO_CROUCH : ACT_TERROR_INCAP_TO_STAND );
 		}
 
+		// Play the authored incapacitated crawl loop, including remote players.
+		if ( m_pPlayer->CanCrawl() )
+		{
+			Vector velocity;
+			GetOuterAbsVelocity( velocity );
+			if ( velocity.Length2D() > 2.0f &&
+				( GetMainActivity() != ACT_DIESIMPLE || IsMainActivityComplete() ) &&
+				( GetMainActivity() == ACT_TERROR_INCAP_CRAWL || m_pPlayer->SelectWeightedSequence( ACT_TERROR_INCAP_CRAWL ) >= 0 ) )
+			{
+				if ( GetMainActivity() != ACT_TERROR_INCAP_CRAWL ) RestartMainSequence();
+				return ACT_TERROR_INCAP_CRAWL;
+			}
+		}
+		if ( GetMainActivity() == ACT_TERROR_INCAP_CRAWL )
+		{
+			RestartMainSequence();
+			CTerrorWeapon *weapon = m_pPlayer->GetActiveTerrorWeapon();
+			return ( weapon && weapon->IsDualWielding() ) ? ACT_IDLE_INCAP_ELITES : ACT_IDLE_INCAP_PISTOL;
+		}
+
 		// If we're already down, keep looping it
 		if ( ( GetMainActivity() == ACT_IDLE_INCAP_PISTOL ) || ( GetMainActivity() == ACT_IDLE_INCAP_ELITES ) )
 		{
@@ -2039,7 +2073,6 @@ Activity CTerrorPlayerAnimState::HandleActivity_Incapacitated()
 }
 
 ///////////////////////////////////////
-
 
 Activity CTerrorPlayerAnimState::HandleActivity_Falling()
 {
@@ -2335,7 +2368,6 @@ Activity CTerrorPlayerAnimState::HandleActivity_Pouncing()
 
 	Assert( m_pPlayer->GetTeamNumber() == TEAM_ZOMBIE );
 
-
 	// Handle being on a victim
 	if ( m_pPlayer->IsPouncing() )
 	{
@@ -2504,8 +2536,6 @@ bool CTerrorPlayerAnimState::HandleMoving( Activity &idealActivity )
 			}
 		}
 	}
-
-
 
 	// Client relies on server for movement mode
 	return false;
@@ -3000,7 +3030,6 @@ void CTerrorPlayerAnimState::ComputePoseParam_AimYaw( CStudioHdr *pStudioHdr )
 
 ///////////////////////////////////////////////////////////////////////////////
 
-
 //ConVar z_jockey_force_x( "z_jockey_force_x", "-1.0", FCVAR_RELEASE );
 //ConVar z_jockey_force_y( "z_jockey_force_y", "0.0", FCVAR_RELEASE );
 
@@ -3194,7 +3223,6 @@ Activity CTerrorPlayerAnimState::TranslateActivity( Activity actDesired )
 				translatedActivity = ACT_RUN_CALM;
 		}
 	}
-	
 
 	if( actDesired == ACT_RUN && m_pPlayer->IsA( ZOMBIE_CHARGER ) )
 	{
@@ -3348,7 +3376,7 @@ Activity CTerrorPlayerAnimState::UnTranslateActivity( Activity actTranslated ) c
 		case ACT_RUN_GREN:
 		case ACT_RUN_GREN_PULL_BACK:
 		case ACT_RUN_FIRSTAIDKIT:
-		
+
 		case ACT_RUN_AXE:
 		case ACT_RUN_GNOME:
 		case ACT_RUN_BAT:
@@ -3415,6 +3443,7 @@ Activity CTerrorPlayerAnimState::UnTranslateActivity( Activity actTranslated ) c
 
 			return ACT_RUN_CROUCH;
 
+		case ACT_TERROR_INCAP_CRAWL:
 		case ACT_IDLE_INCAP:
 		case ACT_IDLE_INCAP_PISTOL:
 		case ACT_IDLE_INCAP_ELITES:
@@ -3740,7 +3769,7 @@ bool CTerrorPlayerAnimState::ShouldHideWeapon() const
 		return true;
 	}
 
-	if ( m_pPlayer->IsPounceVictim() || m_pPlayer->IsPummelVictim() || m_pPlayer->IsJockeyVictim() )
+	if ( m_pPlayer->IsSIWICaptured() || m_pPlayer->IsPounceVictim() || m_pPlayer->IsPummelVictim() || m_pPlayer->IsJockeyVictim() )
 	{
 		return true;
 	}
@@ -3916,7 +3945,6 @@ bool CTerrorPlayerAnimState::IsPounded() const
 	return ( mainActivity >= ACT_TERROR_CHARGER_POUNDED_NORTH && mainActivity <= ACT_TERROR_CHARGER_POUNDED_DOWN );
 #endif
 }
-
 
 ///////////////////////////////////////////////////////////////////////////////
 
@@ -4416,7 +4444,6 @@ float CTerrorPlayerAnimState::GetNormalizedPoseParameter( int iPoseParameter )
 #endif
 
 }
-
 
 void CTerrorPlayerAnimState::DebugShowAnimState( int entindex, CStudioHdr *pStudioHdr, bool bServer )
 {

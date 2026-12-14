@@ -220,6 +220,11 @@ CGameClient::CGameClient(int slot, CBaseServer *pServer )
 	m_flTimeClientBecameFullyConnected = -1.0f;
 	m_flLastClientCommandQuotaStart = -1.0f;
 	m_numClientCommandsInQuota = 0;
+#ifdef TERROR
+	m_flClientCommandTokens = 0.0;
+	m_flClientCommandFloodTokens = 0.0;
+	m_flLastClientCommandQuotaWarning = -1.0;
+#endif
 }
 
 CGameClient::~CGameClient()
@@ -486,8 +491,8 @@ bool CGameClient::CLCMsg_FileCRCCheck( const CCLCMsg_FileCRCCheck& msg )
 }
 void CGameClient::DownloadCustomizations()
 {
-	if ( !cl_allowdownload.GetBool() )
-		return; // client doesn't want to download any customizations
+	if ( !sv_allowupload.GetBool() || !m_NetChannel )
+		return; // server does not accept custom uploads or channel is gone
 
 	for ( int i=0; i<MAX_CUSTOM_FILES; i++ )
 	{
@@ -884,6 +889,11 @@ void CGameClient::Clear()
 	m_flTimeClientBecameFullyConnected = -1.0f;
 	m_flLastClientCommandQuotaStart = -1.0f;
 	m_numClientCommandsInQuota = 0;
+#ifdef TERROR
+	m_flClientCommandTokens = 0.0;
+	m_flClientCommandFloodTokens = 0.0;
+	m_flLastClientCommandQuotaWarning = -1.0;
+#endif
 	m_nHltvReplayDelay = 0;
 	m_pHltvReplayServer = NULL;
 	m_nHltvReplayStopAt = 0;
@@ -1521,9 +1531,11 @@ void CGameClient::FireGameEvent( IGameEvent *event )
 
 bool CGameClient::ExecuteStringCommand( const char *pCommandString )
 {
+#ifndef TERROR
 	// first let the baseclass handle it
 	if ( BaseClass::ExecuteStringCommand( pCommandString ) )
 		return true;
+#endif
 	
 	// Determine whether the command is appropriate
 	CCommand args;
@@ -1536,9 +1548,50 @@ bool CGameClient::ExecuteStringCommand( const char *pCommandString )
 	// Disallow all string commands from client
 	// Special case for 0 here, as we don't kick in this case.
 	int cmdQuota = sv_quota_stringcmdspersecond.GetInt();
-	if ( cmdQuota == 0 )
+	if ( cmdQuota <= 0 )
 		return false;
 
+#ifdef TERROR
+	// Delayed reliable packets can batch legitimate commands. Refill using
+	// wall time, allow short bursts and only disconnect for severe floods.
+	const double now = Plat_FloatTime();
+	const double rate = (double)cmdQuota;
+	const double burst = 4.0 * rate;
+	const double floodRate = 4.0 * rate;
+	const double floodBurst = 12.0 * rate;
+	if ( m_flLastClientCommandQuotaStart < 0.0 || now < m_flLastClientCommandQuotaStart )
+	{
+		m_flClientCommandTokens = burst;
+		m_flClientCommandFloodTokens = floodBurst;
+		m_flLastClientCommandQuotaWarning = -1.0;
+	}
+	else
+	{
+		const double elapsed = now - m_flLastClientCommandQuotaStart;
+		m_flClientCommandTokens = MIN( burst, m_flClientCommandTokens + elapsed * rate );
+		m_flClientCommandFloodTokens = MIN( floodBurst, m_flClientCommandFloodTokens + elapsed * floodRate );
+	}
+	m_flLastClientCommandQuotaStart = now;
+	if ( m_flClientCommandFloodTokens < 1.0 )
+	{
+		Warning( "[StringCmd] Disconnecting userid %d: severe command flood (last command %.64s, quota %d/s)\n", GetUserID(), args[0], cmdQuota );
+		Disconnect( "#GameUI_Disconnect_TooManyCommands" );
+		return false;
+	}
+	m_flClientCommandFloodTokens -= 1.0;
+	if ( m_flClientCommandTokens < 1.0 )
+	{
+		if ( m_flLastClientCommandQuotaWarning < 0.0 || now - m_flLastClientCommandQuotaWarning >= 5.0 )
+		{
+			Warning( "[StringCmd] Throttling userid %d (command %.64s, quota %d/s); keeping connection\n", GetUserID(), args[0], cmdQuota );
+			m_flLastClientCommandQuotaWarning = now;
+		}
+		return false;
+	}
+	m_flClientCommandTokens -= 1.0;
+	if ( BaseClass::ExecuteStringCommand( pCommandString ) )
+		return true;
+#else
 	// Client is about to execute a string command, check if we need to reset quota
 	if ( realtime - m_flLastClientCommandQuotaStart >= 1.0 )
 	{
@@ -1557,6 +1610,7 @@ bool CGameClient::ExecuteStringCommand( const char *pCommandString )
 		Disconnect( NETWORK_DISCONNECT_SERVER_DOS );
 		return false;
 	}
+#endif
 
 	if ( IsEngineClientCommand( args ) )
 	{
@@ -2171,8 +2225,17 @@ void CGameClient::FileReceived( const char *fileName, unsigned int transferID, b
 	//check if file is one of our requested custom files
 	for ( int i=0; i<MAX_CUSTOM_FILES; i++ )
 	{
-		if ( m_nCustomFiles[i].reqID == transferID )
+		if ( transferID && m_nCustomFiles[i].reqID == transferID )
 		{
+			CCustomFilename expected( m_nCustomFiles[i].crc );
+			CRC32_t actual;
+			m_nCustomFiles[i].reqID = 0;
+			if ( !fileName || Q_stricmp( fileName, expected.m_Filename ) ||
+				 !CRC_File( &actual, expected.m_Filename ) || actual != m_nCustomFiles[i].crc )
+			{
+				Warning( "Rejected invalid custom file for client %s.\n", GetClientName() );
+				return;
+			}
 			m_nFilesDownloaded++;
 
 			// broadcast update to other clients so they start downlaoding this file

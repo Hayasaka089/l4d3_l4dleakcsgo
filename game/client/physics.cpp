@@ -12,6 +12,9 @@
 #include "solidsetdefaults.h"
 #include "engine/ienginesound.h"
 #include "vphysics_sound.h"
+#ifdef TERROR
+#include "terror/terrorshared.h"
+#endif
 #include "movevars_shared.h"
 #include "engine/ivmodelinfo.h"
 #include "fx.h"
@@ -1196,6 +1199,9 @@ void CCollisionEvent::ObjectSound( int index, vcollisionevent_t *pEvent )
 void CCollisionEvent::PostCollision( vcollisionevent_t *pEvent )
 {
 	CallbackContext callback( this );
+#ifdef TERROR
+	DynamicSurface_PhysicsCollision( pEvent );
+#endif
 	if ( pEvent->deltaCollisionTime > 0.1f && pEvent->collisionSpeed > 70 )
 	{
 		ObjectSound( 0, pEvent );
@@ -1208,6 +1214,10 @@ void CCollisionEvent::PostCollision( vcollisionevent_t *pEvent )
 //-----------------------------------------------------------------------------
 void CCollisionEvent::FrameUpdate( void )
 {
+#ifdef TERROR
+	DynamicSurface_SamplePressure( physenv );
+	DynamicSurface_FlushImpacts();
+#endif
 	UpdateFrictionSounds();
 	UpdateTouchEvents();
 	UpdateFluidEvents();
@@ -1396,6 +1406,9 @@ void CCollisionEvent::Friction( IPhysicsObject *pObject, float energy, int surfa
 	if ( energy < 0.05f || surfaceProps < 0 )
 		return;
 
+#ifdef TERROR
+	DynamicSurface_PhysicsFriction( pObject, energy, surfacePropsHit, pData );
+#endif
 	//Get our friction information
 	Vector vecPos, vecVel;
 	pData->GetContactPoint( vecPos );

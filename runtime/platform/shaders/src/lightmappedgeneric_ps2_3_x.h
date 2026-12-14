@@ -225,6 +225,95 @@ sampler BaseTextureSampler2			: register( s7 );
 	#endif
 #endif
 
+
+#if defined( SHADER_MODEL_PS_3_0 ) && defined( DYNAMIC_ENVIRONMENT_SUN ) && !BUMPMASK
+#define TERROR_TERRAIN_RELIEF 1
+const float4 g_TerrainAtlas : register( c124 ); // world origin xyz, reciprocal span
+const float4 g_TerrainControls : register( c125 ); // material strength, texel size
+sampler TerrainHeightSampler : register( s11 );
+
+float2 TerrainHeightAt( float2 uv, float z )
+{
+	if ( any( uv <= 0.0 ) || any( uv >= 1.0 ) )
+		return 0.0;
+	float4 data = tex2Dlod( TerrainHeightSampler, float4( uv, 0, 0 ) );
+	if ( data.a <= 0.0 )
+		return 0.0;
+	// Stored elevation and height are premultiplied by coverage. This prevents
+	// filtering outside a mark from producing a phantom depression or floor.
+	float storedZ = g_TerrainAtlas.z - 256.0 + data.g / max( data.a, 1.0 / 255.0 ) * 512.0;
+	float layer = 1.0 - smoothstep( 3.0, 8.0, abs( storedZ - z ) );
+	// Fade the moving-window fallback before reaching the atlas border.
+	float2 edge = min( uv, 1.0 - uv );
+	layer *= smoothstep( 2.0, 12.0, min( edge.x, edge.y ) / g_TerrainControls.y );
+	float height = ( data.r - 0.5 * data.a ) * 32.0;
+	return float2( height, data.b ) * layer;
+}
+
+float2 TerrainHeightOnPlane( float2 uv, float2 center, float z, float3 planeNormal )
+{
+	float2 delta = ( uv - center ) / g_TerrainAtlas.w;
+	float sampleZ = z - dot( delta, planeNormal.xy ) / max( planeNormal.z, .7 );
+	return TerrainHeightAt( uv, sampleZ );
+}
+
+void EvaluateTerrainRelief( float3 position, float3 eyeVector, float3 planeNormal,
+	out float2 displacement, out float2 gradient, out float depth, out float compaction )
+{
+	displacement = 0.0;
+	gradient = 0.0;
+	depth = 0.0;
+	compaction = 0.0;
+	[branch] if ( g_TerrainControls.x <= 0.0 || g_TerrainAtlas.w <= 0.0 || planeNormal.z < .7 )
+		return;
+	float2 uv = ( position.xy - g_TerrainAtlas.xy ) * g_TerrainAtlas.w;
+	float2 ground = TerrainHeightAt( uv, position.z );
+
+	// A short, bounded ray remains on the same plane and fades near grazing
+	// angles. Intersecting the actual texture coordinates keeps the material
+	// surface and its relief aligned when the camera moves.
+	float strength = g_TerrainControls.x;
+	float3 eyeDir = eyeVector * rsqrt( max( dot( eyeVector, eyeVector ), .001 ) );
+	float facing = dot( eyeDir, planeNormal );
+	float2 ray = eyeDir.xy / max( facing, .35 ) * g_TerrainAtlas.w;
+	ray *= smoothstep( .12, .45, facing );
+	float2 hitUV = uv;
+	[branch] if ( ground.x < -.02 && facing > .12 )
+	{
+		float previousDepth = 0.0;
+		float previousGap = -ground.x * strength;
+		float maxDepth = min( 16.0, max( 2.0, -ground.x * strength * 1.8 ) );
+		[loop] for ( int k = 1; k <= 12; ++k )
+		{
+			float rayDepth = maxDepth * ( k / 12.0 );
+			float2 q = uv - ray * rayDepth;
+			float gap = -TerrainHeightOnPlane( q, uv, position.z, planeNormal ).x * strength - rayDepth;
+			hitUV = q;
+			if ( gap <= 0.0 )
+			{
+				float t = saturate( previousGap / max( previousGap - gap, .001 ) );
+				hitUV = uv - ray * lerp( previousDepth, rayDepth, t );
+				break;
+			}
+			previousGap = gap;
+			previousDepth = rayDepth;
+		}
+	}
+	float d = g_TerrainControls.y * 1.5;
+	float2 sampleCenter = TerrainHeightOnPlane( hitUV, uv, position.z, planeNormal );
+	float hx = TerrainHeightOnPlane( hitUV + float2(d,0), uv, position.z, planeNormal ).x - TerrainHeightOnPlane( hitUV - float2(d,0), uv, position.z, planeNormal ).x;
+	float hy = TerrainHeightOnPlane( hitUV + float2(0,d), uv, position.z, planeNormal ).x - TerrainHeightOnPlane( hitUV - float2(0,d), uv, position.z, planeNormal ).x;
+	float worldStep = max( d / g_TerrainAtlas.w, .01 );
+	gradient = float2(hx,hy) * ( strength / ( 2.0 * worldStep ) );
+	// A steep discontinuity at the footprint boundary is not a polished rim.
+	gradient *= rsqrt( 1.0 + dot( gradient, gradient ) );
+	displacement = ( hitUV - uv ) / g_TerrainAtlas.w;
+	depth = max( -sampleCenter.x * strength, 0.0 );
+	compaction = saturate( sampleCenter.y * strength );
+}
+#endif
+
+
 #if ( defined( _X360 ) || defined( _PS3 ) ) && FLASHLIGHT
 	sampler FlashlightSampler		: register( s13 );
 	sampler ShadowDepthSampler		: register( s14 );
@@ -380,6 +469,31 @@ float4_color_return_type main( PS_INPUT i ) : COLOR
 		bumpmapTexCoord = i.BUMPCOORD;
 		bumpmapTexCoord2 = float2( i.BUMPCOORD2U, i.BUMPCOORD2V );
 	#endif
+
+#if defined( TERROR_TERRAIN_RELIEF )
+	float3 terrainWorldDx = ddx( worldPos ), terrainWorldDy = ddy( worldPos );
+	float3 terrainPlane = cross( terrainWorldDx, terrainWorldDy );
+	terrainPlane *= terrainPlane.z < 0 ? -1.0 : 1.0;
+	terrainPlane *= rsqrt( max( dot( terrainPlane, terrainPlane ), 1e-20 ) );
+	float2 terrainDisplacement, terrainGradient;
+	float terrainDepth, terrainCompaction;
+	EvaluateTerrainRelief( worldPos, worldVertToEyeVector, terrainPlane,
+		terrainDisplacement, terrainGradient, terrainDepth, terrainCompaction );
+	// Convert the world-space hit offset to each material's UV transform.
+	// The derivatives are uniform and evaluated outside the relief ray loop.
+	float terrainDet = terrainWorldDx.x * terrainWorldDy.y - terrainWorldDx.y * terrainWorldDy.x;
+	float terrainInvDet = ( terrainDet < 0.0 ? -1.0 : 1.0 ) / max( abs( terrainDet ), 1e-10 );
+	float2 terrainScreenOffset = float2(
+		terrainDisplacement.x * terrainWorldDy.y - terrainDisplacement.y * terrainWorldDy.x,
+		terrainWorldDx.x * terrainDisplacement.y - terrainWorldDx.y * terrainDisplacement.x ) * terrainInvDet;
+	terrainScreenOffset *= step( 1e-10, abs( terrainDet ) );
+	coords += ddx( baseTexCoords ) * terrainScreenOffset.x + ddy( baseTexCoords ) * terrainScreenOffset.y;
+	coords2 += ddx( baseTexCoords2 ) * terrainScreenOffset.x + ddy( baseTexCoords2 ) * terrainScreenOffset.y;
+	bumpmapTexCoord += ddx( bumpmapTexCoord ) * terrainScreenOffset.x + ddy( bumpmapTexCoord ) * terrainScreenOffset.y;
+	bumpmapTexCoord2 += ddx( bumpmapTexCoord2 ) * terrainScreenOffset.x + ddy( bumpmapTexCoord2 ) * terrainScreenOffset.y;
+	detailTexCoord += ddx( detailTexCoord ) * terrainScreenOffset.x + ddy( detailTexCoord ) * terrainScreenOffset.y;
+	detailTexCoord2 += ddx( detailTexCoord2 ) * terrainScreenOffset.x + ddy( detailTexCoord2 ) * terrainScreenOffset.y;
+#endif
 
 #if defined(SHADER_MODEL_PS_3_0)
 	if ( g_TerrorWorldPixel.x > 0.0 && !SEAMLESS )
@@ -903,6 +1017,23 @@ float4_color_return_type main( PS_INPUT i ) : COLOR
 	diffuseLighting *= (HALF3)g_vEnvironmentBakedLight.rgb;
 #endif
 	HALF3 worldSpaceNormal = mul( vNormal.xyz, tangenttranspose );
+#if defined( TERROR_TERRAIN_RELIEF )
+	float terrainCavity = terrainDepth / ( terrainDepth + 3.0 );
+	float terrainDisturbed = saturate( terrainCompaction + terrainCavity + length( terrainGradient ) * .5 );
+	[branch] if ( terrainDisturbed > 0.0 )
+	{
+		float3 terrainNormal = worldSpaceNormal;
+		if ( dot( terrainNormal, terrainNormal ) < .1 ) terrainNormal = terrainPlane;
+		float3 slope = float3( -terrainGradient, 0.0 );
+		slope -= terrainPlane * dot( slope, terrainPlane );
+		terrainNormal += slope;
+		worldSpaceNormal = terrainNormal * rsqrt( max( dot( terrainNormal, terrainNormal ), .001 ) );
+		// Subtle diffuse occlusion and compaction preserve the snow/mud albedo.
+		// Directional relief is supplied by the actual sun below.
+		diffuseLighting *= 1.0 - .28 * terrainCavity;
+		albedo.rgb *= lerp( 1.0, .90, terrainCompaction );
+	}
+#endif
 #if defined( DYNAMIC_ENVIRONMENT_SUN ) && ( CASCADED_SHADOW_MAPPING ) && ( CASCADE_SIZE > 0 )
 #if ( CSM_MODE != CSM_MODE_ATI_FETCH4 )
 	[branch]
@@ -929,6 +1060,21 @@ float4_color_return_type main( PS_INPUT i ) : COLOR
 	#if !defined( SHADER_MODEL_PS_2_0 ) && ( FLASHLIGHT == 0 )
 		diffuseLighting += (HALF3)g_cAmbientColor;
 	#endif
+
+#if defined( SHADER_MODEL_PS_3_0 )
+	float wetness = saturate( g_ReflectionControls.w );
+	float puddle = 0.0;
+	[branch]
+	if ( wetness > 0.0 )
+	{
+		float2 cell = worldPos.xy * 0.027;
+		float basin = sin( cell.x + sin( cell.y * 0.61 ) ) * cos( cell.y - sin( cell.x * 0.83 ) );
+		float flatness = smoothstep( 0.91, 0.99, normalize( tangenttranspose[2] ).z );
+		float water = wetness * g_DepthControls.z;
+		puddle = flatness * smoothstep( 0.62, 0.85, water - ( basin * 0.22 + 0.12 ) );
+		albedo.rgb *= lerp( 1.0, 0.65, wetness ) * lerp( 1.0, 0.82, puddle );
+	}
+#endif
 
 	HALF3 diffuseComponent = albedo.rgb * diffuseLighting;
 
@@ -973,8 +1119,8 @@ float4_color_return_type main( PS_INPUT i ) : COLOR
 	#if ( CUBEMAP )
 	{
 #if defined(SHADER_MODEL_PS_3_0)
-		if ( g_ReflectionControls.x >= 0.0 || g_ReflectionControls.y >= 0.0 )
-			worldSpaceNormal = normalize( worldSpaceNormal );
+		if ( g_ReflectionControls.x >= 0.0 || g_ReflectionControls.y >= 0.0 || wetness > 0.0 )
+			worldSpaceNormal = normalize( lerp( worldSpaceNormal, normalize( tangenttranspose[2] ), puddle ) );
 #endif
 		float3 reflectVect = CalcReflectionVectorUnnormalized( worldSpaceNormal, worldVertToEyeVector );
 
@@ -1006,8 +1152,15 @@ float4_color_return_type main( PS_INPUT i ) : COLOR
 			float facing = saturate( dot( normalize( worldSpaceNormal ), eyeVect ) );
 			fresnel = g_ReflectionControls.y + ( 1.0 - g_ReflectionControls.y ) * pow( 1.0 - facing, 5.0 );
 		}
-		if ( g_ReflectionControls.x > 0.0 )
-			// Ordinary cubemap mips are an approximation, not GGX-prefiltered IBL.
+		if ( wetness > 0.0 )
+		{
+			float dryRoughness = g_ReflectionControls.x >= 0.0 ? g_ReflectionControls.x : 0.72;
+			float roughness = lerp( lerp( dryRoughness, 0.36, wetness ), 0.08, puddle );
+			specularLighting = (HALF)ENV_MAP_SCALE * texCUBElod( EnvmapSampler,
+			    float4( reflectVect, roughness * roughness * g_ReflectionControls.z ) ).rgb;
+			fresnel = lerp( fresnel, max( fresnel, 0.06 ), wetness );
+		}
+		else if ( g_ReflectionControls.x > 0.0 )
 			specularLighting = (HALF)ENV_MAP_SCALE * texCUBEbias( EnvmapSampler,
 			    float4( reflectVect, g_ReflectionControls.x * g_ReflectionControls.x * g_ReflectionControls.z ) ).rgb;
 		else
@@ -1121,6 +1274,11 @@ float4_color_return_type main( PS_INPUT i ) : COLOR
 
 	#endif
 
+#if defined( TERROR_TERRAIN_RELIEF )
+	// Avoid bright cubemap/Phong rings on freshly disturbed loose material.
+	// The original material response is retained away from terrain contacts.
+	specularLighting *= 1.0 - .65 * terrainDisturbed;
+#endif
 	HALF3 result = diffuseComponent + specularLighting;
 
 	#if ( LIGHTING_PREVIEW == 3 )

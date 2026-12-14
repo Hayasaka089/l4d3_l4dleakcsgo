@@ -406,10 +406,12 @@ unsigned int R_ComputeDynamicLightMask( dlight_t *pLights, SurfaceHandle_t surfI
 			if ( pLights[lnum].flags & (DLIGHT_NO_WORLD_ILLUMINATION|DLIGHT_DISPLACEMENT_MASK))
 				continue;
 
+			#ifndef TERROR
 			// This is used to ensure a maximum number of dlights in a frame
 			if ( !R_CanUseVisibleDLight( lnum ) ) 
 				continue;
 
+			#endif
 			// Cull surface to light radius
 			Vector lightOrigin;
 
@@ -436,6 +438,10 @@ unsigned int R_ComputeDynamicLightMask( dlight_t *pLights, SurfaceHandle_t surfI
 				continue;
 			}
 
+			#ifdef TERROR
+			// Reserve a visible slot only after rejecting out-of-range surfaces.
+			if ( !R_CanUseVisibleDLight( lnum ) ) continue;
+#endif
 			lightMask |= testBit;
 		}
 	}
@@ -1645,7 +1651,13 @@ void R_BuildLightMapGuts( dlight_t *pLights, SurfaceHandle_t surfID, const matri
 	extern bool g_bLightstylesWithCSM;
 
 	// clear to no light
+#ifdef TERROR
+	// A material can request directional lightmaps even when the BSP was baked
+	// with only the flat channel. Always initialise that channel for fallback.
+	if( needsLightmap || ( needsBumpmap && !hasBumpmap ) )
+#else
 	if( needsLightmap )
+#endif
 	{
 		// set to full bright if no light data
 		InitLMSamples( blocklights[0], size, hasLightmap ? 0.0f : mat_defaultlightmap.GetFloat() );
@@ -1662,7 +1674,12 @@ void R_BuildLightMapGuts( dlight_t *pLights, SurfaceHandle_t surfID, const matri
 
 	// add all the lightmaps
 	// Here, it's got the data it needs. So use it!
+#ifdef TERROR
+	const bool bUseFlatFallback = needsBumpmap && !hasBumpmap && hasLightmap;
+	if( !bUseFlatFallback && ( ( hasLightmap && needsLightmap ) || ( hasBumpmap && needsBumpmap ) ) )
+#else
 	if( ( hasLightmap && needsLightmap ) || ( hasBumpmap && needsBumpmap ) )
+#endif
 	{
  		if ( g_bLightstylesWithCSM )
  		{
@@ -1688,11 +1705,21 @@ void R_BuildLightMapGuts( dlight_t *pLights, SurfaceHandle_t surfID, const matri
 			ComputeLightmapFromLightstyleOLD( pLighting, true, false, size, hasBumpmap );
 		}
 
+#ifdef TERROR
+		// Populate all directional channels, not just the flat channel. Do not
+		// read directional samples that were never written to the BSP.
+		for( bumpID = 1; bumpID < NUM_BUMP_VECTS + 1; bumpID++ )
+#else
 		for( bumpID = 0; bumpID < ( hasBumpmap ? ( NUM_BUMP_VECTS + 1 ) : 1 ); bumpID++ )
+#endif
 		{
 			for (int i=0 ; i<size ; i++)
 			{
+#ifdef TERROR
+				blocklights[bumpID][i] = blocklights[0][i];
+#else
 				blocklights[bumpID][i].AsVector3D() = blocklights[0][i].AsVector3D();
+#endif
 			}
 		}
 	}

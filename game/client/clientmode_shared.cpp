@@ -43,6 +43,7 @@
 #ifdef TERROR
 #include "materialsystem/imaterialsystem.h"
 #include "terror/UiStyleManager.h"
+#include "terrorgamerules.h"
 #endif
 
 #ifdef PORTAL2
@@ -1048,6 +1049,11 @@ void ClientModeShared::FireGameEvent( IGameEvent *event )
 
 			wchar_t wszTeam[64];
 			C_Team *pTeam = GetGlobalTeam( team );
+#ifdef TERROR
+			if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() && (team == TEAM_SURVIVOR1 || team == TEAM_SURVIVOR2) )
+				g_pVGuiLocalize->ConvertANSIToUnicode( team == TEAM_SURVIVOR1 ? "RED" : "BLUE", wszTeam, sizeof(wszTeam) );
+			else
+#endif
 			if ( pTeam )
 			{
 				g_pVGuiLocalize->ConvertANSIToUnicode( pTeam->Get_Name(), wszTeam, sizeof(wszTeam) );

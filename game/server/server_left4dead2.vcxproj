@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Debug|Win32">
@@ -675,6 +675,7 @@
     <ClInclude Include="terror\director_scriptedevents.h" />
     <ClInclude Include="terror\director_session.h" />
     <ClInclude Include="terror\director_survival.h" />
+    <ClInclude Include="terror\supplybox.h" />
     <ClInclude Include="terror\director_survivorvssurvivor.h" />
     <ClInclude Include="terror\director_tactical.h" />
     <ClInclude Include="terror\director_versus.h" />
@@ -1522,6 +1523,7 @@
     <ClCompile Include="terror\director_scriptedevents.cpp" />
     <ClCompile Include="terror\director_session.cpp" />
     <ClCompile Include="terror\director_survival.cpp" />
+    <ClCompile Include="terror\supplybox.cpp" />
     <ClCompile Include="terror\director_survivorvssurvivor.cpp" />
     <ClCompile Include="terror\director_tactical.cpp" />
     <ClCompile Include="terror\director_versus.cpp" />

@@ -10,6 +10,7 @@
 #include "terrorcrosshair.h"
 #include "clientterrorplayer.h"
 #include "abilities/baseability.h"
+#include "weapons/terrorgun.h"
 #include "vgui_controls/controls.h"
 #include "vgui_controls/circularprogressbar.h"
 #include "terrorgamerules.h"
@@ -103,6 +104,16 @@ void CHudTerrorCrosshair::SetCrosshairMode( CrosshairModeType crosshairMode )
 //--------------------------------------------------------------------------------------------------------
 bool CHudTerrorCrosshair::ShouldDraw( void )
 {
+	C_TerrorPlayer *local = C_TerrorPlayer::GetLocalTerrorPlayer();
+	if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() && local && local->IsAlive() && local->IsOnASurvivorTeam() && local->IsInForcedShoulderView() && local->GetActiveWeapon() )
+	{
+		// Firearms render their native accuracy crosshair in CHudWeapon.
+		if ( ToTerrorGun( local->GetActiveWeapon() ) )
+		{
+			m_abilityProgress->SetVisible( false );
+			return false;
+		}
+	}
 	bool draw = BaseClass::ShouldDraw();
 	if ( draw )
 	{
@@ -130,7 +141,7 @@ void CHudTerrorCrosshair::OnPaint( int x, int y, int wide, int tall )
 
 	int iTeam = pPlayer->GetTeamNumber();
 
-	if ( iTeam != TEAM_SURVIVOR && iTeam != TEAM_ZOMBIE )
+	if ( !IsASurvivorTeam( iTeam ) && iTeam != TEAM_ZOMBIE )
 	{
 		m_abilityProgress->SetVisible( false );
 		return;
@@ -142,7 +153,7 @@ void CHudTerrorCrosshair::OnPaint( int x, int y, int wide, int tall )
 
 	m_abilityProgress->SetVisible( true );
 
-	if ( iTeam == TEAM_SURVIVOR )
+	if ( IsASurvivorTeam( iTeam ) )
 	{
 		m_abilityProgress->SetFgColor( Color( 255, 255, 255, 128 ) );
 

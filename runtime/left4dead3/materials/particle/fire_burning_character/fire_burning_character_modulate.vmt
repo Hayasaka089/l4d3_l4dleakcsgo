@@ -1,0 +1,4 @@
+Patch
+{
+    "include" "materials/particle/fire_burning_character/fire_burning_character.vmt"
+}

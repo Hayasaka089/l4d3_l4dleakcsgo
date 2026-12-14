@@ -120,6 +120,11 @@ BEGIN_VS_SHADER( LightmappedGeneric,
 				 SHADER_PARAM( DETAILFADEEND, SHADER_PARAM_TYPE_FLOAT, "0", "End distance; zero disables detail fading" )
 				 SHADER_PARAM( DETAILCONTRAST, SHADER_PARAM_TYPE_FLOAT, "1", "Contrast around neutral gray for detail blend mode 0" )
 				 SHADER_PARAM( ENVMAPROUGHNESS, SHADER_PARAM_TYPE_FLOAT, "-1", "Cubemap mip roughness 0..1; -1 preserves legacy sampling" )
+#ifdef TERROR
+		SHADER_PARAM( RAINEXPOSURE, SHADER_PARAM_TYPE_FLOAT, "0", "Rain exposure from 0 (sheltered) to 1 (outdoors)" )
+		SHADER_PARAM( PUDDLERETENTION, SHADER_PARAM_TYPE_FLOAT, "0", "Water retention in flat depressions, from 0 to 1" )
+			SHADER_PARAM( DYNAMICTERRAIN, SHADER_PARAM_TYPE_FLOAT, "0", "Dynamic terrain height and compaction strength (0 disables)" )
+#endif
 				 SHADER_PARAM( ENVMAPF0, SHADER_PARAM_TYPE_FLOAT, "-1", "Schlick normal-incidence reflectance; -1 preserves legacy Fresnel" )
 				 SHADER_PARAM( BUMPALPHAHEIGHT, SHADER_PARAM_TYPE_BOOL, "0", "Explicitly declare bump alpha as height; incompatible masks are excluded" )
 				 SHADER_PARAM( PARALLAXSCALE, SHADER_PARAM_TYPE_FLOAT, "0", "Height amplitude in bump UV units; zero disables" )
@@ -130,6 +135,11 @@ END_SHADER_PARAMS
 	void SetupVars( LightmappedGeneric_DX9_Vars_t& info )
 	{
 		info.m_nBaseTexture = BASETEXTURE;
+#ifdef TERROR
+		info.m_nRainExposure = RAINEXPOSURE;
+		info.m_nPuddleRetention = PUDDLERETENTION;
+		info.m_nTerrainRelief = DYNAMICTERRAIN;
+#endif
 		info.m_nBaseTextureFrame = FRAME;
 		info.m_nBaseTextureTransform = BASETEXTURETRANSFORM;
 		info.m_nSelfIllumTint = SELFILLUMTINT;

@@ -50,6 +50,7 @@ private:
 		CTerrorPlayerHandle hPlayer;
 		int iTeam;
 		float flReadyTime;
+		bool bFadeStarted;
 	};
 	struct SpawnPosition_t
 	{
@@ -69,6 +70,7 @@ private:
 	int m_nFactionLives[2];
 	bool m_bRoundActive;
 	bool m_bRoundFinished;
+	bool m_bSupplyBoxesReady;
 };
 
 #endif // DIRECTOR_SURVIVORVSSURVIVOR_H

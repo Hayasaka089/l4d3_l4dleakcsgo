@@ -112,6 +112,19 @@ Hunk_AllocName
 */
 void *Hunk_AllocName(int size, const char *name, bool bClear)
 {
+#if defined(PLATFORM_64BITS) && !defined(_GAMECONSOLE)
+	// Fail with the actual budget instead of reporting a CRT allocation failure
+	// when the reserved address range, rather than system memory, is exhausted.
+	const int used = g_HunkMemoryStack.GetUsed();
+	const int reserved = g_HunkMemoryStack.GetMaxSize();
+	const int64 aligned = ( static_cast<int64>( Max( size, 16 ) ) + 15 ) & ~static_cast<int64>(15);
+	if ( size < 0 || aligned > static_cast<int64>(reserved) - used )
+	{
+		Error( "Engine hunk reserve exhausted: %s, request=%d, used=%d, reserved=%d bytes. Increase -hunkreserve (MiB) if needed.\n",
+			name ? name : "unknown", size, used, reserved );
+		return NULL;
+	}
+#endif
 	if ( hunk_track_allocation_types.GetBool() )
 	{
 		MEM_ALLOC_CREDIT();
@@ -150,7 +163,12 @@ void *Hunk_AllocName(int size, const char *name, bool bClear)
 	if ( p )
 		return p;
 #endif
+	#if defined(TERROR) && defined(PLATFORM_64BITS) && !defined(_GAMECONSOLE)
+	Error( "Engine hunk commit failed: %s, request=%d, used=%d, committed=%d, reserved=%d bytes. Check available system commit/pagefile.\n",
+		name ? name : "unknown", size, g_HunkMemoryStack.GetUsed(), g_HunkMemoryStack.GetSize(), g_HunkMemoryStack.GetMaxSize() );
+#else
 	Error( "Engine hunk overflow!\n" );
+#endif
 	return NULL;
 }
 
@@ -172,7 +190,12 @@ void Hunk_FreeToLowMark(int mark)
 	g_HunkOverflow.FreeAll( false );
 	g_bWarnedOverflow = false;
 #endif
+	#if defined(TERROR) && defined(PLATFORM_64BITS) && !defined(_GAMECONSOLE)
+	// Keep ordinary map reloads warm, but return large-world excess commit.
+	g_HunkMemoryStack.FreeToAllocPoint( mark, g_HunkMemoryStack.GetSize() > 128*MB );
+#else
 	g_HunkMemoryStack.FreeToAllocPoint( mark, false );
+#endif
 	g_HunkAllocationsByName.RemoveAll();
 }
 
@@ -202,6 +225,9 @@ void Hunk_Print()
 #else
 	Msg( "Total used memory:      %d\n", Hunk_Size() );
 	Msg( "Total committed memory: %d\n", Hunk_MallocSize() );
+#if defined(PLATFORM_64BITS) && !defined(_GAMECONSOLE)
+	Msg( "Total reserved memory:  %d\n", g_HunkMemoryStack.GetMaxSize() );
+#endif
 #endif
 }
 
@@ -222,6 +248,13 @@ void Hunk_OnMapStart( int nEstimatedBytes )
 	{
 		DevMsg( "Hunk_OnMapStart: %d\n", nToCommit );
 	}
+	#if defined(TERROR) && defined(PLATFORM_64BITS) && !defined(_GAMECONSOLE)
+	// A map estimate is only a precommit hint, not permission to exceed the arena.
+	nToCommit = clamp( nToCommit, pStack->GetUsed(), pStack->GetMaxSize() );
+	// Avoid repeatedly shrinking a warm arena while loading a map.
+	if ( nToCommit <= pStack->GetSize() )
+		return;
+#endif
 	if ( nToCommit > 0 )
 	{
 		pStack->CommitSize( nToCommit );
@@ -235,7 +268,12 @@ void Hunk_OnMapStart( int nEstimatedBytes )
 void Memory_Init( void )
 {
 	MEM_ALLOC_CREDIT();
-#ifdef PLATFORM_64BITS
+#if defined(TERROR) && defined(PLATFORM_64BITS) && defined(_WIN32) && !defined(_GAMECONSOLE)
+	// VirtualAlloc MEM_RESERVE only reserves addresses; commit still grows on demand.
+	// Keep the arena below INT_MAX because the existing hunk mark/size API is int.
+	const int reserveMiB = clamp( CommandLine()->ParmValue( "-hunkreserve", 1024 ), 128, 1536 );
+	int nMaxBytes = reserveMiB * MB;
+#elif defined(PLATFORM_64BITS)
 	// Seems to need to be larger to not get exhausted on
 	// 64-bit. Perhaps because of larger pointer sizes.
 	int nMaxBytes = 128*MB;
@@ -260,6 +298,10 @@ void Memory_Init( void )
 		Error( "Failed to allocate minimum memory requirement for game (%d MB)\n", nMaxBytes );
 	}
 
+#endif
+	#if defined(TERROR) && defined(PLATFORM_64BITS) && !defined(_GAMECONSOLE)
+	Msg( "Engine hunk: %d MiB reserved, %d MiB initially committed.\n",
+		g_HunkMemoryStack.GetMaxSize()/MB, g_HunkMemoryStack.GetSize()/MB );
 #endif
 	g_pDataCache->SetSize( GetTargetCacheSize() );
 }

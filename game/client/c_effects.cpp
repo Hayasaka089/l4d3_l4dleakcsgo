@@ -23,6 +23,9 @@
 #include "viewrender.h"
 #include "raytrace.h"
 #include "vcollide2.h"
+#ifdef TERROR
+#include "dynamic_water.h"
+#endif
 
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -192,13 +195,22 @@ public:
 	bool ComputeEmissionArea( Vector& origin, Vector2D& size, C_BaseCombatCharacter *pCharacter );
 
 #if defined( TERROR )
-	bool ContainsRain( const Vector &position )
+	bool IsActiveRain()
 	{
 		return !m_bDisabled && !IsDormant() &&
 		       ( m_nPrecipType == PRECIPITATION_TYPE_RAIN ||
 		         m_nPrecipType == PRECIPITATION_TYPE_PARTICLERAIN ||
-		         m_nPrecipType == PRECIPITATION_TYPE_PARTICLERAINSTORM ) &&
-		       CollisionProp()->IsPointInBounds( position );
+		         m_nPrecipType == PRECIPITATION_TYPE_PARTICLERAINSTORM );
+	}
+
+	float GetSurfaceRainIntensity()
+	{
+		return IsActiveRain() ? clamp( GetRenderAlpha() / 100.0f, 0.0f, 1.0f ) : 0.0f;
+	}
+
+	bool ContainsRain( const Vector &position )
+	{
+		return IsActiveRain() && CollisionProp()->IsPointInBounds( position );
 	}
 #endif
 	float GetMinSpeed( void ) const { return m_minSpeed; }
@@ -412,6 +424,10 @@ bool IsCharacterInPrecipitation( C_BaseCombatCharacter *pCharacter )
 
 void DrawPrecipitation()
 {
+#ifdef TERROR
+	extern void DrawTerrainFootprints();
+	DrawTerrainFootprints();
+#endif
 	for ( int i=0; i < g_Precipitations.Count(); i++ )
 	{
 		g_Precipitations[i]->Render();
@@ -783,6 +799,9 @@ void CClient_Precipitation::Render()
 #if defined( TERROR )
 	if ( m_bDisabled )
 		return;
+    if ( IsCurrentViewAccessAllowed() &&
+        DynamicWaterContents( CurrentViewOrigin(), gpGlobals->curtime ) )
+        return;
 #endif
 	ASSERT_LOCAL_PLAYER_RESOLVABLE();
 	int nSlot = GET_ACTIVE_SPLITSCREEN_SLOT();
@@ -1311,6 +1330,25 @@ void CClient_Precipitation::CreateParticlePrecip( void )
 
 		if ( pPlayer == NULL )
 			continue;
+#ifdef TERROR
+        // Particle rain includes camera-attached streaks. Kill the existing
+        // particles immediately, not merely stop emission for their lifetime.
+        if ( DynamicWaterContents( pPlayer->EyePosition(), gpGlobals->curtime ) )
+        {
+            HPARTICLEFFECT *precipEffects[] = { &m_pParticlePrecipInnerNear[hh],
+                &m_pParticlePrecipInnerFar[hh], &m_pParticlePrecipOuter[hh] };
+            for ( int i = 0; i < ARRAYSIZE(precipEffects); ++i )
+            {
+                if ( *precipEffects[i] )
+                {
+                    (*precipEffects[i])->StopEmission( false, true );
+                    *precipEffects[i] = NULL;
+                }
+            }
+            m_bActiveParticlePrecipEmitter[hh] = false;
+            continue;
+        }
+#endif
 
 		// Make sure the emitter is setup
 		if ( !m_bActiveParticlePrecipEmitter[hh] )
@@ -1678,6 +1716,10 @@ void CClient_Precipitation::EmitParticles( float fTimeDelta )
 		C_BasePlayer *pPlayer = C_BasePlayer::GetLocalPlayer();
 		if ( !pPlayer )
 			continue;
+#ifdef TERROR
+        if ( DynamicWaterContents( pPlayer->EyePosition(), gpGlobals->curtime ) )
+            continue;
+#endif
 		Vector vPlayerCenter = pPlayer->WorldSpaceCenter();
 
 		// Compute where to emit
@@ -1839,6 +1881,150 @@ public:
 	bool m_bLevelInitted;
 };
 CPrecipHack g_PrecipHack( "CPrecipHack" );
+
+#ifdef TERROR
+static ConVar r_dynamic_surface_wetness( "r_dynamic_surface_wetness", "1", FCVAR_ARCHIVE,
+	"Enable progressive wetness on weather-enabled world materials." );
+static ConVar r_surface_wet_time( "r_surface_wet_time", "18", FCVAR_CHEAT, "Seconds to wet a surface in full rain.", true, 1, true, 600 );
+static ConVar r_surface_dry_time( "r_surface_dry_time", "65", FCVAR_CHEAT, "Seconds for a saturated surface to dry.", true, 1, true, 600 );
+static ConVar r_surface_weather_level( "r_surface_weather_level", "0", FCVAR_HIDDEN,
+	"Client precipitation state consumed by the material system." );
+
+static ConVar r_surface_rain_override( "r_surface_rain_override", "-1", FCVAR_CHEAT,
+	"Preview world material wetness with a rain intensity of 0 to 1. -1 follows the map.", true, -1, true, 1 );
+
+static float GetSurfaceWeatherRain()
+{
+	const float preview = r_surface_rain_override.GetFloat();
+	if ( preview >= 0.0f )
+		return preview;
+
+	float rain = 0.0f;
+	FOR_EACH_VEC( g_Precipitations, i )
+		rain = MAX( rain, g_Precipitations[i]->GetSurfaceRainIntensity() );
+	return rain;
+}
+
+class CSurfaceWeather : public CAutoGameSystemPerFrame
+{
+public:
+	CSurfaceWeather() : CAutoGameSystemPerFrame( "SurfaceWeather" ), m_flWetness( 0.0f ) {}
+
+	void LevelShutdownPreEntity() override
+	{
+		m_flWetness = 0.0f;
+		r_surface_weather_level.SetValue( 0.0f );
+	}
+
+	void Update( float dt ) override
+	{
+		if ( dt <= 0.0f )
+			return;
+
+		const float rain = GetSurfaceWeatherRain();
+
+		const float change = rain > 0.0f ? rain / r_surface_wet_time.GetFloat() : -1.0f / r_surface_dry_time.GetFloat();
+		m_flWetness = clamp( m_flWetness + dt * change, 0.0f, 1.0f );
+		const float published = r_dynamic_surface_wetness.GetBool() ? floorf( m_flWetness * 255.0f + 0.5f ) / 255.0f : 0.0f;
+		if ( published != r_surface_weather_level.GetFloat() )
+			r_surface_weather_level.SetValue( published );
+	}
+
+private:
+	float m_flWetness;
+};
+
+static CSurfaceWeather s_SurfaceWeather;
+
+// Subtle suspended microbubbles. Use the existing retail effects/bubble
+// material and the ordinary Source particle manager, not a screen overlay.
+static ConVar cl_dynamic_water_particles( "cl_dynamic_water_particles", "1",
+    FCVAR_ARCHIVE, "Submerged ambient microbubbles. Purely cosmetic." );
+
+class CUnderwaterAmbientParticles : public CAutoGameSystemPerFrame
+{
+public:
+    CUnderwaterAmbientParticles() : CAutoGameSystemPerFrame( "UnderwaterAmbientParticles" )
+    {
+        for ( int i = 0; i < MAX_SPLITSCREEN_PLAYERS; ++i )
+            m_nextEmit[i] = 0.0f;
+    }
+
+    void LevelShutdownPreEntity() override
+    {
+        for ( int i = 0; i < MAX_SPLITSCREEN_PLAYERS; ++i )
+        {
+            m_emitters[i] = NULL;
+            m_nextEmit[i] = 0.0f;
+        }
+    }
+
+    void Update( float dt ) override
+    {
+        if ( dt <= 0.0f || !cl_dynamic_water_particles.GetBool() ||
+            !DynamicWaterCount() || !engine->IsInGame() )
+            return;
+
+        FOR_EACH_VALID_SPLITSCREEN_PLAYER( slot )
+        {
+            ACTIVE_SPLITSCREEN_PLAYER_GUARD( slot );
+            C_BasePlayer *player = C_BasePlayer::GetLocalPlayer();
+            if ( !player )
+                continue;
+            const float time = gpGlobals->curtime;
+            if ( time < m_nextEmit[slot] )
+                continue;
+            // 18 updates/s maximum, two particles per update, <= 2.1 s life.
+            m_nextEmit[slot] = time + 0.055f;
+            const Vector eye = player->EyePosition();
+            if ( !DynamicWaterContents( eye, time ) )
+                continue;
+            if ( !m_emitters[slot] )
+            {
+                m_emitters[slot] = CSimpleEmitter::Create( "UnderwaterAmbient" );
+                if ( !m_emitters[slot] )
+                    continue;
+                m_emitters[slot]->SetShouldDrawForSplitScreenUser( slot );
+                m_emitters[slot]->SetNearClip( 12.0f, 32.0f );
+            }
+            m_emitters[slot]->SetSortOrigin( eye );
+            for ( int i = 0; i < 2; ++i )
+            {
+                Vector pos = eye + RandomVector( -125.0f, 125.0f );
+                if ( pos.DistToSqr( eye ) < 24.0f * 24.0f ||
+                    !DynamicWaterContents( pos, time ) ||
+                    ( enginetrace->GetPointContents( pos ) & CONTENTS_SOLID ) )
+                    continue;
+                const Vector drift( RandomFloat( -2.0f, 2.0f ), RandomFloat( -2.0f, 2.0f ),
+                    RandomFloat( 3.0f, 7.0f ) );
+                const float life = RandomFloat( 1.2f, 2.1f );
+                if ( !DynamicWaterContents( pos + drift * life, time + life ) )
+                    continue;
+                SimpleParticle *p = m_emitters[slot]->AddSimpleParticle(
+                    m_emitters[slot]->GetPMaterial( "effects/bubble" ), pos, life, 1 );
+                if ( !p )
+                    continue;
+                p->m_vecVelocity = drift;
+                p->m_uchColor[0] = 128; p->m_uchColor[1] = 200; p->m_uchColor[2] = 228;
+                p->m_uchStartAlpha = RandomInt( 32, 85 );
+                p->m_uchEndAlpha = 0;
+                p->m_uchStartSize = p->m_uchEndSize = 1;
+                p->m_flRoll = p->m_flRollDelta = 0.0f;
+            }
+        }
+    }
+private:
+    CSmartPtr<CSimpleEmitter> m_emitters[MAX_SPLITSCREEN_PLAYERS];
+    float m_nextEmit[MAX_SPLITSCREEN_PLAYERS];
+};
+static CUnderwaterAmbientParticles s_UnderwaterAmbientParticles;
+
+CON_COMMAND( r_surface_weather_status, "Print the current rain input and world wetness." )
+{
+	Msg( "Surface weather rain %.3f wetness %.3f (%d precipitation entities)\n",
+		GetSurfaceWeatherRain(), r_surface_weather_level.GetFloat(), g_Precipitations.Count() );
+}
+#endif
 
 //-----------------------------------------------------------------------------
 // EnvWind - global wind info

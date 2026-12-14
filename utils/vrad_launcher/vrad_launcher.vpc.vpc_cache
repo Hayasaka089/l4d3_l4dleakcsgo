@@ -12,11 +12,11 @@
 	}
 	"win64"
 	{
-		"CRCFile"		"vrad_launcher_win64__maptools_terror.vcxproj.vpc_crc"
+		"CRCFile"		"vrad_launcher_win64_terror_maptools.vcxproj.vpc_crc"
 		"OutputFiles"
 		{
-			"0"		"vrad_launcher_win64__maptools_terror.vcxproj"
-			"1"		"vrad_launcher_win64__maptools_terror.vcxproj.filters"
+			"0"		"vrad_launcher_win64_terror_maptools.vcxproj"
+			"1"		"vrad_launcher_win64_terror_maptools.vcxproj.filters"
 		}
 	}
 }

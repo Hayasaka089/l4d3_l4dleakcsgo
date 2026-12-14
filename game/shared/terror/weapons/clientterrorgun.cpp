@@ -18,6 +18,7 @@
 #include "TerrorCrosshairGeometry.h"
 #include "weapons/mountedgunclient.h"
 #include "terrorclientmode.h"
+#include "terrorgamerules.h"
 #include "view.h"
 #include "flashlighteffect.h"
 #include "eventlist.h"
@@ -74,7 +75,7 @@ static void DrawCircleCrosshair( float aimError, const QAngle &scatter, float fo
 	int centerY = ScreenHeight() / 2;
 
 	float yawOffset = (GetTerrorClientMode()) ? GetTerrorClientMode()->GetViewYawOffset() : 0.0f;
-	if ( yawOffset )
+	if ( yawOffset && !CTerrorGameRules::IsSurvivorsVsSurvivorsMode() )
 	{
 		float yawDeltaPercent = yawOffset*2/fov;
 		centerX = centerX * ( 1 + yawDeltaPercent );
@@ -287,13 +288,14 @@ void C_TerrorGun::DrawCrosshair( void )
 	if ( !player )
 		return;
 
+	const bool svsShoulder = CTerrorGameRules::IsSurvivorsVsSurvivorsMode() && player->IsAlive() && player->IsInForcedShoulderView();
 	bool isUsingMountedWeapon = player->IsUsingMountedWeapon();
 
 	// cant use weapons if terrified or incapacitated
 	if ( !player->CanAttack() && !isUsingMountedWeapon )
 		return;
 
-	if ( !IsWeaponVisible() && !isUsingMountedWeapon )
+	if ( !IsWeaponVisible() && !isUsingMountedWeapon && !svsShoulder )
 		return;
 
 	// localplayer must be owner if not in Spec mode
@@ -303,7 +305,7 @@ void C_TerrorGun::DrawCrosshair( void )
 	if ( player->IsInVGuiInputMode() )
 		return;
 
-	if ( player->IsInThirdPersonView() || IsHelpingHandExtended() )
+	if ( (player->IsInThirdPersonView() && !svsShoulder) || IsHelpingHandExtended() )
 		return;
 
 	if ( gameui_ingame_menu_active.GetBool() )

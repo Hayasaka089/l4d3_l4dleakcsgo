@@ -26,6 +26,7 @@ public:
 	virtual ZombieActionResult Update( Infected *me, float interval );
 	virtual void OnEnd( Infected *me, ZombieAction *nextAction );
 
+	virtual ZombieEventDesiredResult OnOtherKilled( Infected *me, CBaseCombatCharacter *victim, const CTakeDamageInfo &info );
 	virtual ZombieEventDesiredResult OnInjured( Infected *me, const CTakeDamageInfo &info );
 	virtual ZombieEventDesiredResult OnContact( Infected *me, CBaseEntity *other, CGameTrace *result = NULL );
 	virtual ZombieEventDesiredResult OnShoved( Infected *me, CBaseEntity *pusher );
@@ -44,6 +45,9 @@ public:
 	static bool IsValidEnemy( CBaseEntity *pEntity );
 	
 private:
+	int m_survivorKills;
+	CUtlVector<EHANDLE> m_unreachableVictims;
+	bool SelectNextVictim( Infected *me );
 	CHandle< CBaseEntity > m_victimEntity;
 	SurvivorCharacterType m_victimCharacter;	// track the character that we hate, in case the actual entity changes (ie: bot replacement exploit)
 

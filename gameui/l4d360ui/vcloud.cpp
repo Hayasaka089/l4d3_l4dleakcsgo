@@ -57,16 +57,22 @@ void Cloud::Activate()
 		CGameUIConVarRef cl_cloud_settings( "cl_cloud_settings" );
 
 		int iCloudSettings = cl_cloud_settings.GetInt();
+#ifdef TERROR
+		const bool bCloudSupported = cl_cloud_settings.IsValid() && engine && engine->GetAppID() != 480;
+		if ( !bCloudSupported )
+			iCloudSettings = 0;
+		m_drpCloud->SetEnabled( bCloudSupported );
+#endif
 
 		if ( iCloudSettings == -1 || iCloudSettings != 0 )
 		{
 			m_bCloudEnabled = true;
-			m_drpCloud->SetCurrentSelection( "SteamCloudEnabled" );
+			m_drpCloud->SetCurrentSelection( "SteamCloudEnabled", false );
 		}
 		else
 		{
 			m_bCloudEnabled = false;
-			m_drpCloud->SetCurrentSelection( "SteamCloudDisabled" );
+			m_drpCloud->SetCurrentSelection( "SteamCloudDisabled", false );
 		}
 
 		FlyoutMenu *pFlyout = m_drpCloud->GetCurrentFlyout();
@@ -110,13 +116,13 @@ void Cloud::OnThink()
 	if( !m_drpCloud )
 	{
 		m_drpCloud = dynamic_cast< DropDownMenu* >( FindChildByName( "DrpCloud" ) );
-		needsActivate = true;
+		needsActivate |= (m_drpCloud != NULL);
 	}
 
 	if( !m_btnCancel )
 	{
 		m_btnCancel = dynamic_cast< L4D360HybridButton* >( FindChildByName( "BtnCancel" ) );
-		needsActivate = true;
+		needsActivate |= (m_btnCancel != NULL);
 	}
 
 	if( needsActivate )
@@ -152,6 +158,10 @@ void Cloud::OnCommand(const char *command)
 {
 	if( Q_stricmp( "SteamCloudEnabled", command ) == 0 )
 	{
+#ifdef TERROR
+		if ( !engine || engine->GetAppID() == 480 )
+			return;
+#endif
 		m_bCloudEnabled = true;
 	}
 	else if( Q_stricmp( "SteamCloudDisabled", command ) == 0 )

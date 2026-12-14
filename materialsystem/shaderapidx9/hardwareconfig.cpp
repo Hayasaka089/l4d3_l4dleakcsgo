@@ -22,6 +22,8 @@
 extern ConVar mat_slopescaledepthbias_shadowmap;
 extern ConVar mat_depthbias_shadowmap;
 static ConVar developer( "developer", "0", FCVAR_RELEASE, "Set developer message level" ); 
+// Report native capability, independent of the legacy full-frame depth policy.
+static ConVar mat_terror_cloud_depth_supported( "mat_terror_cloud_depth_supported", "0", FCVAR_HIDDEN, "Cloud depth: 0 unavailable, 1 native resolve, 2 direct INTZ depth pass." );
 
 //-----------------------------------------------------------------------------
 //
@@ -294,6 +296,13 @@ void CHardwareConfig::SetupHardwareCaps( const ShaderDeviceInfo_t& mode, const H
 {
 	memcpy( &m_ActualCaps, &actualCaps, sizeof(HardwareCaps_t) );
 	SetupHardwareCaps( mode.m_nDXLevel, actualCaps );
+#if defined( _WIN32 ) && !defined( DX_TO_GL_ABSTRACTION )
+	const bool bCloudINTZ = GetDXSupportLevel() >= 95 && actualCaps.m_bSupportsINTZ;
+	mat_terror_cloud_depth_supported.SetValue( !bCloudINTZ ? 0 :
+		( actualCaps.m_bSupportsRESZ || actualCaps.m_VendorID == VENDORID_NVIDIA ) ? 1 : 2 );
+#else
+	mat_terror_cloud_depth_supported.SetValue( 0 );
+#endif
 }
 
 

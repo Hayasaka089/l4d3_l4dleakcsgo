@@ -26,7 +26,7 @@ ActionResult< Boomer > BoomerHide::OnStart( Boomer *me, Action< Boomer > *priorA
 //----------------------------------------------------------------------------------------
 ActionResult< Boomer > BoomerHide::Update( Boomer *me, float interval )
 {
-	bool isExposed = TheDirector->GetTacticalServices()->IsVisibleToTeam( me, TEAM_SURVIVOR, 0, 0.0f, me->GetLastKnownArea() );
+	bool isExposed = TheDirector->GetTacticalServices()->IsVisibleToInfectedTargets( me, 0, 0.0f, me->GetLastKnownArea() );
 
 	if ( isExposed )
 	{

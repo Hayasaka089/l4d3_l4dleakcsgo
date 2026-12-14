@@ -6,6 +6,9 @@
 //
 //===========================================================================//
 #include "cbase.h"
+#ifdef TERROR
+#include "dynamic_water.h"
+#endif
 #include "c_baseplayer.h"
 #include "flashlighteffect.h"
 #include "weapon_selection.h"
@@ -504,6 +507,14 @@ void C_BasePlayer::Spawn( void )
 //-----------------------------------------------------------------------------
 bool C_BasePlayer::AudioStateIsUnderwater( Vector vecMainViewOrigin )
 {
+#ifdef TERROR
+	// Spectators and third-person camera users can cross the surface
+	// independently of the character's eye position.
+	if ( DynamicWaterContents( vecMainViewOrigin, gpGlobals->curtime ) )
+		return true;
+	if ( DynamicWaterContents( EyePosition(), gpGlobals->curtime ) )
+		return ( enginetrace->GetPointContents_WorldOnly( vecMainViewOrigin, MASK_WATER ) & MASK_WATER ) != 0;
+#endif
 	if ( IsObserver() )
 	{
 		// Just check the view position

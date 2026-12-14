@@ -152,6 +152,7 @@ $Project
 			$File	"$SRCDIR\game\shared\baseparticleentity.cpp"
 			$File	"$SRCDIR\game\shared\baseparticleentity.h"
 			$File	"$SRCDIR\game\shared\baseplayer_shared.cpp"
+			$File	"$SRCDIR\game\shared\dynamic_water.cpp"
 			$File	"$SRCDIR\game\shared\baseplayer_shared.h"
 			$File	"basepropdoor.h"
 			$file	"basetoggle.h"

@@ -66,25 +66,26 @@ void CBrushBatchRender::DrawTranslucentBrushModel( IMatRenderContext *pRenderCon
 void CBrushBatchRender::AddSurfaceToBatch( transrender_t &render, transnode_t *pNode, transbatch_t *pBatch, SurfaceHandle_t surfID )
 {
 	pBatch->surfaceCount++;
-	Assert(render.surfaceCount < MAX_TRANS_SURFACES);
+	Assert( render.surfaceCount == render.surfaces.Count() );
 
 	pBatch->indexCount += (MSurf_VertCount( surfID )-2)*3;
-	render.surfaces[render.surfaceCount] = surfID;
+	render.surfaces.AddToTail( surfID );
 	render.surfaceCount++;
 	if ( SurfaceHasDecals( surfID ) || MSurf_ShadowDecals( surfID ) != SHADOW_DECAL_HANDLE_INVALID )
 	{
-		Assert(render.decalSurfaceCount < MAX_TRANS_DECALS);
+		Assert( render.decalSurfaceCount == render.decalSurfaces.Count() );
 		pNode->decalSurfaceCount++;
-		render.decalSurfaces[render.decalSurfaceCount] = surfID;
+		render.decalSurfaces.AddToTail( surfID );
 		render.decalSurfaceCount++;
 	}
 }
 
 void CBrushBatchRender::AddTransNode( transrender_t &render )
 {
-	render.pLastNode = &render.nodes[render.nodeCount];
+	const int nodeIndex = render.nodes.AddToTail();
+	render.pLastNode = &render.nodes[nodeIndex];
 	render.nodeCount++;
-	Assert(render.nodeCount < MAX_TRANS_NODES);
+	Assert( render.nodeCount == render.nodes.Count() );
 	render.pLastBatch = NULL;
 	render.pLastNode->firstBatch = render.batchCount;
 	render.pLastNode->firstDecalSurface = render.decalSurfaceCount;
@@ -94,8 +95,9 @@ void CBrushBatchRender::AddTransNode( transrender_t &render )
 
 void CBrushBatchRender::AddTransBatch( transrender_t &render, SurfaceHandle_t surfID )
 {
-	transbatch_t &batch = render.batches[render.pLastNode->firstBatch + render.pLastNode->batchCount];
-	Assert(render.batchCount < MAX_TRANS_BATCHES);
+	const int batchIndex = render.batches.AddToTail();
+	Assert( batchIndex == render.pLastNode->firstBatch + render.pLastNode->batchCount );
+	transbatch_t &batch = render.batches[batchIndex];
 	render.pLastNode->batchCount++;
 	render.batchCount++;
 	batch.firstSurface = render.surfaceCount;
@@ -134,7 +136,7 @@ void CBrushBatchRender::BuildTransLists_r( transrender_t &render, model_t *model
 	BuildTransLists_r(render, model, node->children[!side]);
 
 	// emit all surfaces on node
-	CUtlVectorFixed<surfacelist_t, 256> sortList;
+	CUtlVectorFixedGrowable<surfacelist_t, 32> sortList;
 	SurfaceHandle_t surfID = SurfaceHandleFromIndex( node->firstsurface, model->brush.pShared );
 	for ( int i = 0; i < node->numsurfaces; i++, surfID++ )
 	{
@@ -331,7 +333,7 @@ void CBrushBatchRender::ClearRenderHandles( void )
 {
 	for ( int iBrush = 1 ; iBrush < host_state.worldbrush->numsubmodels ; ++iBrush )
 	{
-		char szBrushModel[5]; // inline model names "*1", "*2" etc
+		char szBrushModel[16]; // inline model names "*1", "*2" etc
 		Q_snprintf( szBrushModel, sizeof( szBrushModel ), "*%i", iBrush );
 		model_t *pModel = modelloader->GetModelForName( szBrushModel, IModelLoader::FMODELLOADER_SERVER );	
 		if ( pModel )
@@ -501,8 +503,8 @@ void CBrushBatchRender::DrawOpaqueBrushModel( IMatRenderContext *pRenderContext,
 	}
 
 	void *pProxyData = baseentity ? baseentity->GetClientRenderable() : NULL;
-	int backface[1024];
-	Assert( pRender->planeCount < 1024 );
+	CUtlVectorFixedGrowable<int, 128> backface;
+	backface.SetCount( pRender->planeCount );
 
 	// NOTE: Backface culling is almost no perf gain.  Can be removed from brush model rendering.
 	// Check the shared planes once
@@ -872,11 +874,13 @@ void CBrushBatchRender::BuildBatchListToDraw( int nCount, const BrushArrayInstan
 			{
 				int nIndex = batchesToRender.AddToTail();
 				BrushBatchRenderData_t &batch = batchesToRender[nIndex];
+				batch.m_nIsAlphaTested = 0;
+				batch.m_nHasPaintedSurfaces = 0;
 				batch.m_pMaterial = pRender->pBatches[nBatchIndex].pMaterial;
 				batch.m_pInstanceData = &instance;
 				batch.m_pBrushRender = pRender;
 				batch.m_nBatchIndex = nBatchIndex;
-				Assert( nBatchIndex < ( 1 << 15 ) );
+				Assert( nBatchIndex >= 0 && nBatchIndex < pRender->batchCount );
 			}
 		}
 	}
@@ -990,7 +994,9 @@ bool CBrushBatchRender::DrawSortedBatchList( IMatRenderContext* pRenderContext, 
 	// Needed to allow the system to detect which samplers are bound to lightmap textures
 	pRenderContext->BindLightmapPage( 0 );
 
-	MeshInstanceData_t *pInstance = (MeshInstanceData_t*)stackalloc( nMaxInstanceCount * sizeof(MeshInstanceData_t) );
+	CUtlMemoryFixedGrowable<MeshInstanceData_t, 32> instances;
+	instances.EnsureCapacity( nMaxInstanceCount );
+	MeshInstanceData_t *pInstance = instances.Base();
 
 	bool bHasPaintedSurfaces = false;
 	for ( int i = 0; i < nCount; i++ )
@@ -1064,7 +1070,9 @@ bool CBrushBatchRender::DrawSortedBatchList( IMatRenderContext* pRenderContext, 
 
 void CBrushBatchRender::DrawPaintForBatches( IMatRenderContext* pRenderContext, int nCount, const BrushInstanceGroup_t *pInstanceGroup, int nMaxInstanceCount )
 {
-	MeshInstanceData_t *pInstance = (MeshInstanceData_t*)stackalloc( nMaxInstanceCount * sizeof(MeshInstanceData_t) );
+	CUtlMemoryFixedGrowable<MeshInstanceData_t, 32> instances;
+	instances.EnsureCapacity( nMaxInstanceCount );
+	MeshInstanceData_t *pInstance = instances.Base();
 
 	pRenderContext->SetRenderingPaint( true );
 	PIXEVENT( pRenderContext, "Paint" );
@@ -1264,7 +1272,9 @@ void CBrushBatchRender::DrawArrayDebugInformation( IMatRenderContext *pRenderCon
 void CBrushBatchRender::DrawBrushModelArray( IMatRenderContext* pRenderContext, int nCount, 
 	const BrushArrayInstanceData_t *pInstanceData )
 {
-	brushrender_t **ppBrushRender = (brushrender_t**)stackalloc( nCount * sizeof(brushrender_t*) );
+	CUtlMemoryFixedGrowable<brushrender_t *, 128> brushList;
+	brushList.EnsureCapacity( nCount );
+	brushrender_t **ppBrushRender = brushList.Base();
 	CUtlVectorFixedGrowable< BrushBatchRenderData_t, 1024 > batchesToRender;
 	BuildBatchListToDraw( nCount, pInstanceData, batchesToRender, ppBrushRender );
 
@@ -1363,7 +1373,9 @@ void CBrushBatchRender::DrawShadowBatchList( IMatRenderContext* pRenderContext, 
 
 	pRenderContext->BindLightmapPage( MATERIAL_SYSTEM_LIGHTMAP_PAGE_WHITE_BUMP );
 
-	MeshInstanceData_t *pInstance = (MeshInstanceData_t*)stackalloc( nMaxInstanceCount * sizeof(MeshInstanceData_t) );
+	CUtlMemoryFixedGrowable<MeshInstanceData_t, 32> instances;
+	instances.EnsureCapacity( nMaxInstanceCount );
+	MeshInstanceData_t *pInstance = instances.Base();
 
 	for ( int i = 0; i < nCount; i++ )
 	{

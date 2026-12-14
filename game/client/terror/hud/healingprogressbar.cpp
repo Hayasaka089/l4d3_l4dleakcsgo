@@ -12,6 +12,7 @@
 #include "iconpanel.h"
 #include "clientmode_csnormal.h"
 #include "clientterrorplayer.h"
+#include "terrorgamerules.h"
 #include <vgui/ilocalize.h>
 #include "survivorbot/survivorbotclient.h"
 #include "clientsurvivordeathmodel.h"
@@ -527,6 +528,11 @@ void CHudProgressBar::OnThink( void )
 			{
 				szBarLabel = pButton->GetUseString();
 				szSubText = pButton->GetUseSubString();
+			}
+			else if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() && pTarget->GetClientClass() && FStrEq( pTarget->GetClientClass()->m_pNetworkName, "CSupplyBox" ) )
+			{
+				szBarLabel = "OPENING SUPPLY BOX";
+				szSubText = "HOLD USE";
 			}
 		}
 

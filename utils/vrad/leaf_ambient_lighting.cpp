@@ -229,7 +229,7 @@ public:
 	// return once we have a valid point, use the center if one can't be computed quickly
 	void GenerateLeafSamplePosition( int leafIndex, const CUtlVector<dplane_t> &leafPlanes, Vector &samplePosition )
 	{
-		dleaf_t *pLeaf = dleafs + leafIndex;
+		bspleaf_t *pLeaf = dleafs + leafIndex;
 
 		float dx = pLeaf->maxs[0] - pLeaf->mins[0];
 		float dy = pLeaf->maxs[1] - pLeaf->mins[1];
@@ -301,7 +301,7 @@ void GetLeafBoundaryPlanes( CUtlVector<dplane_t> &list, int leafIndex )
 	int child = -(leafIndex + 1);
 	while ( nodeIndex >= 0 )
 	{
-		dnode_t *pNode = dnodes + nodeIndex;
+		bspnode_t *pNode = dnodes + nodeIndex;
 		dplane_t *pNodePlane = dplanes + pNode->planenum;
 		if ( pNode->children[0] == child )
 		{
@@ -703,6 +703,10 @@ void ComputePerLeafAmbientLighting()
 	for ( int leafID = 0; leafID < numleafs; leafID++ )
 	{
 		const CUtlVector<ambientsample_t> &list = g_LeafAmbientSamples[leafID];
+#ifdef TERROR
+		if ( list.Count() > MAX_MAP_LEAF_AMBIENT_SAMPLES - g_pLeafAmbientLighting->Count() )
+			Error( "Too many leaf ambient samples" );
+#endif
 		g_pLeafAmbientIndex->Element(leafID).ambientSampleCount = list.Count();
 		if ( !list.Count() )
 		{

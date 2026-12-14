@@ -21,6 +21,7 @@
 #include "nextbotpathfollow.h"
 #include "nextbotutil.h"
 #include "terrorplayer.h"
+#include "terrorgamerules.h"
 #include "director.h"
 #include "director_tactical.h"
 #include "zombiemanager.h"
@@ -306,7 +307,7 @@ ZombieActionResult ChaseVictim::Update( Infected *me, float interval )
 			TerrorNavArea *area = (TerrorNavArea *)me->GetLastKnownArea();
 			if ( !area || !area->IsPotentiallyVisibleToSurvivorTeam() )
 			{
-				if ( !TheDirector->GetTacticalServices()->IsVisibleToTeam( me, TEAM_SURVIVOR ) )
+				if ( !TheDirector->GetTacticalServices()->IsVisibleToInfectedTargets( me ) )
 				{
 					if ( ZombieDebugCull.GetBool() || z_debug_stuck.GetBool() )
 					{
@@ -645,7 +646,7 @@ ZombieEventDesiredResult ChaseVictim::OnContact( Infected *me, CBaseEntity *othe
 
 				playerContacted->SetAbsVelocity( newVelocity );
 			}
-			else if ( playerContacted->GetTeamNumber() == TEAM_SURVIVOR && InfectedAttack::IsValidEnemy( playerContacted ) )
+			else if ( IsInfectedTargetTeam( playerContacted->GetTeamNumber() ) && InfectedAttack::IsValidEnemy( playerContacted ) )
 			{
 				// attack Survivor we bumped into
 				m_attackAction->ChangeVictim( playerContacted );
@@ -1425,7 +1426,7 @@ bool InfectedAttack::IsValidEnemy( CBaseEntity *pEntity )
 	if ( !pEntity->IsAlive() )
 		return false;
 
-	if ( pEntity->IsPlayer() && pEntity->GetTeamNumber() == TEAM_L4D1_SURVIVOR )
+	if ( pEntity->IsPlayer() && ( pEntity->GetTeamNumber() == TEAM_L4D1_SURVIVOR || ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() && !IsInfectedTargetTeam( pEntity->GetTeamNumber() ) ) ) )
 		return false;
 
 	return true;

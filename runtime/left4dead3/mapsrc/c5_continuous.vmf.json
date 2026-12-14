@@ -1,0 +1,80 @@
+[
+  {
+    "source": "c5m1_waterfront_d.vmf",
+    "offset": [
+      0,
+      18800,
+      0
+    ],
+    "exit": {
+      "key": "landmark_c5m1_c5m2",
+      "pos": [
+        -3904,
+        17536,
+        -288
+      ]
+    },
+    "entities": 3361
+  },
+  {
+    "source": "c5m2_park_d.vmf",
+    "offset": [
+      0,
+      18800,
+      0
+    ],
+    "exit": {
+      "key": "landmark_c5m2_c5m3",
+      "pos": [
+        -9856,
+        10768,
+        -208
+      ]
+    },
+    "entities": 4249
+  },
+  {
+    "source": "c5m3_cemetery_d.vmf",
+    "offset": [
+      -16128,
+      2416,
+      -256
+    ],
+    "exit": {
+      "key": "landmark_c5m3_c5m4",
+      "pos": [
+        -8888,
+        -7248,
+        -143
+      ]
+    },
+    "entities": 5939
+  },
+  {
+    "source": "c5m4_quarter_d.vmf",
+    "offset": [
+      -5592,
+      -12040,
+      -220
+    ],
+    "exit": {
+      "key": "landmark_c5m4_c5m5",
+      "pos": [
+        -4072,
+        -15648,
+        -92
+      ]
+    },
+    "entities": 5910
+  },
+  {
+    "source": "c5m5_bridge_d (1).vmf",
+    "offset": [
+      7912,
+      -21408,
+      -284
+    ],
+    "exit": null,
+    "entities": 3079
+  }
+]

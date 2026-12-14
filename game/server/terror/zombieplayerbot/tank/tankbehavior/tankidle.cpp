@@ -52,7 +52,7 @@ ActionResult< Tank > TankIdle::OnStart( Tank *me, Action< Tank > *priorAction )
 ActionResult< Tank > TankIdle::Update( Tank *me, float interval )
 {
 	// don't check my FOV, etc, we care more that a Survivor saw me than I saw a Survivor
-	if ( TheDirector->GetTacticalServices()->IsVisibleToTeam( me, TEAM_SURVIVOR, VMT_DISREGARD_FOV | VMT_DISREGARD_LIGHT | VMT_DISREGARD_OBSCURED ) )
+	if ( TheDirector->GetTacticalServices()->IsVisibleToInfectedTargets( me, VMT_DISREGARD_FOV | VMT_DISREGARD_LIGHT | VMT_DISREGARD_OBSCURED ) )
 	{
 		// we see something to smash - attack!
 		return ChangeTo( new TankAttack, "We see a victim!" );

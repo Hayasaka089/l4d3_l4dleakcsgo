@@ -16,6 +16,7 @@
 #include "effects/inferno.h"
 #include "terrorplayer.h"
 #include "terrorgamerules.h"
+#include "shake.h"
 #endif
 
 // NOTE: This has to be the last file included!
@@ -73,6 +74,7 @@ bool C_MolotovProjectile::Simulate( void )
 //--------------------------------------------------------------------------------------------------------
 #define MOLOTOV_MODEL "models/w_models/weapons/w_eq_molotov.mdl"
 
+static ConVar svs_molotov_impact_radius( "svs_molotov_impact_radius", "64", FCVAR_RELEASE, "Lethal SvS molotov impact radius", true, 0, true, 128 );
 static ConVar molotov_direct_impact_damage( "molotov_direct_impact_damage", "0", FCVAR_RELEASE, "Damage to a survivor directly struck by a thrown molotov; zero preserves normal bouncing.", true, 0.0f, true, 10000.0f );
 
 
@@ -308,7 +310,34 @@ void CMolotovProjectile::Detonate( void )
 		splashNormal = hitTrace.plane.normal;
 	}
 	
+	// SvS lethal bottle impact zone: require clear line of sight.
+	if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() )
+	{
+		const Vector impact = GetAbsOrigin();
+		const float radius = svs_molotov_impact_radius.GetFloat();
+		for ( int i = 1; i <= gpGlobals->maxClients; ++i )
+		{
+			CTerrorPlayer *target = ToTerrorPlayer( UTIL_PlayerByIndex( i ) );
+			if ( !target || !target->IsAlive() || !target->IsOnASurvivorTeam() || target->GetTeamNumber() == GetTeamNumber() || !IsASurvivorTeam( GetTeamNumber() ) )
+				continue;
+			Vector nearest;
+			target->CollisionProp()->CalcNearestPoint( impact, &nearest );
+			if ( radius <= 0.0f || (nearest - impact).LengthSqr() > radius * radius )
+				continue;
+			trace_t tr;
+			UTIL_TraceLine( impact + Vector(0,0,2), target->WorldSpaceCenter(), MASK_SHOT, this, COLLISION_GROUP_NONE, &tr );
+			if ( tr.fraction < 1.0f && tr.m_pEnt != target )
+				continue;
+			CTakeDamageInfo damage( this, GetThrower(), molotov_direct_impact_damage.GetFloat(), DMG_CLUB );
+			damage.SetDamagePosition( impact );
+			target->SetLastHitGroup( HITGROUP_GENERIC );
+			target->TakeDamage( damage );
+		}
+		UTIL_ScreenShake( impact, 6.0f, 90.0f, 0.55f, 300.0f, SHAKE_START, true );
+	}
+
 	CInferno *inferno = (CInferno *)CBaseEntity::Create( "inferno", burnPos, QAngle( 0, 0, 0 ), GetThrower() );
+	if ( !inferno ) { StopSound( "Molotov.Loop" ); UTIL_Remove( this ); return; }
 	if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() )
 		inferno->ChangeTeam( GetTeamNumber() ); // Retain the launch faction for persistent fire damage.
 	inferno->SetMolotovSource( true );

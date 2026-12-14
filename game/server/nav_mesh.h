@@ -19,6 +19,7 @@
 #ifndef _NAV_MESH_H_
 #define _NAV_MESH_H_
 
+#include "tier1/utlhashtable.h"
 #include "utlbuffer.h"
 #include "filesystem.h"
 #include "gameeventlistener.h"
@@ -501,12 +502,6 @@ public:
 #endif
 			return true;
 		}
-		static unsigned int searchMarker = RandomInt(0, 1024*1024 );
-		if ( ++searchMarker == 0 )
-		{
-			++searchMarker;
-		}
-
 		Extent areaExtent;
 
 		// get list in cell that contains position
@@ -533,12 +528,12 @@ public:
 				{
 					CNavArea *area = (*areaVector)[ it ];
 
-					// skip if we've already visited this area
-					if ( area->m_nearNavSearchMarker == searchMarker )
+					// AddNavArea fills a rectangle. Visit only its first cell in the
+					// query, even when a callback starts another spatial search.
+					const Vector nw = area->GetCorner( NORTH_WEST );
+					if ( x != MAX( startX, WorldToGridX( nw.x ) ) ||
+					     y != MAX( startY, WorldToGridY( nw.y ) ) )
 						continue;
-
-					// mark as visited
-					area->m_nearNavSearchMarker = searchMarker;
 					area->GetExtent( &areaExtent );
 
 					if ( extent.IsOverlapping( areaExtent ) )
@@ -555,37 +550,23 @@ public:
 	template < typename Functor >
 	bool ForAllAreasInRadius( Functor &func, const Vector &pos, float radius )
 	{
-		// use a unique marker for this method, so it can be used within a SearchSurroundingArea() call
-		static unsigned int searchMarker = RandomInt(0, 1024*1024 );
+		if ( !m_grid.Count() || radius < 0.0f )
+			return true;
+		const int originX = WorldToGridX( pos.x );
+		const int originY = WorldToGridY( pos.y );
+		const int limit = MAX( m_gridSizeX, m_gridSizeY );
+		const int shiftLimit = radius == 0.0f ? limit :
+			static_cast<int>( MIN( (double)limit, ceil( (double)radius / m_gridCellSize ) ) );
+		const float radiusSq = radius * radius;
 
-		++searchMarker;
-
-		if ( searchMarker == 0 )
+		const int minX = MAX( 0, originX - shiftLimit );
+		const int maxX = MIN( m_gridSizeX - 1, originX + shiftLimit );
+		const int minY = MAX( 0, originY - shiftLimit );
+		const int maxY = MIN( m_gridSizeY - 1, originY + shiftLimit );
+		for ( int x = minX; x <= maxX; ++x )
 		{
-			++searchMarker;
-		}
-
-
-		// get list in cell that contains position
-		int originX = WorldToGridX( pos.x );
-		int originY = WorldToGridY( pos.y );
-		int shiftLimit = ceil( radius / m_gridCellSize );
-		float radiusSq = radius * radius;
-		if ( radius == 0.0f )
-		{
-			shiftLimit = MAX( m_gridSizeX, m_gridSizeY );	// range 0 means all areas
-		}
-
-		for( int x = originX - shiftLimit; x <= originX + shiftLimit; ++x )
-		{
-			if ( x < 0 || x >= m_gridSizeX )
-				continue;
-
-			for( int y = originY - shiftLimit; y <= originY + shiftLimit; ++y )
+			for ( int y = minY; y <= maxY; ++y )
 			{
-				if ( y < 0 || y >= m_gridSizeY )
-					continue;
-
 				NavAreaVector *areaVector = &m_grid[ x + y*m_gridSizeX ];
 
 				// find closest area in this cell
@@ -593,12 +574,12 @@ public:
 				{
 					CNavArea *area = (*areaVector)[ it ];
 
-					// skip if we've already visited this area
-					if ( area->m_nearNavSearchMarker == searchMarker )
+					// AddNavArea fills a rectangle. Visit only its first cell in the
+					// query, even when a callback starts another spatial search.
+					const Vector nw = area->GetCorner( NORTH_WEST );
+					if ( x != MAX( minX, WorldToGridX( nw.x ) ) ||
+					     y != MAX( minY, WorldToGridY( nw.y ) ) )
 						continue;
-
-					// mark as visited
-					area->m_nearNavSearchMarker = searchMarker;
 
 					float distSq = ( area->GetCenter() - pos ).LengthSqr();
 
@@ -746,9 +727,10 @@ private:
 	bool m_isOutOfDate;											// true if the Navigation Mesh is older than the actual BSP
 	bool m_isAnalyzed;											// true if the Navigation Mesh needs analysis
 
-	enum { HASH_TABLE_SIZE = 256 };
-	CNavArea *m_hashTable[ HASH_TABLE_SIZE ];					// hash table to optimize lookup by ID
-	int ComputeHashKey( unsigned int id ) const;				// returns a hash key for the given nav area ID
+	// ID lookups must remain close to constant time as campaigns grow.
+	CUtlHashtable<unsigned int, CNavArea *> m_areaByID;
+	void RebuildAreaIDIndex();
+
 
 	int WorldToGridX( float wx ) const;							// given X component, return grid index
 	int WorldToGridY( float wy ) const;							// given Y component, return grid index
@@ -828,6 +810,7 @@ private:
 
 	CNavNode *m_currentNode;									// the current node we are sampling from
 	NavDirType m_generationDir;
+	void AnalyzeSampleNode( CNavNode *node );
 	CNavNode *AddNode( const Vector &destPos, const Vector &destNormal, NavDirType dir, CNavNode *source, bool isOnDisplacement, float obstacleHeight, float flObstacleStartDist, float flObstacleEndDist );		// add a nav node and connect it, update current node
 
 	NavLadderVector m_ladders;									// list of ladder navigation representations
@@ -960,10 +943,7 @@ inline CNavArea *CNavMesh::CreateArea( void ) const
 }
 
 //--------------------------------------------------------------------------------------------------------------
-inline int CNavMesh::ComputeHashKey( unsigned int id ) const
-{
-	return id & 0xFF;
-}
+
 
 //--------------------------------------------------------------------------------------------------------------
 inline int CNavMesh::WorldToGridX( float wx ) const

@@ -41,6 +41,11 @@ struct LightmappedGeneric_DX9_Vars_t
 	int m_nDetailFadeEnd;
 	int m_nDetailContrast;
 	int m_nEnvmapRoughness;
+#ifdef TERROR
+	int m_nRainExposure;
+	int m_nPuddleRetention;
+	int m_nTerrainRelief;
+#endif
 	int m_nEnvmapF0;
 	int m_nBumpAlphaHeight;
 	int m_nParallaxScale;

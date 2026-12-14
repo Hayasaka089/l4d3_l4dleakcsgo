@@ -1,0 +1,12 @@
+LightmappedGeneric
+{
+"$basetexture" "nature/gravel_road001"
+"$color" "[.79 .79 .75]"
+"$surfaceprop" "concrete"
+"$envmap" "env_cubemap"
+"$envmaptint" "[.20 .20 .20]"
+"$rainexposure" "1"
+"$puddleretention" "0.4"
+"$envmaproughness" ".65"
+"$dynamicterrain" "1"
+}

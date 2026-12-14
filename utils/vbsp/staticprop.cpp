@@ -53,10 +53,10 @@ static CUtlVector<StaticPropLump_t>		s_StaticPropLump;
 static CUtlVector<StaticPropLeafLump_t>	s_StaticPropLeafLump;
 
 #ifdef TERROR
-// Different props may reference the same immutable leaf range in BSP v10.
-// Intern exact lists so dense prop placement does not consume the 16-bit
-// first-leaf address space repeatedly. No visibility or collision is removed.
+// Intern identical immutable lists to reduce memory and keep v10 available
+// when the ranges fit. No visibility or collision is removed.
 static std::map< std::vector<unsigned short>, int > s_StaticPropLeafRanges;
+static CUtlVector<StaticPropLeafRange32_t> s_StaticPropRanges32;
 
 static int InternStaticPropLeaves( const CUtlVector<unsigned short>& leaves )
 {
@@ -71,9 +71,8 @@ static int InternStaticPropLeaves( const CUtlVector<unsigned short>& leaves )
 
 	const int first = s_StaticPropLeafLump.Count();
 	// Check before narrowing to StaticPropLump_t's unsigned shorts.
-	if ( leaves.Count() > 65535 || first > 65535 || leaves.Count() > 65536 - first )
-		Error( "Static prop leaf table exceeds BSP v10 capacity (65536 references). "
-			"Split the map or reduce prop/leaf overlap.\n" );
+	if ( leaves.Count() > MAX_MAP_LEAFS || first > MAX_MAP_LEAFFACES || leaves.Count() > MAX_MAP_LEAFFACES - first )
+		Error( "Static prop leaf table exceeds TERROR reference capacity.\n" );
 
 	for ( int i = 0; i < leaves.Count(); ++i )
 	{
@@ -456,7 +455,7 @@ static bool TestLeafAgainstCollide( int depth, int* pNodeList,
 	{
 		int sign = (pNodeList[i] < 0) ? -1 : 1;
 		int node = (sign < 0) ? - pNodeList[i] - 1 : pNodeList[i];
-		dnode_t* pNode = &dnodes[node];
+		bspnode_t* pNode = &dnodes[node];
 		dplane_t* pPlane = &dplanes[pNode->planenum];
 
 		pPlanes[idx*4] = sign * pPlane->normal[0];
@@ -499,7 +498,7 @@ static void ComputeConvexHullLeaves_R( int node, int depth, int* pNodeList,
 
 	while( node >= 0 )
 	{
-		dnode_t* pNode = &dnodes[node];
+		bspnode_t* pNode = &dnodes[node];
 		dplane_t* pPlane = &dplanes[pNode->planenum];
 
 		// Arbitrary split plane here
@@ -558,7 +557,10 @@ static void ComputeConvexHullLeaves_R( int node, int depth, int* pNodeList,
 	{
 		if ( bSkipTrace || TestLeafAgainstCollide( depth, pNodeList, origin, angles, pCollide ) )
 		{
-			leafList.AddToTail( -node - 1 );
+			// Lump v100 widens list offsets, not the individual leaf IDs.
+            if ( node < -65536 )
+                Error( "Static prop leaf index exceeds 16-bit BSP representation (node %d)", node );
+            leafList.AddToTail( static_cast<unsigned short>( -node - 1 ) );
 		}
 	}
 }
@@ -567,7 +569,7 @@ static void ComputeConvexHullLeaves_R( int node, int depth, int* pNodeList,
 // Places Static Props in the level
 //-----------------------------------------------------------------------------
 
-static void ComputeStaticPropLeaves( CPhysCollide* pCollide, Vector const& origin, QAngle const& angles, CUtlVector<unsigned short>& leafList )
+static void ComputeStaticPropLeaves( CPhysCollide* pCollide, Vector const& origin, QAngle const& angles, CUtlVector<unsigned short>& leafList, bool decoration = false, bool placement = false, CUtlVector<int> *scratch = NULL )
 {
 	// Compute an axis-aligned bounding box for the collide
 	Vector mins, maxs;
@@ -592,9 +594,24 @@ static void ComputeStaticPropLeaves( CPhysCollide* pCollide, Vector const& origi
 #ifdef TERROR
 	// Deep decompiled BSP trees can exceed the old 1024-node stack buffer.
 	// A root-to-leaf path cannot contain more than numnodes nodes.
-	CUtlVector<int> tempNodeList;
-	tempNodeList.SetCount( numnodes + 1 );
+	CUtlVector<int> localNodes;
+    CUtlVector<int> &tempNodeList = scratch ? *scratch : localNodes;
+	if ( tempNodeList.Count() < numnodes + 1 ) tempNodeList.SetCount( numnodes + 1 );
 	ComputeConvexHullLeaves_R( 0, 0, tempNodeList.Base(), mins, maxs, origin, angles, pCollide, bSkipTrace, leafList );
+	// A convex leaf trace can reject touching or nearly coplanar hulls.
+	// Fall back to the unexpanded bounds only when no exact leaf survived.
+	// This conservatively retains PVS candidates without changing collision.
+	if ( placement && !bSkipTrace && !leafList.Count() )
+	{
+		ComputeConvexHullLeaves_R( 0, 0, tempNodeList.Base(), mins, maxs, origin, angles, pCollide, true, leafList );
+	}
+	// Flat decorations flush with a wall can miss the exact convex test.
+	// Retry visibility only. Keep transforms and collision unchanged.
+	if ( decoration && !leafList.Count() )
+	{
+		const Vector margin( 2, 2, 2 );
+		ComputeConvexHullLeaves_R( 0, 0, tempNodeList.Base(), mins - margin, maxs + margin, origin, angles, pCollide, true, leafList );
+	}
 #else
 	int tempNodeList[1024];
 	ComputeConvexHullLeaves_R( 0, 0, tempNodeList, mins, maxs, origin, angles, pCollide, bSkipTrace, leafList );
@@ -627,7 +644,7 @@ static bool ComputeLightingOrigin( StaticPropBuild_t const& build, Vector& light
 //-----------------------------------------------------------------------------
 // Places Static Props in the level
 //-----------------------------------------------------------------------------
-static void AddStaticPropToLump( StaticPropBuild_t const& build )
+static void AddStaticPropToLump( StaticPropBuild_t const& build, CUtlVector<int> &scratch )
 {
 #ifdef TERROR
 	const bool traceProp = getenv( "MAPTOOLS_TRACE_PROPS" ) != NULL;
@@ -643,7 +660,7 @@ static void AddStaticPropToLump( StaticPropBuild_t const& build )
 	if ( traceProp ) { fprintf( stderr, "PROP TRACE leaves %s\n", build.m_pModelName ); fflush( stderr ); }
 #endif
 	CUtlVector< unsigned short > leafList;
-	ComputeStaticPropLeaves( pConvexHull, build.m_Origin, build.m_Angles, leafList );
+	ComputeStaticPropLeaves( pConvexHull, build.m_Origin, build.m_Angles, leafList, !build.m_Solid && (build.m_Flags & STATIC_PROP_NO_SHADOW) && (build.m_Flags & STATIC_PROP_NO_PER_VERTEX_LIGHTING), true, &scratch );
 #ifdef TERROR
 	if ( traceProp ) { fprintf( stderr, "PROP TRACE done %s (%d leaves)\n", build.m_pModelName, leafList.Count() ); fflush( stderr ); }
 #endif
@@ -656,15 +673,24 @@ static void AddStaticPropToLump( StaticPropBuild_t const& build )
 	// Insert an element into the lump data...
 	int i = s_StaticPropLump.AddToTail( );
 	StaticPropLump_t& propLump = s_StaticPropLump[i];
+	// The on-disk record includes padding and an optional lighting origin.
+	Q_memset( &propLump, 0, sizeof(propLump) );
 	propLump.m_PropType = AddStaticPropDictLump( build.m_pModelName ); 
 	VectorCopy( build.m_Origin, propLump.m_Origin );
 	VectorCopy( build.m_Angles, propLump.m_Angles );
 #ifdef TERROR
-	propLump.m_FirstLeaf = InternStaticPropLeaves( leafList );
+	StaticPropLeafRange32_t range;
+	range.m_FirstLeaf = InternStaticPropLeaves( leafList );
+	range.m_LeafCount = leafList.Count();
+	Assert( s_StaticPropRanges32.Count() == i );
+	s_StaticPropRanges32.AddToTail( range );
+	const bool fits = range.m_FirstLeaf <= 65535u && range.m_LeafCount <= 65535u;
+	propLump.m_FirstLeaf = fits ? (unsigned short)range.m_FirstLeaf : 0;
+	propLump.m_LeafCount = fits ? (unsigned short)range.m_LeafCount : 0;
 #else
 	propLump.m_FirstLeaf = s_StaticPropLeafLump.Count();
-#endif
 	propLump.m_LeafCount = leafList.Count();
+#endif
 	propLump.m_Solid = build.m_Solid;
 	propLump.m_Skin = build.m_Skin;
 	propLump.m_Flags = build.m_Flags;
@@ -714,11 +740,23 @@ static void SetLumpData( )
 		g_GameLumps.DestroyGameLump(handle);
 
 	int dictsize = s_StaticPropDictLump.Count() * sizeof(StaticPropDictLump_t);
-	int objsize = s_StaticPropLump.Count() * sizeof(StaticPropLump_t);
+	int version = GAMELUMP_STATIC_PROPS_VERSION;
+	int recordSize = sizeof(StaticPropLump_t);
+#ifdef TERROR
+	bool wide = s_StaticPropLeafLump.Count() > 65536;
+	for ( int i = 0; i < s_StaticPropRanges32.Count(); ++i )
+		wide |= s_StaticPropRanges32[i].m_FirstLeaf > 65535u || s_StaticPropRanges32[i].m_LeafCount > 65535u;
+	if ( wide )
+	{
+		version = GAMELUMP_STATIC_PROPS_REFS32_VERSION;
+		recordSize += sizeof(StaticPropLeafRange32_t);
+	}
+#endif
+	int objsize = s_StaticPropLump.Count() * recordSize;
 	int leafsize = s_StaticPropLeafLump.Count() * sizeof(StaticPropLeafLump_t);
 	int size = dictsize + objsize + leafsize + 3 * sizeof(int);
 
-	handle = g_GameLumps.CreateGameLump( GAMELUMP_STATIC_PROPS, size, 0, GAMELUMP_STATIC_PROPS_VERSION );
+	handle = g_GameLumps.CreateGameLump( GAMELUMP_STATIC_PROPS, size, 0, version );
 
 	// Serialize the data
 	CUtlBuffer buf( g_GameLumps.GetGameLump(handle), size );
@@ -729,6 +767,17 @@ static void SetLumpData( )
 	if (leafsize)
 		buf.Put( s_StaticPropLeafLump.Base(), leafsize );
 	buf.PutInt( s_StaticPropLump.Count() );
+#ifdef TERROR
+	if ( version == GAMELUMP_STATIC_PROPS_REFS32_VERSION )
+	{
+		for ( int i = 0; i < s_StaticPropLump.Count(); ++i )
+		{
+			buf.Put( &s_StaticPropLump[i], sizeof(StaticPropLump_t) );
+			buf.Put( &s_StaticPropRanges32[i], sizeof(StaticPropLeafRange32_t) );
+		}
+	}
+	else
+#endif
 	if (objsize)
 		buf.Put( s_StaticPropLump.Base(), objsize );
 }
@@ -1675,7 +1724,7 @@ static int PointLeafnum( const Vector& p, int num = 0 )
 	float		d;
 	while ( num >= 0 )
 	{
-		dnode_t* node = dnodes + num;
+		bspnode_t* node = dnodes + num;
 		dplane_t* plane = dplanes + node->planenum;
 
 		if ( plane->type < 3 )
@@ -2028,8 +2077,11 @@ void AutoCreatePropCombineRules( propBuildVector& vecBuilds )
 
 void EmitStaticProps()
 {
+	// Reuse traversal storage only for serial placement in this emission pass.
+	CUtlVector<int> placementNodes;
 #ifdef TERROR
 	s_StaticPropLeafRanges.clear();
+	s_StaticPropRanges32.RemoveAll();
 	s_StaticPropLeafLump.RemoveAll();
 	s_StaticPropLump.RemoveAll();
 	s_StaticPropDictLump.RemoveAll();
@@ -2191,7 +2243,7 @@ void EmitStaticProps()
 			}
 			else
 			{
-				AddStaticPropToLump( build );
+				AddStaticPropToLump( build, placementNodes );
 			}
 
 			// strip this ent from the .bsp file
@@ -2327,7 +2379,7 @@ void EmitStaticProps()
 
 		FOR_EACH_VEC( vecCombinedStaticProps, i )
 		{
-			AddStaticPropToLump( vecCombinedStaticProps[i] );
+			AddStaticPropToLump( vecCombinedStaticProps[i], placementNodes );
 		}
 	}
 

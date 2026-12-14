@@ -18,6 +18,8 @@
 #include "vgui/IVGUI.h"
 #include "vgui_controls/Panel.h"
 #include "convar.h"
+#include "vgui/IInput.h"
+#include "vgui/IPanel.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -76,6 +78,10 @@ void CGameConsole::Activate()
 		return;
 
 	vgui::surface()->RestrictPaintToSinglePanel( NULL );
+#ifdef TERROR
+	m_pConsole->SetMouseInputEnabled( true );
+	m_pConsole->SetKeyBoardInputEnabled( true );
+#endif
 	m_pConsole->Activate();
 }
 
@@ -87,7 +93,28 @@ void CGameConsole::Hide()
 	if ( !m_bInitialized )
 		return;
 
+#ifdef TERROR
+	// Console closing is an input handoff, not a visual fade.
+	const vgui::VPANEL root = m_pConsole->GetVPanel();
+	const vgui::VPANEL capture = vgui::input()->GetMouseCapture();
+	if ( capture && ( capture == root || vgui::ipanel()->HasParent( capture, root ) ) )
+		vgui::input()->SetMouseCapture( 0 );
+	const vgui::VPANEL subtree = vgui::input()->GetModalSubTree();
+	if ( subtree && ( subtree == root || vgui::ipanel()->HasParent( subtree, root ) ) )
+		vgui::input()->ReleaseModalSubTree();
+	const vgui::VPANEL modal = vgui::input()->GetAppModalSurface();
+	if ( modal && ( modal == root || vgui::ipanel()->HasParent( modal, root ) ) )
+		vgui::surface()->RestrictPaintToSinglePanel( 0 );
+	m_pConsole->SetFadeEffectDisableOverride( true );
+#endif
 	m_pConsole->Hide();
+#ifdef TERROR
+	m_pConsole->SetVisible( false );
+	m_pConsole->SetMouseInputEnabled( false );
+	m_pConsole->SetKeyBoardInputEnabled( false );
+	m_pConsole->SetFadeEffectDisableOverride( false );
+	vgui::surface()->CalculateMouseVisible();
+#endif
 }
 
 //-----------------------------------------------------------------------------

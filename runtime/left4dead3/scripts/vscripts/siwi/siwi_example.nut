@@ -22,3 +22,11 @@ SIWI.LinkEntityToClass("weapon_siwi_signal", "throwable", {
         printl("[SIWI] signal expired at " + event.position);
     }
 });
+
+SIWI.RegisterClaw("weapon_siwi_stalker_claw");
+SIWI.RegisterInfected("infected_siwi_example", { Claw = "weapon_siwi_stalker_claw" }, {
+    OnCaptureStart_pin = function(event) {
+        if (event.subject != null && event.subject.IsValid())
+            EmitSoundOn("SIWI.Menu.Select", event.subject);
+    }
+});

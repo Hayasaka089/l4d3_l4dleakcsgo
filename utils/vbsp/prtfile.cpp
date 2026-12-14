@@ -308,6 +308,10 @@ void SaveClusters_r (node_t *node)
 {
 	if (node->planenum == PLANENUM_LEAF)
 	{
+#ifdef TERROR
+		if ( clusterleaf >= numleafs || node->cluster < -1 || node->cluster > 32767 )
+			Error( "Invalid leaf/cluster reference %d/%d\n", clusterleaf, node->cluster );
+#endif
 		dleafs[clusterleaf++].cluster = node->cluster;
 		return;
 	}
@@ -345,6 +349,12 @@ void WritePortalFile (tree_t *tree)
 	BuildVisLeafList_r( headnode, leaves );
 
 	NumberLeafs (leaves);
+#ifdef TERROR
+	// The signed short cluster ID is still part of all supported leaf layouts.
+	// Stop before SaveClusters_r silently truncates IDs, not after VIS writes.
+	if ( num_visclusters > 32768 )
+		Error( "Too many visibility clusters (%d; signed leaf cluster limit 32768). Use func_viscluster or split the map.\n", num_visclusters );
+#endif
 	CUtlVector<cluster_portals_t> portalList;
 	portalList.SetCount( num_visclusters );
 	num_visportals = BuildPortalList( portalList, leaves );

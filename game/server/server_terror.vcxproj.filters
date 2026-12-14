@@ -1678,6 +1678,9 @@
     <ClInclude Include="terror\director_survival.h">
       <Filter>Source Files\Left 4 Dead</Filter>
     </ClInclude>
+    <ClInclude Include="terror\supplybox.h">
+      <Filter>Source Files\Left 4 Dead</Filter>
+    </ClInclude>
     <ClInclude Include="terror\director_survivorvssurvivor.h">
       <Filter>Source Files\Left 4 Dead</Filter>
     </ClInclude>
@@ -2068,6 +2071,12 @@
     <ClInclude Include="terror\effects\inferno.h">
       <Filter>Source Files\Left 4 Dead\Effects</Filter>
     </ClInclude>
+    <ClInclude Include="terror\effects\chicken.h">
+      <Filter>Source Files\Left 4 Dead\Effects</Filter>
+    </ClInclude>
+    <ClInclude Include="terror\effects\chicken_behavior.h">
+      <Filter>Source Files\Left 4 Dead\Effects</Filter>
+    </ClInclude>
     <ClInclude Include="terror\navui\fogtool.h">
       <Filter>Source Files\Left 4 Dead\NavUI</Filter>
     </ClInclude>
@@ -2333,6 +2342,9 @@
       <Filter>Source Files\Left 4 Dead\Weapons</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\shared\terror\SIWIManager\siwi_manager.h">
+      <Filter>Source Files\Left 4 Dead\Weapons</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\shared\terror\SIWIManager\siwi_sounds.h">
       <Filter>Source Files\Left 4 Dead\Weapons</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\shared\terror\SIWIManager\siwi_weapons.h">
@@ -4024,6 +4036,9 @@
     <ClCompile Include="terror\director_survival.cpp">
       <Filter>Source Files\Left 4 Dead</Filter>
     </ClCompile>
+    <ClCompile Include="terror\supplybox.cpp">
+      <Filter>Source Files\Left 4 Dead</Filter>
+    </ClCompile>
     <ClCompile Include="terror\director_survivorvssurvivor.cpp">
       <Filter>Source Files\Left 4 Dead</Filter>
     </ClCompile>
@@ -4486,6 +4501,27 @@
     <ClCompile Include="terror\effects\inferno.cpp">
       <Filter>Source Files\Left 4 Dead\Effects</Filter>
     </ClCompile>
+    <ClCompile Include="terror\effects\chicken.cpp">
+      <Filter>Source Files\Left 4 Dead\Effects</Filter>
+    </ClCompile>
+    <ClCompile Include="terror\effects\chicken_behavior.cpp">
+      <Filter>Source Files\Left 4 Dead\Effects</Filter>
+    </ClCompile>
+    <ClCompile Include="terror\effects\chicken_follow.cpp">
+      <Filter>Source Files\Left 4 Dead\Effects</Filter>
+    </ClCompile>
+    <ClCompile Include="terror\effects\chicken_idle.cpp">
+      <Filter>Source Files\Left 4 Dead\Effects</Filter>
+    </ClCompile>
+    <ClCompile Include="terror\effects\chicken_recover.cpp">
+      <Filter>Source Files\Left 4 Dead\Effects</Filter>
+    </ClCompile>
+    <ClCompile Include="terror\effects\chicken_roam.cpp">
+      <Filter>Source Files\Left 4 Dead\Effects</Filter>
+    </ClCompile>
+    <ClCompile Include="terror\effects\chicken_flee.cpp">
+      <Filter>Source Files\Left 4 Dead\Effects</Filter>
+    </ClCompile>
     <ClCompile Include="terror\navui\fogtool.cpp">
       <Filter>Source Files\Left 4 Dead\NavUI</Filter>
     </ClCompile>
@@ -4763,6 +4799,9 @@
       <Filter>Source Files\Left 4 Dead\Weapons</Filter>
     </ClCompile>
     <ClCompile Include="..\..\game\shared\terror\SIWIManager\siwi_manager.cpp">
+      <Filter>Source Files\Left 4 Dead\Weapons</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\shared\terror\SIWIManager\siwi_sounds.cpp">
       <Filter>Source Files\Left 4 Dead\Weapons</Filter>
     </ClCompile>
     <ClCompile Include="..\..\game\shared\terror\SIWIManager\siwi_infected.cpp">

@@ -2737,11 +2737,16 @@ bool CBaseClientState::SVCMsg_ServerInfo( const CSVCMsg_ServerInfo& msg )
 	m_nMaxClients = msg.max_clients();
 
 	m_nServerClasses = msg.max_classes();
-	m_nServerClassBits = Q_log2( m_nServerClasses ) + 1;
 	
 	if ( m_nMaxClients < 1 || m_nMaxClients > ABSOLUTE_PLAYER_LIMIT )
 	{
 		ConMsg ("Bad maxclients (%u) from server.\n", m_nMaxClients);
+		return false;
+	}
+
+	if ( msg.player_slot() < 0 || msg.player_slot() >= m_nMaxClients )
+	{
+		ConMsg( "Bad player slot (%d) from server.\n", msg.player_slot() );
 		return false;
 	}
 
@@ -2750,6 +2755,7 @@ bool CBaseClientState::SVCMsg_ServerInfo( const CSVCMsg_ServerInfo& msg )
 		ConMsg ("Bad maxclasses (%u) from server.\n", m_nServerClasses);
 		return false;
 	}
+	m_nServerClassBits = Q_log2( m_nServerClasses ) + 1;
 
 #ifndef DEDICATED
 	if ( !sv.IsActive() && 
@@ -2787,8 +2793,8 @@ bool CBaseClientState::SVCMsg_ServerInfo( const CSVCMsg_ServerInfo& msg )
 	m_nPlayerSlot = msg.player_slot();
 	m_nViewEntity = msg.player_slot() + 1; 
 	
-	if ( msg.tick_interval() < MINIMUM_TICK_INTERVAL ||
-		 msg.tick_interval() > MAXIMUM_TICK_INTERVAL )
+	if ( !( msg.tick_interval() >= MINIMUM_TICK_INTERVAL &&
+		 msg.tick_interval() <= MAXIMUM_TICK_INTERVAL ) )
 	{
 		ConMsg ("Interval_per_tick %f out of range [%f to %f]\n",
 			msg.tick_interval(), MINIMUM_TICK_INTERVAL, MAXIMUM_TICK_INTERVAL );
@@ -3105,6 +3111,23 @@ bool CBaseClientState::SVCMsg_CreateStringTable( const CSVCMsg_CreateStringTable
 #endif
 
 	COM_TimestampedLog( " CBaseClient::ProcessCreateStringTable(%s)", msg.name().c_str() );
+	if ( !m_StringTableContainer )
+	{
+		Warning( "String table creation received before server info\n" );
+		return false;
+	}
+#ifndef SHARED_NET_STRING_TABLES
+	if ( msg.name().empty() || msg.max_entries() <= 0 ||
+		( msg.max_entries() & ( msg.max_entries() - 1 ) ) != 0 ||
+		msg.num_entries() < 0 || msg.num_entries() > msg.max_entries() ||
+		( msg.num_entries() > 0 && msg.string_data().empty() ) ||
+		m_StringTableContainer->FindTable( msg.name().c_str() ) ||
+		m_StringTableContainer->GetNumTables() >= MAX_TABLES )
+	{
+		Warning( "Invalid or duplicate string table creation: %.128s\n", msg.name().c_str() );
+		return false;
+	}
+#endif
 	m_StringTableContainer->AllowCreation( true );
 
 #ifndef SHARED_NET_STRING_TABLES
@@ -3117,8 +3140,9 @@ bool CBaseClientState::SVCMsg_CreateStringTable( const CSVCMsg_CreateStringTable
 
 	HookClientStringTable( msg.name().c_str() );
 	
-	bf_read data( &msg.string_data()[0], msg.string_data().size() );
-	table->ParseUpdate( data, msg.num_entries() );
+	bf_read data( msg.string_data().data(), msg.string_data().size() );
+	if ( msg.num_entries() > 0 )
+		table->ParseUpdate( data, msg.num_entries() );
 
 #endif
 
@@ -3141,7 +3165,14 @@ bool CBaseClientState::SVCMsg_UpdateStringTable( const CSVCMsg_UpdateStringTable
 		CNetworkStringTable *table = (CNetworkStringTable*)
 			m_StringTableContainer->GetTable( msg.table_id() );
 
-		bf_read data( &msg.string_data()[0], msg.string_data().size() );
+		if ( !table || msg.num_changed_entries() < 0 ||
+			msg.num_changed_entries() > table->GetMaxStrings() ||
+			( msg.num_changed_entries() > 0 && msg.string_data().empty() ) )
+		{
+			Warning( "Invalid string table update (id %d, entries %d)\n", msg.table_id(), msg.num_changed_entries() );
+			return false;
+		}
+		bf_read data( msg.string_data().data(), msg.string_data().size() );
 		table->ParseUpdate( data, msg.num_changed_entries() );
 	}
 	else

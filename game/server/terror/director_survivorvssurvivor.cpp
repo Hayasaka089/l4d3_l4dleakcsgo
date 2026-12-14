@@ -3,6 +3,8 @@
 
 #include "cbase.h"
 #include "director_survivorvssurvivor.h"
+#include "supplybox.h"
+#include "shake.h"
 #include "director_session.h"
 #include "director_scriptedevents.h"
 #include "terrorgamerules.h"
@@ -30,6 +32,7 @@ extern void AddDebugTextLine( float x, float y, int line, const char *text, int 
 static ConVar svs_team_lives( "svs_team_lives", "20", FCVAR_NOTIFY, "Total lives per SvS faction", true, 4, true, 255 );
 static ConVar svs_respawn_delay( "svs_respawn_delay", "12", FCVAR_NOTIFY, "SvS respawn delay in seconds", true, 0, true, 120 );
 static ConVar svs_round_restart_delay( "svs_round_restart_delay", "8", FCVAR_NOTIFY, "SvS round restart delay in seconds", true, 1, true, 120 );
+static ConVar svs_round_duration( "svs_round_duration", "600", FCVAR_NOTIFY, "SvS time limit in seconds", true, 30, true, 3600 );
 static const int SVS_TEAM_SIZE = 4;
 
 //--------------------------------------------------------------------------------------------------------
@@ -343,6 +346,7 @@ CDirectorSurvivorVsSurvivor::CDirectorSurvivorVsSurvivor()
 	m_nFactionLives[1] = 0;
 	m_bRoundActive = false;
 	m_bRoundFinished = false;
+	m_bSupplyBoxesReady = false;
 	m_bFactionGraceStarted = false;
 }
 
@@ -428,6 +432,7 @@ void CDirectorSurvivorVsSurvivor::ResetNonVirtual( void )
 	m_bFactionGraceStarted = false;
 	m_bRoundActive = false;
 	m_bRoundFinished = false;
+	m_bSupplyBoxesReady = false;
 	m_nFactionLives[0] = svs_team_lives.GetInt();
 	m_nFactionLives[1] = svs_team_lives.GetInt();
 	if ( IsActive() && TerrorGameRules() )
@@ -435,6 +440,12 @@ void CDirectorSurvivorVsSurvivor::ResetNonVirtual( void )
 		TerrorGameRules()->SetSvSLives( TEAM_SURVIVOR, m_nFactionLives[0] );
 		TerrorGameRules()->SetSvSLives( TEAM_SURVIVOR2, m_nFactionLives[1] );
 		TerrorGameRules()->SetSvSWinner( TEAM_UNASSIGNED );
+		TerrorGameRules()->SetSvSRoundEndTime( 0.0f );
+		for ( int i = 1; i <= gpGlobals->maxClients; ++i )
+		{
+			CTerrorPlayer *p = ToTerrorPlayer( UTIL_PlayerByIndex( i ) );
+			if ( p ) { p->m_iSvSFactionSwitches = 0; p->m_iSvSPoints = 0; p->m_flSvSRespawnTime = 0.0f; p->m_iSvSMusicStage = -1; }
+		}
 	}
 }
 
@@ -462,7 +473,9 @@ void CDirectorSurvivorVsSurvivor::OnPlayerDeathNonVirtual( CTerrorPlayer *player
 	const int committed = GetCommittedLives( team, player );
 	if ( committed < m_nFactionLives[index] )
 	{
-		QueueRespawn( player, svs_respawn_delay.GetFloat() );
+		// Human countdown begins after the corpse camera and observer reveal.
+		const float delay = player->IsBot() ? svs_respawn_delay.GetFloat() : SVS_DEATH_HUD_TIME + MAX( 2.0f, svs_respawn_delay.GetFloat() );
+		QueueRespawn( player, delay );
 	}
 }
 
@@ -530,14 +543,28 @@ void CDirectorSurvivorVsSurvivor::UpdateNonVirtual( void )
 	}
 
 	m_bRoundActive = bTeamsReady && ( m_bRoundActive || bHaveLivingPlayer );
+	if ( m_bRoundActive && TerrorGameRules()->GetSvSRoundEndTime() <= 0.0f )
+	{
+		TerrorGameRules()->SetSvSRoundEndTime( gpGlobals->curtime + svs_round_duration.GetFloat() );
+	}
+	if ( m_bRoundActive && !m_bSupplyBoxesReady )
+		m_bSupplyBoxesReady = CSupplyBox::PrepareRound();
+	const bool bTimeExpired = TerrorGameRules()->GetSvSRoundEndTime() > 0.0f && gpGlobals->curtime >= TerrorGameRules()->GetSvSRoundEndTime();
 
-	for ( int i = m_vecRespawns.Count() - 1; i >= 0; --i )
+	for ( int i = m_vecRespawns.Count() - 1; !bTimeExpired && i >= 0; --i )
 	{
 		CTerrorPlayer *player = m_vecRespawns[i].hPlayer.Get();
 		if ( !player || player->GetTeamNumber() != m_vecRespawns[i].iTeam || player->IsAlive() )
 		{
 			m_vecRespawns.Remove( i );
 			continue;
+		}
+		if ( !player->IsBot() && !m_vecRespawns[i].bFadeStarted && player->GetObserverMode() != OBS_MODE_DEATHCAM &&
+			gpGlobals->curtime >= m_vecRespawns[i].flReadyTime - SVS_RESPAWN_FADE_TIME && gpGlobals->curtime < m_vecRespawns[i].flReadyTime )
+		{
+			color32 black = { 0, 0, 0, 255 };
+			UTIL_ScreenFade( player, black, 1.35f, 0.4f, FFADE_OUT | FFADE_PURGE );
+			m_vecRespawns[i].bFadeStarted = true;
 		}
 		if ( ( player->IsBot() && !bAllowAllBots && !bTeamsReady ) || gpGlobals->curtime < m_vecRespawns[i].flReadyTime )
 			continue;
@@ -548,6 +575,7 @@ void CDirectorSurvivorVsSurvivor::UpdateNonVirtual( void )
 		{
 			// No clear hull right now. Retry without tracing the whole map every tick.
 			m_vecRespawns[i].flReadyTime = gpGlobals->curtime + 0.25f;
+			player->m_flSvSRespawnTime = m_vecRespawns[i].flReadyTime;
 			continue;
 		}
 
@@ -559,6 +587,12 @@ void CDirectorSurvivorVsSurvivor::UpdateNonVirtual( void )
 		if ( player->IsAlive() )
 		{
 			m_bRoundActive = bTeamsReady;
+			player->m_flSvSRespawnTime = 0.0f;
+			if ( !player->IsBot() && m_vecRespawns[i].bFadeStarted )
+			{
+				color32 black = { 0, 0, 0, 255 };
+				UTIL_ScreenFade( player, black, 1.4f, 0.15f, FFADE_IN | FFADE_PURGE );
+			}
 			m_vecRespawns.Remove( i );
 			const CTerrorPlayerHandle hPlayer( player );
 			if ( !m_vecRoundSpawnedPlayers.HasElement( hPlayer ) )
@@ -578,8 +612,32 @@ void CDirectorSurvivorVsSurvivor::UpdateNonVirtual( void )
 	// A missing human faction is a session timeout, never a fictitious win.
 	const bool eliminated1 = m_nFactionLives[0] <= 0;
 	const bool eliminated2 = m_nFactionLives[1] <= 0;
-	if ( !eliminated1 && !eliminated2 )
+	if ( !bTimeExpired && !eliminated1 && !eliminated2 )
 	{
+		// Drive native Scavenge music from the match clock and remaining tickets.
+		if ( m_bRoundActive && TerrorGameRules()->GetSvSRoundEndTime() > 0.0f )
+		{
+			const float remaining = TerrorGameRules()->GetSvSRoundEndTime() - gpGlobals->curtime;
+			const float elapsed = svs_round_duration.GetFloat() - remaining;
+			const int tickets = MIN( m_nFactionLives[0], m_nFactionLives[1] );
+			const float duration = MAX(1.0f, svs_round_duration.GetFloat());
+			const int timeStage = clamp( 1 + (int)(9.0f * elapsed / duration), 1, 10 );
+			const float ticketFraction = clamp( (float)tickets / MAX(1,svs_team_lives.GetInt()), 0.0f, 1.0f );
+			const int ticketStage = clamp( 1 + (int)(9.0f * (1.0f-ticketFraction)), 1, 10 );
+			int stage = elapsed < 4.0f ? 0 : MAX(timeStage,ticketStage);
+			if ( remaining <= 20.0f || tickets <= 2 ) stage = 10;
+			else if ( remaining <= 60.0f || tickets <= 5 ) stage = MAX(stage,8);
+			for ( int i = 1; i <= gpGlobals->maxClients; ++i )
+			{
+				CTerrorPlayer *p = ToTerrorPlayer( UTIL_PlayerByIndex( i ) );
+				if ( !p || !p->IsConnected() || p->IsBot() || GetFactionIndex( p->GetTeamNumber() ) < 0 ||
+					!p->IsAlive() || p->m_iSvSMusicStage == stage )
+					continue;
+				p->m_iSvSMusicStage = stage;
+				if ( stage == 0 ) p->GetMusic()->OnScavengeRoundStart();
+				else p->GetMusic()->OnScavengeLevelChange( stage );
+			}
+		}
 		if ( m_bRoundActive && !IsExternalArtBuild() )
 		{
 			GetOuter()->UpdateZombieCounts();
@@ -602,12 +660,20 @@ void CDirectorSurvivorVsSurvivor::UpdateNonVirtual( void )
 		return;
 	}
 
-	const int winner = eliminated1 == eliminated2 ? TEAM_SPECTATOR :
+	const int winner = ( bTimeExpired || eliminated1 == eliminated2 ) ? TEAM_SPECTATOR :
 		( eliminated2 ? TEAM_SURVIVOR : TEAM_SURVIVOR2 );
 	m_bRoundActive = false;
 	m_bRoundFinished = true;
 	m_vecRespawns.RemoveAll();
 	TerrorGameRules()->SetSvSWinner( winner );
+	for ( int i = 1; i <= gpGlobals->maxClients; ++i )
+	{
+		CTerrorPlayer *p = ToTerrorPlayer( UTIL_PlayerByIndex( i ) );
+		if ( !p ) continue;
+		p->m_flSvSRespawnTime = 0.0f;
+		if ( !p->IsBot() && GetFactionIndex( p->GetTeamNumber() ) >= 0 )
+			p->GetMusic()->OnScavengeRoundEnd();
+	}
 	GetOuter()->m_missionRunIDInPlay = -1;
 	GetOuter()->m_scenarioRestartReason = SCENARIO_RESTART;
 	const float restartDelay = svs_round_restart_delay.GetFloat();
@@ -689,6 +755,7 @@ void CDirectorSurvivorVsSurvivor::OnTeamChangedNonVirtual( CTerrorPlayer *player
 		if ( m_vecRespawns[i].hPlayer.Get() == player )
 			m_vecRespawns.Remove( i );
 	}
+	player->m_flSvSRespawnTime = 0.0f;
 	const int team = player->GetTeamNumber();
 	const int index = GetFactionIndex( team );
 	if ( index < 0 || m_bRoundFinished || player->IsAlive() )
@@ -697,7 +764,7 @@ void CDirectorSurvivorVsSurvivor::OnTeamChangedNonVirtual( CTerrorPlayer *player
 	const int committed = GetCommittedLives( team );
 	if ( committed < m_nFactionLives[index] )
 	{
-		QueueRespawn( player, 0.0f );
+		QueueRespawn( player, m_bRoundActive ? svs_respawn_delay.GetFloat() : 0.0f );
 	}
 }
 
@@ -798,5 +865,7 @@ void CDirectorSurvivorVsSurvivor::QueueRespawn( CTerrorPlayer *pPlayer, float fl
 	info.hPlayer = pPlayer;
 	info.iTeam = pPlayer->GetTeamNumber();
 	info.flReadyTime = gpGlobals->curtime + flDelay;
+	info.bFadeStarted = false;
+	pPlayer->m_flSvSRespawnTime = info.flReadyTime;
 	m_vecRespawns.AddToTail( info );
 }

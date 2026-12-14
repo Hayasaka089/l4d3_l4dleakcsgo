@@ -57,6 +57,14 @@ ConVar cl_timeout( "cl_timeout", "30", FCVAR_ARCHIVE, "After this many seconds w
 	, true, 4, true, 30
 #endif
 	);
+#ifdef TERROR
+// Legacy Source spray selection, used by GameUI and the custom-file signon path.
+ConVar cl_logofile("cl_logofile", "materials/vgui/logos/spray_bullseye.vtf", FCVAR_ARCHIVE, "Spraypoint logo decal."); // TODO must be more generic
+// The base client owns the shared sound table. Keep only indices across frames.
+static ConVar cl_sound_preload_budget_ms( "cl_sound_preload_budget_ms", "0", FCVAR_RELEASE,
+    "Soft per-frame budget for deferred sound precaching after signon (0 = synchronous).", true, 0, true, 8 );
+static int s_nextPreloadSound = 0;
+#endif
 static ConVar cl_forcepreload( "cl_forcepreload", "0", FCVAR_ARCHIVE, "Whether we should force preloading.");
 #ifdef TERROR
 // TLS 2020-09-24: opt in to server downloads instead of enabling by default.
@@ -780,6 +788,10 @@ void CClientState::Clear( void )
 
 void CClientState::ClearSounds()
 {
+#ifdef TERROR
+    if ( this == &GetBaseLocalClient() ) s_nextPreloadSound = 0;
+#endif
+
 	int c = ARRAYSIZE( sound_precache );
 	for ( int i = 0; i < c; ++i )
 	{
@@ -1150,7 +1162,18 @@ void CClientState::SetSound( int tableIndex )
 		bLoadNow = true;
 	}
 
-	if ( bLoadNow )
+	#ifdef TERROR
+    if ( bLoadNow && tableIndex > 0 && this == &GetBaseLocalClient() &&
+         m_nSignonState == SIGNONSTATE_NEW && cl_sound_preload_budget_ms.GetFloat() > 0 &&
+         !IsGameConsole() && !cl_forcepreload.GetInt() && !CommandLine()->FindParm( "-preload" ) &&
+         !MapReslistGenerator().IsEnabled() )
+    {
+        if ( !s_nextPreloadSound || tableIndex < s_nextPreloadSound )
+            s_nextPreloadSound = tableIndex;
+        bLoadNow = false;
+    }
+#endif
+    if ( bLoadNow )
 	{
 		char const *name = m_pSoundPrecacheTable->GetString( tableIndex );
 		CSfxTable *pSfxTable = S_PrecacheSound( name );
@@ -1232,7 +1255,7 @@ void CClientState::SetFriendsID( uint friendsID, const char *friendsName )
 
 void CClientState::CheckOthersCustomFile( CRC32_t crcValue )
 {
-	if ( crcValue == 0 )
+	if ( crcValue == 0 || !m_NetChannel )
 		return; // not a valid custom file
 
 	extern ConVar cl_allowdownload;
@@ -1277,7 +1300,8 @@ void CClientState::AddCustomFile( int slot, const char *resourceFile)
 	CRC32_t crcValue;
 
 	// Compute checksum of resource file
-	CRC_File( &crcValue, resourceFile );
+	if ( !CRC_File( &crcValue, resourceFile ) )
+		return;
 
 	// Copy it into materials/downloads if it's not there yet, so the server doesn't have to 
 	// transmit the file back to us.
@@ -1288,8 +1312,7 @@ void CClientState::AddCustomFile( int slot, const char *resourceFile)
 		// check if existing file already has same CRC, 
 		// then we don't need to copy it anymore
 		CRC32_t test;
-		CRC_File( &test, filehex.m_Filename );
-		if ( test == crcValue )
+		if ( CRC_File( &test, filehex.m_Filename ) && test == crcValue )
 			bCopy = false;
 	}
 
@@ -1325,6 +1348,16 @@ void CClientState::CheckOwnCustomFiles()
 {
 	// clear file CRCs
 	Q_memset( m_nCustomFiles, 0, sizeof(m_nCustomFiles) );
+#ifdef TERROR
+	if ( IsPC() )
+	{
+		const char *pLogo = cl_logofile.GetString();
+		// Only expose the intended spray directory to custom-file transfer.
+		if ( !Q_strnicmp( pLogo, "materials/vgui/logos/", Q_strlen( "materials/vgui/logos/" ) ) &&
+			!Q_stricmp( V_GetFileExtension( pLogo ) ? V_GetFileExtension( pLogo ) : "", "vtf" ) )
+			AddCustomFile( 0, pLogo );
+	}
+#endif
 }
 
 //-----------------------------------------------------------------------------
@@ -2307,6 +2340,24 @@ unsigned char** CClientState::GetAreaBits_BackwardCompatibility()
 void CClientState::RunFrame()
 {
 	CBaseClientState::RunFrame();
+#ifdef TERROR
+    if ( s_nextPreloadSound && this == &GetBaseLocalClient() && m_nSignonState == SIGNONSTATE_FULL && m_pSoundPrecacheTable )
+    {
+        const double budget = cl_sound_preload_budget_ms.GetFloat() * 0.001;
+        const double endTime = Plat_FloatTime() + budget;
+        const int count = MIN( m_pSoundPrecacheTable->GetNumStrings(), (int)ARRAYSIZE( sound_precache ) );
+        if ( budget <= 0 ) s_nextPreloadSound = 0;
+        while ( s_nextPreloadSound && s_nextPreloadSound < count )
+        {
+            const int index = s_nextPreloadSound++;
+            const CPrecacheUserData *entry = CL_GetPrecacheUserData( m_pSoundPrecacheTable, index );
+            if ( entry && ( entry->flags & RES_PRELOAD ) && !sound_precache[index].GetSound() )
+                GetSound( index );
+            if ( Plat_FloatTime() >= endTime ) break;
+        }
+        if ( s_nextPreloadSound >= count ) s_nextPreloadSound = 0;
+    }
+#endif
 
 	// Since cl_rate is a virtualized cvar, make sure to pickup changes in it.
 	if ( m_NetChannel )

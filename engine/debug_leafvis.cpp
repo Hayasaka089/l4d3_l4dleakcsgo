@@ -657,6 +657,11 @@ void LeafVisDraw( void )
 		pRenderContext->Bind( g_pMaterialDebugFlat );
 		float cubesize = 12.0f;
 		int leafIndex = g_LeafVis->leafIndex;
+#ifdef TERROR
+		if ( !host_state.worldbrush || !host_state.worldbrush->m_pLeafAmbient ||
+			leafIndex < 0 || leafIndex >= host_state.worldbrush->numleafs )
+			return;
+#endif
 		mleafambientindex_t *pAmbient = &host_state.worldbrush->m_pLeafAmbient[leafIndex];
 		if ( !pAmbient->ambientSampleCount && pAmbient->firstAmbientSample )
 		{

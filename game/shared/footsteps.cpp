@@ -77,6 +77,27 @@ float CBaseCombatCharacter::GetFootstepRunThreshold( void ) const
  */
 void CBaseCombatCharacter::PlayFootstepSound( const Vector& origin, bool leftFoot, bool feetInWater, bool kneesInWater, bool jumping )
 {
+#ifdef TERROR
+	// Shared contact path for animated non-player combat characters.
+	if(!IsPlayer() && IsAlive() && !jumping && !feetInWater && !kneesInWater &&
+	   GetMoveType()!=MOVETYPE_NOCLIP && GetMoveType()!=MOVETYPE_LADDER && GetMoveType()!=MOVETYPE_OBSERVER)
+	{
+		static int budgetFrame=-1, used=0;
+		if(budgetFrame!=gpGlobals->framecount) { budgetFrame=gpGlobals->framecount; used=0; }
+		if(used<12)
+		{
+			++used;
+			Vector terrainVelocity;
+#ifdef CLIENT_DLL
+			EstimateAbsVelocity(terrainVelocity);
+#else
+			terrainVelocity=GetAbsVelocity();
+#endif
+			extern void DynamicSurface_EmitFootfall(CBaseEntity *,const Vector &,const Vector &,bool);
+			DynamicSurface_EmitFootfall(this,GetAbsOrigin(),terrainVelocity,!leftFoot);
+		}
+	}
+#endif
 	if ( !sv_footsteps.GetFloat() )
 		return;
 

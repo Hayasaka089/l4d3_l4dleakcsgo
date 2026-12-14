@@ -47,6 +47,40 @@ static qboolean StringIsTrue( const char *str )
 	return false;
 }
 
+#ifdef TERROR
+// Headless shaderapiempty may report no shader lighting capabilities. Read the
+// actual VMT (including Valve material patches) rather than bumping every face.
+static bool VMTNeedsBumpedLightmaps( KeyValues *kv )
+{
+	if ( !kv )
+		return false;
+	const char *shader = kv->GetName();
+	if ( Q_strnicmp( shader, "Lightmapped", 11 ) && Q_stricmp( shader, "WorldVertexTransition" ) )
+		return false;
+	const char *keys[] = { "$bumpmap", "$bumpmap2", "$normalmap" };
+	for ( int i = 0; i < ARRAYSIZE(keys); ++i )
+	{
+		const char *value = kv->GetString( keys[i], "" );
+		if ( *value && Q_stricmp( value, "0" ) && Q_stricmp( value, "undefined" ) )
+			return true;
+	}
+	return false;
+}
+#endif
+
+static const char *VBSPMaterialVar( MaterialSystemMaterial_t material, KeyValues *vmt, const char *key )
+{
+#ifdef TERROR
+	if ( vmt )
+	{
+		const char *value = vmt->GetString( key, NULL );
+		if ( value )
+			return value;
+	}
+#endif
+	return GetMaterialVar( material, key );
+}
+
 int	FindMiptex (const char *name)
 {
 	int		i;
@@ -70,6 +104,31 @@ int	FindMiptex (const char *name)
 	textureref[i].flags = 0;
 	textureref[i].contents = 0;
 
+#ifdef TERROR
+	// Headless builds may load a fallback material without its %compile keys.
+	// Preserve the geometry semantics of the standard Hammer tool materials.
+	if ( !Q_strnicmp( name, "tools/tools", 11 ) )
+	{
+		const char *tool = name + 11;
+		int flags = SURF_NODRAW | SURF_NOLIGHT;
+		int contents = 0;
+		if ( !Q_stricmp( tool, "hint" ) ) flags |= SURF_HINT;
+		else if ( !Q_stricmp( tool, "skip" ) ) flags |= SURF_SKIP;
+		else if ( !Q_stricmp( tool, "clip" ) ) contents = CONTENTS_PLAYERCLIP | CONTENTS_MONSTERCLIP;
+		else if ( !Q_stricmp( tool, "playerclip" ) ) contents = CONTENTS_PLAYERCLIP;
+		else if ( !Q_stricmp( tool, "npcclip" ) ) contents = CONTENTS_MONSTERCLIP;
+		else if ( !Q_stricmp( tool, "blocklight" ) ) contents = CONTENTS_OPAQUE;
+		else if ( !Q_stricmp( tool, "block_los" ) ) contents = CONTENTS_BLOCKLOS;
+		else if ( !Q_stricmp( tool, "skybox" ) ) flags = SURF_SKY | SURF_NOLIGHT;
+		else if ( Q_stricmp( tool, "nodraw" ) ) flags = 0;
+		if ( flags )
+		{
+			textureref[i].flags = flags;
+			textureref[i].contents = contents;
+			return nummiptex++;
+		}
+	}
+#endif
 	matID = FindOriginalMaterial( name, &found );
 	if( matID == MATERIAL_NOT_FOUND )
 	{
@@ -79,80 +138,88 @@ int	FindMiptex (const char *name)
 	if (!found)
 		Warning("Material not found!: %s\n", name );
 
+#ifdef TERROR
+	KeyValues *vmt = LoadMaterialKeyValues( GetOriginalMaterialNameForPatchedMaterial( name ), LOAD_MATERIAL_KEY_VALUES_FLAGS_EXPAND_PATCH );
+	KeyValues::AutoDelete releaseVMT( vmt );
+	// Compiler metadata comes from the material file, not a GPU render state.
+	const char *vmtShader = vmt && Q_stricmp( vmt->GetName(), "patch" ) ? vmt->GetName() : NULL;
+#else
+	KeyValues *vmt = NULL;
+#endif
 	// HANDLE ALL OF THE STUFF THAT ISN'T RENDERED WITH THE MATERIAL THAT IS ONE IT.
 
 	// can't have portals
-	if ( ( propVal = GetMaterialVar( matID, "%noPortal" ) ) &&
+	if ( ( propVal = VBSPMaterialVar( matID, vmt, "%noPortal" ) ) &&
 		StringIsTrue( propVal ) )
 	{
 		textureref[i].flags |= SURF_NOPORTAL;
 	}
 
 	// can't have paint
-	if ( ( propVal = GetMaterialVar( matID, "%noPaint" ) ) &&
+	if ( ( propVal = VBSPMaterialVar( matID, vmt, "%noPaint" ) ) &&
 		StringIsTrue( propVal ) )
 	{
 		textureref[i].flags |= SURF_NOPAINT;
 	}
 	
 	// handle sky
-	if( ( propVal = GetMaterialVar( matID, "%compileSky" ) ) &&
+	if( ( propVal = VBSPMaterialVar( matID, vmt, "%compileSky" ) ) &&
 		StringIsTrue( propVal ) )
 	{
 		textureref[i].flags |= SURF_SKY | SURF_NOLIGHT;
 	}
-	else if( ( propVal = GetMaterialVar( matID, "%compile2DSky" ) ) &&
+	else if( ( propVal = VBSPMaterialVar( matID, vmt, "%compile2DSky" ) ) &&
 		StringIsTrue( propVal ) )
 	{
 		textureref[i].flags |= SURF_SKY | SURF_SKY2D | SURF_NOLIGHT;
 	}
 	// handle hint brushes
-	else if ( ( propVal = GetMaterialVar( matID, "%compileHint" ) ) &&
+	else if ( ( propVal = VBSPMaterialVar( matID, vmt, "%compileHint" ) ) &&
 		StringIsTrue( propVal ) )
 	{
 		textureref[i].flags |= SURF_NODRAW | SURF_NOLIGHT | SURF_HINT;
 	}
 	// handle skip faces
-	else if ( ( propVal = GetMaterialVar( matID, "%compileSkip" ) ) &&
+	else if ( ( propVal = VBSPMaterialVar( matID, vmt, "%compileSkip" ) ) &&
 		StringIsTrue( propVal ) )
 	{
 		textureref[i].flags |= SURF_NODRAW | SURF_NOLIGHT | SURF_SKIP;
 	}
 	// handle origin brushes
-	else if ( ( propVal = GetMaterialVar( matID, "%compileOrigin" ) ) &&
+	else if ( ( propVal = VBSPMaterialVar( matID, vmt, "%compileOrigin" ) ) &&
 		StringIsTrue( propVal ) )
 	{
 		textureref[i].contents |= CONTENTS_ORIGIN | CONTENTS_DETAIL;
 		textureref[i].flags |= SURF_NODRAW | SURF_NOLIGHT;
 	}
 	// handle clip brushes
-	else if ( ( propVal = GetMaterialVar( matID, "%compileClip" ) ) &&
+	else if ( ( propVal = VBSPMaterialVar( matID, vmt, "%compileClip" ) ) &&
 		StringIsTrue( propVal ) )
 	{
 		textureref[i].contents |= CONTENTS_PLAYERCLIP | CONTENTS_MONSTERCLIP;
 		textureref[i].flags |= SURF_NODRAW | SURF_NOLIGHT;
 	}
-	else if ( ( propVal = GetMaterialVar( matID, "%playerClip" ) ) &&
+	else if ( ( propVal = VBSPMaterialVar( matID, vmt, "%playerClip" ) ) &&
 		StringIsTrue( propVal ) )
 	{
 		textureref[i].contents |= CONTENTS_PLAYERCLIP;
 		textureref[i].flags |= SURF_NODRAW | SURF_NOLIGHT;
 	}
 	// handle npc clip brushes
-	else if ( ( propVal = GetMaterialVar( matID, "%compileNpcClip" ) ) &&
+	else if ( ( propVal = VBSPMaterialVar( matID, vmt, "%compileNpcClip" ) ) &&
 		StringIsTrue( propVal ) )
 	{
 		textureref[i].contents |= CONTENTS_MONSTERCLIP;
 		textureref[i].flags |= SURF_NODRAW | SURF_NOLIGHT;
 	}
 	// handle surface lights which are meant to 
-	else if ( ( propVal = GetMaterialVar( matID, "%compileNoChop" ) ) &&
+	else if ( ( propVal = VBSPMaterialVar( matID, vmt, "%compileNoChop" ) ) &&
 		StringIsTrue( propVal ) )
 	{
 		textureref[i].flags |= SURF_NOCHOP;
 	}
 	// handle triggers
-	else if ( ( propVal = GetMaterialVar( matID, "%compileTrigger" ) ) &&
+	else if ( ( propVal = VBSPMaterialVar( matID, vmt, "%compileTrigger" ) ) &&
 		StringIsTrue( propVal ) )
 	{
 		textureref[i].flags |= ( SURF_NOLIGHT | SURF_TRIGGER );
@@ -162,30 +229,32 @@ int	FindMiptex (const char *name)
 		}
 	}
 	// handle nolight surfs (except water)
-	else if ( (( propVal = GetMaterialVar( matID, "%compileNoLight" ) ) && StringIsTrue( propVal )) && 
-		!(( propVal2 = GetMaterialVar( matID, "%compileWater" ) ) && StringIsTrue( propVal2 ) ) )
+	else if ( (( propVal = VBSPMaterialVar( matID, vmt, "%compileNoLight" ) ) && StringIsTrue( propVal )) &&
+		!(( propVal2 = VBSPMaterialVar( matID, vmt, "%compileWater" ) ) && StringIsTrue( propVal2 ) ) )
 	{
 		textureref[i].flags |= SURF_NOLIGHT;
 	}
+#ifndef TERROR
 	// Handle grenade clip.
-	else if ( ( propVal = GetMaterialVar( matID, "%compilegrenadeclip" ) ) && StringIsTrue( propVal ) )
+	else if ( ( propVal = VBSPMaterialVar( matID, vmt, "%compilegrenadeclip" ) ) && StringIsTrue( propVal ) )
 	{
 		textureref[i].contents |= CONTENTS_DETAIL;
 		textureref[i].contents |= CONTENTS_GRENADECLIP;
 		textureref[i].flags |= SURF_NODRAW | SURF_NOLIGHT;
 	}
+#endif
 	else
 	{
 		// HANDLE ALL OF THE STUFF THAT IS RENDERED WITH THE MATERIAL THAT IS ON IT.
 
 		// Handle ladders.
-		if ( ( propVal = GetMaterialVar( matID, "%compileLadder" ) ) &&	StringIsTrue( propVal ) )
+		if ( ( propVal = VBSPMaterialVar( matID, vmt, "%compileLadder" ) ) &&	StringIsTrue( propVal ) )
 		{
 			textureref[i].contents |= CONTENTS_LADDER;
 		}
 
 		// Handle team-specific textures.
-		if ( propVal = GetMaterialVar( matID, "%compileTeam" ) )
+		if ( propVal = VBSPMaterialVar( matID, vmt, "%compileTeam" ) )
 		{
 			int val = atoi( propVal );
 			if ( val == 1 )
@@ -199,12 +268,12 @@ int	FindMiptex (const char *name)
 		}
 
 		// Handle hot surfaces (ice won't stick to them). We're piggybacking on SURF_NOPORTAL for now.
-		if ( ( propVal = GetMaterialVar( matID, "%hotSurface" ) ) && StringIsTrue( propVal ) )
+		if ( ( propVal = VBSPMaterialVar( matID, vmt, "%hotSurface" ) ) && StringIsTrue( propVal ) )
 		{
 			textureref[i].flags |= SURF_NOPORTAL;
 		}
 
-		if ( ( propVal = GetMaterialVar( matID, "%compilePassBullets" ) ) && StringIsTrue( propVal ) )
+		if ( ( propVal = VBSPMaterialVar( matID, vmt, "%compilePassBullets" ) ) && StringIsTrue( propVal ) )
 		{
 			// change contents to grate, so bullets pass through
 			// NOTE: This has effects on visibility too!
@@ -212,12 +281,22 @@ int	FindMiptex (const char *name)
 			textureref[i].contents |= CONTENTS_GRATE;
 		}
 
+#ifdef TERROR
+		const bool bVMTBump = VMTNeedsBumpedLightmaps( vmt );
+		if( g_BumpAll || bVMTBump || GetMaterialShaderPropertyBool( matID, UTILMATLIB_NEEDS_BUMPED_LIGHTMAPS ) )
+#else
 		if( g_BumpAll || GetMaterialShaderPropertyBool( matID, UTILMATLIB_NEEDS_BUMPED_LIGHTMAPS ) )
+#endif
 		{
 			textureref[i].flags |= SURF_BUMPLIGHT;
 		}
 		
+#ifdef TERROR
+		const bool bVMTLit = vmtShader && ( !Q_strnicmp( vmtShader, "Lightmapped", 11 ) || !Q_stricmp( vmtShader, "WorldVertexTransition" ) );
+		if( bVMTLit || bVMTBump || GetMaterialShaderPropertyBool( matID, UTILMATLIB_NEEDS_LIGHTMAP ) )
+#else
 		if( GetMaterialShaderPropertyBool( matID, UTILMATLIB_NEEDS_LIGHTMAP ) )
+#endif
 		{
 			textureref[i].flags &= ~SURF_NOLIGHT;
 		}
@@ -226,14 +305,14 @@ int	FindMiptex (const char *name)
 			textureref[i].flags |= SURF_NOLIGHT;
 		}
 		// handle nodraw faces/brushes
-		if ( ( propVal = GetMaterialVar( matID, "%compileNoDraw" ) ) && StringIsTrue( propVal ) )
+		if ( ( propVal = VBSPMaterialVar( matID, vmt, "%compileNoDraw" ) ) && StringIsTrue( propVal ) )
 		{								    
 			//		textureref[i].contents |= CONTENTS_DETAIL;
 			textureref[i].flags |= SURF_NODRAW | SURF_NOLIGHT;
 		}
 
 		// Just a combination of nodraw + pass bullets, makes things easier
-		if ( ( propVal = GetMaterialVar( matID, "%compileInvisible" ) ) && StringIsTrue( propVal ) )
+		if ( ( propVal = VBSPMaterialVar( matID, vmt, "%compileInvisible" ) ) && StringIsTrue( propVal ) )
 		{								    
 			// change contents to grate, so bullets pass through
 			// NOTE: This has effects on visibility too!
@@ -244,14 +323,14 @@ int	FindMiptex (const char *name)
 
 		bool checkWindow = true;
 		// handle non solid
-		if ( ( propVal = GetMaterialVar( matID, "%compileNonsolid" ) ) && StringIsTrue( propVal ) )
+		if ( ( propVal = VBSPMaterialVar( matID, vmt, "%compileNonsolid" ) ) && StringIsTrue( propVal ) )
 		{
 			textureref[i].contents = CONTENTS_OPAQUE;
 			// Non-Solid can't be a window either!
 			checkWindow = false;
 		}
 		// handle block LOS
-		if ( ( propVal = GetMaterialVar( matID, "%compileBlockLOS" ) ) && StringIsTrue( propVal ) )
+		if ( ( propVal = VBSPMaterialVar( matID, vmt, "%compileBlockLOS" ) ) && StringIsTrue( propVal ) )
 		{
 			textureref[i].contents = CONTENTS_BLOCKLOS;
 
@@ -259,18 +338,21 @@ int	FindMiptex (const char *name)
 			checkWindow = false;
 		}
 
-		if ( ( propVal = GetMaterialVar( matID, "%compileDetail" ) ) &&
+		if ( ( propVal = VBSPMaterialVar( matID, vmt, "%compileDetail" ) ) &&
 			StringIsTrue( propVal ) )
 		{
 			textureref[i].contents |= CONTENTS_DETAIL;
 		}
 
-		bool bKeepLighting = ( ( propVal = GetMaterialVar( matID, "%compileKeepLight" ) ) &&
+		bool bKeepLighting = ( ( propVal = VBSPMaterialVar( matID, vmt, "%compileKeepLight" ) ) &&
 			StringIsTrue( propVal ) );
 
 		// handle materials that want to be treated as water.
-		if ( ( propVal = GetMaterialVar( matID, "%compileWater" ) ) &&
-			StringIsTrue( propVal ) )
+		if ( ( ( propVal = VBSPMaterialVar( matID, vmt, "%compileWater" ) ) && StringIsTrue( propVal ) )
+#ifdef TERROR
+			|| ( vmtShader && !Q_stricmp( vmtShader, "Water" ) )
+#endif
+			)
 		{
 			textureref[i].contents &= ~(CONTENTS_SOLID|CONTENTS_DETAIL);
 			textureref[i].contents |= CONTENTS_WATER;
@@ -286,13 +368,17 @@ int	FindMiptex (const char *name)
 		}
 
 		// handle materials that want to be treated as water.
-		if ( ( propVal = GetMaterialVar( matID, "%compileNoShadows" ) ) &&
+		if ( ( propVal = VBSPMaterialVar( matID, vmt, "%compileNoShadows" ) ) &&
 			StringIsTrue( propVal ) )
 		{
 			textureref[i].flags |= SURF_NOSHADOWS;
 		}
 
+#ifdef TERROR
+		const char *pShaderName = vmtShader ? vmtShader : GetMaterialShaderName(matID);
+#else
 		const char *pShaderName = GetMaterialShaderName(matID);
+#endif
 		if ( !Q_strncasecmp( pShaderName, "UnlitGeneric", 12 ) )
 		{
 			//if ( !(textureref[i].flags & SURF_NOLIGHT) )
@@ -300,7 +386,7 @@ int	FindMiptex (const char *name)
 			textureref[i].flags |= SURF_NOLIGHT;
 		}
 
-		if ( ( propVal = GetMaterialVar( matID, "%compileSlime" ) ) &&
+		if ( ( propVal = VBSPMaterialVar( matID, vmt, "%compileSlime" ) ) &&
 			StringIsTrue( propVal ) )
 		{
 			textureref[i].contents &= ~(CONTENTS_SOLID|CONTENTS_DETAIL);
@@ -311,6 +397,15 @@ int	FindMiptex (const char *name)
 		}
 	
 		opacity = GetMaterialShaderPropertyInt( matID, UTILMATLIB_OPACITY );
+#ifdef TERROR
+		if ( vmt )
+		{
+			if ( StringIsTrue( vmt->GetString( "$translucent", "0" ) ) || StringIsTrue( vmt->GetString( "$additive", "0" ) ) )
+				opacity = UTILMATLIB_TRANSLUCENT;
+			else if ( StringIsTrue( vmt->GetString( "$alphatest", "0" ) ) )
+				opacity = UTILMATLIB_ALPHATEST;
+		}
+#endif
 		
 		if ( checkWindow && opacity != UTILMATLIB_OPAQUE )
 		{

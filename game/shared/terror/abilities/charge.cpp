@@ -1196,7 +1196,7 @@ void CCharge::UpdateChargeTarget()
 	flChargeCheckDist *= 0.9f; // Knock off 10 percent in case the target is moving (or does move) away from us.
 
 	ChargeTargetScan<CTerrorPlayer> targetFinder( owner, TEAM_SURVIVOR, flChargeCheckDist );
-	ForEachSurvivor( targetFinder );
+	ForEachInfectedTarget( targetFinder );
 
 	CBaseEntity *pOldTarget = m_hPotentialTarget.Get();
 	m_hPotentialTarget = targetFinder.GetTarget();

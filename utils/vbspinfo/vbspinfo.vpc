@@ -14,7 +14,8 @@ $Configuration
 	$Compiler
 	{
 		$AdditionalIncludeDirectories		"$BASE,..\common"
-		$PreprocessorDefinitions			"$BASE;DONT_PROTECT_FILEIO_FUNCTIONS"
+		$PreprocessorDefinitions			"$BASE;DONT_PROTECT_FILEIO_FUNCTIONS" [!$TERROR]
+		$PreprocessorDefinitions			"$BASE;DONT_PROTECT_FILEIO_FUNCTIONS;TERROR" [$TERROR]
 	}
 
 	$Linker

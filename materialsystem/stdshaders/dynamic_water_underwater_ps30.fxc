@@ -1,0 +1,52 @@
+// Low-cost underwater optical interface. Uses the mounted retail normal map.
+// Refraction is planar, not a full ray-traced solution.
+sampler2D NormalSampler : register(s0);
+sampler2D ReflectionSampler : register(s1);
+sampler2D RefractionSampler : register(s2);
+float4 EyeTime : register(c0);
+float4 MediumVisibility : register(c1);
+float4 SunDay : register(c2);
+struct PS_INPUT { float3 world : TEXCOORD0; float3 normal : TEXCOORD1; float2 uv : TEXCOORD2; float4 clip : TEXCOORD3; };
+float4 main(PS_INPUT i) : COLOR
+{
+    float3 delta = EyeTime.xyz-i.world;
+    float dist = max(length(delta),0.01f);
+    float3 view = delta/dist;
+    float2 a = tex2D(NormalSampler,i.uv + EyeTime.w*float2(0.026f,0.018f)).xy*2-1;
+    float2 b = tex2D(NormalSampler,i.uv*0.61f + EyeTime.w*float2(-0.017f,0.023f)).xy*2-1;
+    float3 n = normalize(i.normal + float3((a+b)*0.28f,0));
+    float cosine = saturate(dot(view,n));
+    // Water-to-air critical angle: sin(theta_c)=1/1.333.
+    float sinT2 = 1.777f*(1-cosine*cosine);
+    float ct = sqrt(saturate(1-sinT2));
+    float rs = (1.333f*cosine-ct)/max(0.001f,1.333f*cosine+ct);
+    float rp = (cosine-1.333f*ct)/max(0.001f,cosine+1.333f*ct);
+    float fresnel = saturate(0.5f*(rs*rs+rp*rp));
+    float2 proj = i.clip.xy/max(i.clip.w,0.001f)*0.5f;
+    float2 offset = (a+b)*0.012f;
+    float2 uvRefract = clamp(float2(proj.x,-proj.y)+0.5f+offset,0.003f,0.997f);
+    float2 uvReflect = clamp(proj+0.5f+offset,0.003f,0.997f);
+    float3 medium = MediumVisibility.rgb;
+    float3 air = tex2D(RefractionSampler,uvRefract).rgb;
+    float3 water = tex2D(ReflectionSampler,uvReflect).rgb;
+    // In-scattering prevents uncovered clip edges from becoming black bands.
+    float3 transmitted = air*float3(0.55f,0.85f,0.98f);
+    float3 reflected = water*float3(0.52f,0.78f,0.93f);
+    transmitted = max(transmitted,medium*(0.65f+0.45f*SunDay.w));
+    // Total internal reflection still contains in-scattered water light.
+    // Keep detail, but do not let a planar target's unlit clip region appear black.
+    reflected = max(lerp(medium,reflected,0.30f),medium*0.82f);
+    float3 surface = lerp(transmitted,reflected,fresnel);
+    float facingUp = saturate(-view.z);
+    float scatter = facingUp*facingUp*SunDay.w;
+    surface += medium*scatter*(0.30f+0.40f*saturate(1-fresnel));
+    float3 sun = normalize(SunDay.xyz);
+    float glint = pow(saturate(dot(reflect(-sun,-n),view)),24.0f);
+    surface += float3(0.24f,0.55f,0.66f)*glint*SunDay.w;
+    float3 extinction = float3(3.6f,2.1f,1.6f)/max(MediumVisibility.w,1);
+    float3 transmission = exp(-dist*extinction);
+    // Fade planar imagery into the same medium at grazing and long ranges.
+    transmission *= 1-smoothstep(0.5f,1.05f,dist/max(MediumVisibility.w,1));
+    float3 color = lerp(medium,surface,transmission);
+    return float4(max(color,0),1);
+}

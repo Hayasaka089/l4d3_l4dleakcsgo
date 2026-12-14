@@ -96,6 +96,13 @@ public:
         return false;
     }
     bool Get(const SQObjectPtr &key,SQObjectPtr &val);
+    bool IsWeakReference(const SQObjectPtr &key)
+    {
+        if (sq_type(key) == OT_NULL)
+            return false;
+        const _HashNode *node = _Get(key, HashObj(key) & (_numofnodes - 1));
+        return node && sq_type(node->val) == OT_WEAKREF;
+    }
     void Remove(const SQObjectPtr &key);
     bool Set(const SQObjectPtr &key, const SQObjectPtr &val);
     //returns true if a new slot has been created false if it was already present

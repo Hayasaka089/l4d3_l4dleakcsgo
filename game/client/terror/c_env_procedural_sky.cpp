@@ -12,6 +12,8 @@
 #include "c_env_procedural_sky.h"
 #include "../c_env_cascade_light.h"
 #include "terrorrendertargets.h"
+#include "view_shared.h"
+#include "viewrender.h"
 
 #include <math.h>
 #include "ienginevgui.h"
@@ -25,11 +27,22 @@
 static ConVar r_procedural_sky_active( "r_procedural_sky_active", "0", FCVAR_HIDDEN | FCVAR_RELEASE, "Renderer sky selection." );
 static ConVar r_procedural_sky( "r_procedural_sky", "1", FCVAR_ARCHIVE, "Show enabled procedural skies." );
 static ConVar r_procedural_sky_clouds( "r_procedural_sky_clouds", "1", FCVAR_ARCHIVE, "Render volumetric clouds." );
+static ConVar r_procedural_sky_cloud_world( "r_procedural_sky_cloud_world", "0", FCVAR_ARCHIVE, "Depth-aware cloud volume over world geometry (native resolve or direct INTZ depth pass)." );
+static ConVar r_procedural_sky_cloud_temporal( "r_procedural_sky_cloud_temporal", "0", FCVAR_ARCHIVE, "Experimental sky-only temporal resolve at 25 percent cloud resolution. Disabled by default until runtime validation." );
 static ConVar r_procedural_sky_coverage( "r_procedural_sky_coverage", "1", FCVAR_ARCHIVE, "Cloud coverage multiplier.", true, 0.0f, true, 2.0f );
 static ConVar r_procedural_sky_density( "r_procedural_sky_density", "1", FCVAR_ARCHIVE, "Cloud density multiplier.", true, 0.0f, true, 2.0f );
 static ConVar r_procedural_sky_wind( "r_procedural_sky_wind", "1", FCVAR_ARCHIVE, "Cloud wind speed multiplier.", true, 0.0f, true, 2.0f );
 
 static bool g_bProceduralSkyStateDirty = true;
+
+static ConVar r_cloud_shadows( "r_cloud_shadows", "0", FCVAR_ARCHIVE, "Enable projected procedural cloud shadows.", true, 0.0f, true, 1.0f );
+static ConVar r_cloud_shadows_experimental( "r_cloud_shadows_experimental", "0", FCVAR_NONE, "Opt in to experimental shared CSM cloud projection for this session." );
+static Vector4D s_cloudShadowProjection( 0, 0, 0, 0 );
+
+const Vector4D &GetTerrorCloudShadowProjection()
+{
+	return s_cloudShadowProjection;
+}
 
 static bool AllowLocalSkyPreview()
 {
@@ -41,7 +54,14 @@ CUtlVector<C_EnvProceduralSky *> C_EnvProceduralSky::s_Skies;
 
 static ConVar r_procedural_sky_quality(
 	"r_procedural_sky_quality", "1", FCVAR_ARCHIVE,
-	"Procedural cloud quality: 0 low, 1 medium, 2 high, 3 ultra. Entity quality overrides this.");
+	"Maximum local procedural cloud quality: 0 low, 1 medium, 2 high, 3 ultra. Map may select a lower quality.");
+
+static int GetEffectiveCloudQuality( const C_EnvProceduralSky *pSky )
+{
+	const int local = clamp( r_procedural_sky_quality.GetInt(), (int)PROCEDURAL_SKY_QUALITY_LOW, (int)PROCEDURAL_SKY_QUALITY_ULTRA );
+	const int map = pSky->GetQuality();
+	return map >= PROCEDURAL_SKY_QUALITY_LOW && map <= PROCEDURAL_SKY_QUALITY_ULTRA ? MIN( local, map ) : local;
+}
 
 static ConVar r_procedural_sky_preset(
 	"r_procedural_sky_preset", "map", FCVAR_RELEASE,
@@ -49,7 +69,67 @@ static ConVar r_procedural_sky_preset(
 
 static ConVar r_procedural_sky_cloud_resolution(
 	"r_procedural_sky_cloud_resolution", "0.50", FCVAR_ARCHIVE,
-	"Cloud resolution as a fraction of the framebuffer (0.25-1.0).", true, 0.25f, true, 1.0f);
+	"Maximum cloud resolution as a fraction of the current view (0.25-1.0).", true, 0.25f, true, 1.0f);
+
+static ConVar r_procedural_sky_cloud_adaptive(
+    "r_procedural_sky_cloud_adaptive", "1", FCVAR_ARCHIVE,
+    "Bound volumetric cloud pixel cost by quality and view type." );
+static ConVar r_procedural_sky_cloud_pixel_budget(
+    "r_procedural_sky_cloud_pixel_budget", "0", FCVAR_ARCHIVE,
+    "Override the main cloud pixel budget (0 uses the quality preset).", true, 0, true, 4000000 );
+static ConVar r_procedural_sky_cloud_debug(
+    "r_procedural_sky_cloud_debug", "0", FCVAR_NONE,
+    "Print the actual cloud viewport and quality at most once per second." );
+
+// Bound expensive ray marching independently of screen resolution. Reflection
+// and refraction are sampled through another surface, so need fewer pixels.
+static void GetCloudRenderDimensions( IMatRenderContext *context, int rtWidth, int rtHeight,
+    int quality, int &width, int &height )
+{
+    int x, y, viewWidth, viewHeight;
+    context->GetViewport( x, y, viewWidth, viewHeight );
+    if ( viewWidth <= 0 || viewHeight <= 0 )
+    {
+        viewWidth = rtWidth;
+        viewHeight = rtHeight;
+    }
+
+    const float scale = r_procedural_sky_cloud_resolution.GetFloat();
+    width = clamp( (int)( viewWidth * scale ), 1, rtWidth );
+    height = clamp( (int)( viewHeight * scale ), 1, rtHeight );
+
+    static ConVarRef cubemaps( "building_cubemaps", true );
+    if ( r_procedural_sky_cloud_adaptive.GetBool() && !( cubemaps.IsValid() && cubemaps.GetBool() ) )
+    {
+        static const int budgets[] = { 120000, 240000, 450000, 700000 };
+        int budget = r_procedural_sky_cloud_pixel_budget.GetInt();
+        if ( budget <= 0 )
+            budget = budgets[clamp( quality, 0, 3 )];
+
+        const int viewID = CurrentViewID();
+        if ( viewID == VIEW_REFLECTION || viewID == VIEW_REFRACTION || viewID == VIEW_MONITOR )
+            budget = MAX( 16384, budget / 4 );
+
+        const float pixels = (float)width * (float)height;
+        if ( pixels > budget )
+        {
+            const float reduction = sqrtf( (float)budget / pixels );
+            width = MAX( 1, (int)( width * reduction ) );
+            height = MAX( 1, (int)( height * reduction ) );
+        }
+    }
+
+    if ( r_procedural_sky_cloud_debug.GetBool() && gpGlobals )
+    {
+        static float nextPrint = -1.0f;
+        if ( gpGlobals->realtime >= nextPrint || gpGlobals->realtime < nextPrint - 1.0f )
+        {
+            nextPrint = gpGlobals->realtime + 1.0f;
+            Msg( "Cloud raymarch: view=%d quality=%d viewport=%dx%d rays=%d\n",
+                CurrentViewID(), quality, width, height, width * height );
+        }
+    }
+}
 
  C_EnvProceduralSky::C_EnvProceduralSky()
 {
@@ -300,13 +380,20 @@ static bool IsSkyPreviewActive( float ProceduralSkyProfile_t::*scalar, Vector Pr
 
 static const int COASTAL_PRESET = PROCEDURAL_SKY_PRESET_COUNT;
 static const char *const COASTAL_PRESET_NAME = "coastal_cumulus";
+static const int REALISTIC_DAY_PRESET = COASTAL_PRESET + 1;
+static const int CINEMATIC_SUNSET_PRESET = COASTAL_PRESET + 2;
+static const char *const REALISTIC_DAY_PRESET_NAME = "realistic_cumulus";
+static const char *const CINEMATIC_SUNSET_PRESET_NAME = "cinematic_sunset";
 
 static int GetLocalSkyPreset()
 {
 	if ( !AllowLocalSkyPreview() )
 		return -1;
 	const char *name = r_procedural_sky_preset.GetString();
-	return !Q_stricmp( name, COASTAL_PRESET_NAME ) ? COASTAL_PRESET : ProceduralSkyPresetFromName( name );
+	if ( !Q_stricmp( name, COASTAL_PRESET_NAME ) ) return COASTAL_PRESET;
+	if ( !Q_stricmp( name, REALISTIC_DAY_PRESET_NAME ) ) return REALISTIC_DAY_PRESET;
+	if ( !Q_stricmp( name, CINEMATIC_SUNSET_PRESET_NAME ) ) return CINEMATIC_SUNSET_PRESET;
+	return ProceduralSkyPresetFromName( name );
 }
 
 static ProceduralSkyProfile_t MakeCoastalProfile()
@@ -326,11 +413,34 @@ static ProceduralSkyProfile_t MakeCoastalProfile()
 	return p;
 }
 
+// Local art-direction previews, without changing the networked preset enumeration.
+static ProceduralSkyProfile_t MakeNaturalSkyProfile( bool sunset )
+{
+	ProceduralSkyProfile_t p = MakeProceduralSkyProfile(
+		sunset ? 0.48f : 0.37f, sunset ? 0.67f : 0.56f, sunset ? 0.53f : 0.47f,
+		sunset ? 0.052f : 0.046f, PROCEDURAL_SKY_CLOUDTYPE_CUMULUS,
+		sunset ? 4.1f : 2.35f, sunset ? 0.05f : 0.0f, 0.0f,
+		sunset ? Vector( 1.0f, 0.64f, 0.38f ) : Vector( 1.0f, 0.98f, 0.91f ),
+		sunset ? Vector( 0.34f, 0.30f, 0.43f ) : Vector( 0.53f, 0.65f, 0.83f ),
+		sunset ? 9.5f : 10.0f, 0.0f, sunset ? 176.0f : 137.0f, 98.0f );
+	p.height = sunset ? 2050.0f : 1750.0f;
+	p.thickness = sunset ? 1150.0f : 1000.0f;
+	p.size = sunset ? 2.7f : 3.3f;
+	p.detailScale = 3.5f;
+	p.windSpeed = 0.0035f;
+	p.mie = sunset ? 1.15f : 0.65f;
+	p.mieG = 0.76f;
+	p.sunAlpha = sunset ? 0.85f : 0.92f;
+	return p;
+}
+
 static ProceduralSkyProfile_t BuildProceduralSkyProfile( const C_EnvProceduralSky *pSky )
 {
 	const int localPreset = GetLocalSkyPreset();
 	if ( localPreset == COASTAL_PRESET )
 		return MakeCoastalProfile();
+	if ( localPreset == REALISTIC_DAY_PRESET || localPreset == CINEMATIC_SUNSET_PRESET )
+		return MakeNaturalSkyProfile( localPreset == CINEMATIC_SUNSET_PRESET );
 	ProceduralSkyProfile_t p = BuildMapProceduralSkyProfile( pSky, localPreset >= 0 ? localPreset : pSky->GetPreset() );
 	// A preset selected in the editor owns the sky lighting while keeping the map's cloud layer geometry.
 	if ( localPreset >= 0 )
@@ -395,6 +505,12 @@ public:
 	CProceduralSkyRenderer() : CAutoGameSystemPerFrame( "CProceduralSkyRenderer" )
 	{
 		m_pCloudMaterial = NULL;
+		m_pSceneCloudMaterial = m_pCloudCompositeMaterial = NULL;
+		m_pCloudTemporalMaterial = NULL;
+		m_nHistoryFrame = -1;
+		m_nPreparedCloudDepthFrame = -1;
+		m_nPreparedCloudDepthWidth = m_nPreparedCloudDepthHeight = 0;
+		m_nHistoryIndex = 0;
 		m_bHaveProfile = false;
 		m_nLastPreset = -1;
 		m_flTransitionStart = 0.0f;
@@ -416,6 +532,8 @@ public:
 	virtual void LevelInitPreEntity()
 	{
 		CacheMaterials();
+		m_nHistoryFrame = -1;
+		m_nPreparedCloudDepthFrame = -1;
 		m_bHaveProfile = false;
 		m_nLastPreset = -1;
 		g_bProceduralSkyStateDirty = true;
@@ -426,6 +544,10 @@ public:
 		r_procedural_sky_active.SetValue( 0 );
 		V_memset( g_SkyControlActive, 0, sizeof( g_SkyControlActive ) );
 		m_pCloudMaterial = NULL;
+		m_pSceneCloudMaterial = m_pCloudCompositeMaterial = NULL;
+		m_pCloudTemporalMaterial = NULL;
+		m_nHistoryFrame = -1;
+		m_nPreparedCloudDepthFrame = -1;
 		for ( int i = 0; i < 6; ++i ) m_pSkyMaterials[i] = NULL;
 		m_bHaveProfile = false;
 		m_nLastPreset = -1;
@@ -434,6 +556,7 @@ public:
 
 	virtual void PreRender()
 	{
+		s_cloudShadowProjection.Init();
 		C_EnvProceduralSky *pSky = C_EnvProceduralSky::GetActive();
 		const bool enabled = pSky && pSky->IsEnabled() &&
 			( !AllowLocalSkyPreview() || r_procedural_sky.GetBool() );
@@ -501,6 +624,19 @@ public:
 		Vector sunDirection( 0.0f, 0.0f, 1.0f );
 		m_RenderProfile = m_CurrentProfile;
 		ApplySkyPreview( m_RenderProfile );
+		const bool preview = AllowLocalSkyPreview();
+		if ( r_cloud_shadows_experimental.GetBool() && r_cloud_shadows.GetBool() && ( !preview || r_procedural_sky_clouds.GetBool() ) )
+		{
+			const float coverage = clamp( m_RenderProfile.coverageMiddle *
+				( preview ? r_procedural_sky_coverage.GetFloat() : 1.0f ), 0.0f, 1.0f );
+			const float density = m_RenderProfile.density * ( preview ? r_procedural_sky_density.GetFloat() : 1.0f );
+			const float windAngle = DEG2RAD( m_RenderProfile.windDirection );
+			const float advection = m_RenderProfile.windSpeed *
+				( preview ? r_procedural_sky_wind.GetFloat() : 1.0f ) * gpGlobals->curtime * 0.85f;
+			s_cloudShadowProjection.Init( cosf( windAngle ) * advection, sinf( windAngle ) * advection,
+				m_RenderProfile.height + m_RenderProfile.thickness * 0.5f,
+				coverage * clamp( density * m_RenderProfile.thickness * 0.015f, 0.0f, 1.0f ) );
+		}
 		Vector sunColor = m_RenderProfile.sunColor;
 		GetSunState( pSky, localPreset >= 0, sunDirection, sunColor );
 		if ( localPreset >= 0 || pSky->GetSunColor().x >= 0.0f || IsSkyPreviewActive( NULL, &ProceduralSkyProfile_t::sunColor ) )
@@ -558,39 +694,260 @@ public:
 		if ( rtWidth <= 0 || rtHeight <= 0 )
 			return;
 
-		int quality = pSky->GetQuality();
-		if ( quality < PROCEDURAL_SKY_QUALITY_LOW || quality > PROCEDURAL_SKY_QUALITY_ULTRA )
-			quality = r_procedural_sky_quality.GetInt();
-		quality = (int)ClampProceduralSkyFloat( (float)quality, (float)PROCEDURAL_SKY_QUALITY_LOW, (float)PROCEDURAL_SKY_QUALITY_ULTRA );
+		const int quality = GetEffectiveCloudQuality( pSky );
 		// Quality controls the ray-march sample count. Resolution controls pixels independently.
 		const float resolutionScale = r_procedural_sky_cloud_resolution.GetFloat();
-		const int renderWidth = MAX( 1, MIN( rtWidth, (int)( rtWidth * resolutionScale ) ) );
-		const int renderHeight = MAX( 1, MIN( rtHeight, (int)( rtHeight * resolutionScale ) ) );
+		int renderWidth, renderHeight;
+        GetCloudRenderDimensions( pRenderContext, rtWidth, rtHeight, quality, renderWidth, renderHeight );
 
-		SetCloudMaterialParameters( viewOrigin, viewForward, viewRight, viewUp, tanHalfFovX, tanHalfFovY,
+		SetCloudMaterialParameters( m_pCloudMaterial, viewOrigin, viewForward, viewRight, viewUp, tanHalfFovX, tanHalfFovY,
 			m_vSunDirection, m_vSunColor, m_vAmbientColor, m_flSunAlpha, quality );
+		const bool drawClouds = !AllowLocalSkyPreview() || r_procedural_sky_clouds.GetBool();
+		const bool temporal = drawClouds && CanResolveCloudHistory( renderWidth, renderHeight, viewOrigin );
+		if ( temporal )
+		{
+			// Four stratified sample phases. History resolve averages them across frames.
+			static const float offsets[] = { -0.30f, 0.10f, -0.10f, 0.30f };
+			SetProceduralSkyVector( m_pCloudMaterial, "$tanhalffov", Vector( tanHalfFovX, tanHalfFovY, offsets[gpGlobals->framecount & 3] ) );
+		}
+		else if ( !drawClouds || !r_procedural_sky_cloud_temporal.GetBool() || resolutionScale > 0.2501f )
+			m_nHistoryFrame = -1;
 
 		pRenderContext->PushRenderTargetAndViewport( pCloudTexture, 0, 0, renderWidth, renderHeight );
 		pRenderContext->ClearColor4ub( 0, 0, 0, 0 );
 		pRenderContext->ClearBuffers( true, false, false );
-		if ( !AllowLocalSkyPreview() || r_procedural_sky_clouds.GetBool() )
+		if ( drawClouds )
 			pRenderContext->DrawScreenSpaceRectangle( m_pCloudMaterial,
 			0, 0, renderWidth, renderHeight,
 			0, 0, renderWidth - 1, renderHeight - 1,
 			renderWidth, renderHeight );
 		pRenderContext->PopRenderTargetAndViewport();
 
-		SetSkyMaterialParameters( pCloudTexture, (float)renderWidth / (float)rtWidth, (float)renderHeight / (float)rtHeight,
+		ITexture *skyCloud = pCloudTexture;
+		if ( temporal )
+			skyCloud = ResolveCloudHistory( pRenderContext, pCloudTexture, renderWidth, renderHeight, viewOrigin,
+				viewForward, viewRight, viewUp, tanHalfFovX, tanHalfFovY, quality );
+		SetSkyMaterialParameters( skyCloud, (float)renderWidth / (float)skyCloud->GetActualWidth(), (float)renderHeight / (float)skyCloud->GetActualHeight(),
 			viewForward, viewRight, viewUp, tanHalfFovX, tanHalfFovY, m_vSunDirection, m_vMieDirection,
 			m_vSunColor, m_flSunAlpha, m_vAmbientColor, m_vMoonColor, m_flMoonAlpha, m_vColorBias );
 	}
 
+	bool CanRenderSceneClouds( const CViewSetup &view ) const
+	{
+		C_EnvProceduralSky *pSky = C_EnvProceduralSky::GetActive();
+		if ( !pSky || !pSky->IsEnabled() || !r_procedural_sky_active.GetBool() ||
+			!r_procedural_sky_cloud_world.GetBool() || !m_bHaveProfile || !g_pTerrorRenderTargets ||
+			!materials || view.m_bOrtho || view.m_bDrawWorldNormal || view.m_bOffCenter ||
+			view.m_bCustomViewMatrix || view.m_bCustomProjMatrix ||
+			( AllowLocalSkyPreview() && !r_procedural_sky_clouds.GetBool() ) )
+			return false;
+		if ( view.zNear <= 0.0f || view.zFar <= view.zNear || m_RenderProfile.density <= 0.0f ||
+			m_RenderProfile.thickness <= 1.0f ||
+			MAX( m_RenderProfile.coverageTop, MAX( m_RenderProfile.coverageMiddle, m_RenderProfile.coverageBottom ) ) <= 0.0f )
+			return false;
+		Vector forward, right, up;
+		AngleVectors( view.angles, &forward, &right, &up );
+		VMatrix worldToView, projection, worldToProjection;
+		view.ComputeViewMatrices( &worldToView, &projection, &worldToProjection );
+		const float verticalExtent = fabsf( right.z ) / MAX( fabsf( projection[0][0] ), 0.001f ) +
+			fabsf( up.z ) / MAX( fabsf( projection[1][1] ), 0.001f );
+		const float farZ = MIN( view.zFar, 18500.0f );
+		const float lowZ = view.origin.z + farZ * MIN( 0.0f, forward.z-verticalExtent );
+		const float highZ = view.origin.z + farZ * MAX( 0.0f, forward.z+verticalExtent );
+		return highZ > m_RenderProfile.height && lowZ < m_RenderProfile.height+m_RenderProfile.thickness;
+	}
+
+	void PrepareSceneCloudDepth( CViewRender &renderer, const CViewSetup &view )
+	{
+		m_nPreparedCloudDepthFrame = -1;
+		static ConVarRef depthMode( "mat_terror_cloud_depth_supported", true );
+		if ( !depthMode.IsValid() || depthMode.GetInt() != 2 || !CanRenderSceneClouds( view ) )
+			return;
+		ITexture *depth = g_pTerrorRenderTargets->GetProceduralCloudDepthTexture();
+		ITexture *color = g_pTerrorRenderTargets->GetProceduralSceneCloudsTexture();
+		if ( IsErrorTexture( depth ) || IsErrorTexture( color ) ||
+			depth->GetActualWidth() != color->GetActualWidth() || depth->GetActualHeight() != color->GetActualHeight() )
+			return;
+		CViewSetup depthView = view;
+		depthView.m_flAspectRatio = view.m_flAspectRatio > 0.0f ? view.m_flAspectRatio :
+			(float)view.width / MAX( 1, view.height );
+		depthView.x = depthView.y = 0;
+		const float scale = MIN( 0.25f, r_procedural_sky_cloud_resolution.GetFloat() );
+		depthView.width = MAX( 1, MIN( depth->GetActualWidth(), (int)( view.width * scale ) ) );
+		depthView.height = MAX( 1, MIN( depth->GetActualHeight(), (int)( view.height * scale ) ) );
+		depthView.m_bCSMView = false;
+		// Reuse Source's direct depth drawing path. INTZ can be attached as
+		// a single-sample depth surface without using unsupported RESZ.
+		if ( renderer.UpdateShadowDepthTexture( color, depth, depthView ) )
+		{
+			m_nPreparedCloudDepthFrame = gpGlobals->framecount;
+			m_nPreparedCloudDepthWidth = depthView.width;
+			m_nPreparedCloudDepthHeight = depthView.height;
+		}
+	}
+
+	void RenderSceneClouds( const CViewSetup &view )
+	{
+		if ( !CanRenderSceneClouds( view ) )
+			return;
+		C_EnvProceduralSky *pSky = C_EnvProceduralSky::GetActive();
+		static ConVarRef depthMode( "mat_terror_cloud_depth_supported", true );
+		const int mode = depthMode.IsValid() ? depthMode.GetInt() : 0;
+		if ( mode != 1 && mode != 2 )
+			return;
+		const bool directDepth = mode == 2;
+		if ( directDepth && m_nPreparedCloudDepthFrame != gpGlobals->framecount )
+			return;
+		ITexture *depth = g_pTerrorRenderTargets->GetProceduralCloudDepthTexture();
+		ITexture *cloud = g_pTerrorRenderTargets->GetProceduralSceneCloudsTexture();
+		if ( IsErrorTexture( depth ) || IsErrorTexture( cloud ) ||
+			!m_pSceneCloudMaterial || m_pSceneCloudMaterial->IsErrorMaterial() ||
+			!m_pCloudCompositeMaterial || m_pCloudCompositeMaterial->IsErrorMaterial() )
+			return;
+		VPROF_BUDGET( "CProceduralSkyRenderer::RenderSceneClouds", VPROF_BUDGETGROUP_WORLD_RENDERING );
+		CMatRenderContextPtr context( materials );
+		int x, y, w, h;
+		context->GetViewport( x, y, w, h );
+		const int dw = depth->GetActualWidth(), dh = depth->GetActualHeight();
+		const int cw = cloud->GetActualWidth(), ch = cloud->GetActualHeight();
+		const int depthX = directDepth ? 0 : x, depthY = directDepth ? 0 : y;
+		const int depthW = directDepth ? m_nPreparedCloudDepthWidth : w;
+		const int depthH = directDepth ? m_nPreparedCloudDepthHeight : h;
+		if ( x < 0 || y < 0 || w < 1 || h < 1 || depthW < 1 || depthH < 1 ||
+			dw < depthX+depthW || dh < depthY+depthH || cw < 1 || ch < 1 )
+			return;
+		Vector forward, right, up;
+		AngleVectors( view.angles, &forward, &right, &up );
+		VMatrix worldToView, projection, worldToProjection;
+		view.ComputeViewMatrices( &worldToView, &projection, &worldToProjection );
+		const float fovX = 1.0f / MAX( fabsf( projection[0][0] ), 0.001f );
+		const float fovY = 1.0f / MAX( fabsf( projection[1][1] ), 0.001f );
+		const int quality = GetEffectiveCloudQuality( pSky );
+		const float scale = r_procedural_sky_cloud_resolution.GetFloat();
+		const int rw = directDepth ? depthW : MAX( 1, MIN( cw, (int)(w * scale) ) );
+		const int rh = directDepth ? depthH : MAX( 1, MIN( ch, (int)(h * scale) ) );
+		IMaterial *passes[2] = { m_pSceneCloudMaterial, m_pCloudCompositeMaterial };
+		for ( int i = 0; i < 2; ++i )
+		{
+			SetCloudMaterialParameters( passes[i], view.origin, forward, right, up, fovX, fovY,
+				m_vSunDirection, m_vSunColor, m_vAmbientColor, m_flSunAlpha, quality );
+			SetProceduralSkyTexture( passes[i], "$scenedepth", depth );
+			SetProceduralSkyVector( passes[i], "$depthrange", Vector( view.zNear, view.zFar, 0.0f ) );
+			SetProceduralSkyVector4( passes[i], "$depthuv", (float)depthW/dw, (float)depthH/dh, (float)depthX/dw, (float)depthY/dh );
+		}
+		SetProceduralSkyTexture( m_pCloudCompositeMaterial, "$cloudbuffer", cloud );
+		SetProceduralSkyVector4( m_pCloudCompositeMaterial, "$cloudbufferuv", (float)rw/cw, (float)rh/ch, 0.5f/cw, 0.5f/ch );
+		// Native depth resolve: do not use the particle alpha copy or sample the active depth surface.
+		if ( !directDepth )
+			context->CopyRenderTargetToTextureEx( depth, -2, NULL, NULL );
+		context->PushRenderTargetAndViewport( cloud, 0, 0, rw, rh );
+		context->ClearColor4ub( 0, 0, 0, 0 );
+		context->ClearBuffers( true, false, false );
+		context->DrawScreenSpaceRectangle( m_pSceneCloudMaterial, 0, 0, rw, rh,
+			0, 0, rw-1, rh-1, rw, rh );
+		context->PopRenderTargetAndViewport();
+		// Destination coordinates are relative to the active viewport.
+		context->DrawScreenSpaceRectangle( m_pCloudCompositeMaterial, 0, 0, w, h,
+			0, 0, w-1, h-1, w, h );
+	}
+
 private:
+	bool CanResolveCloudHistory( int w, int h, const Vector &origin ) const
+	{
+		if ( !r_procedural_sky_cloud_temporal.GetBool() || !gpGlobals || !m_pCloudTemporalMaterial ||
+			m_pCloudTemporalMaterial->IsErrorMaterial() || r_procedural_sky_cloud_resolution.GetFloat() > 0.2501f )
+			return false;
+		const int viewID = CurrentViewID();
+		if ( viewID != VIEW_MAIN && viewID != VIEW_3DSKY ) return false;
+		if ( engine->GetActiveSplitScreenPlayerSlot() != 0 ) return false;
+		static ConVarRef cubemaps( "building_cubemaps", true );
+		if ( cubemaps.IsValid() && cubemaps.GetBool() ) return false;
+		// Keep history outside the volume. Rotation-only reprojection is not
+		// suitable for nearby clouds with strong parallax.
+		if ( origin.z > m_RenderProfile.height-500.0f &&
+			origin.z < m_RenderProfile.height+m_RenderProfile.thickness+500.0f ) return false;
+		if ( m_nHistoryFrame == gpGlobals->framecount ) return false;
+		for ( int i = 0; i < 2; ++i )
+		{
+			ITexture *rt = g_pTerrorRenderTargets->GetProceduralCloudHistory( i );
+			if ( IsErrorTexture( rt ) || rt->GetActualWidth() < w || rt->GetActualHeight() < h ) return false;
+		}
+		return true;
+	}
+
+	ITexture *ResolveCloudHistory( IMatRenderContext *context, ITexture *current, int w, int h,
+		const Vector &origin, const Vector &forward, const Vector &right, const Vector &up,
+		float fovX, float fovY, int quality )
+	{
+		VPROF_BUDGET( "CProceduralSkyRenderer::ResolveCloudHistory", VPROF_BUDGETGROUP_WORLD_RENDERING );
+		ITexture *previous = g_pTerrorRenderTargets->GetProceduralCloudHistory( m_nHistoryIndex );
+		ITexture *output = g_pTerrorRenderTargets->GetProceduralCloudHistory( m_nHistoryIndex ^ 1 );
+		float profile[PROCEDURAL_SKY_PROFILE_COMPONENTS];
+		PackProceduralSkyProfile( m_RenderProfile, profile );
+		bool valid = m_nHistoryFrame == gpGlobals->framecount-1 && m_nHistoryFrame >= 0 &&
+			m_nHistoryView == CurrentViewID() && m_nHistoryWidth == w && m_nHistoryHeight == h &&
+			m_nHistoryQuality == quality && m_flHistoryTime <= gpGlobals->curtime &&
+			gpGlobals->curtime-m_flHistoryTime < 0.15f &&
+			origin.DistToSqr( m_vHistoryOrigin ) < 144.0f &&
+			DotProduct( forward, m_vHistoryForward ) > 0.93f &&
+			DotProduct( m_vSunDirection, m_vHistorySun ) > 0.9999f &&
+			m_vSunColor.DistToSqr( m_vHistorySunColor ) < 0.0001f &&
+			fabsf( m_flHistoryDensityMultiplier-r_procedural_sky_density.GetFloat() ) < 0.0001f &&
+			fabsf( m_flHistoryCoverageMultiplier-r_procedural_sky_coverage.GetFloat() ) < 0.0001f &&
+			fabsf( m_flHistoryWindMultiplier-r_procedural_sky_wind.GetFloat() ) < 0.0001f;
+		if ( valid )
+			for ( int i = 0; i < PROCEDURAL_SKY_PROFILE_COMPONENTS; ++i )
+				if ( fabsf( profile[i]-m_flHistoryProfile[i] ) > 0.0001f ) { valid = false; break; }
+		IMaterial *mat = m_pCloudTemporalMaterial;
+		const int cw = current->GetActualWidth(), ch = current->GetActualHeight();
+		const int pw = previous->GetActualWidth(), ph = previous->GetActualHeight();
+		SetProceduralSkyTexture( mat, "$basetexture", current );
+		SetProceduralSkyTexture( mat, "$historytexture", previous );
+		SetProceduralSkyVector4( mat, "$currentuv", (float)w/cw, (float)h/ch, 0.5f/cw, 0.5f/ch );
+		SetProceduralSkyVector4( mat, "$historyuv", (float)w/pw, (float)h/ph, 0.5f/pw, 0.5f/ph );
+		SetProceduralSkyVector4( mat, "$currentforward", forward.x, forward.y, forward.z, fovX );
+		SetProceduralSkyVector4( mat, "$currentright", right.x, right.y, right.z, fovY );
+		SetProceduralSkyVector4( mat, "$currentup", up.x, up.y, up.z, 0.0f );
+		const Vector &pf = valid ? m_vHistoryForward : forward;
+		const Vector &pr = valid ? m_vHistoryRight : right;
+		const Vector &pu = valid ? m_vHistoryUp : up;
+		SetProceduralSkyVector4( mat, "$prevforward", pf.x, pf.y, pf.z, valid ? m_flHistoryFovX : fovX );
+		SetProceduralSkyVector4( mat, "$prevright", pr.x, pr.y, pr.z, valid ? m_flHistoryFovY : fovY );
+		SetProceduralSkyVector4( mat, "$prevup", pu.x, pu.y, pu.z, 0.0f );
+		SetProceduralSkyFloat( mat, "$historyweight", valid ? 0.80f : 0.0f );
+		context->PushRenderTargetAndViewport( output, 0, 0, w, h );
+		context->DrawScreenSpaceRectangle( mat, 0, 0, w, h, 0, 0, w-1, h-1, w, h );
+		context->PopRenderTargetAndViewport();
+		m_nHistoryIndex ^= 1;
+		m_nHistoryFrame = gpGlobals->framecount;
+		m_nHistoryView = CurrentViewID();
+		m_nHistoryWidth = w; m_nHistoryHeight = h; m_nHistoryQuality = quality;
+		m_flHistoryTime = gpGlobals->curtime;
+		m_flHistoryFovX = fovX; m_flHistoryFovY = fovY;
+		m_vHistoryOrigin = origin; m_vHistoryForward = forward; m_vHistoryRight = right; m_vHistoryUp = up;
+		m_vHistorySun = m_vSunDirection; m_vHistorySunColor = m_vSunColor;
+		m_flHistoryDensityMultiplier = r_procedural_sky_density.GetFloat();
+		m_flHistoryCoverageMultiplier = r_procedural_sky_coverage.GetFloat();
+		m_flHistoryWindMultiplier = r_procedural_sky_wind.GetFloat();
+		memcpy( m_flHistoryProfile, profile, sizeof(profile) );
+		return output;
+	}
+
 	void CacheMaterials()
 	{
 		if ( !materials )
 			return;
 		m_pCloudMaterial = materials->FindMaterial( "sky/terror_procedural_sky_raymarch", TEXTURE_GROUP_OTHER, true );
+		if ( g_pTerrorRenderTargets &&
+			!IsErrorTexture( g_pTerrorRenderTargets->GetProceduralCloudHistory( 0 ) ) &&
+			!IsErrorTexture( g_pTerrorRenderTargets->GetProceduralCloudHistory( 1 ) ) )
+			m_pCloudTemporalMaterial = materials->FindMaterial( "sky/terror_procedural_cloud_temporal", TEXTURE_GROUP_OTHER, true );
+		ITexture *depth = g_pTerrorRenderTargets ? g_pTerrorRenderTargets->GetProceduralCloudDepthTexture() : NULL;
+		if ( !IsErrorTexture( depth ) )
+		{
+			m_pSceneCloudMaterial = materials->FindMaterial( "sky/terror_procedural_cloud_scene", TEXTURE_GROUP_OTHER, true );
+			m_pCloudCompositeMaterial = materials->FindMaterial( "sky/terror_procedural_cloud_composite", TEXTURE_GROUP_OTHER, true );
+		}
 		static const char *s_pSkyMaterialNames[6] =
 		{
 			"skybox/proceduralrt", "skybox/proceduralbk", "skybox/procedurallf",
@@ -676,11 +1033,10 @@ private:
 			memset( &m_Hosek, 0, sizeof( m_Hosek ) );
 	}
 
-	void SetCloudMaterialParameters( const Vector &viewOrigin, const Vector &viewForward, const Vector &viewRight, const Vector &viewUp,
+	void SetCloudMaterialParameters( IMaterial *pMaterial, const Vector &viewOrigin, const Vector &viewForward, const Vector &viewRight, const Vector &viewUp,
 		float tanHalfFovX, float tanHalfFovY, const Vector &sunDirection, const Vector &sunColor, const Vector &ambientColor,
 		float sunAlpha, int quality )
 	{
-		IMaterial *pMaterial = m_pCloudMaterial;
 		const float coverage = AllowLocalSkyPreview() ? r_procedural_sky_coverage.GetFloat() : 1.0f;
 		SetProceduralSkyVector( pMaterial, "$cloudcoverage", Vector(
 			clamp( m_RenderProfile.coverageTop * coverage, 0.0f, 1.0f ),
@@ -779,6 +1135,15 @@ private:
 	}
 
 	IMaterial *m_pCloudMaterial;
+	IMaterial *m_pSceneCloudMaterial;
+	IMaterial *m_pCloudCompositeMaterial;
+	IMaterial *m_pCloudTemporalMaterial;
+	int m_nPreparedCloudDepthFrame, m_nPreparedCloudDepthWidth, m_nPreparedCloudDepthHeight;
+	int m_nHistoryFrame, m_nHistoryIndex, m_nHistoryView, m_nHistoryWidth, m_nHistoryHeight, m_nHistoryQuality;
+	float m_flHistoryTime, m_flHistoryFovX, m_flHistoryFovY;
+	float m_flHistoryDensityMultiplier, m_flHistoryCoverageMultiplier, m_flHistoryWindMultiplier;
+	float m_flHistoryProfile[PROCEDURAL_SKY_PROFILE_COMPONENTS];
+	Vector m_vHistoryOrigin, m_vHistoryForward, m_vHistoryRight, m_vHistoryUp, m_vHistorySun, m_vHistorySunColor;
 	IMaterial *m_pSkyMaterials[6];
 	bool m_bHaveProfile;
 	int m_nLastPreset;
@@ -808,6 +1173,16 @@ void RenderProceduralSkyForCurrentView( const Vector *pWorldOrigin )
 {
 	if ( IsCurrentViewAccessAllowed() )
 		g_ProceduralSkyRenderer.RenderForCurrentView( pWorldOrigin );
+}
+
+void RenderProceduralCloudsForScene( const CViewSetup &view )
+{
+	g_ProceduralSkyRenderer.RenderSceneClouds( view );
+}
+
+void PrepareProceduralCloudDepth( CViewRender &renderer, const CViewSetup &view )
+{
+	g_ProceduralSkyRenderer.PrepareSceneCloudDepth( renderer, view );
 }
 
 
@@ -958,6 +1333,8 @@ public:
 		for ( int i = 0; i < PROCEDURAL_SKY_PRESET_COUNT; ++i )
 			m_presets->AddItem( ProceduralSkyPresetName( i ), NULL );
 		m_presets->AddItem( COASTAL_PRESET_NAME, NULL );
+		m_presets->AddItem( REALISTIC_DAY_PRESET_NAME, NULL );
+		m_presets->AddItem( CINEMATIC_SUNSET_PRESET_NAME, NULL );
 		m_quality = new vgui::ComboBox( this, "Quality", 4, false );
 		m_quality->SetBounds( 16, 132, 325, 26 );
 		const char *quality[] = { "Low", "Medium", "High", "Ultra" };
@@ -1053,6 +1430,10 @@ public:
 		const char *presetName = "map";
 		if ( preset == COASTAL_PRESET )
 			presetName = COASTAL_PRESET_NAME;
+		else if ( preset == REALISTIC_DAY_PRESET )
+			presetName = REALISTIC_DAY_PRESET_NAME;
+		else if ( preset == CINEMATIC_SUNSET_PRESET )
+			presetName = CINEMATIC_SUNSET_PRESET_NAME;
 		else if ( preset >= 0 && preset < PROCEDURAL_SKY_PRESET_COUNT )
 			presetName = ProceduralSkyPresetName( preset );
 		if ( Q_stricmp( presetName, r_procedural_sky_preset.GetString() ) )

@@ -276,6 +276,8 @@ public:
 	void				PrecacheResponseSystem( void );
 	IResponseSystem		*GetResponseSystem( void );
 	virtual float		PlayScene( const char *pszScene, float flDelay = 0.0f, AI_Response *response = NULL, IRecipientFilter *filter = NULL );
+	virtual bool Speak( AIConcept_t concept, const char *modifiers = NULL, char *pszOutResponseChosen = NULL, size_t bufsize = 0, IRecipientFilter *filter = NULL ) OVERRIDE;
+	virtual bool Speak( AIConcept_t concept, AI_CriteriaSet *criteria, char *pszOutResponseChosen = NULL, size_t bufsize = 0, IRecipientFilter *filter = NULL ) OVERRIDE;
 	virtual bool		SpeakIfAllowed( AIConcept_t concept, SpeechPriorityType priority, const char *modifiers = NULL, char *pszOutResponseChosen = NULL, size_t bufsize = 0, IRecipientFilter *filter = NULL );
 	void				Vocalize( const char *soundName, float vocalizeDuration = 0.0f, float scarySoundDuration = 0.0f );	// Emit a sound, restart the vocalize timer, and optionally place a scary sound in the environment
 	// designer driven input
@@ -831,6 +833,13 @@ public:
 	bool IsAttemptingToPounce( void ) const { return m_isAttemptingToPounce; }
 
 	void OnPounceEnded( void );									// we died, were melee'd off, or the victim died/quit/etc.
+	bool BeginSIWICapture( CTerrorPlayer *victim, bool bThirdPersonCamera, int glow );
+	void EndSIWICapture();
+	CTerrorPlayer *GetSIWICaptureVictim() const { return m_siwiCaptureVictim.Get(); }
+	CTerrorPlayer *GetSIWICaptureAttacker() const { return m_siwiCaptureAttacker.Get(); }
+	bool ShouldUseSIWICaptureCamera() const { return m_siwiCaptureThirdPerson; }
+	bool IsSIWICaptured() const { return GetSIWICaptureAttacker() != NULL; }
+	bool IsSIWICapturing() const { return GetSIWICaptureVictim() != NULL; }
 	float GetPounceDuration( void ) const;
 	float GetLungeDuration( void ) const;						// how long since we started our Lunge (ie: kicked off from the ground)
 
@@ -1508,6 +1517,13 @@ private:
 	CountdownTimer	m_heroismTimer;								// If this timer is running, a survivorbot will be more daring (sjb:bots)
 
 	int m_iSvSJoinedFaction;
+public:
+	int m_iSvSFactionSwitches;
+	bool m_bSvSDeathFadeStarted;
+	CNetworkVar( int, m_iSvSPoints );
+	CNetworkVar( float, m_flSvSRespawnTime );
+	int m_iSvSMusicStage;
+private:
 	SurvivorCharacterType m_desiredCharacter;					// the character we wish to occupy, used on initial join and across level transition
 
 	mutable CountdownTimer m_zombieSightingTimer;
@@ -1868,6 +1884,10 @@ private:
 	void OnPouncedOnSurvivor( CTerrorPlayer *victim );
 
 	CNetworkVar( CTerrorPlayerHandle, m_pounceVictim );			// Survivor we have pounced upon
+	CNetworkVar( CTerrorPlayerHandle, m_siwiCaptureVictim );
+	CNetworkVar( CTerrorPlayerHandle, m_siwiCaptureAttacker );
+	CNetworkVar( bool, m_siwiCaptureThirdPerson );
+	CNetworkVar( int, m_siwiCaptureGlow );
 	int m_nCinematicHeldButtons = 0;
 	CNetworkVar( CTerrorPlayerHandle, m_pounceAttacker );		// Hunter who pounced on us
 	CountdownTimer m_pounceDamageTimer;
@@ -2925,6 +2945,38 @@ bool ForEachSurvivor( Functor &func )
 
 	return true;
 }
+
+// Infected-specific iteration includes both SvS factions, without changing survivor cooperation.
+template < typename Functor >
+bool ForEachInfectedTarget( Functor &func )
+{
+	VPROF("ForEachInfectedTarget");
+	for( int i=1; i<=gpGlobals->maxClients; ++i )
+	{
+		CTerrorPlayer *player = static_cast<CTerrorPlayer *>( UTIL_PlayerByIndex( i ) );
+
+		if ( player == NULL )
+			continue;
+
+		if ( FNullEnt( player->edict() ) )
+			continue;
+
+		if ( !player->IsPlayer() )
+			continue;
+
+		if( !player->IsConnected() )
+			continue;
+
+		if( !IsInfectedTargetTeam( player->GetTeamNumber() ) )
+			continue;
+
+		if ( func( player ) == false )
+			return false;
+	}
+
+	return true;
+}
+
 
 //--------------------------------------------------------------------------------------------------------
 /**

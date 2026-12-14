@@ -1,0 +1,166 @@
+"DynamicSurfaceMap"
+{
+	"atlas"
+	{
+		"origin" "-1024 -384 0"
+		"span" "1536"
+	}
+	"profiles"
+	{
+		// Profiles are selected by matching $surfaceprop names or by map AABB zones.
+		// These are conservative starting values; tune them against actual map materials.
+		// Optional "sound_surface" selects another existing surfaceprop's footstep sounds.
+		"snow_loose"
+		{
+			"type" "snow"
+			"depth" "8"
+			"wetness" "0"
+			"compaction" "0"
+			"friction_scale" "1.0"
+			"speed_scale" "0.92"
+			"jump_scale" "0.95"
+			"footstep_volume_scale" "0.75"
+			"footprint_depth" "2.0"
+			"player_sink_depth" "1.35"
+			"ragdoll_sink_depth" "2.0"
+				"footprint_length" "16"
+				"footprint_width" "8.5"
+				"footprint_rim" "0.13"
+				"footprint_compaction" "0.58"
+			"impact_resistance" "0.65"
+			"impact_max_depth" "3.0"
+			"impact_recovery_scale" "1.4"
+			"impact_particles" "0.45"
+			"bullet_scale" "0.8"
+			"collision_scale" "1.15"
+			"scrape_scale" "1.05"
+			"pressure_scale" "0.35"
+			"damage_scale" "1.0"
+			"landing_scale" "0.75"
+			"movement_scale" "0.8"
+				"recovery_time" "600"
+		}
+		"sand_loose"
+		{
+			"type" "sand"
+			"depth" "4"
+			"wetness" "0"
+			"compaction" "0"
+			"friction_scale" "0.90"
+			"speed_scale" "0.90"
+			"jump_scale" "0.95"
+			"footstep_volume_scale" "0.85"
+			"footprint_depth" "1.2"
+			"player_sink_depth" "0.65"
+			"ragdoll_sink_depth" "1.0"
+				"footprint_length" "15"
+				"footprint_width" "7.5"
+				"footprint_rim" "0.10"
+				"footprint_compaction" "0.55"
+			"impact_resistance" "1.25"
+			"impact_max_depth" "2.4"
+			"impact_recovery_scale" "1"
+			"impact_particles" "0.5"
+			"bullet_scale" "0.9"
+			"collision_scale" "1"
+			"scrape_scale" "1.2"
+			"pressure_scale" "0.4"
+			"damage_scale" "1"
+			"landing_scale" "1"
+			"movement_scale" "0.9"
+				"recovery_time" "180"
+		}
+		"mud_deep"
+		{
+			"type" "mud"
+			"depth" "6"
+			"wetness" "0.35"
+			"compaction" "0"
+			"friction_scale" "0.75"
+			"speed_scale" "0.80"
+			"jump_scale" "0.85"
+			"footstep_volume_scale" "0.70"
+			"footprint_depth" "1.8"
+			"player_sink_depth" "1.1"
+			"ragdoll_sink_depth" "1.8"
+				"footprint_length" "16"
+				"footprint_width" "8.5"
+				"footprint_rim" "0.12"
+				"footprint_compaction" "0.65"
+			"impact_resistance" "0.9"
+			"impact_max_depth" "3.5"
+			"impact_recovery_scale" "1.4"
+			"impact_particles" "0.25"
+			"bullet_scale" "0.75"
+			"collision_scale" "1.1"
+			"scrape_scale" "1.25"
+			"pressure_scale" "0.5"
+			"damage_scale" "1"
+			"landing_scale" "1.1"
+			"movement_scale" "0.85"
+				"recovery_time" "300"
+		}
+		"gravel_loose"
+		{
+			"type" "gravel"
+			"depth" "1"
+			"wetness" "0"
+			"compaction" "0"
+			"friction_scale" "0.95"
+			"speed_scale" "0.98"
+			"jump_scale" "0.98"
+			"footstep_volume_scale" "1.0"
+			"footprint_depth" "0.25"
+			"player_sink_depth" "0.10"
+			"ragdoll_sink_depth" "0.15"
+				"footprint_length" "14"
+				"footprint_width" "7.0"
+				"footprint_rim" "0.03"
+				"footprint_compaction" "0.3"
+			"impact_resistance" "3"
+			"impact_max_depth" "0.5"
+			"impact_recovery_scale" "0.8"
+			"impact_particles" "0.25"
+			"bullet_scale" "0.55"
+			"collision_scale" "0.9"
+			"scrape_scale" "0.8"
+			"pressure_scale" "0.2"
+			"damage_scale" "0.65"
+			"landing_scale" "0.7"
+			"movement_scale" "0.6"
+				"recovery_time" "60"
+		}
+	}
+
+	"zones"
+{
+snow
+{
+"profile" "snow_loose"
+"mins" "-1024 0 -8"
+"maxs" "-641 767 24"
+"priority" "10"
+}
+sand
+{
+"profile" "sand_loose"
+"mins" "-640 0 -8"
+"maxs" "-257 767 24"
+"priority" "10"
+}
+mud
+{
+"profile" "mud_deep"
+"mins" "-256 0 -8"
+"maxs" "127 767 24"
+"priority" "10"
+}
+gravel
+{
+"profile" "gravel_loose"
+"mins" "128 0 -8"
+"maxs" "511 767 24"
+"priority" "10"
+}
+}
+}

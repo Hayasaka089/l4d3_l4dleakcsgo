@@ -10,6 +10,7 @@
 #ifndef IVP_ANOMALY_MANAGER_INCLUDED
 #	include <ivp_anomaly_manager.hxx>
 #endif
+#include <float.h>
 
 void IVP_Core::inline_calc_at_quaternion(IVP_Time current_time, IVP_U_Quat *quat) const {
     IVP_DOUBLE d_time = current_time - time_of_last_psi;
@@ -23,6 +24,14 @@ void IVP_Core::inline_calc_at_position(IVP_Time current_time, IVP_U_Point *pos) 
 
 
 void IVP_Core::clip_velocity(IVP_U_Float_Point *velocity, IVP_U_Float_Point *rotation_vec){
+    // A NaN bypasses the ordinary greater-than speed limit checks. Prevent
+    // invalid/overflowed velocities from reaching collision and rotation math.
+    const IVP_DOUBLE linear_length_sq = velocity->quad_length();
+    const IVP_DOUBLE angular_length_sq = rotation_vec->quad_length();
+    if ( !( linear_length_sq >= 0.0 && linear_length_sq <= FLT_MAX ) )
+        velocity->set_to_zero();
+    if ( !( angular_length_sq >= 0.0 && angular_length_sq <= FLT_MAX ) )
+        rotation_vec->set_to_zero();
     // perform clipping
     IVP_Anomaly_Limits *al = this->environment->get_anomaly_limits();
     if ( this->spin_clipping){

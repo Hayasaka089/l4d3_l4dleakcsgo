@@ -283,7 +283,7 @@ void ProcessSkyCameras();
 
 extern entity_t		*face_entity[MAX_MAP_FACES];
 extern Vector		face_offset[MAX_MAP_FACES];		// for rotating bmodels
-extern Vector		face_centroids[MAX_MAP_EDGES];
+extern Vector		face_centroids[MAX_MAP_FACES];
 extern int			leafparents[MAX_MAP_LEAFS];
 extern int			nodeparents[MAX_MAP_NODES];
 extern float		lightscale;
@@ -458,7 +458,7 @@ int VRAD_Main(int argc, char **argv);
 // Returns true if the process was interrupted (with g_bInterrupt).
 bool RadWorld_Go();
 
-dleaf_t		*PointInLeaf (Vector const& point);
+bspleaf_t		*PointInLeaf (Vector const& point);
 int			ClusterFromPoint( Vector const& point );
 winding_t	*WindingFromFace (dface_t *f, Vector& origin );
 

@@ -500,7 +500,7 @@ public:
 		if ( player == m_ignore )
 			return true;
 
-		if ( player->IsAlive() && player->GetTeamNumber() == TEAM_SURVIVOR )
+		if ( player->IsAlive() && IsInfectedTargetTeam( player->GetTeamNumber() ) )
 		{
 			bool bIsEffectivelyIncapacitated = player->IsIncapacitated() || player->IsPounceVictim() || player->IsTongueVictim() || player->IsPummelVictim() || player->IsJockeyVictim();
 
@@ -636,7 +636,7 @@ public:
 		if (player == m_ignore)
 			return true;
 
-		if (player->IsAlive() && player->GetTeamNumber() == TEAM_SURVIVOR )
+		if (player->IsAlive() && IsInfectedTargetTeam( player->GetTeamNumber() ) )
 		{
 			if ( m_ignoreIncap )
 			{
@@ -823,7 +823,7 @@ public:
 		if (player == m_ignore)
 			return true;
 
-		if (player->IsAlive() && player->GetTeamNumber() == TEAM_SURVIVOR)
+		if (player->IsAlive() && IsInfectedTargetTeam( player->GetTeamNumber() ))
 		{
 			if ( m_ignoreIncap )
 			{

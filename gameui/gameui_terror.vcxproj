@@ -851,4 +851,7 @@ echo crc_complete &gt; C:\Users\jeffe\Downloads\l4d3-csgo\l4d3-csgobranch\gameui
     <Library Include="$(TerrorSourceRoot)runtime/lib/steam_api.lib" Condition="'$(Platform)'=='Win32'" />
     <Library Include="$(TerrorSourceRoot)runtime/lib/x64/steam_api64.lib" Condition="'$(Platform)'=='x64'" />
   </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="..\common\ValveCDKeyGameAndTerritoryCodes.h" />
+  </ItemGroup>
 </Project>

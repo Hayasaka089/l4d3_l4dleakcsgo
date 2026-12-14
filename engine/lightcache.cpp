@@ -264,6 +264,8 @@ public:
 #ifdef POSIX
 ConVar r_worldlights	("r_worldlights", "2", FCVAR_RELEASE, "number of world lights to use per vertex" );
 // JasonM GL - capping at 2 world lights at the moment
+#elif defined( TERROR )
+ConVar r_worldlights( "r_worldlights", "4", FCVAR_RELEASE, "Maximum local lights per model, limited by hardware.", true, 0, true, MAXLOCALLIGHTS );
 #else
 ConVar r_worldlights	("r_worldlights", "3", FCVAR_RELEASE, "number of world lights to use per vertex" );
 #endif
@@ -1385,12 +1387,19 @@ static inline const byte* FastRejectLightSource(
 //-----------------------------------------------------------------------------
 // Adds a world light to the list of lights
 //-----------------------------------------------------------------------------
+#ifdef TERROR
+static ConVar r_terror_dlight_occlusion( "r_terror_dlight_occlusion", "1", FCVAR_RELEASE, "Test map occlusion for dynamic lights on models and static props." );
+#endif
 static const byte *AddWorldLightToLightingState( dworldlight_t* pWorldLight, 
 												 lightzbuffer_t* pZBuf,
 												 LightingState_t& lightingState, LightingStateInfo_t& info,
 												 const Vector& bucketOrigin, const byte* pVis, bool dynamic = false, 
 												 bool bIgnoreVis = false,
-												 bool bIgnoreVisTest = false )
+												 bool bIgnoreVisTest = false
+#ifdef TERROR
+	, bool bWorldDLight = false
+#endif
+	)
 {
 	Assert( lightingState.numlights >= 0 && lightingState.numlights <= MAXLOCALLIGHTS );
 
@@ -1416,6 +1425,11 @@ static const byte *AddWorldLightToLightingState( dworldlight_t* pWorldLight,
 	{
 		Vector mins, maxs;
 		ComputeLightcacheBounds( bucketOrigin, &mins, &maxs );
+		#ifdef TERROR
+		if ( bWorldDLight && r_terror_dlight_occlusion.GetBool() )
+			ratio = LightIntensityAndDirectionAtPoint( pWorldLight, NULL, bucketOrigin, 0, NULL, &direction );
+		else
+#endif
 		ratio = LightIntensityAndDirectionInBox( pWorldLight, pZBuf, bucketOrigin, mins, maxs, dynamic ? LIGHT_NO_OCCLUSION_CHECK : 0, &direction );
 	}
 
@@ -1616,12 +1630,17 @@ static const byte* AddDLights( LightingStateInfo_t& info, LightingState_t& light
 	for ( int i=0; i<g_nNumActiveDLights; ++i, ++dl )
 	{
 		dl = &(cl_dlights[ g_ActiveDLightIndex[i] ]);
+#ifdef TERROR
+		const int slot = g_ActiveDLightIndex[i];
+#else
+		const int slot = i;
+#endif
 
 		if ( dl->m_pExclusiveLightReceiver != pRenderable )
 			continue;
 
 		// If the light's not active, then continue
-		if ( (r_dlightactive & (1 << i)) == 0 )
+		if ( (r_dlightactive & (1u << slot)) == 0 )
 			continue;
 
 		// If the light doesn't affect models, then continue
@@ -1630,7 +1649,7 @@ static const byte* AddDLights( LightingStateInfo_t& info, LightingState_t& light
 
 		// Fast reject. If we can reject it here, then we don't have to call WorldLightFromDynamicLight..
 		bool bReject;
-		int lightCluster = CM_LeafCluster( g_DLightLeafAccessors[i].GetLeaf( dl->origin ) );
+		int lightCluster = CM_LeafCluster( g_DLightLeafAccessors[slot].GetLeaf( dl->origin ) );
 		pVis = FastRejectLightSource( bIgnoreVis, pVis, origin, emit_point, lightCluster, bReject );
 		if ( bReject )
 			continue;
@@ -1638,11 +1657,13 @@ static const byte* AddDLights( LightingStateInfo_t& info, LightingState_t& light
 		// Construct a world light representing the dynamic light
 		// we're making a static list here because the lighting state
 		// contains a set of pointers to dynamic lights
-		WorldLightFromDynamicLight( *dl, s_pDynamicLight[i] );
-
-		// Now add that world light into our list of worldlights
-		pVis = AddWorldLightToLightingState( &s_pDynamicLight[i], NULL, lightingState,
-			info, origin, pVis, true, bIgnoreVis, bIgnoreVisTest );
+		WorldLightFromDynamicLight( *dl, s_pDynamicLight[slot] );
+		pVis = AddWorldLightToLightingState( &s_pDynamicLight[slot], NULL, lightingState,
+			info, origin, pVis, true, bIgnoreVis, bIgnoreVisTest
+#ifdef TERROR
+			, dl->m_pExclusiveLightReceiver == NULL
+#endif
+			);
 	}
 	return pVis;
 }
@@ -1772,6 +1793,11 @@ static void	AddWorldLightToLightingStateForStaticProps( dworldlight_t* pWorldLig
 	{
 		Vector mins, maxs;
 		ComputeLightcacheBounds( pCache->m_LightingOrigin, &mins, &maxs );
+		#ifdef TERROR
+		if ( r_terror_dlight_occlusion.GetBool() )
+			ratio = LightIntensityAndDirectionAtPoint( pWorldLight, NULL, pCache->m_LightingOrigin, 0, NULL, &direction );
+		else
+#endif
 		ratio = LightIntensityAndDirectionInBox( pWorldLight, NULL, pCache->m_LightingOrigin, 
 			pCache->mins, pCache->maxs, LIGHT_NO_OCCLUSION_CHECK, &direction );
 	}

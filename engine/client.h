@@ -306,6 +306,7 @@ private:
 #ifndef DEDICATED
 extern	CClientState	&GetLocalClient( int nSlot = -1 );
 extern CClientState		&GetBaseLocalClient(); // The player in the first slot (all split users depend on this one)
+extern CClientState		*TryGetBaseLocalClient(); // May be unavailable during initialization/shutdown.
 #endif
 
 

@@ -334,7 +334,11 @@ void EmitInitialDispInfos( void )
 		pDisp->minTess = pMapDisp->flags | DISP_INFO_FLAG_MAGIC;
 //		pDisp->minTess = pMapDisp->minTess;
 		pDisp->smoothingAngle = pMapDisp->smoothingAngle;
+#ifdef TERROR
+		pDisp->SetParentFace( ~0u );
+#else
 		pDisp->m_iMapFace = (unsigned short)-2;
+#endif
 
 		// get surface contents
 		pDisp->contents = pMapDisp->face.contents;
@@ -574,7 +578,11 @@ void EmitDispLMAlphaAndNeighbors()
 		
 		// Set the displacement's face index.
 		ddispinfo_t *pDisp = &g_dispinfo[pFace->dispinfo];
+#ifdef TERROR
+		pDisp->SetParentFace( i );
+#else
 		pDisp->m_iMapFace = i;
+#endif
 
 		// Get a CCoreDispInfo. All we need is the triangles and lightmap texture coordinates.
 		CCoreDispInfo *pCoreDispInfo = g_CoreDispInfos[pFace->dispinfo];

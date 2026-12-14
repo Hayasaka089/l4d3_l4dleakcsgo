@@ -37,17 +37,17 @@ static bool CompareLights( dworldlight_t *a, dworldlight_t *b )
 }
 
 
-long FileOpen( char const *pFilename, bool bRead )
+FileHandle_t FileOpen( char const *pFilename, bool bRead )
 {
 	g_bFileError = false;
-	return (long)g_pFileSystem->Open( pFilename, bRead ? "rb" : "wb" );
+	return g_pFileSystem->Open( pFilename, bRead ? "rb" : "wb" );
 }
 
 
-void FileClose( long fp )
+void FileClose( FileHandle_t fp )
 {
 	if( fp )
-		g_pFileSystem->Close( (FILE*)fp );
+		g_pFileSystem->Close( fp );
 }
 
 
@@ -57,9 +57,9 @@ bool FileError()
 	return g_bFileError;
 }
 
-static inline void FileRead( long fp, void *pOut, int size )
+static inline void FileRead( FileHandle_t fp, void *pOut, int size )
 {
-	if( g_bFileError || g_pFileSystem->Read( pOut, size, (FileHandle_t)fp ) != size )
+	if( g_bFileError || g_pFileSystem->Read( pOut, size, fp ) != size )
 	{
 		g_bFileError = true;
 		memset( pOut, 0, size );
@@ -68,15 +68,15 @@ static inline void FileRead( long fp, void *pOut, int size )
 
 
 template<class T>
-static inline void FileRead( long fp, T &out )
+static inline void FileRead( FileHandle_t fp, T &out )
 {
 	FileRead( fp, &out, sizeof(out) );
 }
 
 
-static inline void FileWrite( long fp, void const *pData, int size )
+static inline void FileWrite( FileHandle_t fp, void const *pData, int size )
 {
-	if( g_bFileError || g_pFileSystem->Write( pData, size, (FileHandle_t)fp ) != size )
+	if( g_bFileError || g_pFileSystem->Write( pData, size, fp ) != size )
 	{
 		g_bFileError = true;
 	}
@@ -84,7 +84,7 @@ static inline void FileWrite( long fp, void const *pData, int size )
 
 
 template<class T>
-static inline void FileWrite( long fp, T out )
+static inline void FileWrite( FileHandle_t fp, T out )
 {
 	FileWrite( fp, &out, sizeof(out) );
 }
@@ -195,7 +195,7 @@ bool CIncremental::PrepareForLighting()
 		CIncLight *pLight = m_Lights[ unmatched[iUnmatched] ];
 		
 		// First tag faces that it touched so they get recomposited.
-		for( unsigned short iFace=pLight->m_LightFaces.Head(); iFace != pLight->m_LightFaces.InvalidIndex(); iFace = pLight->m_LightFaces.Next( iFace ) )
+		for( int iFace=pLight->m_LightFaces.Head(); iFace != pLight->m_LightFaces.InvalidIndex(); iFace = pLight->m_LightFaces.Next( iFace ) )
 		{
 			m_FacesTouched[ pLight->m_LightFaces[iFace]->m_FaceIndex ] = 1;
 		}
@@ -211,7 +211,7 @@ bool CIncremental::PrepareForLighting()
 }
 
 
-bool CIncremental::ReadIncrementalHeader( long fp, CIncrementalHeader *pHeader )
+bool CIncremental::ReadIncrementalHeader( FileHandle_t fp, CIncrementalHeader *pHeader )
 {
 	int version;
 	FileRead( fp, version );
@@ -221,6 +221,8 @@ bool CIncremental::ReadIncrementalHeader( long fp, CIncrementalHeader *pHeader )
 	int nFaces;
 	FileRead( fp, nFaces );
 
+	if ( FileError() || nFaces < 0 || nFaces > MAX_MAP_FACES )
+		return false;
 	pHeader->m_FaceLightmapSizes.SetSize( nFaces );
 	FileRead( fp, pHeader->m_FaceLightmapSizes.Base(), sizeof(CIncrementalHeader::CLMSize) * nFaces );
 
@@ -228,7 +230,7 @@ bool CIncremental::ReadIncrementalHeader( long fp, CIncrementalHeader *pHeader )
 }
 
 
-bool CIncremental::WriteIncrementalHeader( long fp )
+bool CIncremental::WriteIncrementalHeader( FileHandle_t fp )
 {
 	int version = INCREMENTALFILE_VERSION;
 	FileWrite( fp, version );
@@ -253,7 +255,7 @@ bool CIncremental::WriteIncrementalHeader( long fp )
 
 bool CIncremental::IsIncrementalFileValid()
 {
-	long fp = FileOpen( m_pIncrementalFilename, true );
+	FileHandle_t fp = FileOpen( m_pIncrementalFilename, true );
 	if( !fp )
 		return false;
 
@@ -586,7 +588,7 @@ bool CIncremental::LoadIncrementalFile()
 	if( !IsIncrementalFileValid() )
 		return false;
 
-	long fp = FileOpen( m_pIncrementalFilename, true );
+	FileHandle_t fp = FileOpen( m_pIncrementalFilename, true );
 	if( !fp )
 		return false;
 
@@ -614,12 +616,17 @@ bool CIncremental::LoadIncrementalFile()
 
 		int nFaces;
 		FileRead( fp, nFaces );
-		assert( nFaces < 70000 );
+		if ( FileError() || nFaces < 0 || nFaces > numfaces )
+		{
+			FileClose( fp );
+			Term();
+			return false;
+		}
 
 		for( int iFace=0; iFace < nFaces; iFace++ )
 		{
 			CLightFace *pFace = new CLightFace;
-			pLight->m_LightFaces.AddToTail( pFace );
+			pFace->m_LightFacesIndex = pLight->m_LightFaces.AddToTail( pFace );
 
 			pFace->m_pLight = pLight;
 			FileRead( fp, pFace->m_FaceIndex );
@@ -627,15 +634,26 @@ bool CIncremental::LoadIncrementalFile()
 			int dataSize;
 			FileRead( fp, dataSize );
 
-			pFace->m_CompressedData.SeekPut( CUtlBuffer::SEEK_HEAD, 0 );
-			while( dataSize )
+			const unsigned int position = g_pFileSystem->Tell( fp );
+			const unsigned int length = g_pFileSystem->Size( fp );
+			if ( FileError() || pFace->m_FaceIndex < 0 || pFace->m_FaceIndex >= numfaces ||
+			     dataSize < 0 || position > length || (unsigned)dataSize > length - position )
 			{
-				--dataSize;
-				
-				unsigned char ucData;
-				FileRead( fp, ucData );
-
-				pFace->m_CompressedData.PutUnsignedChar( ucData );
+				FileClose( fp );
+				Term();
+				return false;
+			}
+			if ( dataSize )
+			{
+				CUtlBuffer &data = pFace->m_CompressedData;
+				FileRead( fp, data.AccessForDirectRead( dataSize ), dataSize );
+				data.SeekPut( CUtlBuffer::SEEK_HEAD, dataSize );
+				if ( FileError() )
+				{
+					FileClose( fp );
+					Term();
+					return false;
+				}
 			}
 		}
 	}
@@ -648,7 +666,7 @@ bool CIncremental::LoadIncrementalFile()
 
 bool CIncremental::SaveIncrementalFile()
 {
-	long fp = FileOpen( m_pIncrementalFilename, false );
+	FileHandle_t fp = FileOpen( m_pIncrementalFilename, false );
 	if( !fp )
 		return false;
 
@@ -678,12 +696,8 @@ bool CIncremental::SaveIncrementalFile()
 			int dataSize = pFace->m_CompressedData.TellPut();
 			FileWrite( fp, dataSize );
 
-			pFace->m_CompressedData.SeekGet( CUtlBuffer::SEEK_HEAD, 0 );
-			while( dataSize )
-			{
-				--dataSize;
-				FileWrite( fp, pFace->m_CompressedData.GetUnsignedChar() );
-			}
+			if ( dataSize )
+				FileWrite( fp, pFace->m_CompressedData.Base(), dataSize );
 		}
 	}
 

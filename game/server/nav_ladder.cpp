@@ -543,7 +543,15 @@ void CNavLadder::Load( CUtlBuffer &fileBuffer, unsigned int version )
 	m_length = fileBuffer.GetFloat();
 
 	// load direction
-	m_dir = (NavDirType)fileBuffer.GetUnsignedInt();
+	const unsigned int direction = fileBuffer.GetUnsignedInt();
+	if ( !fileBuffer.IsValid() || direction >= NUM_DIRECTIONS ||
+		!m_top.IsValid() || !m_bottom.IsValid() || !IsFinite(m_width) ||
+		!IsFinite(m_length) || m_width < 0.0f || m_length < 0.0f )
+	{
+		fileBuffer.SeekGet( CUtlBuffer::SEEK_HEAD, fileBuffer.TellMaxPut() + 1 );
+		return;
+	}
+	m_dir = (NavDirType)direction;
 	SetDir( m_dir ); // regenerate the surface normal
 
 	// load dangling status

@@ -810,6 +810,7 @@ void CTerrorPlayer::OnSpokeConcept( AIConcept_t concept, AI_Response *response )
 //--------------------------------------------------------------------------------------------------------
 float CTerrorPlayer::PlayScene( const char *pszScene, float flDelay, AI_Response *response, IRecipientFilter *filter )
 {
+	if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() && IsOnASurvivorTeam() ) return 0.0f;
 	return InstancedScriptedScene( this, pszScene, &m_hInstancedScene, flDelay, false, response, scene_clientplayback.GetBool(), filter );
 }
 
@@ -828,10 +829,25 @@ void CTerrorPlayer::InputCancelCurrentScene( inputdata_t &inputdata )
 extern ConVar chet_debug_idle;
 
 //--------------------------------------------------------------------------------------------------------
+// Faction members retain the human gameplay rig but have no campaign voice identity.
+bool CTerrorPlayer::Speak( AIConcept_t concept, const char *modifiers, char *out, size_t size, IRecipientFilter *filter )
+{
+	if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() && IsOnASurvivorTeam() ) return false;
+	return BaseClass::Speak( concept, modifiers, out, size, filter );
+}
+
+bool CTerrorPlayer::Speak( AIConcept_t concept, AI_CriteriaSet *criteria, char *out, size_t size, IRecipientFilter *filter )
+{
+	if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() && IsOnASurvivorTeam() ) return false;
+	return BaseClass::Speak( concept, criteria, out, size, filter );
+}
+
 bool CTerrorPlayer::SpeakIfAllowed( AIConcept_t concept, SpeechPriorityType priority, const char *modifiers, char *pszOutResponseChosen, size_t bufsize, IRecipientFilter *filter ) 
 { 
 	if ( !IsAlive() )
 		return false;
+
+	if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() && IsOnASurvivorTeam() ) return false;
 
 	if ( priority < m_speechPriority && !m_vocalizeTimer.IsElapsed() )
 	{

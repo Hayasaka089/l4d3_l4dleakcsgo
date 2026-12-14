@@ -56,7 +56,7 @@ void DM_ClipBoxToBrush( CToolTrace *trace, const Vector & mins, const Vector & m
 
 float TraceLeafBrushes( int leafIndex, const Vector &start, const Vector &end, CBaseTrace &traceOut )
 {
-	dleaf_t *pLeaf = dleafs + leafIndex;
+	bspleaf_t *pLeaf = dleafs + leafIndex;
 	CToolTrace trace;
 	memset( &trace, 0, sizeof(trace) );
 	trace.ispoint = true;
@@ -579,7 +579,7 @@ int PointLeafnum_r( const Vector &point, int ndxNode )
 	// while loop here is to avoid recursion overhead
 	while( ndxNode >= 0 )
 	{
-		dnode_t *pNode = dnodes + ndxNode;
+		bspnode_t *pNode = dnodes + ndxNode;
 		dplane_t *pPlane = dplanes + pNode->planenum;
 
 		float dist;
@@ -777,7 +777,7 @@ void GetBrushes_r( int node, CUtlVector<int> &list )
 	else
 	{
 		// recurse
-		dnode_t *pnode = dnodes + node;
+		bspnode_t *pnode = dnodes + node;
 
 		GetBrushes_r( pnode->children[0], list );
 		GetBrushes_r( pnode->children[1], list );

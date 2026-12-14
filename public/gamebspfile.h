@@ -36,6 +36,8 @@ enum
 	GAMELUMP_DETAIL_PROP_LIGHTING_VERSION = 0,
 	GAMELUMP_STATIC_PROPS_MIN_VERSION = 4,
 	GAMELUMP_STATIC_PROPS_VERSION = 10,
+	// Private TERROR extension; retail sprp versions retain their layouts.
+	GAMELUMP_STATIC_PROPS_REFS32_VERSION = 100,
 	GAMELUMP_STATIC_PROP_LIGHTING_VERSION = 0,
 	GAMELUMP_DETAIL_PROP_LIGHTING_HDR_VERSION = 0,
 };
@@ -301,6 +303,14 @@ struct StaticPropLump_t
 	color32			m_DiffuseModulation;	// per instance color and alpha modulation
 	bool			m_bDisableX360;
 	int				m_FlagsEx;				// more flags (introduced in v10)
+};
+
+// v100 appends this range to each v10 instance; leaf IDs stay 16-bit.
+struct StaticPropLeafRange32_t
+{
+	DECLARE_BYTESWAP_DATADESC();
+	unsigned int m_FirstLeaf;
+	unsigned int m_LeafCount;
 };
 
 struct StaticPropLeafLump_t

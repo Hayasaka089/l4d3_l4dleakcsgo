@@ -1,0 +1,2 @@
+#define TERROR_CLOUD_PASS 2
+#include "terror_procedural_clouds_ps30.fxc"

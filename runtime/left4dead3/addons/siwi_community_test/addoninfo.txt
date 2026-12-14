@@ -1,0 +1,14 @@
+"AddonInfo"
+{
+    "addontitle" "SIWI Community Test Pack"
+    "addonversion" "2"
+    "addonauthor" "Hayasaka"
+    "addondescription" "SIWI weapons, five custom special infected with independent captures and configurable bot behavior, and a generic NextBot NPC."
+    "addonSteamAppID" "480"
+    "addonContent_Script" "1"
+    "addonContent_Model" "0"
+    "addonContent_Material" "0"
+    "addonContent_Sound" "0"
+    "addonContent_Particle" "0"
+    "addonContent_Misc" "1"
+}

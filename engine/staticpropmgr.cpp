@@ -264,7 +264,7 @@ public:
 	virtual bool GetRenderData( void *pData, ModelDataCategory_t nCategory );
 
 public:
-	bool Init( int index, StaticPropLump_t &lump, model_t *pModel );
+	bool Init( int index, StaticPropLump_t &lump, model_t *pModel, int firstLeaf, int leafCount );
 	// KD Tree
 	void InsertPropIntoKDTree();
 	void RemovePropFromKDTree();
@@ -330,8 +330,8 @@ private:
 	unsigned char			m_nMinGPULevel;
 	unsigned char			m_nMaxGPULevel;
 
-	unsigned short			m_FirstLeaf;
-	unsigned short			m_LeafCount;
+	int m_FirstLeaf;
+	int m_LeafCount;
 
 	CBaseHandle				m_EntHandle;	// FIXME: Do I need client + server handles?
 
@@ -495,7 +495,7 @@ CStaticProp::~CStaticProp()
 //-----------------------------------------------------------------------------
 // Initialization
 //-----------------------------------------------------------------------------
-bool CStaticProp::Init( int index, StaticPropLump_t &lump, model_t *pModel )
+bool CStaticProp::Init( int index, StaticPropLump_t &lump, model_t *pModel, int firstLeaf, int leafCount )
 {
 	MDLCACHE_CRITICAL_SECTION_( g_pMDLCache );
 	studiohdr_t *pStudioHdr = pModel ? modelinfo->GetStudiomodel( pModel ) : NULL;
@@ -507,8 +507,8 @@ bool CStaticProp::Init( int index, StaticPropLump_t &lump, model_t *pModel )
 	VectorCopy( lump.m_Origin, m_Origin );
 	VectorCopy( lump.m_Angles, m_Angles );
 	m_pModel = pModel;
-	m_FirstLeaf = lump.m_FirstLeaf;
-	m_LeafCount = lump.m_LeafCount;
+	m_FirstLeaf = firstLeaf;
+	m_LeafCount = leafCount;
 	m_nSolidType = lump.m_Solid;
 	m_DiffuseModulation[0] = lump.m_DiffuseModulation.r * ( 1.0f / 255.0f );
 	m_DiffuseModulation[1] = lump.m_DiffuseModulation.g * ( 1.0f / 255.0f );
@@ -1551,7 +1551,8 @@ void CStaticPropMgr::UnserializeModels( CUtlBuffer& buf )
 	const int recordSizes[] = { sizeof( StaticPropLumpV4_t ), sizeof( StaticPropLumpV5_t ),
 		sizeof( StaticPropLumpV6_t ), sizeof( StaticPropLumpV7_t ), sizeof( StaticPropLumpV8_t ),
 		sizeof( StaticPropLumpV9_t ), sizeof( StaticPropLump_t ) };
-	if ( nLumpVersion < 4 || nLumpVersion >= 4 + ARRAYSIZE( recordSizes ) )
+	const bool wide = nLumpVersion == GAMELUMP_STATIC_PROPS_REFS32_VERSION;
+	if ( !wide && ( nLumpVersion < 4 || nLumpVersion >= 4 + ARRAYSIZE( recordSizes ) ) )
 	{
 		Log_Warning( LOG_StaticPropManager, "Unsupported static prop lump version %d\n", nLumpVersion );
 		return;
@@ -1564,7 +1565,8 @@ void CStaticPropMgr::UnserializeModels( CUtlBuffer& buf )
 	const int sdkRecordSize = 72;
 	const bool sdkLayout = nLumpVersion == 10 && count > 0 &&
 	                       remaining % sdkRecordSize == 0 && remaining / sdkRecordSize == count;
-	const int recordSize = sdkLayout ? sdkRecordSize : recordSizes[nLumpVersion - 4];
+	const int recordSize = wide ? sizeof(StaticPropLump_t) + sizeof(StaticPropLeafRange32_t) :
+		sdkLayout ? sdkRecordSize : recordSizes[nLumpVersion - 4];
 	if ( !buf.IsValid() || count < 0 || count > remaining / recordSize ||
 	     remaining - count * recordSize > 3 )
 	{
@@ -1624,6 +1626,7 @@ void CStaticPropMgr::UnserializeModels( CUtlBuffer& buf )
 			lump.m_FlagsEx = 0;
 			break;
 		
+		case GAMELUMP_STATIC_PROPS_REFS32_VERSION:
 		case 10:
 			if ( sdkLayout )
 			{
@@ -1642,11 +1645,17 @@ void CStaticPropMgr::UnserializeModels( CUtlBuffer& buf )
 			break;
 		}
 
+		StaticPropLeafRange32_t range;
+		range.m_FirstLeaf = lump.m_FirstLeaf;
+		range.m_LeafCount = lump.m_LeafCount;
+		if ( wide )
+			buf.Get( &range, sizeof(range) );
 		int j = m_StaticProps.AddToTail();
 		// Preserve the BSP index of every subsequent prop for baked lighting.
 		model_t *model = m_StaticPropDict.IsValidIndex( lump.m_PropType ) ? m_StaticPropDict[lump.m_PropType] : NULL;
-		if ( lump.m_FirstLeaf + lump.m_LeafCount <= m_StaticPropLeaves.Count() &&
-		     m_StaticProps[j].Init( j, lump, model ) )
+		const unsigned int totalLeaves = m_StaticPropLeaves.Count();
+		if ( range.m_FirstLeaf <= totalLeaves && range.m_LeafCount <= totalLeaves - range.m_FirstLeaf &&
+		     m_StaticProps[j].Init( j, lump, model, range.m_FirstLeaf, range.m_LeafCount ) )
 		{
 			m_StaticProps[j].InsertPropIntoKDTree();
 		}
@@ -2172,9 +2181,18 @@ void CStaticPropMgr::RecomputeStaticLighting( )
 //-----------------------------------------------------------------------------
 bool CStaticPropMgr::IsPropInPVS( IHandleEntity *pHandleEntity, const byte *pVis ) const
 {
+	if ( !pHandleEntity || !IsStaticProp_Inline( pHandleEntity ) )
+		return false;
+	if ( !pVis )
+		return true;
 	// Strip off the bits
 	int nIndex = HandleEntityToIndex( pHandleEntity );
 
+	if ( !m_StaticProps.IsValidIndex( nIndex ) )
+		return false;
+	const int clusters = CM_NumClusters();
+	if ( clusters <= 0 )
+		return true;
 	// Get the prop
 	const CStaticProp &prop = m_StaticProps[nIndex];
 
@@ -2183,7 +2201,9 @@ bool CStaticPropMgr::IsPropInPVS( IHandleEntity *pHandleEntity, const byte *pVis
 	for( i = prop.FirstLeaf(); i < end; i++ )
 	{
 		Assert( i >= 0 && i < m_StaticPropLeaves.Count() );
-		int clusterID = CM_LeafCluster( m_StaticPropLeaves[i].m_Leaf );
+		const int clusterID = CM_LeafCluster( m_StaticPropLeaves[i].m_Leaf );
+		if ( clusterID < 0 || clusterID >= clusters )
+			continue;
 		if( pVis[ clusterID >> 3 ] & ( 1 << ( clusterID & 7 ) ) )
 		{
 			return true;

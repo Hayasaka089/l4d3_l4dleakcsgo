@@ -505,9 +505,9 @@ void Music::Play( const char *sound, int emitIndex, float fadeTime, bool bBroadc
 		return;
 	}
 
-	// SvS keeps map/world sounds, but does not use the inherited L4D soundtrack.
-	// Centralize this gate so every event cue is covered, including death/incap.
-	if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() )
+	// SvS uses native Scavenge cues selected by the PvP Director, not campaign music.
+	if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() &&
+		( !sound || Q_strnicmp( sound, "Event.Scavenge", 14 ) != 0 ) )
 		return;
 
 	// L4D1 survivors are non-spectatable bots
@@ -2035,7 +2035,6 @@ void Music::OnDown( void )
 	if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() )
 	{
 		m_bStopZombatMusic = true;
-		StopPlaying( "all", 0.0f );
 		return;
 	}
 
@@ -2097,7 +2096,6 @@ void Music::OnBleedingOut( void )
 	if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() )
 	{
 		m_bStopZombatMusic = true;
-		StopPlaying( "all", 0.0f );
 		return;
 	}
 
@@ -2469,6 +2467,7 @@ void Music::OnScavengeLevelChange( int iScavengeLevel )
 	if( iScavengeLevel < 1 )
 	{
 		StopPlaying( "all", 1.0 );
+		return;
 	}
 	iScavengeLevel = MIN( NUM_SCAVENGE_LEVELS, iScavengeLevel );
 

@@ -90,7 +90,20 @@ public:
 	int Count() const										{ return m_nAllocated; }
 
 	// Grows the memory, so that at least allocated + num elements are allocated
-	void Grow( int num = 1 )								{ Assert( !m_nAllocated ); m_pMemory = (T *)Hunk_AllocName( num * sizeof(T), CHunkAllocCredit::GetAllocDbgInfo(), false ); m_nAllocated = num; }
+	void Grow( int num = 1 )
+	{
+		Assert( !m_nAllocated );
+#if defined(TERROR) && defined(PLATFORM_64BITS) && !defined(_GAMECONSOLE)
+		if ( m_nAllocated || num < 0 || static_cast<size_t>(num) > 0x7fffffffU / sizeof(T) )
+		{
+			Error( "Invalid CHunkMemory growth: %s, allocated=%d, requested=%d, element size=%u.\n",
+				CHunkAllocCredit::GetAllocDbgInfo(), m_nAllocated, num, static_cast<unsigned>(sizeof(T)) );
+			return;
+		}
+#endif
+		m_pMemory = (T *)Hunk_AllocName( num * sizeof(T), CHunkAllocCredit::GetAllocDbgInfo(), false );
+		m_nAllocated = num;
+	}
 
 	// Makes sure we've got at least this much memory
 	void EnsureCapacity( int num )							{ Assert( num <= m_nAllocated ); }

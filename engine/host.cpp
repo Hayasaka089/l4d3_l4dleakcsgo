@@ -2183,6 +2183,31 @@ void Host_ReadConfiguration( const int iController, const bool readDefault )
 		Key_SetBinding( KEY_BACKQUOTE, "toggleconsole" );
 	}
 
+#if defined(TERROR) && !defined(DEDICATED) && !defined(_GAMECONSOLE)
+	// Apply cosmetic budget after config.cfg, when client cvars are registered.
+	// Do not change AI, collision, visibility, map coordinates or network rules.
+	if ( CommandLine()->FindParm( "-potatopc" ) )
+	{
+		const struct { const char *name; int value; } options[] =
+		{
+			{ "cl_csm_enabled", 0 }, { "r_shadowrendertotexture", 0 },
+			{ "r_flashlightdepthtexture", 0 }, { "r_waterforceexpensive", 0 },
+			{ "r_waterforcereflectentities", 0 }, { "r_grass", 0 }, { "r_grass_far", 0 },
+			{ "r_dynamic_surface_wetness", 0 }, { "r_dynamic_surface_footprints", 0 },
+			{ "r_dynamic_terrain_relief", 0 }, { "r_dynamic_terrain_contacts", 0 },
+			{ "r_dynamic_terrain_contact_particles", 0 }, { "r_dynamic_terrain_sink", 0 },
+			{ "mat_reduceparticles", 1 }, { "cl_detaildist", 400 },
+			{ "r_rootlod", 2 }, { "r_decals", 128 }, { "r_decalstaticprops", 0 }
+		};
+		for ( int i = 0; i < ARRAYSIZE( options ); ++i )
+		{
+			ConVarRef var( options[i].name, true );
+			if ( var.IsValid() )
+				var.SetValue( options[i].value );
+		}
+	}
+#endif
+
 	SetupDefaultAskConnectAcceptKey();
 
 	Host_SetConfigCfgExecuted( iController );
@@ -3663,6 +3688,9 @@ void CL_DiscardOldAddAngleEntries( float t )
 #ifndef DEDICATED
 void CL_ApplyAddAngle()
 {
+	if ( !TryGetBaseLocalClient() || !g_pClientSidePrediction )
+		return;
+
 	FOR_EACH_VALID_SPLITSCREEN_PLAYER( hh )
 	{
 		ACTIVE_SPLITSCREEN_PLAYER_GUARD( hh );

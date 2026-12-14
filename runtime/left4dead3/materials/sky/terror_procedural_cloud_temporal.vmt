@@ -1,0 +1,5 @@
+"TerrorProceduralCloudTemporal"
+{
+    "$basetexture" "_rt_TerrorProceduralSkyClouds"
+    "$historytexture" "_rt_TerrorCloudHistory0"
+}

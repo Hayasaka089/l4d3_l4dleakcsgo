@@ -321,6 +321,11 @@ void CHudTeamDisplay::OnTick( void )
 //--------------------------------------------------------------------------------------------------------
 bool CHudTeamDisplay::ShouldDraw( void )
 {
+	if ( CTerrorGameRules::IsSurvivorsVsSurvivorsMode() )
+	{
+		C_TerrorPlayer *local = C_TerrorPlayer::GetLocalTerrorPlayer();
+		if ( !local || !local->IsAlive() ) return false;
+	}
 	if ( !CHudElement::ShouldDraw() )
 		return false;
 

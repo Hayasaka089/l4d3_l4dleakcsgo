@@ -604,7 +604,12 @@ IVTFTexture *CVideoMode_Common::LoadVTF( CUtlBuffer &temp, const char *szFileNam
     IVTFTexture *texture = CreateVTFTexture();
     if ( !texture->Unserialize( temp ) )
     {
+#if defined( TERROR )
+        DestroyVTFTexture( texture );
+        Warning( "Invalid or corrupt startup texture %s\n", szFileName );
+#else
         Error( "Invalid or corrupt background texture %s\n", szFileName );
+#endif
         return NULL;
     }
     texture->ConvertImageFormat( IMAGE_FORMAT_RGBA8888, false );
@@ -634,7 +639,11 @@ bool CVideoMode_Common::SetupStartupGraphic()
 	m_pBackgroundTexture = LoadVTF( buf, startupName );
 	if ( !m_pBackgroundTexture )
 	{
+#if defined( TERROR )
+		Warning( "Can't find startup background '%s'\n", startupName );
+#else
 		Error( "Can't find background image '%s'\n", startupName );
+#endif
 		return false;
 	}
 
@@ -645,10 +654,16 @@ bool CVideoMode_Common::SetupStartupGraphic()
 	m_pLoadingTexture = LoadVTF( buf, pLoadingName );
 	if ( !m_pLoadingTexture )
 	{
+#if defined( TERROR )
+		// Still show the campaign background when the optional overlay is absent.
+		Warning( "Can't find startup loading image %s\n", pLoadingName );
+#else
 		Error( "Can't find background image %s\n", pLoadingName );
 		return false;
+#endif
 	}
 
+#if !defined( TERROR )
 	buf.Clear();
 #if defined( PORTAL2 )
 	const char *pTitleName = "materials/vgui/portal2logo.vtf";
@@ -662,6 +677,7 @@ bool CVideoMode_Common::SetupStartupGraphic()
 		Error( "Can't find title image %s\n", pTitleName );
 		return false;
 	}
+#endif
 
 	return true;
 }
@@ -765,8 +781,8 @@ void CVideoMode_Common::DrawStartupVideo()
 void CVideoMode_Common::DrawStartupGraphic()
 {
 #if defined( TERROR )
-	// PC startup reaches this before GameUI and its VGUI scheme are initialized.
-	if ( IsPC() )
+	// The loading artwork is rendered by the material system, before VGUI.
+	if ( CommandLine()->CheckParm( "-tools" ) || CommandLine()->CheckParm( "-noshaderapi" ) )
 		return;
 #endif
     if ( IsGameConsole() )
@@ -795,6 +811,9 @@ void CVideoMode_Common::DrawStartupGraphic()
     pVMTKeyValues->SetInt( "$nocull", 1 );
     IMaterial *pMaterial = g_pMaterialSystem->CreateMaterial( "__background", pVMTKeyValues );
 
+    IMaterial *pLoadingMaterial = NULL;
+    if ( m_pLoadingTexture )
+    {
     pVMTKeyValues = new KeyValues( "UnlitGeneric" );
     pVMTKeyValues->SetString( "$basetexture", "console/startup_loading.vtf" );
     pVMTKeyValues->SetInt( "$translucent", 1 );
@@ -802,10 +821,11 @@ void CVideoMode_Common::DrawStartupGraphic()
     pVMTKeyValues->SetInt( "$nofog", 1 );
     pVMTKeyValues->SetInt( "$no_fullbright", 1 );
     pVMTKeyValues->SetInt( "$nocull", 1 );
-    IMaterial *pLoadingMaterial = g_pMaterialSystem->CreateMaterial( "__loading", pVMTKeyValues );
+    pLoadingMaterial = g_pMaterialSystem->CreateMaterial( "__loading", pVMTKeyValues );
+    }
 
 // Don't draw the title text for CSS15
-#if !defined( CSTRIKE15 )
+#if !defined( CSTRIKE15 ) && !defined( TERROR )
 
 	pVMTKeyValues = new KeyValues( "UnlitGeneric" );
 #if defined( PORTAL2 )
@@ -826,8 +846,8 @@ void CVideoMode_Common::DrawStartupGraphic()
     int h = GetModeHeight();
     int tw = m_pBackgroundTexture->Width();
     int th = m_pBackgroundTexture->Height();
-    int lw = m_pLoadingTexture->Width();
-    int lh = m_pLoadingTexture->Height();
+    int lw = m_pLoadingTexture ? m_pLoadingTexture->Width() : 0;
+    int lh = m_pLoadingTexture ? m_pLoadingTexture->Height() : 0;
 
 	char debugstartup = CommandLine()->FindParm("-debugstartupscreen");
 	if (debugstartup)
@@ -850,7 +870,8 @@ void CVideoMode_Common::DrawStartupGraphic()
 				}
 				
 				DrawScreenSpaceRectangle( pMaterial, 0, 0+slide, w, h-50, 0, 0, tw-1, th-1, tw, th, NULL,1,1,depth );
-				DrawScreenSpaceRectangle( pLoadingMaterial, w-lw, h-lh+slide/2, lw, lh, 0, 0, lw-1, lh-1, lw, lh, NULL,1,1,depth-0.1 );
+				if ( pLoadingMaterial )
+					DrawScreenSpaceRectangle( pLoadingMaterial, w-lw, h-lh+slide/2, lw, lh, 0, 0, lw-1, lh-1, lw, lh, NULL,1,1,depth-0.1 );
 			}
 
 			if(0)
@@ -891,7 +912,7 @@ void CVideoMode_Common::DrawStartupGraphic()
 		
 		float depth = 0.5f;
 
-#if defined( CSTRIKE15 )
+#if defined( CSTRIKE15 ) && !defined( TERROR )
 		// Apply a custom scaling that mirrors the way we draw the Scaleform background texture
 		Assert( tw == th );
 
@@ -915,12 +936,16 @@ void CVideoMode_Common::DrawStartupGraphic()
 #else
 		
 		DrawScreenSpaceRectangle( pMaterial, 0, 0, w, h, 0, 0, tw-1, th-1, tw, th, NULL,1,1,depth );
+#if defined( TERROR )
+			if ( pLoadingMaterial )
+				DrawScreenSpaceRectangle( pLoadingMaterial, w-lw, h-lh, lw, lh, 0, 0, lw-1, lh-1, lw, lh, NULL,1,1,depth );
+#endif
 //		DrawScreenSpaceRectangle( pLoadingMaterial, w-lw, h-lh, lw, lh, 0, 0, lw-1, lh-1, lw, lh, NULL,1,1,depth );
 
 #endif // CSTRIKE15
 
 // Don't draw the title text for CSS15
-#if !defined( CSTRIKE15 )
+#if !defined( CSTRIKE15 ) && !defined( TERROR )
 		// center align at bottom
 		int title_y = vgui::scheme()->GetProportionalScaledValue( 390 );
 		int title_w = vgui::scheme()->GetProportionalScaledValue( 240 );
@@ -938,14 +963,17 @@ void CVideoMode_Common::DrawStartupGraphic()
 #endif
 
     pMaterial->Release();
-    pLoadingMaterial->Release();
+    if ( pLoadingMaterial )
+        pLoadingMaterial->Release();
 
     // release graphics
     DestroyVTFTexture( m_pBackgroundTexture );
     m_pBackgroundTexture = NULL;
-    DestroyVTFTexture( m_pLoadingTexture );
+    if ( m_pLoadingTexture )
+        DestroyVTFTexture( m_pLoadingTexture );
     m_pLoadingTexture = NULL;
-	DestroyVTFTexture( m_pTitleTexture );
+	if ( m_pTitleTexture )
+		DestroyVTFTexture( m_pTitleTexture );
 	m_pTitleTexture = NULL;
 }
 

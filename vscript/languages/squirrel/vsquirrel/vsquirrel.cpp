@@ -547,6 +547,11 @@ SQRegFunction g_VectorFuncs[] =
 };
 
 
+#ifdef TERROR
+bool RegisterVector2D( HSQUIRRELVM hVM );
+bool RegisterVector4D( HSQUIRRELVM hVM );
+#endif
+
 bool RegisterVector( HSQUIRRELVM hVM )
 {
 	int top = sq_gettop( hVM );
@@ -1008,6 +1013,14 @@ public:
 		sq_setnativeclosurename(m_hVM, -1, "developer" );
 		sq_createslot( m_hVM, -3 );
 
+#ifdef VSCRIPT_SQUIRREL32
+		sq_pushstring( m_hVM, "IsWeakref", -1 );
+		sq_newclosure( m_hVM, &IsWeakref, 0 );
+		sq_setparamscheck( m_hVM, 3, NULL );
+		sq_setnativeclosurename( m_hVM, -1, "IsWeakref" );
+		sq_createslot( m_hVM, -3 );
+#endif
+
 		sq_pushstring( m_hVM, "GetFunctionSignature", -1 );
 		sq_newclosure( m_hVM, &GetFunctionSignature, 0 );
 		sq_setnativeclosurename(m_hVM, -1, "GetFunctionSignature" );
@@ -1031,6 +1044,8 @@ public:
 
 		RegisterVector( m_hVM );
 #ifdef TERROR
+		RegisterVector2D( m_hVM );
+		RegisterVector4D( m_hVM );
 		MathLib_Init();
 		if ( !RegisterTerrorQAngle( m_hVM ) || !RegisterTerrorQuaternion( m_hVM ) ) return false;
 #endif
@@ -1427,10 +1442,14 @@ public:
 				PushVariant( pArgs[i], true );
 			}
 
+			const float previousStart = m_TimeStartExecute;
+			const double previousPrecacheTime = m_PrecacheTimeAtStart;
 			m_TimeStartExecute = Plat_FloatTime();
+			m_PrecacheTimeAtStart = m_TotalPrecacheTime;
 			if (SQ_SUCCEEDED(sq_call(m_hVM,1+nArgs, ( pReturn != NULL ),SQ_CALL_RAISE_ERROR))) 
 			{
-				m_TimeStartExecute = 0.0f;
+				m_TimeStartExecute = previousStart;
+				m_PrecacheTimeAtStart = previousPrecacheTime;
 				if ( pReturn )
 				{
 					HSQOBJECT ret;
@@ -1472,7 +1491,8 @@ public:
 				}
 				return SCRIPT_DONE;
 			}
-			m_TimeStartExecute = 0.0f;
+			m_TimeStartExecute = previousStart;
+			m_PrecacheTimeAtStart = previousPrecacheTime;
 			sq_pop(m_hVM,1);
 		}
 
@@ -2352,6 +2372,25 @@ private:
 	//-------------------------------------------------------------
 	//
 	//-------------------------------------------------------------
+#ifdef VSCRIPT_SQUIRREL32
+	static SQInteger IsWeakref( HSQUIRRELVM hVM )
+	{
+		HSQOBJECT container, key;
+		if ( SQ_FAILED( sq_getstackobj( hVM, 2, &container ) ) ||
+		     SQ_FAILED( sq_getstackobj( hVM, 3, &key ) ) )
+			return 0;
+
+		bool result = false;
+		if ( sq_istable( container ) )
+			result = _table(container)->IsWeakReference( key );
+		else if ( sq_isarray( container ) && sq_isinteger( key ) )
+			result = _array(container)->IsWeakReference( _integer(key) );
+
+		sq_pushbool( hVM, result );
+		return 1;
+	}
+#endif
+
 	static SQInteger GetFunctionSignature( HSQUIRRELVM hVM )
 	{
 		StackHandler sa(hVM);
@@ -2613,10 +2652,24 @@ private:
 			pObject = NULL;
 		}
 
-		if ( !pVMScriptFunction->m_pfnBinding || !pVMScriptFunction->m_pFunction ||
-		     !pVMScriptFunction->m_pfnBinding( pVMScriptFunction->m_pFunction, pObject, params.Base(),
-		                                      params.Count(), pVMScriptFunction->m_desc.m_ReturnType != FIELD_VOID
-		                                                          ? &returnValue : NULL ) )
+		CSquirrelVM *owner = GetOwner( hVM );
+		const char *scriptName = pVMScriptFunction->m_desc.m_pszScriptName;
+		// Charge Squirrel for script execution, while the engine handles
+		// synchronous asset loads behind these native precache bindings.
+		const bool measurePrecache = owner->m_TimeStartExecute != 0.0f && scriptName &&
+		    ( !V_strcmp( scriptName, "__SIWI_RegisterEntity" ) ||
+		      !V_strcmp( scriptName, "PrecacheModel" ) ||
+		      !V_strcmp( scriptName, "PrecacheScriptSound" ) ||
+		      !V_strcmp( scriptName, "PrecacheParticleSystem" ) );
+		const double precacheStart = measurePrecache ? Plat_FloatTime() : 0.0;
+		const bool called = pVMScriptFunction->m_pfnBinding && pVMScriptFunction->m_pFunction &&
+		    pVMScriptFunction->m_pfnBinding( pVMScriptFunction->m_pFunction, pObject, params.Base(),
+		                                     params.Count(), pVMScriptFunction->m_desc.m_ReturnType != FIELD_VOID
+		                                                         ? &returnValue : NULL );
+		if ( measurePrecache )
+			owner->m_TotalPrecacheTime += Plat_FloatTime() - precacheStart;
+
+		if ( !called )
 		{
 			return sq_throwerror( hVM, CFmtStr( "Cannot call native VScript function %s",
 			                                   pVMScriptFunction->m_desc.m_pszScriptName ) );
@@ -2719,7 +2772,8 @@ private:
 	{
 		const CSquirrelVM *vm = GetOwner( hVM );
 		return vm && !vm->m_hDbg && vm->m_TimeStartExecute != 0.0f &&
-		       Plat_FloatTime() - vm->m_TimeStartExecute > 0.03f;
+		       Plat_FloatTime() - vm->m_TimeStartExecute -
+		           ( vm->m_TotalPrecacheTime - vm->m_PrecacheTimeAtStart ) > 0.03;
 	}
 
 #ifndef VSCRIPT_SQUIRREL32
@@ -4547,6 +4601,8 @@ private:
 	SQObjectPtr		m_ErrorString;
 	uint64			m_iUniqueIdSerialNumber;
 	float			m_TimeStartExecute = 0.0f;
+	double			m_TotalPrecacheTime = 0.0;
+	double			m_PrecacheTimeAtStart = 0.0;
 #ifdef VSQUIRREL_TEST
 	ConVar			developer;
 #else

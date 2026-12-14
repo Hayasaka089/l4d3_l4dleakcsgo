@@ -11,6 +11,7 @@
 
 #include "mathlib/vector.h"
 #include "utlhash.h"
+#include "tier1/utlhashtable.h"
 #include "utllinkedlist.h"
 #include "utllinkedlist.h"
 #include "ispatialpartitioninternal.h"
@@ -44,16 +45,21 @@ class CVoxelTree;
 class CIntersectSweptBox;
 
 #define SPHASH_LEVEL_SKIP	2
+#define SPHASH_MAX_LEVELS	6 // supports up to 1024 base voxels per axis
 
 #define SPHASH_VOXEL_SIZE	256			// must power of 2
 #define SPHASH_VOXEL_SHIFT	8			// shift for voxel size
 
 #define SPHASH_VOXEL_LARGE	65536.0f
 
+#ifdef TERROR
+#define SPHASH_MAX_HANDLES (1 << 20)
+#else
+#define SPHASH_MAX_HANDLES 0xffff
+#endif
 #define SPHASH_HANDLELIST_BLOCK		256
 #define SPHASH_LEAFLIST_BLOCK		512
 #define SPHASH_ENTITYLIST_BLOCK		256
-#define SPHASH_BUCKET_COUNT			512
 
 #define SPHASH_EPS					0.03125f
 
@@ -72,15 +78,24 @@ class CPartitionVisitor;
 #pragma ms_struct on
 #pragma reverse_bitfields on
 #endif
+// Preserve the compact legacy hash on smaller profiles. The wide profile
+// has a full-width key with no padding bits that could remain uninitialized.
+#if TERROR_WORLD_COORD_BITS >= 17
+typedef uint64 SpatialVoxelKey_t;
+enum { SPHASH_X_BITS = 22, SPHASH_Y_BITS = 21, SPHASH_Z_BITS = 21 };
+#else
+typedef uint32 SpatialVoxelKey_t;
+enum { SPHASH_X_BITS = 11, SPHASH_Y_BITS = 11, SPHASH_Z_BITS = 10 };
+#endif
 union Voxel_t
 {
 	struct
 	{
-		unsigned int x:11;
-		unsigned int y:11;
-		unsigned int z:10;
+		SpatialVoxelKey_t x:SPHASH_X_BITS;
+		SpatialVoxelKey_t y:SPHASH_Y_BITS;
+		SpatialVoxelKey_t z:SPHASH_Z_BITS;
 	} bitsVoxel;
-	unsigned int uiVoxel;  
+	SpatialVoxelKey_t uiVoxel;
 };
 #if defined( _X360 )
 #pragma bitfield_order( pop )
@@ -107,14 +122,14 @@ struct EntityInfo_t
 	unsigned short				m_fList;			// Which lists is it in?
 	uint8						m_flags;
 	char						m_nLevel[NUM_TREES];	// Which level voxel tree is it in?
-	unsigned short				m_nVisitBit[NUM_TREES];
+	SpatialPartitionHandle_t				m_nVisitBit[NUM_TREES];
 	intp						m_iLeafList[NUM_TREES];	// Index into the leaf pool - leaf list for entity (m_aLeafList).
 };
 
 
 struct LeafListData_t
 {
-	UtlHashFixedHandle_t		m_hVoxel;	// Voxel handle the entity is in.
+	UtlHashHandle_t		m_hVoxel;	// Voxel handle the entity is in.
 	intp					m_iEntity;	// Entity list index for voxel
 };
 
@@ -151,7 +166,9 @@ inline Voxel_t ConvertToNextLevel( Voxel_t v )
 	// Just need to divide by 2 and eliminate the low bits of y and z that shifted
 	// into the x and y fields
 	Voxel_t res;
-	res.uiVoxel = ( ( v.uiVoxel >> SPHASH_LEVEL_SKIP ) & 0xFFCFF9FF );
+	res.bitsVoxel.x = v.bitsVoxel.x >> SPHASH_LEVEL_SKIP;
+	res.bitsVoxel.y = v.bitsVoxel.y >> SPHASH_LEVEL_SKIP;
+	res.bitsVoxel.z = v.bitsVoxel.z >> SPHASH_LEVEL_SKIP;
 	return res;
 }
 
@@ -231,7 +248,7 @@ private:
 
 	inline void PackVoxel( int iX, int iY, int iZ, Voxel_t &voxel );
 
-    typedef CUtlHashFixed<intp, SPHASH_BUCKET_COUNT, CUtlHashFixedGenericHash<SPHASH_BUCKET_COUNT> > CHashTable;
+    typedef CUtlStableHashtable<SpatialVoxelKey_t, intp, DefaultHashFunctor<SpatialVoxelKey_t>, DefaultEqualFunctor<SpatialVoxelKey_t>, uint32> CHashTable;
 
 	Vector											m_vecVoxelOrigin;	// Voxel space (hash) origin.
 	CHashTable										m_aVoxelHash;		// Voxel tree (hash) - data = entity list head handle (m_aEntityList)
@@ -301,7 +318,7 @@ public:
 	bool EnumerateElementsAlongRay_ExtrudedRay( SpatialPartitionListMask_t listMask, 
 		const Ray_t &ray, const Vector &vecInvDelta, const Vector &vecEnd, IPartitionEnumerator *pIterator );
 
-	bool EnumerateRayStartVoxels( SpatialPartitionListMask_t listMask, IPartitionEnumerator *pIterator, CIntersectSweptBox &intersectSweptBox, int voxelBounds[4][2][3] );
+	bool EnumerateRayStartVoxels( SpatialPartitionListMask_t listMask, IPartitionEnumerator *pIterator, CIntersectSweptBox &intersectSweptBox, int voxelBounds[SPHASH_MAX_LEVELS][2][3] );
 
 	// Purpose:
 	void ComputeSweptRayBounds( const Ray_t &ray, const Vector &vecStartMin, const Vector &vecStartMax, Vector *pVecMin, Vector *pVecMax );
@@ -314,8 +331,8 @@ private:
 	int									m_TreeId;
 	CPartitionVisits *                  m_pVisits[MAX_THREADS_SUPPORTED];
 	CSpatialPartition *					m_pOwner;
-	CUtlVector<unsigned short>			m_AvailableVisitBits;
-	unsigned short						m_nNextVisitBit;
+	CUtlVector<SpatialPartitionHandle_t>			m_AvailableVisitBits;
+	SpatialPartitionHandle_t						m_nNextVisitBit;
 	CTSPool<CPartitionVisits>			m_FreeVisits;
 	CThreadSpinRWLock					m_lock;
 };
@@ -395,7 +412,7 @@ protected:
 	// Invokes the pre-query callbacks.
 	void InvokeQueryCallbacks( SpatialPartitionListMask_t listMask, bool = false );
 
-	typedef CUtlLinkedList<EntityInfo_t, SpatialPartitionHandle_t, false, SpatialPartitionHandle_t, CUtlMemoryStack<UtlLinkedListElem_t< EntityInfo_t, SpatialPartitionHandle_t >, SpatialPartitionHandle_t, 0xffff, 1024> > CHandleList;
+	typedef CUtlLinkedList<EntityInfo_t, SpatialPartitionHandle_t, false, SpatialPartitionHandle_t, CUtlMemoryStack<UtlLinkedListElem_t< EntityInfo_t, SpatialPartitionHandle_t >, SpatialPartitionHandle_t, SPHASH_MAX_HANDLES, 1024> > CHandleList;
 
 private:
 	CHandleList												m_aHandles;  								// Stores all unique elements (1 per entity in tree).
@@ -497,9 +514,9 @@ CVoxelHash::~CVoxelHash()
 //-----------------------------------------------------------------------------
 inline void CVoxelHash::PackVoxel( int iX, int iY, int iZ, Voxel_t &voxel )
 {
-	Assert( ( iX >= -( 1 << 10 ) ) && ( iX <= ( 1 << 10 ) ) );
-	Assert( ( iY >= -( 1 << 10 ) ) && ( iY <= ( 1 << 10 ) ) );
-	Assert( ( iZ >= -( 1 << 9 ) ) && ( iZ <= ( 1 << 9 ) ) );
+	Assert( iX >= 0 && iX < ( 1 << SPHASH_X_BITS ) );
+	Assert( iY >= 0 && iY < ( 1 << SPHASH_Y_BITS ) );
+	Assert( iZ >= 0 && iZ < ( 1 << SPHASH_Z_BITS ) );
 	voxel.bitsVoxel.x = iX;
 	voxel.bitsVoxel.y = iY;
 	voxel.bitsVoxel.z = iZ;
@@ -607,9 +624,22 @@ inline Voxel_t CVoxelHash::VoxelIndexFromPoint( const fltx4 &fl4WorldPoint )
 
 inline void CVoxelHash::VoxelIndexFromPoint( const Vector &vecWorldPoint, int pPoint[3] )
 {
+#if TERROR_WORLD_COORD_BITS > 14
+	for ( int axis = 0; axis < 3; ++axis )
+	{
+		// Clamp before conversion and subtract in double to avoid losing the
+		// final sub-inch at the far edge of a large positive coordinate.
+		const float p = vecWorldPoint[axis];
+		if ( !(p > MIN_COORD_FLOAT) ) pPoint[axis] = 0;
+		else if ( p >= MAX_COORD_FLOAT ) pPoint[axis] = m_nVoxelDelta[axis] - 1;
+		else pPoint[axis] = MIN( m_nVoxelDelta[axis] - 1,
+			int(double(p) - double(m_vecVoxelOrigin[axis])) >> m_nLevelShift );
+	}
+#else
 	pPoint[0] = static_cast<int>( vecWorldPoint.x - m_vecVoxelOrigin.x ) >> m_nLevelShift;
 	pPoint[1] = static_cast<int>( vecWorldPoint.y - m_vecVoxelOrigin.y ) >> m_nLevelShift;
 	pPoint[2] = static_cast<int>( vecWorldPoint.z - m_vecVoxelOrigin.z ) >> m_nLevelShift;
+#endif
 }
 
 
@@ -617,9 +647,15 @@ inline Voxel_t CVoxelHash::VoxelIndexFromPoint( const Vector &vecWorldPoint )
 {
 	Voxel_t voxel;
 
+#if TERROR_WORLD_COORD_BITS > 14
+	int p[3];
+	VoxelIndexFromPoint( vecWorldPoint, p );
+	PackVoxel( p[0], p[1], p[2], voxel );
+#else
 	voxel.bitsVoxel.x = static_cast<int>( vecWorldPoint.x - m_vecVoxelOrigin.x ) >> m_nLevelShift;
 	voxel.bitsVoxel.y = static_cast<int>( vecWorldPoint.y - m_vecVoxelOrigin.y ) >> m_nLevelShift;
 	voxel.bitsVoxel.z = static_cast<int>( vecWorldPoint.z - m_vecVoxelOrigin.z ) >> m_nLevelShift;
+#endif
 
 	return voxel;
 }
@@ -662,17 +698,12 @@ void CVoxelHash::Init( CVoxelTree *pPartition, const Vector &worldmin, const Vec
 
 	int nVoxelCount = ComputeVoxelCountAtLevel( nLevel );
 	m_vecVoxelOrigin.Init( MIN_COORD_FLOAT, MIN_COORD_FLOAT, MIN_COORD_FLOAT );
-	int nHashBucketCount = SPHASH_BUCKET_COUNT >> nLevel;
-	if ( nHashBucketCount < 16 )
-	{
-		nHashBucketCount = 16;
-	}
 	m_nVoxelDelta[0] = nVoxelCount;
 	m_nVoxelDelta[1] = nVoxelCount;
 	m_nVoxelDelta[2] = nVoxelCount;
-	Assert( ( m_nVoxelDelta[0] >= 0 ) && ( m_nVoxelDelta[0] <= ( 1 << 10 ) ) );
-	Assert( ( m_nVoxelDelta[1] >= 0 ) && ( m_nVoxelDelta[1] <= ( 1 << 10 ) ) );
-	Assert( ( m_nVoxelDelta[2] >= 0 ) && ( m_nVoxelDelta[2] <= ( 1 << 9 ) ) );
+	Assert( m_nVoxelDelta[0] > 0 && m_nVoxelDelta[0] < ( 1 << SPHASH_X_BITS ) );
+	Assert( m_nVoxelDelta[1] > 0 && m_nVoxelDelta[1] < ( 1 << SPHASH_Y_BITS ) );
+	Assert( m_nVoxelDelta[2] > 0 && m_nVoxelDelta[2] < ( 1 << SPHASH_Z_BITS ) );
 
 	m_aVoxelHash.RemoveAll();
 
@@ -739,11 +770,11 @@ void CVoxelHash::InsertIntoTree( SpatialPartitionHandle_t hPartition, Voxel_t vo
 				m_aEntityList[iEntity].m_handle = hPartition;
 				m_aEntityList[iEntity].m_nListMask = nListMask;
 				
-				UtlHashFixedHandle_t hHash = m_aVoxelHash.Find( voxel.uiVoxel );
+				UtlHashHandle_t hHash = m_aVoxelHash.Find( voxel.uiVoxel );
 				if ( hHash == m_aVoxelHash.InvalidHandle() )
 				{
 					// Add voxel(leaf) to hash.
-					hHash = m_aVoxelHash.FastInsert( voxel.uiVoxel, iEntity );
+					hHash = m_aVoxelHash.Insert( voxel.uiVoxel, iEntity );
 				}
 				else
 				{
@@ -789,7 +820,7 @@ void CVoxelHash::RemoveFromTree( SpatialPartitionHandle_t hPartition )
 		// Get the next voxel - if any.
 		iNext = leafList.Next( iLeaf );
 
-		UtlHashFixedHandle_t hHash = leafList[iLeaf].m_hVoxel;
+		UtlHashHandle_t hHash = leafList[iLeaf].m_hVoxel;
 		if ( hHash == m_aVoxelHash.InvalidHandle() )
 		{
 			iLeaf = iNext;
@@ -805,7 +836,7 @@ void CVoxelHash::RemoveFromTree( SpatialPartitionHandle_t hPartition )
 			intp iEntityNext = m_aEntityList.Next( iEntityHead );
 			if ( iEntityNext == m_aEntityList.InvalidIndex() )
 			{
-				m_aVoxelHash.Remove( hHash );
+				m_aVoxelHash.Remove( m_aVoxelHash.Key( hHash ) );
 			}
 			else
 			{
@@ -835,7 +866,7 @@ void CVoxelHash::UpdateListMask( SpatialPartitionHandle_t hPartition )
 	// single voxel
 	if ( vmin.uiVoxel == vmax.uiVoxel )
 	{
-		UtlHashFixedHandle_t hHash = m_aVoxelHash.Find( vmin.uiVoxel );
+		UtlHashHandle_t hHash = m_aVoxelHash.Find( vmin.uiVoxel );
 		if ( hHash != m_aVoxelHash.InvalidHandle() )
 		{
 			for ( intp i = m_aVoxelHash.Element( hHash ); i != m_aEntityList.InvalidIndex(); i = m_aEntityList.Next(i) )
@@ -866,7 +897,7 @@ void CVoxelHash::UpdateListMask( SpatialPartitionHandle_t hPartition )
 			voxel.bitsVoxel.z = vmin.bitsVoxel.z;
 			for ( int iZ = 0; iZ <= cz; ++iZ, ++voxel.bitsVoxel.z )
 			{
-				UtlHashFixedHandle_t hHash = m_aVoxelHash.Find( voxel.uiVoxel );
+				UtlHashHandle_t hHash = m_aVoxelHash.Find( voxel.uiVoxel );
 				if ( hHash != m_aVoxelHash.InvalidHandle() )
 				{
 					for ( intp i = m_aVoxelHash.Element( hHash ); i != m_aEntityList.InvalidIndex(); i = m_aEntityList.Next(i) )
@@ -946,7 +977,7 @@ inline void ClampEndPoint( Ray_t &ray, Vector &vecEnd )
 			if ( vecEnd[iAxis] > MAX_COORD_FLOAT )
 			{
 				// Add some bloat inward.
-				flDistStart = ray.m_Start[iAxis] - ( -MAX_COORD_FLOAT + 5.0f );
+				flDistStart = ( MAX_COORD_FLOAT - 5.0f ) - ray.m_Start[iAxis];
 				flT = flDistStart / ray.m_Delta[iAxis];
 				VectorMA( ray.m_Start, flT, ray.m_Delta, vecEnd );
 			}
@@ -1106,7 +1137,7 @@ template <class T>
 bool CVoxelHash::EnumerateElementsInVoxel( Voxel_t voxel, const T &intersectTest, SpatialPartitionListMask_t listMask, IPartitionEnumerator* pIterator )
 {
 	// If the voxel doesn't exist, nothing to iterate over
-	UtlHashFixedHandle_t hHash = m_aVoxelHash.Find( voxel.uiVoxel );
+	UtlHashHandle_t hHash = m_aVoxelHash.Find( voxel.uiVoxel );
 	if ( hHash == m_aVoxelHash.InvalidHandle() )
 		return true;
 
@@ -1154,7 +1185,7 @@ bool CVoxelHash::EnumerateElementsInSingleVoxel( Voxel_t voxel, const T &interse
 	// NOTE: We don't have to do the enum id checking, nor do we have to up the
 	// nesting level, since this only visits 1 voxel.
 	intp iEntityList;
-	UtlHashFixedHandle_t hHash = m_aVoxelHash.Find( voxel.uiVoxel );
+	UtlHashHandle_t hHash = m_aVoxelHash.Find( voxel.uiVoxel );
 	if ( hHash != m_aVoxelHash.InvalidHandle() )
 	{
 		iEntityList = m_aVoxelHash.Element( hHash );
@@ -1190,6 +1221,11 @@ bool CVoxelHash::EnumerateElementsInSingleVoxel( Voxel_t voxel, const T &interse
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
+static int CompareSpatialVoxelOrder( const SpatialVoxelKey_t *a, const SpatialVoxelKey_t *b )
+{
+	return *a < *b ? -1 : ( *a > *b ? 1 : 0 );
+}
+
 bool CVoxelHash::EnumerateElementsInBox( SpatialPartitionListMask_t listMask, 
 	Voxel_t vmin, Voxel_t vmax, const Vector& mins, const Vector& maxs, IPartitionEnumerator* pIterator )
 {
@@ -1213,6 +1249,36 @@ bool CVoxelHash::EnumerateElementsInBox( SpatialPartitionListMask_t listMask,
 	int cx = vdelta.bitsVoxel.x;
 	int cy = vdelta.bitsVoxel.y;
 	int cz = vdelta.bitsVoxel.z;
+
+	// Wide queries should not walk millions of empty cells. Sparse enumeration
+	// uses the same intersection tests and deterministic x/y/z callback order.
+	const uint64 volume = ( uint64(cx) + 1 ) * ( uint64(cy) + 1 ) * ( uint64(cz) + 1 );
+	if ( volume > 4096 && volume > uint64( m_aVoxelHash.Count() ) * 8 )
+	{
+		CUtlVector<SpatialVoxelKey_t> occupied;
+		FOR_EACH_HASHTABLE( m_aVoxelHash, handle )
+		{
+			Voxel_t v;
+			v.uiVoxel = m_aVoxelHash.Key( handle );
+			if ( v.bitsVoxel.x >= vmin.bitsVoxel.x && v.bitsVoxel.x <= vmax.bitsVoxel.x &&
+			     v.bitsVoxel.y >= vmin.bitsVoxel.y && v.bitsVoxel.y <= vmax.bitsVoxel.y &&
+			     v.bitsVoxel.z >= vmin.bitsVoxel.z && v.bitsVoxel.z <= vmax.bitsVoxel.z )
+			{
+				occupied.AddToTail( ( SpatialVoxelKey_t(v.bitsVoxel.x) << (SPHASH_Y_BITS + SPHASH_Z_BITS) ) | ( SpatialVoxelKey_t(v.bitsVoxel.y) << SPHASH_Z_BITS ) | v.bitsVoxel.z );
+			}
+		}
+		occupied.Sort( &CompareSpatialVoxelOrder );
+		FOR_EACH_VEC( occupied, i )
+		{
+			Voxel_t v;
+			v.bitsVoxel.x = occupied[i] >> (SPHASH_Y_BITS + SPHASH_Z_BITS);
+			v.bitsVoxel.y = ( occupied[i] >> SPHASH_Z_BITS ) & ((SpatialVoxelKey_t(1) << SPHASH_Y_BITS) - 1);
+			v.bitsVoxel.z = occupied[i] & ((SpatialVoxelKey_t(1) << SPHASH_Z_BITS) - 1);
+			if ( !EnumerateElementsInVoxel( v, rect, listMask, pIterator ) )
+				return false;
+		}
+		return true;
+	}
 
 	// Hijack what can feel like infinite iteration over voxels
 #if defined( _GAMECONSOLE ) && defined( _DEBUG )
@@ -1605,7 +1671,7 @@ bool CVoxelHash::EnumerateElementsAtPoint( SpatialPartitionListMask_t listMask,
 	// NOTE: We don't have to do the enum id checking, nor do we have to up the
 	// nesting level, since this only visits 1 voxel.
 	intp iEntityList;
-	UtlHashFixedHandle_t hHash = m_aVoxelHash.Find( v.uiVoxel );
+	UtlHashHandle_t hHash = m_aVoxelHash.Find( v.uiVoxel );
 	if ( hHash != m_aVoxelHash.InvalidHandle() )
 	{
 		iEntityList = m_aVoxelHash.Element( hHash );
@@ -1739,7 +1805,7 @@ void CVoxelHash::RenderObjectInVoxel( SpatialPartitionHandle_t hPartition, CPart
 //-----------------------------------------------------------------------------
 void CVoxelHash::RenderObjectsInVoxel( Voxel_t voxel, CPartitionVisitor *pVisitor, bool bRenderVoxel, float flTime )
 {
-	UtlHashFixedHandle_t hHash = m_aVoxelHash.Find( voxel.uiVoxel );
+	UtlHashHandle_t hHash = m_aVoxelHash.Find( voxel.uiVoxel );
 	if ( hHash == m_aVoxelHash.InvalidHandle() )
 		return;
 
@@ -1764,25 +1830,10 @@ void CVoxelHash::RenderObjectsInVoxel( Voxel_t voxel, CPartitionVisitor *pVisito
 int CVoxelHash::EntityCount()
 {
 	int nCount = 0;
-	int nBucketCount = SPHASH_BUCKET_COUNT;
-	for ( int iBucket = 0; iBucket < nBucketCount; ++iBucket )
+	FOR_EACH_HASHTABLE( m_aVoxelHash, hHash )
 	{
-		if ( m_aVoxelHash.m_aBuckets[iBucket].Count() == 0 )
-			continue;
-
-		UtlPtrLinkedListIndex_t hHash = m_aVoxelHash.m_aBuckets[iBucket].Head();
-	
-		while ( hHash != m_aVoxelHash.m_aBuckets[iBucket].InvalidIndex() )
-		{
-			intp iEntity = m_aVoxelHash.m_aBuckets[iBucket][hHash].m_Data;
-			while ( iEntity!= m_aEntityList.InvalidIndex() )
-			{
-				++nCount;
-				iEntity = m_aEntityList.Next( iEntity );
-			}
-
-			hHash = m_aVoxelHash.m_aBuckets[iBucket].Next( hHash );
-		}
+		for ( intp iEntity = m_aVoxelHash.Element( hHash ); iEntity != m_aEntityList.InvalidIndex(); iEntity = m_aEntityList.Next( iEntity ) )
+			++nCount;
 	}
 	return nCount;
 }
@@ -1841,30 +1892,12 @@ void CVoxelHash::RenderGrid()
 //-----------------------------------------------------------------------------
 void CVoxelHash::RenderAllObjectsInTree( float flTime )
 {
-	int nBucketCount = SPHASH_BUCKET_COUNT;
-
 	CPartitionVisits *pPrevVisits = m_pTree->BeginVisit();
 	CPartitionVisitor visitor( m_pTree );
-
-	for ( int iBucket = 0; iBucket < nBucketCount; ++iBucket )
+	FOR_EACH_HASHTABLE( m_aVoxelHash, hHash )
 	{
-		if ( m_aVoxelHash.m_aBuckets[iBucket].Count() == 0 )
-			continue;
-
-		UtlPtrLinkedListIndex_t hHash = m_aVoxelHash.m_aBuckets[iBucket].Head();
-
-		while ( hHash != m_aVoxelHash.m_aBuckets[iBucket].InvalidIndex() )
-		{
-			intp iEntity = m_aVoxelHash.m_aBuckets[iBucket][hHash].m_Data;
-			while ( iEntity!= m_aEntityList.InvalidIndex() )
-			{
-				SpatialPartitionHandle_t hPartition = m_aEntityList[iEntity].m_handle;
-				RenderObjectInVoxel( hPartition, &visitor, flTime );
-				iEntity = m_aEntityList.Next( iEntity );
-			}
-
-			hHash = m_aVoxelHash.m_aBuckets[iBucket].Next( hHash );
-		}
+		for ( intp iEntity = m_aVoxelHash.Element( hHash ); iEntity != m_aEntityList.InvalidIndex(); iEntity = m_aEntityList.Next( iEntity ) )
+			RenderObjectInVoxel( m_aEntityList[iEntity].m_handle, &visitor, flTime );
 	}
 
 	m_pTree->EndVisit( pPrevVisits );
@@ -1918,8 +1951,8 @@ CVoxelTree::CVoxelTree() : m_pVoxelHash( NULL ), m_pOwner( NULL ), m_nNextVisitB
 	}
 	++m_nLevelCount;	// Account for the level where count = 2;
 
-	// Various optimizations I've made require 4 levels
-	Assert( m_nLevelCount == 4 );
+	// All traversals use m_nLevelCount. Four levels remain the legacy case.
+	Assert( m_nLevelCount <= SPHASH_MAX_LEVELS );
 
 	m_pVoxelHash = new CVoxelHash[m_nLevelCount]; 
 
@@ -1953,8 +1986,10 @@ void CVoxelTree::Init( CSpatialPartition *pOwner, int iTree, const Vector &world
 	m_pOwner = pOwner;
 	m_TreeId = iTree;
 
-	// Reset the enumeration id.
+	// Reset the enumeration id and recycled visit slots for the new map.
 	memset( m_pVisits, 0, sizeof( m_pVisits ) );
+	m_nNextVisitBit = 0;
+	m_AvailableVisitBits.RemoveAll();
 
 	for ( int i = 0; i < m_nLevelCount; ++i )
 	{
@@ -2015,7 +2050,7 @@ void CVoxelTree::InsertIntoTree( SpatialPartitionHandle_t hPartition, const Vect
 	{
 		// on reinsert we need to either remove/insert or not do anything
 		// if the entity spans the same bounding box of voxels no remove/insert is necessary
-		if ( info.m_voxelMin.uiVoxel == voxelMin.uiVoxel && info.m_voxelMax.uiVoxel == voxelMax.uiVoxel )
+		if ( info.m_nLevel[m_TreeId] == nLevel && info.m_voxelMin.uiVoxel == voxelMin.uiVoxel && info.m_voxelMax.uiVoxel == voxelMax.uiVoxel )
 		{
 			bDoInsert = false;
 		}
@@ -2081,7 +2116,7 @@ void CVoxelTree::RemoveFromTree( SpatialPartitionHandle_t hPartition )
 		m_lock.LockForWrite();
 		m_pVoxelHash[nLevel].RemoveFromTree( hPartition );
 		m_AvailableVisitBits.AddToTail( info.m_nVisitBit[m_TreeId] );
-		info.m_nVisitBit[m_TreeId] = (unsigned short)-1;
+		info.m_nVisitBit[m_TreeId] = PARTITION_INVALID_HANDLE;
 		m_lock.UnlockWrite();
 
 		if ( bWasReading )
@@ -2155,34 +2190,13 @@ void CVoxelTree::EnumerateElementsInBox( SpatialPartitionListMask_t listMask,
 	m_lock.LockForRead();
 	Voxel_t vs = m_pVoxelHash[0].VoxelIndexFromPoint( mins );
 	Voxel_t ve = m_pVoxelHash[0].VoxelIndexFromPoint( maxs );
-	if ( !m_pVoxelHash[0].EnumerateElementsInBox( listMask, vs, ve, mins, maxs, pIterator ) )
+	for ( int level = 0; level < m_nLevelCount; ++level )
 	{
-		m_lock.UnlockRead();
-		EndVisit( pPrevVisits );
-		return;
+		if ( !m_pVoxelHash[level].EnumerateElementsInBox( listMask, vs, ve, mins, maxs, pIterator ) )
+			break;
+		vs = ConvertToNextLevel( vs );
+		ve = ConvertToNextLevel( ve );
 	}
-
-	vs = ConvertToNextLevel( vs );
-	ve = ConvertToNextLevel( ve );
-	if ( !m_pVoxelHash[1].EnumerateElementsInBox( listMask, vs, ve, mins, maxs, pIterator ) )
-	{
-		m_lock.UnlockRead();
-		EndVisit( pPrevVisits );
-		return;
-	}
-
-	vs = ConvertToNextLevel( vs );
-	ve = ConvertToNextLevel( ve );
-	if ( !m_pVoxelHash[2].EnumerateElementsInBox( listMask, vs, ve, mins, maxs, pIterator ) )
-	{
-		m_lock.UnlockRead();
-		EndVisit( pPrevVisits );
-		return;
-	}
-
-	vs = ConvertToNextLevel( vs );
-	ve = ConvertToNextLevel( ve );
-	m_pVoxelHash[3].EnumerateElementsInBox( listMask, vs, ve, mins, maxs, pIterator );
 
 	m_lock.UnlockRead();
 	EndVisit( pPrevVisits );
@@ -2221,16 +2235,13 @@ bool CVoxelTree::EnumerateElementsAlongRay_Ray( SpatialPartitionListMask_t listM
 	// Optimization: Look for single voxel rays
 	if ( bSingleVoxel )
 	{
-		if ( !m_pVoxelHash[0].EnumerateElementsInSingleVoxel( voxelStart, intersectRay, listMask, pIterator ) )
-			return false;
-		voxelStart = ConvertToNextLevel( voxelStart );
-		if ( !m_pVoxelHash[1].EnumerateElementsInSingleVoxel( voxelStart, intersectRay, listMask, pIterator ) )
-			return false;
-		voxelStart = ConvertToNextLevel( voxelStart );
-		if ( !m_pVoxelHash[2].EnumerateElementsInSingleVoxel( voxelStart, intersectRay, listMask, pIterator ) )
-			return false;
-		voxelStart = ConvertToNextLevel( voxelStart );
-		return m_pVoxelHash[3].EnumerateElementsInSingleVoxel( voxelStart, intersectRay, listMask, pIterator );
+		for ( int level = 0; level < m_nLevelCount; ++level )
+		{
+			if ( !m_pVoxelHash[level].EnumerateElementsInSingleVoxel( voxelStart, intersectRay, listMask, pIterator ) )
+				return false;
+			voxelStart = ConvertToNextLevel( voxelStart );
+		}
+		return true;
 	}
 
 	Voxel_t voxelCurrent;
@@ -2244,33 +2255,23 @@ bool CVoxelTree::EnumerateElementsAlongRay_Ray( SpatialPartitionListMask_t listM
 
 	// Walk the voxels and visit all elements in each voxel
 
-	// Deal with all levels
-	Voxel_t ov1, ov2, ov3;
-	ov1.uiVoxel = ov2.uiVoxel = ov3.uiVoxel = 0xFFFFFFFF;
-
-	Voxel_t v1 = ConvertToNextLevel( voxelCurrent );
-	Voxel_t v2 = ConvertToNextLevel( v1 );
-	Voxel_t v3 = ConvertToNextLevel( v2 );
+	// Visit a coarse voxel only when crossing into it. Preserve level ordering.
+	Voxel_t previous[SPHASH_MAX_LEVELS];
+	for ( int level = 0; level < m_nLevelCount; ++level )
+		previous[level].uiVoxel = ~SpatialVoxelKey_t(0);
 
 	while ( 1 )
 	{
-		if ( !m_pVoxelHash[0].EnumerateElementsInVoxel( voxelCurrent, intersectRay, listMask, pIterator ) )
-			return false;
-
-		if ( v1.uiVoxel != ov1.uiVoxel )
+		Voxel_t current = voxelCurrent;
+		for ( int level = 0; level < m_nLevelCount; ++level )
 		{
-			if ( !m_pVoxelHash[1].EnumerateElementsInVoxel( v1, intersectRay, listMask, pIterator ) )
-				return false;
-		}
-		if ( v2.uiVoxel != ov2.uiVoxel )
-		{
-			if ( !m_pVoxelHash[2].EnumerateElementsInVoxel( v2, intersectRay, listMask, pIterator ) )
-				return false;
-		}
-		if ( v3.uiVoxel != ov3.uiVoxel )
-		{
-			if ( !m_pVoxelHash[3].EnumerateElementsInVoxel( v3, intersectRay, listMask, pIterator ) )
-				return false;
+			if ( level == 0 || current.uiVoxel != previous[level].uiVoxel )
+			{
+				if ( !m_pVoxelHash[level].EnumerateElementsInVoxel( current, intersectRay, listMask, pIterator ) )
+					return false;
+				previous[level] = current;
+			}
+			current = ConvertToNextLevel( current );
 		}
 
 		if ( tMax[0] >= 1.0f && tMax[1] >= 1.0f && tMax[2] >= 1.0f )
@@ -2303,10 +2304,6 @@ bool CVoxelTree::EnumerateElementsAlongRay_Ray( SpatialPartitionListMask_t listM
 			}
 		}
 
-		ov1 = v1; ov2 = v2; ov3 = v3;
-		v1 = ConvertToNextLevel( voxelCurrent );
-		v2 = ConvertToNextLevel( v1 );
-		v3 = ConvertToNextLevel( v2 );
 	}
 
 	return true;
@@ -2352,7 +2349,7 @@ void CVoxelTree::ComputeSweptRayBounds( const Ray_t &ray, const Vector &vecStart
 	}
 }
 
-bool CVoxelTree::EnumerateRayStartVoxels( SpatialPartitionListMask_t listMask, IPartitionEnumerator *pIterator, CIntersectSweptBox &intersectSweptBox, int voxelBounds[4][2][3] )
+bool CVoxelTree::EnumerateRayStartVoxels( SpatialPartitionListMask_t listMask, IPartitionEnumerator *pIterator, CIntersectSweptBox &intersectSweptBox, int voxelBounds[SPHASH_MAX_LEVELS][2][3] )
 {
 	// Iterate over all voxels that intersect the box around the starting ray point
 	int nMinX = voxelBounds[0][0][0];
@@ -2416,7 +2413,7 @@ bool CVoxelTree::EnumerateElementsAlongRay_ExtrudedRay( SpatialPartitionListMask
 
 	// Visit each voxel in the box and enumerate its elements.
 	// Indexed as voxelBounds[level][min/max][x/y/z]
-	int voxelBounds[4][2][3];
+	int voxelBounds[SPHASH_MAX_LEVELS][2][3];
 	m_pVoxelHash[0].VoxelIndexFromPoint( vecMin, voxelBounds[0][0] );
 	m_pVoxelHash[0].VoxelIndexFromPoint( vecMax, voxelBounds[0][1] );
 
@@ -2452,15 +2449,14 @@ bool CVoxelTree::EnumerateElementsAlongRay_ExtrudedRay( SpatialPartitionListMask
 	float tDelta[3];
 	m_pVoxelHash[0].LeafListExtrudedRaySetup( ray, vecInvDelta, vecMin, vecMax, voxelBounds[0][0], voxelBounds[0][1], nStep, tMin, tMax, tDelta );
 
-	int nLastVoxel1[3];
-	int nLastVoxel2[3];
-	int nLastVoxel3[3];
-	for ( int i = 0; i < 3; ++i )
+	int lastVoxel[SPHASH_MAX_LEVELS][3];
+	for ( int level = 1; level < m_nLevelCount; ++level )
 	{
-		int nIndex = ( nStep[i] > 0 ) ? 1 : 0;
-		nLastVoxel1[i] = voxelBounds[1][nIndex][i];
-		nLastVoxel2[i] = voxelBounds[2][nIndex][i];
-		nLastVoxel3[i] = voxelBounds[3][nIndex][i];
+		for ( int axis = 0; axis < 3; ++axis )
+		{
+			const int index = ( nStep[axis] > 0 ) ? 1 : 0;
+			lastVoxel[level][axis] = voxelBounds[level][index][axis];
+		}
 	}
 
 	// Walk the voxels and create the leaf list.
@@ -2475,41 +2471,28 @@ bool CVoxelTree::EnumerateElementsAlongRay_ExtrudedRay( SpatialPartitionListMask
 			tMin[iMinAxis] += tDelta[iMinAxis];
 			int nIndex = ( nStep[iMinAxis] > 0 ) ? 0 : 1;
 			voxelBounds[0][nIndex][iMinAxis] += nStep[iMinAxis];
-			voxelBounds[1][nIndex][iMinAxis] = voxelBounds[0][nIndex][iMinAxis] >> SPHASH_LEVEL_SKIP;
-			voxelBounds[2][nIndex][iMinAxis] = voxelBounds[0][nIndex][iMinAxis] >> (2 * SPHASH_LEVEL_SKIP);
-			voxelBounds[3][nIndex][iMinAxis] = voxelBounds[0][nIndex][iMinAxis] >> (3 * SPHASH_LEVEL_SKIP);
+			for ( int level = 1; level < m_nLevelCount; ++level )
+				voxelBounds[level][nIndex][iMinAxis] = voxelBounds[0][nIndex][iMinAxis] >> ( level * SPHASH_LEVEL_SKIP );
 		}
 		else
 		{
 			tMax[iAxis] += tDelta[iAxis];
 			int nIndex = ( nStep[iAxis] > 0 ) ? 1 : 0;
 			voxelBounds[0][nIndex][iAxis] += nStep[iAxis];
-			voxelBounds[1][nIndex][iAxis] = voxelBounds[0][nIndex][iAxis] >> SPHASH_LEVEL_SKIP;
-			voxelBounds[2][nIndex][iAxis] = voxelBounds[0][nIndex][iAxis] >> (2 * SPHASH_LEVEL_SKIP);
-			voxelBounds[3][nIndex][iAxis] = voxelBounds[0][nIndex][iAxis] >> (3 * SPHASH_LEVEL_SKIP);
+			for ( int level = 1; level < m_nLevelCount; ++level )
+				voxelBounds[level][nIndex][iAxis] = voxelBounds[0][nIndex][iAxis] >> ( level * SPHASH_LEVEL_SKIP );
 
 			if ( !m_pVoxelHash[0].EnumerateElementsAlongRay_ExtrudedRaySlice( listMask, pIterator, intersectSweptBox, voxelBounds[0][0], voxelBounds[0][1], iAxis, nStep ) )
 				return false;
 
-			if ( nLastVoxel1[iAxis] != voxelBounds[1][nIndex][iAxis] )
+			for ( int level = 1; level < m_nLevelCount; ++level )
 			{
-				nLastVoxel1[iAxis] = voxelBounds[1][nIndex][iAxis];
-				if ( !m_pVoxelHash[1].EnumerateElementsAlongRay_ExtrudedRaySlice( listMask, pIterator, intersectSweptBox, voxelBounds[1][0], voxelBounds[1][1], iAxis, nStep ) )
-					return false;
-			}
-
-			if ( nLastVoxel2[iAxis] != voxelBounds[2][nIndex][iAxis] )
-			{
-				nLastVoxel2[iAxis] = voxelBounds[2][nIndex][iAxis];
-				if ( !m_pVoxelHash[2].EnumerateElementsAlongRay_ExtrudedRaySlice( listMask, pIterator, intersectSweptBox, voxelBounds[2][0], voxelBounds[2][1], iAxis, nStep ) )
-					return false;
-			}
-
-			if ( nLastVoxel3[iAxis] != voxelBounds[3][nIndex][iAxis] )
-			{
-				nLastVoxel3[iAxis] = voxelBounds[3][nIndex][iAxis];
-				if ( !m_pVoxelHash[3].EnumerateElementsAlongRay_ExtrudedRaySlice( listMask, pIterator, intersectSweptBox, voxelBounds[3][0], voxelBounds[3][1], iAxis, nStep ) )
-					return false;
+				if ( lastVoxel[level][iAxis] != voxelBounds[level][nIndex][iAxis] )
+				{
+					lastVoxel[level][iAxis] = voxelBounds[level][nIndex][iAxis];
+					if ( !m_pVoxelHash[level].EnumerateElementsAlongRay_ExtrudedRaySlice( listMask, pIterator, intersectSweptBox, voxelBounds[level][0], voxelBounds[level][1], iAxis, nStep ) )
+						return false;
+				}
 			}
 		}
 	}
@@ -2628,28 +2611,12 @@ void CVoxelTree::EnumerateElementsAtPoint( SpatialPartitionListMask_t listMask,
 	m_lock.LockForRead();
 	// Callbacks.
 	Voxel_t v = m_pVoxelHash[0].VoxelIndexFromPoint( pt );
-	if ( !m_pVoxelHash[0].EnumerateElementsAtPoint( listMask, v, pt, pIterator ) )
+	for ( int level = 0; level < m_nLevelCount; ++level )
 	{
-		m_lock.UnlockRead();
-		return;
+		if ( !m_pVoxelHash[level].EnumerateElementsAtPoint( listMask, v, pt, pIterator ) )
+			break;
+		v = ConvertToNextLevel( v );
 	}
-
-	v = ConvertToNextLevel( v );
-	if ( !m_pVoxelHash[1].EnumerateElementsAtPoint( listMask, v, pt, pIterator ) )
-	{
-		m_lock.UnlockRead();
-		return;
-	}
-
-	v = ConvertToNextLevel( v );
-	if ( !m_pVoxelHash[2].EnumerateElementsAtPoint( listMask, v, pt, pIterator ) )
-	{
-		m_lock.UnlockRead();
-		return;
-	}
-
-	v = ConvertToNextLevel( v );
-	m_pVoxelHash[3].EnumerateElementsAtPoint( listMask, v, pt, pIterator );
 	m_lock.UnlockRead();
 }
 
@@ -2810,6 +2777,12 @@ void CSpatialPartition::InvokeQueryCallbacks( SpatialPartitionListMask_t listMas
 SpatialPartitionHandle_t CSpatialPartition::CreateHandle( IHandleEntity *pHandleEntity )
 {
 	m_HandlesMutex.Lock();
+	if ( m_aHandles.Count() >= SPHASH_MAX_HANDLES )
+	{
+		m_HandlesMutex.Unlock();
+		Error( "Spatial partition handle capacity exceeded" );
+		return PARTITION_INVALID_HANDLE;
+	}
 	SpatialPartitionHandle_t hPartition = m_aHandles.AddToTail();
 	m_HandlesMutex.Unlock();
 	m_aHandles[hPartition].m_pHandleEntity = pHandleEntity;
@@ -2820,7 +2793,7 @@ SpatialPartitionHandle_t CSpatialPartition::CreateHandle( IHandleEntity *pHandle
 
 	for ( int i = 0; i < NUM_TREES; i++ )
 	{
-		m_aHandles[hPartition].m_nVisitBit[i] = 0xffff;
+		m_aHandles[hPartition].m_nVisitBit[i] = PARTITION_INVALID_HANDLE;
 		m_aHandles[hPartition].m_nLevel[i] = (uint8)-1;
 		m_aHandles[hPartition].m_iLeafList[i] = CLeafList::InvalidIndex();
 	}

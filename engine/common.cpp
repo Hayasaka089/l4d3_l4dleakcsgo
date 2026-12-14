@@ -972,7 +972,12 @@ void COM_InitFilesystem( const char *pFullModPath )
 	}
 
 	// Load gameinfo.txt and setup all the search paths, just like the tools do.
+#ifdef TERROR
+	if ( FileSystem_LoadSearchPaths( initInfo ) != FS_OK )
+		Error( "Failed to load game content search paths. Check gameinfo.txt and the installed Left 4 Dead 2 content.\n" );
+#else
 	FileSystem_LoadSearchPaths( initInfo );
+#endif
 #if defined( TERROR ) && !defined( DEDICATED )
 	// All installed localized audio overrides must precede every base/update VPK.
 	// Mount in reverse search order, preserving DLC priority when adding at head.

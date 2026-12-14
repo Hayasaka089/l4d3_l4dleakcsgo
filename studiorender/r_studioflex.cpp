@@ -235,7 +235,8 @@ void CStudioRender::R_StudioFlexVerts( mstudiomesh_t *pmesh, int lod, bool bQuad
 	Vector4D *pStudioTangentS = vertData->HasTangentData() ? vertData->TangentS( 0 ) : NULL;
 	mstudioflex_t *pflex = pmesh->pFlex( 0 );
 	
-	m_VertexCache.SetupComputation( pmesh, true );
+	if ( !m_VertexCache.SetupComputation( pmesh, true ) )
+		return;
 
 	// Apply flex weights
 	int i, j, n;

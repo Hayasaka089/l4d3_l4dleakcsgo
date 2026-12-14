@@ -12,6 +12,7 @@
 
 #include "icliententity.h"
 #include "clientleafsystem.h"
+#include "ispatialpartition.h"
 
 //-----------------------------------------------------------------------------
 // Forward declarations
@@ -25,7 +26,6 @@ class ClientClass;
 //-----------------------------------------------------------------------------
 
 typedef CBaseHandle ClientEntityHandle_t;
-typedef unsigned short SpatialPartitionHandle_t;
 
 
 

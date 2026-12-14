@@ -1,0 +1,12 @@
+LightmappedGeneric
+{
+"$basetexture" "nature/mud_ext_01"
+"$color" "[.55 .40 .29]"
+"$surfaceprop" "concrete"
+"$envmap" "env_cubemap"
+"$envmaptint" "[.20 .20 .20]"
+"$rainexposure" "1"
+"$puddleretention" "1"
+"$envmaproughness" ".65"
+"$dynamicterrain" "1"
+}

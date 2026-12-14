@@ -59,6 +59,8 @@ public:
 	DECLARE_INTERPOLATION();
 
 	C_TerrorPlayer();
+	CNetworkVar( int, m_iSvSPoints );
+	CNetworkVar( float, m_flSvSRespawnTime );
 	~C_TerrorPlayer();
 
 	static void ResetPerformanceStats();
@@ -308,6 +310,11 @@ public:
 	
 	bool IsPounceVictim( void ) const { return m_pounceAttacker.Get() != NULL; }
 	bool IsPouncing( void ) const { return m_pounceVictim.Get() != NULL; }
+	C_TerrorPlayer *GetSIWICaptureVictim() const { return m_siwiCaptureVictim.Get(); }
+	C_TerrorPlayer *GetSIWICaptureAttacker() const { return m_siwiCaptureAttacker.Get(); }
+	bool ShouldUseSIWICaptureCamera() const { return m_siwiCaptureThirdPerson; }
+	bool IsSIWICaptured() const { return GetSIWICaptureAttacker() != NULL; }
+	bool IsSIWICapturing() const { return GetSIWICaptureVictim() != NULL; }
 	bool IsAttemptingToPounce( void ) const { return m_isAttemptingToPounce; }
 
 	C_TerrorPlayer *GetPounceVictim( void ) const { return m_pounceVictim.Get(); }
@@ -1026,6 +1033,8 @@ private:
 	CNetworkVector( m_hangNormal );							// surface normal that we're hanging against
 
 	float m_flShoulderClearance;
+	QAngle m_angSvSTacticalView;
+	bool m_bSvSTacticalViewValid;
 	float m_currentViewDistance;							// 3rd-person-like distance from normal eyepos when hanging from a ledge etc
 	float m_observerViewOffset;
 	EHANDLE m_observerViewOffsetPlayer;
@@ -1053,6 +1062,10 @@ private:
 	C_TerrorPlayerHandle m_queuedPummelVictim;
 
 	C_TerrorPlayerHandle m_pounceVictim;						///< Survivor we have pounced upon
+	C_TerrorPlayerHandle m_siwiCaptureVictim;
+	C_TerrorPlayerHandle m_siwiCaptureAttacker;
+	CNetworkVar( bool, m_siwiCaptureThirdPerson );
+	CNetworkVar( int, m_siwiCaptureGlow );
 	C_TerrorPlayerHandle m_pounceAttacker;						///< Hunter who pounced on us
 	CNetworkVar( bool, m_isAttemptingToPounce );
 	CNetworkVar( Vector, m_pounceStartPosition );
